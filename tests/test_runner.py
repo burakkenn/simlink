@@ -1,0 +1,142 @@
+import json
+
+import pandas as pd
+import pytest
+
+from simlink.runner import run_study
+from simlink.session import MapdlUnavailable
+from simlink.sweep import ParamSpec
+from simlink.templates.base import ConvergenceError
+
+
+class FakeMapdl:
+    def __init__(self):
+        self.exited = False
+
+    def exit(self):
+        self.exited = True
+
+
+class MapdlExitedError(RuntimeError):
+    pass
+
+
+class FakeTemplate:
+    key = "fake"
+    title = "Sahte"
+    explanation_md = "test"
+    params = [ParamSpec("x", "x", "mm", 1.0, 0.0, 100.0)]
+    main_output = "y"
+    tolerance = 0.03
+
+    def __init__(self, mesh_gain=0.0, ref=None, fail_at=None, die_at=None, diverge_at=None):
+        self.mesh_gain, self.ref, self.fail_at, self.die_at, self.diverge_at = \
+            mesh_gain, ref, fail_at, die_at, diverge_at
+        self.calls = []
+
+    def validate(self, p):
+        return "x negatif olamaz" if p["x"] < 0 else None
+
+    def solve(self, mapdl, p, mesh_level):
+        self.calls.append((p["x"], mesh_level))
+        if p["x"] == self.fail_at:
+            raise RuntimeError("patladı")
+        if p["x"] == self.die_at:
+            raise MapdlExitedError("gone")
+        if p["x"] == self.diverge_at:
+            raise ConvergenceError("yakınsamadı", {"y": 1.0, "curve": [(0, 0), (1, 1)]})
+        return {"y": 10.0 * p["x"] * (1 + self.mesh_gain * (1 - mesh_level)), "curve": [(0, 0), (1, p["x"])]}
+
+    def reference(self, p):
+        return self.ref
+
+
+def _run(tpl, xs, tmp_path, **kw):
+    m = FakeMapdl()
+    res, folder = run_study(tpl, [{"x": x} for x in xs], mapdl_factory=lambda: m,
+                            out_root=tmp_path, **kw)
+    return res, folder, m
+
+
+def test_ok_case_solves_two_mesh_levels(tmp_path):
+    t = FakeTemplate()
+    res, folder, m = _run(t, [1.0], tmp_path)
+    assert res[0].status == "tamam" and t.calls == [(1.0, 0), (1.0, 1)]
+    assert res[0].mesh_change_pct == pytest.approx(0.0) and res[0].flags == []
+    assert m.exited
+
+
+def test_mesh_flag(tmp_path):
+    res, _, _ = _run(FakeTemplate(mesh_gain=0.05), [1.0], tmp_path)
+    assert "ağ yetersiz" in res[0].flags
+
+
+def test_reference_flag_and_error(tmp_path):
+    res, _, _ = _run(FakeTemplate(ref=9.0), [1.0], tmp_path)
+    assert res[0].ref_error_pct == pytest.approx(100 * 1 / 9)
+    assert "referanstan sapma" in res[0].flags
+    res, _, _ = _run(FakeTemplate(ref=10.1), [1.0], tmp_path)
+    assert res[0].flags == []
+
+
+def test_invalid_case_not_solved(tmp_path):
+    t = FakeTemplate()
+    res, _, _ = _run(t, [-1.0, 2.0], tmp_path)
+    assert res[0].status == "geçersiz" and "negatif" in res[0].message
+    assert res[1].status == "tamam" and all(c[0] == 2.0 for c in t.calls)
+
+
+def test_all_invalid_does_not_start_mapdl(tmp_path):
+    def factory():
+        raise AssertionError("should not start")
+    res, folder = run_study(FakeTemplate(), [{"x": -1.0}], mapdl_factory=factory, out_root=tmp_path)
+    assert res[0].status == "geçersiz" and (folder / "results.csv").exists()
+
+
+def test_failure_isolated(tmp_path):
+    res, _, m = _run(FakeTemplate(fail_at=1.0), [1.0, 2.0], tmp_path)
+    assert res[0].status == "hata" and "patladı" in res[0].message
+    assert res[1].status == "tamam" and m.exited
+
+
+def test_mapdl_death_marks_rest(tmp_path):
+    res, folder, m = _run(FakeTemplate(die_at=2.0), [1.0, 2.0, 3.0], tmp_path)
+    assert [r.status for r in res] == ["tamam", "hata", "hata"]
+    assert "kapandı" in res[2].message
+    df = pd.read_csv(folder / "results.csv")
+    assert len(df) == 3 and df.loc[0, "y"] == pytest.approx(10.0)
+
+
+def test_convergence_keeps_partial(tmp_path):
+    res, folder, _ = _run(FakeTemplate(diverge_at=1.0), [1.0], tmp_path)
+    assert res[0].status == "yakınsamadı" and res[0].outputs["curve"] == [(0, 0), (1, 1)]
+    assert (folder / "case_001_curve.csv").exists()
+
+
+def test_factory_failure_propagates_and_writes_nothing(tmp_path):
+    def factory():
+        raise MapdlUnavailable("VPN?")
+    with pytest.raises(MapdlUnavailable):
+        run_study(FakeTemplate(), [{"x": 1.0}], mapdl_factory=factory, out_root=tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_exit_called_on_unexpected_error(tmp_path):
+    m = FakeMapdl()
+
+    def boom(i, n):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        run_study(FakeTemplate(), [{"x": 1.0}], mapdl_factory=lambda: m, out_root=tmp_path, progress=boom)
+    assert m.exited
+
+
+def test_run_folder_and_progress(tmp_path):
+    calls = []
+    res, folder, _ = _run(FakeTemplate(), [1.0, 2.0], tmp_path, progress=lambda i, n: calls.append((i, n)))
+    assert calls == [(1, 2), (2, 2)]
+    assert folder.parent == tmp_path and folder.name.endswith("_fake")
+    inp = json.loads((folder / "inputs.json").read_text(encoding="utf-8"))
+    assert inp["template"] == "fake" and len(inp["cases"]) == 2
+    assert len(pd.read_csv(folder / "results.csv")) == 2
