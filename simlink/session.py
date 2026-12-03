@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from ansys.mapdl.core import launch_mapdl
 
+from simlink import cleanup
+
 EXEC_FILE = r"C:\Program Files\ANSYS Inc\v261\ANSYS\bin\winx64\ANSYS261.exe"
 
 
@@ -13,12 +15,16 @@ class MapdlUnavailable(RuntimeError):
 def start_mapdl(timeout: float = 120.0, launcher=launch_mapdl):
     """Launch a local MAPDL over gRPC. Any failure becomes MapdlUnavailable."""
     try:
-        return launcher(exec_file=EXEC_FILE, additional_switches="-smp", timeout=timeout,
-                        cleanup_on_exit=True, loglevel="ERROR")
+        m = launcher(exec_file=EXEC_FILE, additional_switches="-smp", timeout=timeout,
+                     cleanup_on_exit=True, loglevel="ERROR")
     except Exception as exc:  # noqa: BLE001 — PyMAPDL raises many types for license/start problems
         raise MapdlUnavailable(
             "ANSYS başlatılamadı. İTÜ VPN açık mı? VPN açıksa lisans sunucusuna ulaşılamıyor "
             f"olabilir. Ayrıntı: {type(exc).__name__}: {exc}") from exc
+    proc = getattr(m, "_mapdl_process", None)
+    if getattr(proc, "pid", None):
+        cleanup.record_pid(proc.pid, cleanup.PID_FILE)  # launcher closes it if the app is killed
+    return m
 
 
 def mapdl_available(timeout: float = 120.0) -> tuple[bool, str]:

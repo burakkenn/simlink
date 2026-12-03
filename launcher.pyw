@@ -1,0 +1,116 @@
+"""SimLink'i kendi penceresinde açar (konsol penceresi yok).
+
+1. Streamlit sunucusunu arka planda, görünmez başlatır.
+2. Hazır olunca Edge'i "uygulama modu"nda açar (sekme ve adres çubuğu yok).
+3. Pencere kapanınca sunucuyu ve bu pencerenin açtığı ANSYS'i de kapatır.
+"""
+import os
+import socket
+import subprocess
+import sys
+import time
+import traceback
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+DATA = Path(os.environ.get("LOCALAPPDATA", ROOT)) / "SimLink"
+LOG = DATA / "launcher.log"
+NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW
+EDGE_PATHS = [
+    Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Microsoft/Edge/Application/msedge.exe",
+    Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Microsoft/Edge/Application/msedge.exe",
+]
+
+
+def _in_use(port: int) -> bool:
+    """True if anything (e.g. an older SimLink window) already answers on this port."""
+    with socket.socket() as s:
+        s.settimeout(0.3)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def free_port(preferred: int = 8602) -> int:
+    for port in [preferred] + list(range(8603, 8700)):
+        if _in_use(port):
+            continue
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", port))
+                return port
+            except OSError:
+                continue
+    raise RuntimeError("Boş port bulunamadı.")
+
+
+def wait_ready(url: str, server: subprocess.Popen, timeout: float = 60.0) -> bool:
+    """Wait for OUR server; give up at once if it exited (so we never show someone else's)."""
+    end = time.time() + timeout
+    while time.time() < end:
+        if server.poll() is not None:
+            return False
+        try:
+            with urllib.request.urlopen(url + "/_stcore/health", timeout=2) as r:
+                if r.status == 200:
+                    return True
+        except OSError:
+            time.sleep(0.4)
+    return False
+
+
+def message(text: str) -> None:
+    import ctypes
+    ctypes.windll.user32.MessageBoxW(None, text, "SimLink", 0x10)
+
+
+def main() -> None:
+    DATA.mkdir(parents=True, exist_ok=True)
+    port = free_port()
+    url = f"http://127.0.0.1:{port}"
+    python = ROOT / ".venv" / "Scripts" / "python.exe"
+    pid_file = DATA / f"mapdl-{port}.pids"  # ANSYS processes started by this window's server
+    env = dict(os.environ, SIMLINK_PID_FILE=str(pid_file))
+    server = subprocess.Popen(
+        [str(python), "-m", "streamlit", "run", str(ROOT / "app.py"),
+         "--server.headless", "true", "--server.port", str(port),
+         "--server.address", "127.0.0.1",  # only this PC, not the local network
+         "--browser.gatherUsageStats", "false"],
+        cwd=ROOT, creationflags=NO_WINDOW, env=env,
+        stdout=open(DATA / "server.log", "w", encoding="utf-8"), stderr=subprocess.STDOUT,
+    )
+    try:
+        if not wait_ready(url, server):
+            message("SimLink başlatılamadı. Ayrıntı: " + str(DATA / "server.log"))
+            return
+        edge = next((p for p in EDGE_PATHS if p.exists()), None)
+        if edge is None:
+            import webbrowser
+            webbrowser.open(url)
+            server.wait()
+            return
+        window = subprocess.Popen([
+            str(edge), f"--app={url}", f"--user-data-dir={DATA / f'edge-profile-{port}'}",  # own profile per port: Edge
+            # would otherwise hand a 2nd window to the running copy and exit at once
+            "--window-size=1150,950", "--no-first-run", "--no-default-browser-check",
+        ])
+        window.wait()  # returns when the SimLink window is closed
+    finally:
+        server.terminate()
+        try:
+            server.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            server.kill()
+        # a solve cut short by closing the window leaves ANSYS running: close it too
+        sys.path.insert(0, str(ROOT))
+        from simlink.cleanup import kill_recorded
+        kill_recorded(pid_file)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:  # noqa: BLE001 — no console, so log and show
+        DATA.mkdir(parents=True, exist_ok=True)
+        LOG.write_text(traceback.format_exc(), encoding="utf-8")
+        message("SimLink açılırken hata oluştu. Ayrıntı: " + str(LOG))
+        sys.exit(1)
