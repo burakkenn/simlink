@@ -90,3 +90,14 @@ def test_tensile_matches_materialfit():
     assert abs(out["F_elastic"] - tpl.reference(p)) / tpl.reference(p) < 0.02
     F = np.array(out["curve"])[:, 1]
     assert F[-1] < 0.99 * F.max()  # ran past the force peak
+
+
+def test_validate_gauge_shorter_than_parallel_length():
+    assert "ince bölge" in TPL.validate({**BASE, "Lc": 50})
+    assert TPL.validate({**BASE, "Lc": 51}) is not None  # sliver: < D/6 = 2.08 mm
+    assert TPL.validate({**BASE, "Lc": 53}) is None
+
+
+def test_extra_inputs_has_material():
+    ex = TPL.extra_inputs()["material"]
+    assert ex["E"] == 200000 and ex["nu"] == 0.3 and len(ex["table"]) == 3

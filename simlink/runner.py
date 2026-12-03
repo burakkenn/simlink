@@ -2,17 +2,20 @@
 from __future__ import annotations
 
 import json
+import shutil
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
 
+from simlink import cleanup
 from simlink.session import start_mapdl
 from simlink.templates.base import ConvergenceError
 
 MESH_LIMIT_PCT = 2.0
 DIED_MSG = "ANSYS beklenmedik şekilde kapandı"
+STOPPED_MSG = "Çalışma yarıda kesildi; bu durum çözülmedi."
 
 
 @dataclass
@@ -73,9 +76,11 @@ def _make_folder(root: Path, key: str) -> Path:
 
 
 def _write(folder: Path, template, cases: list[dict], results: list[CaseResult]) -> None:
-    (folder / "inputs.json").write_text(
-        json.dumps({"template": template.key, "cases": cases}, ensure_ascii=False, indent=2),
-        encoding="utf-8")
+    """Rewritten after every case, so an interrupted study keeps what it finished."""
+    inputs = {"template": template.key, "cases": cases}
+    if hasattr(template, "extra_inputs"):
+        inputs.update(template.extra_inputs())
+    (folder / "inputs.json").write_text(json.dumps(inputs, ensure_ascii=False, indent=2), encoding="utf-8")
     rows = []
     for i, r in enumerate(results, start=1):
         row = dict(r.params)
@@ -90,6 +95,26 @@ def _write(folder: Path, template, cases: list[dict], results: list[CaseResult])
     pd.DataFrame(rows).to_csv(folder / "results.csv", index=False, encoding="utf-8-sig")
 
 
+def _save_log(mapdl, folder: Path) -> None:
+    """Keep ANSYS's own warnings/errors (file.err) next to the results."""
+    try:
+        src = Path(mapdl.directory) / "file.err"
+        if src.exists():
+            shutil.copyfile(src, folder / "mapdl.log")
+    except Exception:  # noqa: BLE001 — a missing log must never cost the results
+        pass
+
+
+def _close(mapdl) -> None:
+    try:
+        mapdl.exit()
+    except Exception:  # noqa: BLE001
+        pass
+    pid = getattr(getattr(mapdl, "_mapdl_process", None), "pid", None)
+    if pid:
+        cleanup.forget_pid(pid, cleanup.PID_FILE)  # closed cleanly: never kill this PID later
+
+
 def run_study(template, cases: list[dict], mapdl_factory=start_mapdl,
               progress=lambda i, n: None, out_root: Path | None = None):
     n = len(cases)
@@ -98,6 +123,7 @@ def run_study(template, cases: list[dict], mapdl_factory=start_mapdl,
     mapdl = mapdl_factory() if any(r is None for r in reasons) else None
     results: list[CaseResult] = []
     try:
+        folder = _make_folder(Path(out_root) if out_root else default_out_root(), template.key)
         dead = False
         for i, (p, reason) in enumerate(zip(cases, reasons), start=1):
             if reason is not None:
@@ -113,13 +139,17 @@ def run_study(template, cases: list[dict], mapdl_factory=start_mapdl,
                         results.append(CaseResult(p, "hata", message=DIED_MSG))
                     else:
                         results.append(CaseResult(p, "hata", message=f"{type(exc).__name__}: {exc}"))
+            _write(folder, template, cases, results)
             progress(i, n)
+    except BaseException:
+        # stopped from outside (Streamlit rerun/Stop, Ctrl+C): keep finished cases, mark the rest
+        if "folder" in locals():
+            results += [CaseResult(p, "hata", message=STOPPED_MSG) for p in cases[len(results):]]
+            _write(folder, template, cases, results)
+        raise
     finally:
         if mapdl is not None:
-            try:
-                mapdl.exit()
-            except Exception:
-                pass
-    folder = _make_folder(Path(out_root) if out_root else default_out_root(), template.key)
-    _write(folder, template, cases, results)
+            if "folder" in locals():
+                _save_log(mapdl, folder)
+            _close(mapdl)
     return results, folder

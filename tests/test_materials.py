@@ -46,3 +46,13 @@ def test_from_csv_not_increasing(tmp_path):
     f.write_text("Plastic Strain [-],Stress [MPa]\n0,300\n0.01,290\n", encoding="utf-8")
     with pytest.raises(ValueError, match="artan"):
         material_from_csv(f, E=200000, nu=0.3)
+
+
+def test_corrupt_xlsx_gives_turkish_valueerror(tmp_path):
+    f = tmp_path / "bozuk.xlsx"
+    f.write_bytes(b"not a zip")
+    with pytest.raises(ValueError, match="okunamadı"):
+        material_from_test(f, "stress_strain", "a", "b", nu=0.3)
+    from simlink.materials import read_columns
+    with pytest.raises(ValueError, match="okunamadı"):
+        read_columns(f)

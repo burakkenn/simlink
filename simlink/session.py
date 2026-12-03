@@ -12,12 +12,16 @@ class MapdlUnavailable(RuntimeError):
     """MAPDL could not be started; the message is meant for the user."""
 
 
-def start_mapdl(timeout: float = 120.0, launcher=launch_mapdl):
+def start_mapdl(timeout: float = 120.0, launcher=launch_mapdl, kill_children=cleanup.kill_ansys_children):
     """Launch a local MAPDL over gRPC. Any failure becomes MapdlUnavailable."""
     try:
         m = launcher(exec_file=EXEC_FILE, additional_switches="-smp", timeout=timeout,
                      cleanup_on_exit=True, loglevel="ERROR")
     except Exception as exc:  # noqa: BLE001 — PyMAPDL raises many types for license/start problems
+        try:
+            kill_children()  # PyMAPDL leaves a half-started ANSYS running (e.g. no license)
+        except Exception:  # noqa: BLE001
+            pass
         raise MapdlUnavailable(
             "ANSYS başlatılamadı. İTÜ VPN açık mı? VPN açıksa lisans sunucusuna ulaşılamıyor "
             f"olabilir. Ayrıntı: {type(exc).__name__}: {exc}") from exc

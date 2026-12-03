@@ -151,3 +151,51 @@ def test_reference_output_separate_from_main(tmp_path):
 
     res, _, _ = _run(T(ref=5.0), [1.0], tmp_path)
     assert res[0].ref_error_pct == pytest.approx(0.0) and res[0].flags == []
+
+
+def test_interrupted_study_keeps_finished_cases(tmp_path):
+    m = FakeMapdl()
+
+    def stop_after_first(i, n):
+        if i == 1:
+            raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        run_study(FakeTemplate(), [{"x": 1.0}, {"x": 2.0}], mapdl_factory=lambda: m,
+                  out_root=tmp_path, progress=stop_after_first)
+    [folder] = list(tmp_path.iterdir())
+    df = pd.read_csv(folder / "results.csv")
+    assert list(df["durum"]) == ["tamam", "hata"] and "kesildi" in df.loc[1, "mesaj"]
+    assert m.exited
+
+
+def test_pid_forgotten_after_exit(tmp_path, monkeypatch):
+    from simlink import cleanup
+    f = tmp_path / "pids"
+    monkeypatch.setattr(cleanup, "PID_FILE", f)
+    cleanup.record_pid(77, f)
+    cleanup.record_pid(88, f)
+
+    class P:
+        pid = 77
+
+    m = FakeMapdl()
+    m._mapdl_process = P()
+    run_study(FakeTemplate(), [{"x": 1.0}], mapdl_factory=lambda: m, out_root=tmp_path / "o")
+    assert f.read_text().split() == ["88"]
+
+
+def test_mapdl_log_and_extra_inputs_saved(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "file.err").write_text("*** WARNING *** test", encoding="utf-8")
+    m = FakeMapdl()
+    m.directory = str(work)
+
+    class T(FakeTemplate):
+        def extra_inputs(self):
+            return {"material": {"E": 1.0}}
+
+    _, folder = run_study(T(), [{"x": 1.0}], mapdl_factory=lambda: m, out_root=tmp_path / "o")
+    assert "WARNING" in (folder / "mapdl.log").read_text(encoding="utf-8")
+    assert json.loads((folder / "inputs.json").read_text(encoding="utf-8"))["material"] == {"E": 1.0}

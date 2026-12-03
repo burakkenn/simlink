@@ -21,12 +21,34 @@ class Material:
     source: str
 
 
+def _readable(fn, *args, **kw):
+    """Any failure becomes a Turkish ValueError, so the app never shows a raw traceback."""
+    try:
+        return fn(*args, **kw)
+    except Exception as exc:  # noqa: BLE001 — corrupt Excel, missing columns, odd data
+        tb = exc.__traceback__
+        while tb.tb_next:
+            tb = tb.tb_next
+        if isinstance(exc, ValueError) and "materialfit" in tb.tb_frame.f_code.co_filename.lower():
+            raise  # MaterialFit's own messages are already Turkish and specific
+        raise ValueError(f"Dosya okunamadı veya analiz edilemedi ({type(exc).__name__}: {exc}). "
+                         "Dosyanın bozuk olmadığını ve doğru sütunları seçtiğini kontrol et.") from exc
+
+
+def _load(path: Path):
+    return _readable(load_table, path.read_bytes(), path.name)
+
+
+def read_columns(path) -> list[str]:
+    return list(_load(Path(path)).columns)
+
+
 def material_from_test(path, mode: str, x_col: str, y_col: str, nu: float,
                        A0: float | None = None, L0: float | None = None) -> Material:
     path = Path(path)
-    df = load_table(path.read_bytes(), path.name)
-    curve = to_engineering(df, mode, x_col, y_col, A0=A0, L0=L0)
-    a = analyze(curve, nu=nu)
+    df = _load(path)
+    curve = _readable(to_engineering, df, mode, x_col, y_col, A0=A0, L0=L0)
+    a = _readable(analyze, curve, nu=nu)
     if a.yld is None or len(a.table) == 0:
         raise ValueError("Bu malzeme akmadan kopmuş (gevrek). Çekme simülasyonu için plastik "
                          "bölge gerekli; bu dosya kullanılamaz.")
@@ -37,7 +59,7 @@ def material_from_test(path, mode: str, x_col: str, y_col: str, nu: float,
 
 def material_from_csv(path, E: float, nu: float) -> Material:
     path = Path(path)
-    df = pd.read_csv(path)
+    df = _readable(pd.read_csv, path)
     missing = [c for c in COLS if c not in df.columns]
     if missing:
         raise ValueError(f"CSV başlıkları eksik: {', '.join(missing)}. Beklenen başlıklar: "

@@ -87,11 +87,20 @@ class TensileTemplate:
             return "Geçersiz: D, L0 ve R sıfırdan büyük olmalı."
         if p["Lc"] < p["L0"]:
             return f"Geçersiz: ince bölge (Lc={p['Lc']:g}) ölçü boyundan (L0={p['L0']:g}) kısa olamaz."
+        if p["Lc"] - p["L0"] < p["D"] / 6:
+            return (f"Geçersiz: ince bölge (Lc={p['Lc']:g}) ölçü boyundan (L0={p['L0']:g}) en az "
+                    f"{p['D'] / 6:.1f} mm uzun olmalı; yoksa ölçü noktası geçiş bölgesine çok yakın kalır.")
         if p["Dg"] <= p["D"]:
             return "Geçersiz: tutucu çapı Dg, ölçü çapı D'den büyük olmalı."
         if not 0 <= p["defect"] <= 0.01:
             return "Geçersiz: kusur 0 ile 0.01 (%1) arasında olmalı."
         return None
+
+    def extra_inputs(self) -> dict:
+        """Material goes into inputs.json so the study can be rerun with the same inputs."""
+        m = self.material
+        return {"material": {"E": m.E, "nu": m.nu, "source": m.source,
+                             "table": m.table[COLS].values.tolist()}}
 
     def _a0(self, p):
         return np.pi * p["D"] ** 2 / 4

@@ -34,3 +34,25 @@ def test_start_mapdl_records_pid(tmp_path, monkeypatch):
     monkeypatch.setattr(cleanup, "PID_FILE", tmp_path / "mapdl.pids")
     session.start_mapdl(launcher=lambda **kw: M())
     assert (tmp_path / "mapdl.pids").read_text().split() == ["4242"]
+
+
+def test_forget_pid(tmp_path):
+    f = tmp_path / "p"
+    cleanup.record_pid(1, f)
+    cleanup.record_pid(2, f)
+    cleanup.forget_pid(1, f)
+    assert f.read_text().split() == ["2"]
+    cleanup.forget_pid(5, tmp_path / "missing")  # no error
+
+
+def test_failed_start_kills_spawned_ansys():
+    from simlink import session
+    killed = []
+
+    def bad(**kw):
+        raise RuntimeError("license")
+
+    import pytest
+    with pytest.raises(session.MapdlUnavailable):
+        session.start_mapdl(launcher=bad, kill_children=lambda: killed.append(1))
+    assert killed == [1]

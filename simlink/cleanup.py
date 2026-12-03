@@ -23,10 +23,31 @@ def record_pid(pid: int, path: Path | None = None) -> None:
         f.write(f"{int(pid)}\n")
 
 
+def forget_pid(pid: int, path: Path | None = None) -> None:
+    """ANSYS closed normally: drop its PID so a later reuse of the number is never killed."""
+    path = Path(path or PID_FILE)
+    if not path.exists():
+        return
+    keep = [s for s in path.read_text(encoding="utf-8").split() if s.isdigit() and int(s) != int(pid)]
+    path.write_text("".join(f"{s}\n" for s in keep), encoding="utf-8")
+
+
+def kill_ansys_children() -> None:
+    """Kill ANSYS processes this Python process spawned (PyMAPDL leaves them on a failed connect)."""
+    import psutil
+    for child in psutil.Process().children(recursive=True):
+        try:
+            if child.name().lower() == IMAGE.lower():
+                child.kill()
+        except psutil.Error:
+            pass
+
+
 def _is_ansys(pid: int) -> bool:
     """True only if this PID still belongs to ANSYS (a PID can be reused by another program)."""
     out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FI", f"IMAGENAME eq {IMAGE}", "/NH"],
-                         capture_output=True, text=True, creationflags=NO_WINDOW).stdout
+                         capture_output=True, text=True, errors="replace",
+                         creationflags=NO_WINDOW).stdout
     return IMAGE.lower() in out.lower()
 
 

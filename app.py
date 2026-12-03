@@ -53,8 +53,8 @@ def material_section():
                    horizontal=True)
     try:
         if src.startswith("Çekme"):
-            from materialfit.io import guess_columns, load_table
-            up = st.file_uploader("Test dosyası (CSV, TXT, Excel)", type=["csv", "txt", "xlsx", "xls"],
+            from materialfit.io import guess_columns
+            up = st.file_uploader("Test dosyası (CSV, TXT, Excel)", type=["csv", "txt", "xlsx"],
                                   key="test_file")
             sample = up is None and MF_SAMPLE.exists()
             if up is None and not sample:
@@ -63,7 +63,7 @@ def material_section():
             path = MF_SAMPLE if sample else save_upload(up)
             if sample:
                 st.caption("Dosya yüklenmedi; MaterialFit örnek çelik verisi kullanılıyor.")
-            cols = list(load_table(path.read_bytes(), path.name).columns)
+            cols = materials.read_columns(path)
             mode_label = st.radio("Veri türü", ["Kuvvet–uzama", "Gerilme–gerinim"], horizontal=True)
             mode = "force_extension" if mode_label == "Kuvvet–uzama" else "stress_strain"
             xi, yi = guess_columns(cols)
@@ -79,7 +79,7 @@ def material_section():
         else:
             up = st.file_uploader("MaterialFit'in Workbench CSV çıktısı", type=["csv"], key="wb_csv")
             c1, c2 = st.columns(2)
-            E = c1.number_input("E (MPa)", min_value=1.0, value=200000.0, format="%g")
+            E = c1.number_input("E (MPa)", min_value=1000.0, value=200000.0, format="%g")
             nu = c2.number_input("Poisson oranı ν", min_value=0.0, max_value=0.49, value=0.30, key="nu_c")
             if up is None:
                 st.info("CSV tablosunu yükle. Bu yolda test eğrisi olmadığı için karşılaştırma grafiği çizilmez.")

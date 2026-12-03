@@ -95,7 +95,10 @@ def main() -> None:
         ])
         window.wait()  # returns when the SimLink window is closed
     finally:
-        server.terminate()
+        # kill the server with its whole process tree: an ANSYS still starting up (not yet
+        # recorded) is a child of the server and goes with it
+        subprocess.run(["taskkill", "/PID", str(server.pid), "/T", "/F"],
+                       capture_output=True, creationflags=NO_WINDOW)
         try:
             server.wait(timeout=5)
         except subprocess.TimeoutExpired:
