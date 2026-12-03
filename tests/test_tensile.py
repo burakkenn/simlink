@@ -1,0 +1,92 @@
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from simlink.materials import COLS, Material, material_from_test
+from simlink.references import elastic_force
+from simlink.runner import run_study
+from simlink.templates.base import ConvergenceError
+from simlink.templates.tensile import compare_to_test, make_tensile
+
+SAMPLE = Path(__file__).resolve().parents[2] / "materialfit" / "samples" / "ornek_celik.csv"
+
+
+def _mat(eng=True):
+    e = np.linspace(0, 0.2, 201)
+    s = np.minimum(200000 * e, 300 + 1000 * e)
+    s = np.where(e > 0.15, s - 4000 * (e - 0.15) ** 2, s)
+    table = pd.DataFrame([[0.0, 300.0], [0.05, 360.0], [0.2, 450.0]], columns=COLS)
+    return Material(200000.0, 0.3, table, e if eng else None, s if eng else None, "test")
+
+
+TPL = make_tensile(_mat())
+BASE = {p.name: p.default for p in TPL.params}
+
+
+def test_params():
+    assert BASE == {"D": 12.5, "L0": 50, "Lc": 60, "R": 10, "Dg": 20, "defect": 0.001}
+    assert TPL.main_output == "F_max" and TPL.tolerance == 0.02 and TPL.key == "tensile"
+    assert TPL.reference_output == "F_elastic"
+
+
+def test_validate():
+    assert TPL.validate(BASE) is None
+    assert TPL.validate({**BASE, "Lc": 40}) is not None
+    assert TPL.validate({**BASE, "Dg": 12.5}) is not None
+    assert TPL.validate({**BASE, "defect": 0.2}) is not None
+
+
+def test_reference_is_elastic_force_at_half_yield():
+    A0 = np.pi * 12.5 ** 2 / 4
+    dl = 0.5 * 300 / 200000 * 50
+    assert TPL.reference(BASE) == pytest.approx(elastic_force(200000, A0, dl, 50))
+
+
+def test_compare_to_test():
+    m = _mat()
+    same = list(zip(m.eng_strain, m.eng_stress))
+    r = compare_to_test(same, m)
+    assert r["max_diff_pct"] == pytest.approx(0, abs=1e-9) and r["uts_diff_pct"] == pytest.approx(0, abs=1e-9)
+    r = compare_to_test([(a, 1.05 * b) for a, b in same], m)
+    assert r["max_diff_pct"] == pytest.approx(5.0) and r["uts_diff_pct"] == pytest.approx(5.0)
+    assert compare_to_test(same, _mat(eng=False)) == {}
+
+
+def test_explanation():
+    for w in ("eksenel simetri", "büyük şekil değiştirme", "deplasman kontrollü"):
+        assert w in TPL.explanation_md
+
+
+def test_runner_keeps_partial_curve(tmp_path):
+    class Diverging:
+        def __getattr__(self, name):
+            return getattr(TPL, name)
+
+        def solve(self, mapdl, p, level):
+            raise ConvergenceError("yakınsamadı", {"F_max": 1.0, "curve": [(0, 0), (0.1, 1.0)]})
+
+    class M:
+        def exit(self):
+            pass
+
+    res, folder = run_study(Diverging(), [BASE], mapdl_factory=M, out_root=tmp_path)
+    assert res[0].status == "yakınsamadı" and res[0].outputs["curve"][-1] == (0.1, 1.0)
+
+
+@pytest.mark.mapdl
+def test_tensile_matches_materialfit():
+    from simlink.session import start_mapdl
+    mat = material_from_test(SAMPLE, "force_extension", "Uzama (mm)", "Kuvvet (N)", nu=0.3, A0=78.5, L0=50)
+    tpl = make_tensile(mat)
+    p = {**{q.name: q.default for q in tpl.params}, "D": 10.0}  # A0 = 78.5 mm² like the test
+    m = start_mapdl()
+    try:
+        out = tpl.solve(m, p, 0)
+    finally:
+        m.exit()
+    assert out["max_diff_pct"] < 2.0, out
+    assert abs(out["F_elastic"] - tpl.reference(p)) / tpl.reference(p) < 0.02
+    F = np.array(out["curve"])[:, 1]
+    assert F[-1] < 0.99 * F.max()  # ran past the force peak

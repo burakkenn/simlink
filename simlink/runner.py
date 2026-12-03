@@ -52,9 +52,10 @@ def _solve_case(template, mapdl, p: dict) -> CaseResult:
         if res.mesh_change_pct > MESH_LIMIT_PCT:
             res.flags.append("ağ yetersiz")
     ref = template.reference(p)
-    if ref is not None and ref != 0 and fine.get(key) is not None:
+    rkey = getattr(template, "reference_output", key)
+    if ref is not None and ref != 0 and fine.get(rkey) is not None:
         res.reference = ref
-        res.ref_error_pct = _pct(fine[key], ref)
+        res.ref_error_pct = _pct(fine[rkey], ref)
         if res.ref_error_pct > template.tolerance * 100.0:
             res.flags.append("referanstan sapma")
     return res

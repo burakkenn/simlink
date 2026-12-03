@@ -140,3 +140,14 @@ def test_run_folder_and_progress(tmp_path):
     inp = json.loads((folder / "inputs.json").read_text(encoding="utf-8"))
     assert inp["template"] == "fake" and len(inp["cases"]) == 2
     assert len(pd.read_csv(folder / "results.csv")) == 2
+
+
+def test_reference_output_separate_from_main(tmp_path):
+    class T(FakeTemplate):
+        reference_output = "z"
+
+        def solve(self, mapdl, p, mesh_level):
+            return {"y": 10.0, "z": 5.0}
+
+    res, _, _ = _run(T(ref=5.0), [1.0], tmp_path)
+    assert res[0].ref_error_pct == pytest.approx(0.0) and res[0].flags == []

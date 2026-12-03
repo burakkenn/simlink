@@ -1,0 +1,232 @@
+"""Round tensile specimen: axisymmetric, large-strain plasticity, run past the force peak."""
+from __future__ import annotations
+
+import numpy as np
+
+from simlink.materials import COLS, Material
+from simlink.references import elastic_force
+from simlink.sweep import ParamSpec
+from simlink.templates.base import ConvergenceError
+
+DROP = 0.98  # curve ends once F falls below 98 % of the peak
+
+EXPLANATION = """
+**Ne çözülüyor?** Yuvarlak bir çekme numunesi, laboratuvardaki çekme testi gibi
+yavaş yavaş uzatılıyor. Çıktı kuvvet–uzama eğrisi; bunu MaterialFit'e verdiğin gerçek
+test eğrisiyle karşılaştırıyoruz.
+
+**Model nasıl kuruluyor?**
+- Numune bir eksen etrafında dönen şekil olduğu için sadece yarım kesiti çiziliyor
+  (**eksenel simetri**, PLANE183). Boyda da yarısı modelleniyor: ortada simetri sınırı.
+- Ortada çapı %0.1 daha ince bir "kusur" var; boyun verme (necking) gerçek numunede olduğu
+  gibi ortada başlasın diye.
+- Malzeme: MaterialFit'in çok-doğrulu sertleşme tablosu (MISO), **büyük şekil değiştirme**
+  açık (NLGEOM), yani numune incelirken geometri güncelleniyor.
+- Yükleme **deplasman kontrollü**: tutucu ucu adım adım çekiliyor; kuvvet tepe değerinden
+  %2 düşünce eğri bitiyor.
+- Uzama, laboratuvardaki ekstensometre gibi L0 ölçü boyu üzerinden ölçülüyor.
+
+**Kontroller:** Elastik bölgede kuvvet, el hesabı F = E·A0·ΔL/L0 ile karşılaştırılır;
+eğri UTS'ye kadar test eğrisiyle karşılaştırılır.
+""".strip()
+
+
+def _uniform_elongation(m: Material) -> float:
+    """Engineering strain at UTS: from the test curve, else Considère on the hardening table."""
+    if m.eng_strain is not None:
+        return float(m.eng_strain[int(np.argmax(m.eng_stress))])
+    ep, s = m.table[COLS[0]].to_numpy(float), m.table[COLS[1]].to_numpy(float)
+    et = ep + s / m.E
+    slope = np.diff(s) / np.diff(et)
+    k = np.nonzero(slope <= s[1:])[0]
+    eu = et[k[0] + 1] if len(k) else et[-1]
+    return float(np.expm1(eu))
+
+
+def compare_to_test(eng_curve, material: Material) -> dict:
+    """Simulated vs test engineering curve, from yield to the test's UTS. Empty if no test curve."""
+    if material.eng_strain is None or len(eng_curve) < 2:
+        return {}
+    se, ss = np.asarray(eng_curve, float).T
+    te, ts = np.asarray(material.eng_strain, float), np.asarray(material.eng_stress, float)
+    i_uts = int(np.argmax(ts))
+    rp = float(material.table[COLS[1]].iloc[0])
+    start = int(np.argmax(ts >= rp))
+    sel = np.arange(start, i_uts + 1)
+    sel = sel[te[sel] <= se.max()]
+    if len(sel) == 0:
+        return {}
+    sim = np.interp(te[sel], se, ss)
+    return {"max_diff_pct": float(np.max(np.abs(sim - ts[sel]) / ts[sel]) * 100.0),
+            "uts_diff_pct": float((ss.max() - ts[i_uts]) / ts[i_uts] * 100.0)}
+
+
+class TensileTemplate:
+    key = "tensile"
+    title = "Yuvarlak çekme numunesi"
+    explanation_md = EXPLANATION
+    params = [
+        ParamSpec("D", "Ölçü bölgesi çapı D", "mm", 12.5, 6.0, 20.0),
+        ParamSpec("L0", "Ölçü boyu L0", "mm", 50, 10, 200),
+        ParamSpec("Lc", "İnce bölge boyu Lc", "mm", 60, 10, 250),
+        ParamSpec("R", "Geçiş yarıçapı R", "mm", 10, 1, 50),
+        ParamSpec("Dg", "Tutucu çapı Dg", "mm", 20, 7, 40),
+        ParamSpec("defect", "Orta kusur (çap azalması)", "-", 0.001, 0.0, 0.01),
+    ]
+    main_output = "F_max"
+    reference_output = "F_elastic"
+    tolerance = 0.02
+
+    def __init__(self, material: Material):
+        self.material = material
+        self.rp = float(material.table[COLS[1]].iloc[0])
+        self.ag = _uniform_elongation(material)
+
+    def validate(self, p: dict) -> str | None:
+        if p["D"] <= 0 or p["L0"] <= 0 or p["R"] <= 0:
+            return "Geçersiz: D, L0 ve R sıfırdan büyük olmalı."
+        if p["Lc"] < p["L0"]:
+            return f"Geçersiz: ince bölge (Lc={p['Lc']:g}) ölçü boyundan (L0={p['L0']:g}) kısa olamaz."
+        if p["Dg"] <= p["D"]:
+            return "Geçersiz: tutucu çapı Dg, ölçü çapı D'den büyük olmalı."
+        if not 0 <= p["defect"] <= 0.01:
+            return "Geçersiz: kusur 0 ile 0.01 (%1) arasında olmalı."
+        return None
+
+    def _a0(self, p):
+        return np.pi * p["D"] ** 2 / 4
+
+    def _dl_ref(self, p):
+        return 0.5 * self.rp / self.material.E * p["L0"]
+
+    def reference(self, p: dict) -> float | None:
+        return elastic_force(self.material.E, self._a0(p), self._dl_ref(p), p["L0"])
+
+    # ---------------------------------------------------------------- model
+    def _build(self, m, p, level):
+        D, L0, Lc, R, Dg, dfc = (float(p[k]) for k in ("D", "L0", "Lc", "R", "Dg", "defect"))
+        r, rg, r0 = D / 2, Dg / 2, D / 2 * (1 - dfc)
+        hc, ytop = Lc / 2, Lc / 2 + max(R, rg - r) + Dg
+        mat = self.material
+        m.clear()
+        m.prep7()
+        m.et(1, "PLANE183")
+        m.keyopt(1, 3, 1)  # axisymmetric
+        m.mp("EX", 1, mat.E)
+        m.mp("PRXY", 1, mat.nu)
+        rows = list(mat.table[COLS].itertuples(index=False))
+        m.tb("PLAS", 1, 1, len(rows), "MISO")
+        for ep, sg in rows:
+            m.tbpt("DEFI", float(ep), float(sg))
+        # gauge half: tapered from r0 (mid-length) to r, with axis keypoint at L0/2 for the extensometer
+        rm = r0 + (r - r0) * (L0 / 2) / hc
+        k = [m.k("", x, y) for x, y in [(0, 0), (r0, 0), (rm, L0 / 2), (0, L0 / 2), (r, hc), (0, hc)]]
+        a1 = m.a(k[0], k[1], k[2], k[3])  # mid-length to extensometer point
+        a2 = m.a(k[3], k[2], k[4], k[5])  # extensometer point to fillet start
+        a_box = m.rectng(0, rg, hc, ytop)
+        a_cut = m.cyl4(r + R, hc, R)
+        m.asba(a_box, a_cut)
+        m.aglue("ALL")
+        m.esize(D / 12 / 2 ** level)
+        m.mshape(0, "2D")
+        m.mshkey(1)  # regular quads in the gauge, where the neck forms
+        m.asel("S", "AREA", "", a1, a2, a2 - a1)
+        m.amesh("ALL")
+        m.mshkey(0)
+        m.asel("INVE")
+        m.amesh("ALL")
+        m.allsel()
+        m.nsel("S", "LOC", "Y", 0)
+        m.d("ALL", "UY", 0)
+        m.nsel("S", "LOC", "X", 0)
+        m.d("ALL", "UX", 0)  # nodes on the axis stay on the axis
+        m.allsel()
+        return hc, ytop
+
+    def _post(self, m, p, ytop):
+        """(ΔL, F) for every converged substep, ΔL over L0 like an extensometer."""
+        m.post1()
+        n_ext = m.queries.node(0, p["L0"] / 2, 0)
+        m.nsel("S", "LOC", "Y", ytop)
+        top = [int(n) for n in m.mesh.nnum]
+        m.allsel()
+        curve = [(0.0, 0.0)]
+        for i in range(1, m.post_processing.nsets + 1):
+            m.set(nset=i)
+            if int(m.get_value("ACTIVE", 0, "SET", "SBST")) == 999999:  # unconverged debug substep
+                continue
+            dl = 2 * float(m.get_value("NODE", n_ext, "U", "Y"))
+            f = sum(float(m.get_value("NODE", n, "RF", "FY")) for n in top)  # axisymmetric: full 360°
+            curve.append((dl, abs(f)))
+        m.finish()
+        return curve
+
+    def _outputs(self, p, curve):
+        c = np.asarray(curve, float)
+        F = c[:, 1]
+        peak = int(np.argmax(F))
+        after = np.nonzero(F[peak:] < DROP * F[peak])[0]
+        reached = len(after) > 0
+        if reached:
+            c = c[: peak + after[0] + 1]
+        a0 = self._a0(p)
+        eng = [(dl / p["L0"], f / a0) for dl, f in c]
+        out = {"F_max": float(c[:, 1].max()),
+               "F_elastic": float(np.interp(self._dl_ref(p), c[:, 0], c[:, 1])),
+               "uts_sim": float(max(s for _, s in eng)),
+               "curve": [tuple(map(float, row)) for row in c], "eng_curve": eng}
+        out.update(compare_to_test(eng, self.material))
+        return out, reached
+
+    @staticmethod
+    def _converged(m) -> bool:
+        return int(m.get_value("ACTIVE", 0, "SOLU", "CNVG")) == 1
+
+    def solve(self, mapdl, p: dict, mesh_level: int) -> dict:
+        m = mapdl
+        hc, ytop = self._build(m, p, mesh_level)
+        # step 1: small elastic step (the reference ΔL lies inside it)
+        u1 = 0.7 * self.rp / self.material.E * hc
+        u_knee = 6 * self.rp / self.material.E * hc + u1
+        u2 = max(1.5 * max(self.ag, 0.05) * hc + u1, 2 * u_knee)
+        m.slashsolu()
+        m.antype("STATIC")
+        m.nlgeom("ON")
+        m.outres("ALL", "ALL")
+        m.autots("ON")
+        m.lnsrch("ON")  # helps Newton through the force peak (neck onset)
+        m.nsel("S", "LOC", "Y", ytop)
+        m.d("ALL", "UY", u1)
+        m.allsel()
+        m.nsubst(2, 10, 1)
+        m.time(1)
+        # ANSYS prints recoverable *** ERROR *** lines while it bisects; PyMAPDL would raise on
+        # them, so let the solver finish and ask it whether it converged.
+        m.ignore_errors = True
+        try:
+            m.solve()
+            converged = self._converged(m)
+            # step 2: dense through the yield knee; step 3: on past the force peak
+            for step, (u, nsub) in enumerate(((u_knee, (20, 200, 20)), (u2, (100, 2000, 50))), start=2):
+                if not converged:
+                    break
+                m.nsel("S", "LOC", "Y", ytop)
+                m.d("ALL", "UY", u)
+                m.allsel()
+                m.nsubst(*nsub)
+                m.time(step)
+                m.solve()
+                converged = self._converged(m)
+        finally:
+            m.ignore_errors = False
+        m.finish()
+        failed = not converged
+        curve = self._post(m, p, ytop)
+        out, reached = self._outputs(p, curve)
+        if failed and not reached:
+            raise ConvergenceError("Çözüm yakınsamadı; eğrinin çözülebilen kısmı kaydedildi.", out)
+        return out
+
+
+def make_tensile(material: Material) -> TensileTemplate:
+    return TensileTemplate(material)

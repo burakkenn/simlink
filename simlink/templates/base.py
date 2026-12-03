@@ -21,6 +21,7 @@ class Template(Protocol):
     params: list[ParamSpec]
     main_output: str
     tolerance: float
+    # optional: `reference_output` names the output compared to reference(); defaults to main_output
 
     def validate(self, p: dict) -> str | None: ...
 
