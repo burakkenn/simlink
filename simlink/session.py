@@ -13,7 +13,7 @@ class MapdlUnavailable(RuntimeError):
 def start_mapdl(timeout: float = 120.0, launcher=launch_mapdl):
     """Launch a local MAPDL over gRPC. Any failure becomes MapdlUnavailable."""
     try:
-        return launcher(exec_file=EXEC_FILE, additional_switches="-smp", start_timeout=timeout,
+        return launcher(exec_file=EXEC_FILE, additional_switches="-smp", timeout=timeout,
                         cleanup_on_exit=True, loglevel="ERROR")
     except Exception as exc:  # noqa: BLE001 — PyMAPDL raises many types for license/start problems
         raise MapdlUnavailable(

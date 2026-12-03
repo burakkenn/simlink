@@ -24,7 +24,7 @@ def test_launcher_gets_timeout_and_cleanup():
         return "mapdl"
 
     assert start_mapdl(timeout=7, launcher=launcher) == "mapdl"
-    assert seen["start_timeout"] == 7 and seen["cleanup_on_exit"] is True
+    assert seen["timeout"] == 7 and "start_timeout" not in seen and seen["cleanup_on_exit"] is True
     assert seen["exec_file"].endswith("ANSYS261.exe")
 
 
