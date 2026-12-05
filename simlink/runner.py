@@ -116,7 +116,10 @@ def _close(mapdl) -> None:
 
 
 def run_study(template, cases: list[dict], mapdl_factory=start_mapdl,
-              progress=lambda i, n: None, out_root: Path | None = None):
+              progress=lambda i, n: None, out_root: Path | None = None,
+              on_update=lambda results, folder: None):
+    """on_update(results, folder): called once the folder exists and after every case; anything
+    it raises interrupts the study like a stop (finished cases kept, the rest marked)."""
     n = len(cases)
     reasons = [template.validate(p) for p in cases]
     # Start ANSYS only if something needs solving; a start failure propagates before any file is written.
@@ -124,6 +127,7 @@ def run_study(template, cases: list[dict], mapdl_factory=start_mapdl,
     results: list[CaseResult] = []
     try:
         folder = _make_folder(Path(out_root) if out_root else default_out_root(), template.key)
+        on_update(results, folder)
         dead = False
         for i, (p, reason) in enumerate(zip(cases, reasons), start=1):
             if reason is not None:
@@ -141,8 +145,9 @@ def run_study(template, cases: list[dict], mapdl_factory=start_mapdl,
                         results.append(CaseResult(p, "hata", message=f"{type(exc).__name__}: {exc}"))
             _write(folder, template, cases, results)
             progress(i, n)
+            on_update(results, folder)
     except BaseException:
-        # stopped from outside (Streamlit rerun/Stop, Ctrl+C): keep finished cases, mark the rest
+        # stopped from outside (Stop button via on_update, Ctrl+C): keep finished cases, mark the rest
         if "folder" in locals():
             results += [CaseResult(p, "hata", message=STOPPED_MSG) for p in cases[len(results):]]
             _write(folder, template, cases, results)

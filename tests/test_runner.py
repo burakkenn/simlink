@@ -199,3 +199,47 @@ def test_mapdl_log_and_extra_inputs_saved(tmp_path):
     _, folder = run_study(T(), [{"x": 1.0}], mapdl_factory=lambda: m, out_root=tmp_path / "o")
     assert "WARNING" in (folder / "mapdl.log").read_text(encoding="utf-8")
     assert json.loads((folder / "inputs.json").read_text(encoding="utf-8"))["material"] == {"E": 1.0}
+
+
+class Stop(Exception):
+    pass
+
+
+def test_on_update_called_after_folder_and_each_case(tmp_path):
+    seen = []
+    res, folder, _ = _run(FakeTemplate(), [1.0, 2.0, 3.0], tmp_path,
+                          on_update=lambda r, f: seen.append((len(r), f)))
+    assert seen == [(0, folder), (1, folder), (2, folder), (3, folder)]
+
+
+def test_on_update_raise_stops_and_marks_rest(tmp_path):
+    from simlink.runner import STOPPED_MSG
+
+    def hook(results, folder):
+        if len(results) == 1:
+            raise Stop()
+
+    m = FakeMapdl()
+    with pytest.raises(Stop):
+        run_study(FakeTemplate(), [{"x": x} for x in (1.0, 2.0, 3.0)], mapdl_factory=lambda: m,
+                  out_root=tmp_path, on_update=hook)
+    folder = next(tmp_path.iterdir())
+    df = pd.read_csv(folder / "results.csv")
+    assert list(df["durum"]) == ["tamam", "hata", "hata"]
+    assert list(df["mesaj"])[1:] == [STOPPED_MSG, STOPPED_MSG]
+    assert m.exited
+
+
+def test_on_update_raise_before_first_case(tmp_path):
+    from simlink.runner import STOPPED_MSG
+
+    def hook(results, folder):
+        raise Stop()
+
+    t, m = FakeTemplate(), FakeMapdl()
+    with pytest.raises(Stop):
+        run_study(t, [{"x": x} for x in (1.0, 2.0, 3.0)], mapdl_factory=lambda: m,
+                  out_root=tmp_path, on_update=hook)
+    df = pd.read_csv(next(tmp_path.iterdir()) / "results.csv")
+    assert list(df["mesaj"]) == [STOPPED_MSG] * 3
+    assert t.calls == [] and m.exited
