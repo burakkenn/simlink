@@ -5,19 +5,24 @@ import os
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from simlink import materials
 from simlink.templates.plate import PLATE
 from simlink.templates.tensile import TensileTemplate
 
 from . import settings as settings_mod
+from . import store
+from .serialize import material_json
 
 REPO = Path(__file__).resolve().parent.parent
+MF_SAMPLE = REPO.parent / "materialfit" / "samples" / "ornek_celik.csv"
+SAMPLE_DEFAULTS = {"A0": 78.5, "L0": 50}
 
 
 class ApiError(Exception):
@@ -30,6 +35,44 @@ class ApiError(Exception):
 
 class SettingsBody(BaseModel):
     theme: Literal["light", "dark"]
+
+
+class MaterialIn(BaseModel):
+    source: Literal["test", "csv"]
+    file_id: str
+    mode: Literal["stress_strain", "force_extension"] | None = None
+    x_col: str | None = None
+    y_col: str | None = None
+    A0: float | None = None
+    L0: float | None = None
+    E: float | None = None
+    nu: float = 0.3
+
+
+def describe(path: Path, is_sample: bool) -> dict:
+    from materialfit.io import guess_columns
+    try:
+        cols = materials.read_columns(path)
+    except ValueError as exc:
+        raise ApiError(str(exc), "file") from exc
+    xi, yi = guess_columns(cols)
+    return {"file_id": store.put(path), "name": path.name, "columns": cols, "guess": [xi, yi],
+            "is_sample": is_sample, "defaults": dict(SAMPLE_DEFAULTS) if is_sample else {"A0": None, "L0": None}}
+
+
+def build_material(body: MaterialIn):
+    try:
+        path = store.get(body.file_id)
+        if body.source == "test":
+            if not (body.mode and body.x_col and body.y_col):
+                raise ValueError("Veri türünü ve sütunları seç.")
+            return materials.material_from_test(path, body.mode, body.x_col, body.y_col, nu=body.nu,
+                                                A0=body.A0, L0=body.L0)
+        if body.E is None:
+            raise ValueError("E değerini gir.")
+        return materials.material_from_csv(path, E=body.E, nu=body.nu)
+    except ValueError as exc:
+        raise ApiError(str(exc), "material") from exc
 
 
 class SpaStaticFiles(StaticFiles):
@@ -62,6 +105,8 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
     spath = Path(settings_path) if settings_path is not None else settings_mod.default_path()
     app.state.mapdl_factory = mapdl_factory
     app.state.out_root = out_root
+    app.state.material = None
+    uploads = spath.parent / "uploads"
 
     @app.exception_handler(ApiError)
     async def _api_error(_: Request, exc: ApiError):
@@ -97,6 +142,24 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
     @app.get("/api/templates")
     def templates():
         return [template_json(PLATE), template_json(TensileTemplate)]
+
+    @app.post("/api/material/load")
+    async def material_load(file: UploadFile = File(...)):
+        uploads.mkdir(parents=True, exist_ok=True)
+        path = uploads / Path(file.filename or "dosya.csv").name
+        path.write_bytes(await file.read())
+        return describe(path, False)
+
+    @app.post("/api/material/sample")
+    def material_sample():
+        if not MF_SAMPLE.exists():
+            raise ApiError("MaterialFit örnek verisi bulunamadı.", "file")
+        return describe(MF_SAMPLE, True)
+
+    @app.post("/api/material")
+    def material(body: MaterialIn):
+        app.state.material = build_material(body)
+        return material_json(app.state.material)
 
     # ---- static front end: mounted last so the catch-all never shadows an API route
     if dist.exists():
