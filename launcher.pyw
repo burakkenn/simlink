@@ -1,6 +1,6 @@
 """SimLink'i kendi penceresinde açar (konsol penceresi yok).
 
-1. Streamlit sunucusunu arka planda, görünmez başlatır.
+1. SimLink sunucusunu (FastAPI) arka planda, görünmez başlatır.
 2. Hazır olunca Edge'i "uygulama modu"nda açar (sekme ve adres çubuğu yok).
 3. Pencere kapanınca sunucuyu ve bu pencerenin açtığı ANSYS'i de kapatır.
 """
@@ -50,12 +50,17 @@ def wait_ready(url: str, server: subprocess.Popen, timeout: float = 60.0) -> boo
         if server.poll() is not None:
             return False
         try:
-            with urllib.request.urlopen(url + "/_stcore/health", timeout=2) as r:
+            with urllib.request.urlopen(url + "/api/health", timeout=2) as r:
                 if r.status == 200:
                     return True
         except OSError:
             time.sleep(0.4)
     return False
+
+
+def server_cmd(python: Path, port: int) -> list[str]:
+    """FastAPI server; 127.0.0.1 only, never the local network."""
+    return [str(python), "-m", "uvicorn", "webapi.main:app", "--host", "127.0.0.1", "--port", str(port)]
 
 
 def message(text: str) -> None:
@@ -71,10 +76,7 @@ def main() -> None:
     pid_file = DATA / f"mapdl-{port}.pids"  # ANSYS processes started by this window's server
     env = dict(os.environ, SIMLINK_PID_FILE=str(pid_file))
     server = subprocess.Popen(
-        [str(python), "-m", "streamlit", "run", str(ROOT / "app.py"),
-         "--server.headless", "true", "--server.port", str(port),
-         "--server.address", "127.0.0.1",  # only this PC, not the local network
-         "--browser.gatherUsageStats", "false"],
+        server_cmd(python, port),
         cwd=ROOT, creationflags=NO_WINDOW, env=env,
         stdout=open(DATA / "server.log", "w", encoding="utf-8"), stderr=subprocess.STDOUT,
     )

@@ -3,8 +3,7 @@ numpy
 scipy
 pandas
 openpyxl
-plotly
-streamlit
+psutil
 pytest
 fastapi
 uvicorn

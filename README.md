@@ -28,9 +28,25 @@ py -3.14 -m venv .venv
 
 ## Açmak
 
-Masaüstündeki **SimLink** kısayolu kendi penceresinde açar. Pencereyi kapatınca arkadaki
+Masaüstündeki **SimLink** kısayolu kendi penceresinde açar. Arayüz MaterialFit'le aynı
+tasarım dilini kullanır (renkler, kartlar, açık/koyu tema). Pencereyi kapatınca arkadaki
 sunucu kapanır. Çözüm yarıdayken kapattıysan o pencerenin başlattığı ANSYS de kapatılır.
 Konsolla açmak istersen `SimLink.bat` dosyasını kullan.
+
+## Çözüm sırasında
+
+Çöz'e basınca çözüm sunucuda arka planda koşar; sayfada bir şeye dokunmak onu kesmez.
+Üst şerit ne olduğunu söyler:
+
+| Şerit | Anlamı |
+|---|---|
+| Boşta · çözümde İTÜ VPN gerekir | Çalışan bir çözüm yok. ANSYS'in açılıp açılmadığı ancak Çöz'e basınca anlaşılır. |
+| ANSYS açılıyor… | Lisans alınıyor (VPN kapalıysa burada hata verir). |
+| Çözülüyor · 3/10 | 3 durum bitti. Bitenler tabloda ve grafikte hemen görünür. |
+| Durduruluyor… (bu durum bitince) | Durdur'a bastın. O an çözülen durum biter, sonra durur. |
+| Bitti / Durduruldu / Hata | Sonuçlar klasöre yazıldı. Durdurulanda çözülmeyen durumlar "hata: Çalışma yarıda kesildi" olur. |
+
+Aynı anda tek çözüm koşar. Çözüm sürerken öbür şablona geçip girdilerine bakabilirsin.
 
 ## Şablonlar
 
@@ -75,7 +91,10 @@ adım kendin çözüp SimLink'le karşılaştırman için.
 ## Testler
 
 ```powershell
-.venv\Scripts\pytest
+.venv\Scripts\pytest -q                # Python: çekirdek + sunucu
+npm --prefix web test                    # arayüz birim testleri
+npm --prefix web run build               # önce derle
+npm --prefix web run e2e                 # uçtan uca (Edge, sahte ANSYS: VPN gerekmez)
 ```
 
 ANSYS gerektirmeyen testler her zaman çalışır; ANSYS testleri atlanır. Gerçek ANSYS
@@ -84,6 +103,27 @@ testleri için VPN açıkken:
 ```powershell
 $env:SIMLINK_MAPDL = "1"; .venv\Scripts\pytest -m mapdl
 ```
+
+## Geliştirici notu
+
+Arayüz: Svelte 5 (`web/`), sunucu: FastAPI (`webapi/`). Sunucu derlenmiş `web/dist/`
+klasörünü sunar; bu klasör repoda tutulur, kısayol için Node gerekmez. Paket adı `server`
+değil `webapi`: MaterialFit'in klasörü Python yolunda olduğu için onun `server` paketiyle
+çakışırdı.
+
+```powershell
+npm --prefix web install
+```
+
+Geliştirme (iki terminal; sahte ANSYS ile):
+
+```powershell
+$env:SIMLINK_FAKE_MAPDL = "1"; .venv\Scripts\python -m uvicorn webapi.main:app --port 8651
+npm --prefix web run dev
+```
+
+Arayüz değişince `npm --prefix web run build` ile `web/dist/` yeniden üretilip commit'lenir.
+`SIMLINK_FAKE_MAPDL=1` sadece test içindir: ANSYS yerine el formülüne yakın sayılar üretir.
 
 ## Klasör yapısı
 
@@ -96,7 +136,10 @@ simlink/
   materials.py    MaterialFit köprüsü
   cleanup.py      yarım kalan ANSYS süreçlerini kapatır
   templates/      plate.py, tensile.py
-app.py            arayüz (Streamlit)
+webapi/           sunucu (FastAPI): şablonlar, malzeme, arka plan çözüm işi
+  jobs.py         tek çözüm işi: ilerleme, durdurma
+  fake.py         testler için sahte ANSYS
+web/              arayüz (Svelte 5, MaterialFit tasarımı); dist/ derlenmiş hali
 launcher.pyw      masaüstü penceresi
 ```
 
