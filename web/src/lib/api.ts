@@ -1,0 +1,78 @@
+export interface ErrorField { message: string; field: string }
+
+export class ApiError extends Error {
+  field: string;
+  status: number;
+  constructor(message: string, field = 'genel', status = 0) {
+    super(message);
+    this.name = 'ApiError';
+    this.field = field;
+    this.status = status;
+  }
+}
+
+export interface ParamSpec { name: string; label: string; unit: string; default: number; min: number; max: number }
+export interface TemplateInfo { key: 'plate' | 'tensile'; title: string; explanation_md: string; main_output: string; params: ParamSpec[] }
+export type Mode = 'stress_strain' | 'force_extension';
+
+export interface LoadInfo {
+  file_id: string; name: string; columns: string[]; guess: [number, number]; is_sample: boolean;
+  defaults: { A0: number | null; L0: number | null };
+}
+export interface MaterialReq {
+  source: 'test' | 'csv'; file_id: string; mode?: Mode; x_col?: string; y_col?: string;
+  A0?: number | null; L0?: number | null; E?: number | null; nu: number;
+}
+export interface MaterialInfo { E: number; nu: number; yield_stress: number; source: string; test_curve: [number, number][] | null }
+
+export type Sweep = Record<string, [number, number, number]>;
+export interface StudyReq { template: string; base: Record<string, number>; sweep: Sweep }
+export interface CaseCount { n: number; n_invalid: number; first_reason: string | null }
+
+export type Status = 'tamam' | 'geçersiz' | 'hata' | 'yakınsamadı';
+export interface CaseRow {
+  params: Record<string, number>; status: Status; outputs: Record<string, any>;
+  reference: number | null; ref_error_pct: number | null; mesh_change_pct: number | null;
+  flags: string[]; message: string;
+}
+export type JobState = 'boşta' | 'ANSYS açılıyor' | 'çözülüyor' | 'bitti' | 'durduruldu' | 'hata';
+export const BUSY_STATES: JobState[] = ['ANSYS açılıyor', 'çözülüyor'];
+export interface JobStatus {
+  state: JobState; i: number; n: number; rows: CaseRow[]; folder: string | null;
+  error: string | null; template: string | null; stopping: boolean;
+}
+
+async function call<T>(url: string, init?: RequestInit): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(url, init);
+  } catch {
+    throw new ApiError('Sunucuya ulaşılamadı. SimLink penceresini kapatıp yeniden aç.');
+  }
+  if (!r.ok) {
+    let msg = `Sunucu hatası (${r.status}).`, field = 'genel';
+    try {
+      const e = (await r.json()).error;
+      if (e) { msg = e.message; field = e.field; }
+    } catch { /* gövde JSON değil */ }
+    throw new ApiError(msg, field, r.status);
+  }
+  return r.json() as Promise<T>;
+}
+
+const post = <T>(url: string, body?: unknown) =>
+  call<T>(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
+
+export const templates = () => call<TemplateInfo[]>('/api/templates');
+export function loadFile(file: File): Promise<LoadInfo> {
+  const fd = new FormData();
+  fd.append('file', file);
+  return call<LoadInfo>('/api/material/load', { method: 'POST', body: fd });
+}
+export const loadSample = () => post<LoadInfo>('/api/material/sample');
+export const setMaterial = (req: MaterialReq) => post<MaterialInfo>('/api/material', req);
+export const countCases = (req: StudyReq) => post<CaseCount>('/api/cases', req);
+export const startRun = (req: StudyReq) => post<JobStatus>('/api/run', req);
+export const runStatus = () => call<JobStatus>('/api/run');
+export const stopRun = () => post<{ ok: boolean }>('/api/run/stop');
+export const CSV_URL = '/api/run/csv';
