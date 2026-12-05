@@ -1,0 +1,81 @@
+<script lang="ts">
+  import Icon from './Icon.svelte';
+  import { app } from '../lib/store.svelte';
+  import { CSV_URL } from '../lib/api';
+  import { fmt } from '../lib/format';
+
+  let { rows }: { rows: import('../lib/api').CaseRow[] } = $props();
+
+  const job = $derived(app.job);
+  const mine = $derived(!!job && job.template === app.templateKey);
+  const otherBusy = $derived(app.busy && !mine);
+  const needMaterial = $derived(app.templateKey === 'tensile' && !app.material);
+  const n = $derived(app.templateKey === 'plate' ? app.count?.n ?? 1 : 1);
+  const pct = $derived(job && job.n ? Math.round((job.i / job.n) * 100) : 0);
+  const nOk = $derived(rows.filter((r) => r.status === 'tamam').length);
+  const nWarn = $derived(rows.filter((r) => r.flags.length > 0).length);
+  const single = $derived(rows.length === 1 && rows[0].status !== 'hata' && rows[0].status !== 'geçersiz' ? rows[0] : null);
+  const main = $derived(app.template?.main_output ?? '');
+  const runErr = $derived(app.error && ['run', 'genel'].includes(app.error.field) ? app.error.message : null);
+  const final = $derived(mine && job && ['bitti', 'durduruldu'].includes(job.state));
+</script>
+
+<section class="card pad">
+  <h2>Çözüm</h2>
+  {#if app.busy}
+    <button class="stop" disabled={job?.stopping} onclick={() => app.stop()}><Icon name="stop" size={16} /> Durdur</button>
+    <div class="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+      <span style:width={`${job?.state === 'ANSYS açılıyor' ? 4 : Math.max(pct, 4)}%`}></span>
+    </div>
+    <p class="small mono">{job?.i ?? 0}/{job?.n ?? 0} durum</p>
+    {#if job?.stopping}<p class="small">Durduruluyor… (bu durum bitince)</p>{/if}
+    {#if otherBusy}<p class="small">{job?.template === 'plate' ? 'Delikli plaka' : 'Çekme numunesi'} çözümü sürüyor.</p>{/if}
+  {:else}
+    <button class="primary go" disabled={needMaterial} onclick={() => app.runStudy()}>
+      <Icon name="play" size={16} /> Çöz{n > 1 ? ` (${n} durum)` : ''}
+    </button>
+    {#if needMaterial}<p class="small">Önce malzemeyi yükle.</p>{/if}
+    <p class="small">ANSYS lisansı için <b>İTÜ VPN açık olmalı.</b></p>
+  {/if}
+
+  {#if runErr}<p class="err" role="alert">{runErr}</p>{/if}
+  {#if mine && job?.state === 'hata' && job.error}<p class="err" role="alert">{job.error}</p>{/if}
+
+  {#if mine && rows.length}
+    <div class="sum">
+      <div><span class="big mono">{nOk}/{rows.length}</span><span class="lbl">durum tamam</span></div>
+      <div><span class="big mono" class:warn={nWarn > 0}>{nWarn}</span><span class="lbl">uyarılı</span></div>
+    </div>
+    {#if single && single.outputs[main] != null}
+      <p class="main"><span class="lbl">{main}</span> <span class="mono">{fmt(single.outputs[main])}</span></p>
+    {/if}
+    {#if job?.state === 'durduruldu'}<p class="small">Çalışma durduruldu; çözülenler kaydedildi.</p>{/if}
+  {/if}
+  {#if final && job?.folder}
+    <p class="folder"><Icon name="folder" size={16} /><span class="mono">{job.folder}</span></p>
+    <a class="dl" href={CSV_URL} download="results.csv"><Icon name="download" size={16} /> Sonuç tablosunu indir (CSV)</a>
+  {/if}
+</section>
+
+<style>
+  .pad { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+  h2 { margin: 0; font-size: 15px; }
+  button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .go { padding: 10px 16px; font-weight: 600; }
+  .stop { padding: 10px 16px; }
+  .bar { height: 6px; border-radius: 3px; background: var(--field); overflow: hidden; }
+  .bar span { display: block; height: 100%; background: var(--accent); transition: width 300ms; }
+  .small { margin: 0; font-size: 12px; color: var(--muted); }
+  .small b { color: var(--ink); }
+  .err { margin: 0; font-size: 13px; color: var(--bad); }
+  .sum { display: flex; gap: 22px; border-top: 1px solid var(--line); padding-top: 10px; }
+  .sum div { display: flex; flex-direction: column; }
+  .big { font-size: 22px; font-weight: 500; }
+  .big.warn { color: var(--warn); }
+  .lbl { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
+  .main { margin: 0; display: flex; align-items: baseline; gap: 8px; }
+  .main .mono { font-size: 18px; }
+  .folder { margin: 0; display: flex; gap: 6px; font-size: 11px; color: var(--muted); }
+  .folder .mono { word-break: break-all; }
+  .dl { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-ink); font-weight: 600; text-decoration: none; font-size: 13px; }
+</style>

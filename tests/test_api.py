@@ -152,3 +152,13 @@ def test_run_409_while_running(fake_client, monkeypatch):
 def test_csv_before_any_run_404(fake_client):
     r = fake_client.get("/api/run/csv")
     assert r.status_code == 404 and r.json()["error"]["field"] == "run"
+
+
+def test_out_root_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("SIMLINK_FAKE_MAPDL", "1")
+    monkeypatch.setenv("SIMLINK_FAKE_DELAY", "0")
+    monkeypatch.setenv("SIMLINK_OUT_ROOT", str(tmp_path / "e2e-runs"))
+    c = TestClient(create_app(dist_dir=tmp_path / "nodist", settings_path=tmp_path / "s.json"))
+    c.post("/api/run", json={"template": "plate", "base": PLATE_BASE, "sweep": {}})
+    s = wait_done(c)
+    assert s["folder"].startswith(str(tmp_path / "e2e-runs"))

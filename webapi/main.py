@@ -112,7 +112,8 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
     dist = Path(dist_dir) if dist_dir is not None else REPO / "web" / "dist"
     spath = Path(settings_path) if settings_path is not None else settings_mod.default_path()
     app.state.mapdl_factory = mapdl_factory
-    app.state.out_root = out_root
+    env_root = os.environ.get("SIMLINK_OUT_ROOT")  # tests / e2e: never write into Belgeler
+    app.state.out_root = out_root if out_root is not None else (Path(env_root) if env_root else None)
     app.state.material = None
     app.state.job = jobs.Job()
     if mapdl_factory is None:

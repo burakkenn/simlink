@@ -1,0 +1,40 @@
+<script lang="ts">
+  import ThemeToggle from './ThemeToggle.svelte';
+  import { app } from '../lib/store.svelte';
+  import { jobText } from '../lib/view';
+  import type { Theme } from '../lib/theme';
+
+  let { theme = $bindable('light') }: { theme: Theme } = $props();
+  const state = $derived(app.job?.state ?? 'boşta');
+</script>
+
+<header class="strip card">
+  <h1>SimLink</h1>
+  <div class="seg" role="group" aria-label="Analiz">
+    {#each app.templates as t}
+      <button class:on={app.templateKey === t.key} onclick={() => app.selectTemplate(t.key)}>
+        {t.key === 'plate' ? 'Delikli plaka' : 'Çekme numunesi'}
+      </button>
+    {/each}
+  </div>
+  <span class="spacer"></span>
+  <span class="status" class:busy={app.busy} class:bad={state === 'hata'} aria-live="polite">
+    <span class="dot"></span>{jobText(app.job, app.templateKey)}
+  </span>
+  <ThemeToggle bind:theme />
+</header>
+
+<style>
+  .strip { padding: 12px 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+  h1 { margin: 0 8px 0 0; font-size: 18px; }
+  .seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--field); }
+  .seg button { background: transparent; padding: 5px 14px; }
+  .seg button.on { background: var(--tab-active); color: var(--tab-active-ink); }
+  .spacer { flex: 1; }
+  .status { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
+  .busy { color: var(--ink); }
+  .busy .dot { background: var(--accent); animation: pulse 1s ease-in-out infinite; }
+  .bad .dot { background: var(--bad); }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+</style>

@@ -32,6 +32,16 @@ describe('AppState', () => {
     expect(plate().base).toEqual({ d: 10 });
   });
 
+  it('keeps each template sweep when switching back and forth', () => {
+    const s = plate();
+    s.templates = [...s.templates, { key: 'tensile', title: 'Çekme', explanation_md: '', main_output: 'F_max', params: [] }];
+    s.toggleSweep('d');
+    s.selectTemplate('tensile');
+    expect(s.sweep).toEqual({});
+    s.selectTemplate('plate');
+    expect(s.sweep).toEqual({ d: [5, 20, 5] });
+  });
+
   it('runStudy polls until a final state, then stops polling', async () => {
     const s = plate();
     m(api.startRun).mockResolvedValue(st('ANSYS açılıyor'));

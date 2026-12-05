@@ -1,7 +1,7 @@
 <script lang="ts">
   type Name =
     | 'upload' | 'file' | 'flask' | 'chart' | 'download' | 'copy' | 'table' | 'warn'
-    | 'info' | 'check' | 'undo' | 'redo' | 'moon' | 'sun' | 'reset' | 'expand' | 'layers';
+    | 'info' | 'check' | 'undo' | 'redo' | 'moon' | 'sun' | 'reset' | 'expand' | 'layers' | 'play' | 'stop' | 'folder';
 
   const paths: Record<Name, string[]> = {
     upload: ['M12 15V4', 'm7 9 5-5 5 5', 'M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3'],
@@ -21,6 +21,9 @@
     sun: ['M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z', 'M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4'],
     reset: ['M3 12a9 9 0 1 0 3-6.7L3 8', 'M3 3v5h5'],
     layers: ['m12 3 9 5-9 5-9-5z', 'm3 12.5 9 5 9-5', 'm3 17 9 5 9-5'],
+    play: ['M7 5v14l11-7z'],
+    stop: ['M7 7h10v10H7z'],
+    folder: ['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
     expand: ['M14 4h6v6', 'M10 20H4v-6', 'M20 4l-7 7', 'M4 20l7-7'],
   };
 

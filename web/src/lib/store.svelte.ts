@@ -20,7 +20,8 @@ export class AppState {
   templateKey = $state<'plate' | 'tensile'>('plate');
   /** per template, so switching back keeps what was typed */
   bases = $state<Record<string, Record<string, number>>>({});
-  sweep = $state<Sweep>({});
+  /** per template too; only the plate template sweeps today */
+  sweeps = $state<Record<string, Sweep>>({});
   count = $state<CaseCount | null>(null);
 
   file = $state<LoadInfo | null>(null);
@@ -36,6 +37,8 @@ export class AppState {
 
   get template(): TemplateInfo | undefined { return this.templates.find((t) => t.key === this.templateKey); }
   get base(): Record<string, number> { return this.bases[this.templateKey] ?? {}; }
+  get sweep(): Sweep { return this.sweeps[this.templateKey] ?? {}; }
+  set sweep(s: Sweep) { this.sweeps[this.templateKey] = s; }
   get busy(): boolean { return !!this.job && api.BUSY_STATES.includes(this.job.state); }
 
   async init() {
@@ -52,7 +55,6 @@ export class AppState {
     this.templateKey = key;
     const t = this.template;
     if (t && !this.bases[key]) this.bases[key] = Object.fromEntries(t.params.map((p) => [p.name, p.default]));
-    this.sweep = {};
     this.error = null;
     this.scheduleCount();
   }

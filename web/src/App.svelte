@@ -1,0 +1,45 @@
+<script lang="ts">
+  import TopStrip from './components/TopStrip.svelte';
+  import MaterialCard from './components/MaterialCard.svelte';
+  import ParamsCard from './components/ParamsCard.svelte';
+  import SweepCard from './components/SweepCard.svelte';
+  import RunCard from './components/RunCard.svelte';
+  import ChartPanel from './components/ChartPanel.svelte';
+  import ResultsTable from './components/ResultsTable.svelte';
+  import { app } from './lib/store.svelte';
+  import { loadTheme, type Theme } from './lib/theme';
+  import { solved } from './lib/view';
+
+  let theme: Theme = $state('light');
+  loadTheme().then((t) => (theme = t));
+  void app.init();
+
+  const rows = $derived(app.job && app.job.template === app.templateKey ? app.job.rows : []);
+  const general = $derived(app.error?.field === 'genel' && !app.busy ? app.error.message : null);
+</script>
+
+<main>
+  <TopStrip bind:theme />
+  <div class="body">
+    <div class="left">
+      {#if app.templateKey === 'tensile'}<MaterialCard />{/if}
+      <ParamsCard />
+      {#if app.templateKey === 'plate'}<SweepCard />{/if}
+      {#if solved(rows).length}<ChartPanel {rows} />{/if}
+      {#if rows.length}<ResultsTable {rows} />{/if}
+    </div>
+    <aside class="right">
+      <RunCard {rows} />
+      {#if general}<p class="general" role="alert">{general}</p>{/if}
+    </aside>
+  </div>
+</main>
+
+<style>
+  main { max-width: 1280px; margin: 0 auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; }
+  .body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+  .left, .right { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .right { position: sticky; top: 16px; }
+  .general { margin: 0; font-size: 12px; color: var(--bad); }
+  @media (max-width: 1099px) { .body { grid-template-columns: minmax(0, 1fr); } .right { position: static; } }
+</style>

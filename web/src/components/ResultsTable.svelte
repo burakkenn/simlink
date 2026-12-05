@@ -1,0 +1,61 @@
+<script lang="ts">
+  import type { CaseRow } from '../lib/api';
+  import { fmt } from '../lib/format';
+
+  let { rows }: { rows: CaseRow[] } = $props();
+
+  const paramCols = $derived(rows.length ? Object.keys(rows[0].params) : []);
+  const outCols = $derived.by(() => {
+    const s = new Set<string>();
+    for (const r of rows) for (const [k, v] of Object.entries(r.outputs)) if (!Array.isArray(v)) s.add(k);
+    return [...s];
+  });
+  const KIND: Record<string, string> = { tamam: 'ok', 'geçersiz': 'off', hata: 'bad', 'yakınsamadı': 'warn' };
+</script>
+
+<section class="card">
+  <h2>Sonuçlar</h2>
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>durum</th><th>uyarılar</th>
+          {#each paramCols as c}<th class="num">{c}</th>{/each}
+          {#each outCols as c}<th class="num">{c}</th>{/each}
+          <th class="num">referans</th><th class="num">ref. sapma %</th><th class="num">ağ değişimi %</th><th>mesaj</th>
+        </tr>
+      </thead>
+      <tbody>
+        {#each rows as r, i (i)}
+          <tr>
+            <td><span class="st {KIND[r.status]}">{r.status}</span></td>
+            <td>{#each r.flags as f}<span class="st warn">{f}</span>{/each}</td>
+            {#each paramCols as c}<td class="num mono">{fmt(r.params[c])}</td>{/each}
+            {#each outCols as c}<td class="num mono">{fmt(r.outputs[c])}</td>{/each}
+            <td class="num mono">{fmt(r.reference)}</td>
+            <td class="num mono">{fmt(r.ref_error_pct)}</td>
+            <td class="num mono">{fmt(r.mesh_change_pct)}</td>
+            <td class="msg">{r.message}</td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<style>
+  h2 { margin: 0; padding: 16px 18px 8px; font-size: 15px; }
+  .scroll { overflow-x: auto; padding: 0 8px 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th { text-align: left; font-size: 11px; font-weight: 600; color: var(--muted); padding: 6px 10px; white-space: nowrap;
+    border-bottom: 1px solid var(--line); }
+  td { padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  .num { text-align: right; }
+  .msg { white-space: normal; min-width: 220px; color: var(--muted); font-size: 12px; }
+  .st { display: inline-block; padding: 2px 9px; margin-right: 4px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .st.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+  .st.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
+  .st.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+  .st.off { color: var(--off); background: color-mix(in srgb, var(--off) 14%, transparent); }
+</style>

@@ -13,6 +13,10 @@
   --series-1: #0f9d87;
   --series-2: #c8741f;
   --series-3: #4a5fc1;
+  --ok: #0f9d87;
+  --bad: #c94a4a;
+  --warn: #c8741f;
+  --off: #8a94a3;
   --grid: #e9edf2;
   --axis: #c3cbd5;
   --shadow-card: 0 1px 2px rgba(20, 26, 34, 0.04), 0 6px 20px rgba(20, 26, 34, 0.06);
@@ -37,6 +41,10 @@
   --series-1: #26a891;
   --series-2: #d1853a;
   --series-3: #7488e0;
+  --ok: #3fd0b5;
+  --bad: #e57373;
+  --warn: #e0954a;
+  --off: #7d8794;
   --grid: #242a33;
   --axis: #3a424e;
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
