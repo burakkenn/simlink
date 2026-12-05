@@ -25,6 +25,7 @@ from .serialize import material_json
 REPO = Path(__file__).resolve().parent.parent
 MF_SAMPLE = REPO.parent / "materialfit" / "samples" / "ornek_celik.csv"
 SAMPLE_DEFAULTS = {"A0": 78.5, "L0": 50}
+MAX_STEPS = 20  # per swept parameter, as in v1: at most 20 x 20 = 400 cases
 
 
 class ApiError(Exception):
@@ -133,6 +134,9 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
     def cases_for(body: StudyIn) -> list[dict]:
         if body.template == "tensile":
             return [dict(body.base)]
+        if any(int(n) > MAX_STEPS for _, _, n in body.sweep.values()):
+            # checked before grid(): 5000 x 5000 steps would build 25 million cases
+            raise ApiError(f"Adım sayısı en fazla {MAX_STEPS} olabilir.", "sweep")
         try:
             return grid(dict(body.base), {k: tuple(v) for k, v in body.sweep.items()})
         except ValueError as exc:
@@ -204,7 +208,10 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         t = template_for(body.template, need_material=True)
         cs = cases_for(body)
         try:
-            app.state.job.start(t, cs, mapdl_factory, app.state.out_root)
+            # the test curve of the material this run used, so a later material change can't mislabel the chart
+            m = app.state.material if body.template == "tensile" else None
+            extra = {"test_curve": material_json(m)["test_curve"] if m is not None else None}
+            app.state.job.start(t, cs, mapdl_factory, app.state.out_root, extra=extra)
         except RuntimeError as exc:
             raise ApiError(str(exc), "run", 409) from exc
         return app.state.job.status()

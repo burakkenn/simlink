@@ -40,7 +40,7 @@
       xt = 'd/W'; yt = 'Kt_net';
     } else if (ok[0]) {
       const e = ok[0].outputs.eng_curve as [number, number][];
-      const tc = app.material?.test_curve;
+      const tc = app.job?.test_curve;
       if (tc) data.push({ x: tc.map((p) => p[0]), y: tc.map((p) => p[1]), mode: 'lines', name: 'Test', line: ref, hoverinfo: 'skip' });
       data.push({ x: e.map((p) => p[0]), y: e.map((p) => p[1]), mode: 'lines', name: 'ANSYS (SimLink)',
         line: { color: c.s1, width: 2.2 }, hovertemplate: 'ε %{x:.4f}<br>σ %{y:.1f} MPa<extra></extra>' });

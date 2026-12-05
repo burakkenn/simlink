@@ -24,6 +24,7 @@ class Job:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._set(IDLE, n=0, template=None)
+        self.extra: dict = {"test_curve": None}
 
     def _set(self, state, n=None, template=None):
         self.state = state
@@ -35,12 +36,13 @@ class Job:
     def busy(self) -> bool:
         return self.state in (OPENING, SOLVING)
 
-    def start(self, template, cases: list[dict], mapdl_factory, out_root=None) -> None:
+    def start(self, template, cases: list[dict], mapdl_factory, out_root=None, extra: dict | None = None) -> None:
         with self._lock:
             if self.busy:
                 raise RuntimeError(BUSY_MSG)
             self._stop.clear()
             self._set(OPENING, n=len(cases), template=template.key)
+            self.extra = {"test_curve": None, **(extra or {})}
             self._thread = threading.Thread(target=self._run, args=(template, cases, mapdl_factory, out_root),
                                             daemon=True)
             self._thread.start()
@@ -81,4 +83,4 @@ class Job:
         with self._lock:
             return {"state": self.state, "i": self.i, "n": self.n, "rows": list(self.rows),
                     "folder": self.folder, "error": self.error, "template": self.template,
-                    "stopping": self._stop.is_set() and self.busy}
+                    "stopping": self._stop.is_set() and self.busy, **self.extra}

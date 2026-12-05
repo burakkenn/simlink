@@ -162,3 +162,28 @@ def test_out_root_env(tmp_path, monkeypatch):
     c.post("/api/run", json={"template": "plate", "base": PLATE_BASE, "sweep": {}})
     s = wait_done(c)
     assert s["folder"].startswith(str(tmp_path / "e2e-runs"))
+
+
+def test_sweep_step_cap_422(fake_client):
+    r = fake_client.post("/api/cases", json={"template": "plate", "base": PLATE_BASE,
+                                             "sweep": {"d": [5, 25, 5000], "W": [50, 60, 5000]}})
+    assert r.status_code == 422 and r.json()["error"]["field"] == "sweep"
+    assert "en fazla 20" in r.json()["error"]["message"]
+    r = fake_client.post("/api/run", json={"template": "plate", "base": PLATE_BASE, "sweep": {"d": [5, 25, 21]}})
+    assert r.status_code == 422 and fake_client.get("/api/run").json()["state"] == "boşta"
+
+
+def test_job_keeps_test_curve_of_its_own_material(fake_client):
+    info = fake_client.post("/api/material/sample").json()
+    xi, yi = info["guess"]
+    body = {"source": "test", "file_id": info["file_id"], "mode": "force_extension",
+            "x_col": info["columns"][xi], "y_col": info["columns"][yi], "A0": 78.5, "L0": 50, "nu": 0.3}
+    fake_client.post("/api/material", json=body)
+    base = {p["name"]: p["default"] for p in fake_client.get("/api/templates").json()[1]["params"]}
+    fake_client.post("/api/run", json={"template": "tensile", "base": base, "sweep": {}})
+    s = wait_done(fake_client)
+    first = s["test_curve"]
+    assert first and len(first) > 10
+    fake_client.post("/api/material", json={**body, "A0": 50.0})  # material changed after the run
+    s = fake_client.get("/api/run").json()
+    assert s["test_curve"] == first

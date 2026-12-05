@@ -40,6 +40,8 @@ export const BUSY_STATES: JobState[] = ['ANSYS açılıyor', 'çözülüyor'];
 export interface JobStatus {
   state: JobState; i: number; n: number; rows: CaseRow[]; folder: string | null;
   error: string | null; template: string | null; stopping: boolean;
+  /** test curve of the material this run used (tensile), not the one loaded now */
+  test_curve?: [number, number][] | null;
 }
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
