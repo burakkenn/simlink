@@ -187,3 +187,11 @@ def test_job_keeps_test_curve_of_its_own_material(fake_client):
     fake_client.post("/api/material", json={**body, "A0": 50.0})  # material changed after the run
     s = fake_client.get("/api/run").json()
     assert s["test_curve"] == first
+
+
+def test_same_name_upload_keeps_the_earlier_file(client):
+    from webapi import store
+    a = client.post("/api/material/load", files={"file": ("tablo.csv", b"a,b\n1,2\n", "text/csv")}).json()
+    b = client.post("/api/material/load", files={"file": ("tablo.csv", b"c,d\n3,4\n", "text/csv")}).json()
+    assert a["columns"] == ["a", "b"] and b["columns"] == ["c", "d"] and b["name"] == "tablo.csv"
+    assert store.get(a["file_id"]).read_bytes() == b"a,b\n1,2\n"

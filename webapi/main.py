@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import uuid
 from pathlib import Path
 from typing import Literal
 
@@ -180,8 +181,9 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
 
     @app.post("/api/material/load")
     async def material_load(file: UploadFile = File(...)):
-        uploads.mkdir(parents=True, exist_ok=True)
-        path = uploads / Path(file.filename or "dosya.csv").name
+        folder = uploads / uuid.uuid4().hex[:12]  # own folder: a same-named upload never overwrites
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / Path(file.filename or "dosya.csv").name
         path.write_bytes(await file.read())
         return describe(path, False)
 

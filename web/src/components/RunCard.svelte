@@ -3,6 +3,7 @@
   import { app } from '../lib/store.svelte';
   import { CSV_URL } from '../lib/api';
   import { fmt } from '../lib/format';
+  import { runCardError, stopText } from '../lib/view';
 
   let { rows }: { rows: import('../lib/api').CaseRow[] } = $props();
 
@@ -16,7 +17,7 @@
   const nWarn = $derived(rows.filter((r) => r.flags.length > 0).length);
   const single = $derived(rows.length === 1 && rows[0].status !== 'hata' && rows[0].status !== 'geçersiz' ? rows[0] : null);
   const main = $derived(app.template?.main_output ?? '');
-  const runErr = $derived(app.error && ['run', 'genel'].includes(app.error.field) ? app.error.message : null);
+  const runErr = $derived(runCardError(app.error));
   const final = $derived(mine && job && ['bitti', 'durduruldu'].includes(job.state));
 </script>
 
@@ -28,7 +29,7 @@
       <span style:width={`${job?.state === 'ANSYS açılıyor' ? 4 : Math.max(pct, 4)}%`}></span>
     </div>
     <p class="small mono">{job?.i ?? 0}/{job?.n ?? 0} durum</p>
-    {#if job?.stopping}<p class="small">Durduruluyor… (bu durum bitince)</p>{/if}
+    {#if job?.stopping}<p class="small">{stopText(job)}</p>{/if}
     {#if otherBusy}<p class="small">{job?.template === 'plate' ? 'Delikli plaka' : 'Çekme numunesi'} çözümü sürüyor.</p>{/if}
   {:else}
     <button class="primary go" disabled={needMaterial} onclick={() => app.runStudy()}>

@@ -151,6 +151,10 @@ def run_study(template, cases: list[dict], mapdl_factory=start_mapdl,
         if "folder" in locals():
             results += [CaseResult(p, "hata", message=STOPPED_MSG) for p in cases[len(results):]]
             _write(folder, template, cases, results)
+            try:  # let the caller see exactly the rows that were written
+                on_update(results, folder)
+            except BaseException:  # noqa: BLE001 — the original error is the one to raise
+                pass
         raise
     finally:
         if mapdl is not None:

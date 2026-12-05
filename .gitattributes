@@ -1,0 +1,6 @@
+# one line-ending style in the repo; Windows batch files need CRLF
+* text=auto eol=lf
+*.bat text eol=crlf
+*.jpg binary
+*.png binary
+*.woff2 binary

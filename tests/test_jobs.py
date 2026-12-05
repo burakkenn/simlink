@@ -1,4 +1,5 @@
 import threading
+from pathlib import Path
 import time
 
 import pytest
@@ -116,3 +117,26 @@ def test_second_start_while_running_raises(tmp_path):
         job.start(FakeTemplate(), cases(1.0), lambda: FakeMapdl(), tmp_path)
     t.gate.release()
     job.wait(5)
+
+
+def test_unexpected_error_mid_run_marks_the_rest_like_the_csv(tmp_path, monkeypatch):
+    from simlink import runner
+    real_write, calls = runner._write, []
+
+    def flaky_write(folder, template, cases_, results):
+        calls.append(1)
+        if len(calls) == 2:
+            raise OSError("disk dolu")
+        real_write(folder, template, cases_, results)
+
+    monkeypatch.setattr(runner, "_write", flaky_write)
+    job = Job()
+    job.start(FakeTemplate(), cases(1.0, 2.0, 3.0), lambda: FakeMapdl(), tmp_path)
+    job.wait(5)
+    s = job.status()
+    assert s["state"] == "hata" and "disk dolu" in s["error"]
+    import csv
+    with open(Path(s["folder"]) / "results.csv", encoding="utf-8-sig") as f:
+        written = [r["durum"] for r in csv.DictReader(f)]
+    assert [r["status"] for r in s["rows"]] == written and len(written) == 3
+    assert s["rows"][-1]["message"] == STOPPED_MSG

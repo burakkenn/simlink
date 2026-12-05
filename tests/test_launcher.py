@@ -21,3 +21,9 @@ def test_no_streamlit_left():
     for p in [ROOT / "launcher.pyw", ROOT / "SimLink.bat", ROOT / "requirements.txt"]:
         assert "streamlit" not in p.read_text(encoding="utf-8").lower(), p
     assert not (ROOT / "app.py").exists()
+
+
+def test_bat_opens_browser_only_after_health():
+    bat = (Path(__file__).resolve().parent.parent / "SimLink.bat").read_text(encoding="utf-8")
+    opener = next(line for line in bat.splitlines() if "127.0.0.1:8602" in line and "start" in line.lower())
+    assert "/api/health" in opener  # waits for the server, not a blind open
