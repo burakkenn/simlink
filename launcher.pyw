@@ -63,6 +63,12 @@ def server_cmd(python: Path, port: int) -> list[str]:
     return [str(python), "-m", "uvicorn", "webapi.main:app", "--host", "127.0.0.1", "--port", str(port)]
 
 
+def edge_args(edge: Path, url: str, profile: Path) -> list[str]:
+    """The SimLink window: an Edge app window, always opened maximized (not F11 full screen)."""
+    return [str(edge), f"--app={url}", f"--user-data-dir={profile}", "--start-maximized",
+            "--no-first-run", "--no-default-browser-check"]
+
+
 def message(text: str) -> None:
     import ctypes
     ctypes.windll.user32.MessageBoxW(None, text, "SimLink", 0x10)
@@ -90,11 +96,8 @@ def main() -> None:
             webbrowser.open(url)
             server.wait()
             return
-        window = subprocess.Popen([
-            str(edge), f"--app={url}", f"--user-data-dir={DATA / f'edge-profile-{port}'}",  # own profile per port: Edge
-            # would otherwise hand a 2nd window to the running copy and exit at once
-            "--window-size=1150,950", "--no-first-run", "--no-default-browser-check",
-        ])
+        # own profile per port: Edge would otherwise hand a 2nd window to the running copy and exit at once
+        window = subprocess.Popen(edge_args(edge, url, DATA / f"edge-profile-{port}"))
         window.wait()  # returns when the SimLink window is closed
     finally:
         # kill the server with its whole process tree: an ANSYS still starting up (not yet
