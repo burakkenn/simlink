@@ -1,0 +1,31 @@
+import { test, expect } from '@playwright/test';
+
+test('plate sweep solves and draws Kt against Heywood', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('Boşta · çözümde İTÜ VPN gerekir')).toBeVisible();
+  await page.getByRole('button', { name: 'Delik çapı d', exact: true }).click();
+  const boxes = page.locator('.row', { hasText: 'Delik çapı d' }).locator('input');
+  await boxes.nth(0).fill('5');
+  await boxes.nth(1).fill('25');
+  await boxes.nth(2).fill('3');
+  await page.getByRole('button', { name: 'Çöz (3 durum)' }).click();
+  await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
+  await expect(page.locator('tbody tr')).toHaveCount(3);
+  await expect(page.locator('tbody .st.ok')).toHaveCount(3);
+  await expect(page.locator('.plot .scatterlayer .trace')).toHaveCount(2);
+  const download = page.waitForEvent('download');
+  await page.getByText('Sonuç tablosunu indir (CSV)').click();
+  expect((await download).suggestedFilename()).toBe('results.csv');
+});
+
+test('tensile with sample data compares to the test curve', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Çekme numunesi' }).click();
+  await expect(page.getByRole('button', { name: 'Çöz' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Örnek veri' }).click();
+  await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
+  await page.getByRole('button', { name: 'Çöz' }).click();
+  await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await expect(page.getByText(/Test eğrisinden en büyük fark/)).toBeVisible();
+});
