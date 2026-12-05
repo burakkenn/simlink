@@ -7,15 +7,17 @@ from typing import Literal
 
 from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from simlink import materials
+from simlink import materials, session
+from simlink.sweep import grid
 from simlink.templates.plate import PLATE
-from simlink.templates.tensile import TensileTemplate
+from simlink.templates.tensile import TensileTemplate, make_tensile
 
+from . import fake, jobs
 from . import settings as settings_mod
 from . import store
 from .serialize import material_json
@@ -75,6 +77,12 @@ def build_material(body: MaterialIn):
         raise ApiError(str(exc), "material") from exc
 
 
+class StudyIn(BaseModel):
+    template: Literal["plate", "tensile"]
+    base: dict[str, float]
+    sweep: dict[str, tuple[float, float, int]] = {}
+
+
 class SpaStaticFiles(StaticFiles):
     """Serve the built front end; unknown non-API paths fall back to index.html."""
 
@@ -106,6 +114,28 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
     app.state.mapdl_factory = mapdl_factory
     app.state.out_root = out_root
     app.state.material = None
+    app.state.job = jobs.Job()
+    if mapdl_factory is None:
+        mapdl_factory = fake.fake_factory if fake.enabled() else session.start_mapdl
+
+    def template_for(key: str, need_material: bool):
+        if key == "plate":
+            t = PLATE
+        elif app.state.material is None:
+            if need_material:
+                raise ApiError("Önce malzemeyi yükle.", "material")
+            return None
+        else:
+            t = make_tensile(app.state.material)
+        return fake.FakeSolve(t) if fake.enabled() else t
+
+    def cases_for(body: StudyIn) -> list[dict]:
+        if body.template == "tensile":
+            return [dict(body.base)]
+        try:
+            return grid(dict(body.base), {k: tuple(v) for k, v in body.sweep.items()})
+        except ValueError as exc:
+            raise ApiError(str(exc), "sweep") from exc
     uploads = spath.parent / "uploads"
 
     @app.exception_handler(ApiError)
@@ -160,6 +190,40 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
     def material(body: MaterialIn):
         app.state.material = build_material(body)
         return material_json(app.state.material)
+
+    @app.post("/api/cases")
+    def cases(body: StudyIn):
+        cs = cases_for(body)
+        t = template_for(body.template, need_material=False)
+        reasons = [r for r in (t.validate(c) for c in cs) if r] if t is not None else []
+        return {"n": len(cs), "n_invalid": len(reasons), "first_reason": reasons[0] if reasons else None}
+
+    @app.post("/api/run")
+    def run(body: StudyIn):
+        t = template_for(body.template, need_material=True)
+        cs = cases_for(body)
+        try:
+            app.state.job.start(t, cs, mapdl_factory, app.state.out_root)
+        except RuntimeError as exc:
+            raise ApiError(str(exc), "run", 409) from exc
+        return app.state.job.status()
+
+    @app.get("/api/run")
+    def run_status():
+        return app.state.job.status()
+
+    @app.post("/api/run/stop")
+    def run_stop():
+        app.state.job.stop()
+        return {"ok": True}
+
+    @app.get("/api/run/csv")
+    def run_csv():
+        folder = app.state.job.status()["folder"]
+        path = Path(folder) / "results.csv" if folder else None
+        if path is None or not path.exists():
+            raise ApiError("Henüz bir sonuç tablosu yok.", "run", 404)
+        return FileResponse(path, media_type="text/csv", filename="results.csv")
 
     # ---- static front end: mounted last so the catch-all never shadows an API route
     if dist.exists():

@@ -69,3 +69,86 @@ def test_case_json_converts_tuples_and_nan():
     j = case_json(r)
     assert j["outputs"] == {"kt": None, "curve": [[0.0, 1.0], [1.0, 2.0]]}
     assert j["status"] == "tamam" and j["flags"] == ["ağ yetersiz"] and j["reference"] is None
+
+
+@pytest.fixture
+def fake_client(tmp_path, monkeypatch):
+    monkeypatch.setenv("SIMLINK_FAKE_MAPDL", "1")
+    monkeypatch.setenv("SIMLINK_FAKE_DELAY", "0")
+    app = create_app(dist_dir=tmp_path / "nodist", settings_path=tmp_path / "settings.json",
+                     out_root=tmp_path / "runs")
+    return TestClient(app)
+
+
+def wait_done(c, timeout=10):
+    import time
+    end = time.time() + timeout
+    while time.time() < end:
+        s = c.get("/api/run").json()
+        if s["state"] in ("bitti", "durduruldu", "hata"):
+            return s
+        time.sleep(0.02)
+    raise AssertionError("iş bitmedi")
+
+
+PLATE_BASE = {"W": 50, "L": 200, "t": 5, "d": 10, "F": 10000, "E": 210000, "nu": 0.3}
+
+
+def test_cases_counts_invalid(fake_client):
+    r = fake_client.post("/api/cases", json={"template": "plate", "base": PLATE_BASE,
+                                             "sweep": {"d": [10, 60, 6]}}).json()
+    assert r["n"] == 6 and r["n_invalid"] >= 1 and r["first_reason"]
+
+
+def test_cases_bad_sweep_422(fake_client):
+    r = fake_client.post("/api/cases", json={"template": "plate", "base": PLATE_BASE,
+                                             "sweep": {"d": [1, 2, 3], "W": [1, 2, 3], "t": [1, 2, 3]}})
+    assert r.status_code == 422 and r.json()["error"]["field"] == "sweep"
+
+
+def test_run_plate_fake_to_bitti_and_csv(fake_client):
+    assert fake_client.get("/api/run").json()["state"] == "boşta"
+    r = fake_client.post("/api/run", json={"template": "plate", "base": PLATE_BASE, "sweep": {"d": [5, 25, 3]}})
+    assert r.status_code == 200, r.text
+    s = wait_done(fake_client)
+    assert s["state"] == "bitti" and s["template"] == "plate"
+    assert [row["status"] for row in s["rows"]] == ["tamam"] * 3
+    kt = s["rows"][1]["outputs"]["kt_net"]
+    assert kt == pytest.approx(2 + (1 - 15 / 50) ** 3, rel=0.01)
+    csv = fake_client.get("/api/run/csv")
+    assert csv.status_code == 200 and "kt_net" in csv.text
+
+
+def test_run_tensile_without_material_422(fake_client):
+    r = fake_client.post("/api/run", json={"template": "tensile", "base": {}, "sweep": {}})
+    assert r.status_code == 422 and r.json()["error"]["field"] == "material"
+    assert r.json()["error"]["message"] == "Önce malzemeyi yükle."
+
+
+def test_run_tensile_fake_with_sample(fake_client):
+    info = fake_client.post("/api/material/sample").json()
+    xi, yi = info["guess"]
+    fake_client.post("/api/material", json={"source": "test", "file_id": info["file_id"], "mode": "force_extension",
+                                            "x_col": info["columns"][xi], "y_col": info["columns"][yi],
+                                            "A0": 78.5, "L0": 50, "nu": 0.3})
+    base = {p["name"]: p["default"] for p in fake_client.get("/api/templates").json()[1]["params"]}
+    assert fake_client.post("/api/run", json={"template": "tensile", "base": base, "sweep": {}}).status_code == 200
+    s = wait_done(fake_client)
+    assert s["state"] == "bitti", s
+    out = s["rows"][0]["outputs"]
+    assert out["max_diff_pct"] < 5 and len(out["eng_curve"]) > 10
+
+
+def test_run_409_while_running(fake_client, monkeypatch):
+    monkeypatch.setenv("SIMLINK_FAKE_DELAY", "0.2")
+    body = {"template": "plate", "base": PLATE_BASE, "sweep": {"d": [5, 25, 3]}}
+    assert fake_client.post("/api/run", json=body).status_code == 200
+    r = fake_client.post("/api/run", json=body)
+    assert r.status_code == 409 and r.json()["error"]["message"] == "Zaten bir çözüm sürüyor."
+    fake_client.post("/api/run/stop")
+    assert wait_done(fake_client)["state"] == "durduruldu"
+
+
+def test_csv_before_any_run_404(fake_client):
+    r = fake_client.get("/api/run/csv")
+    assert r.status_code == 404 and r.json()["error"]["field"] == "run"

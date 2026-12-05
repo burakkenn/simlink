@@ -1,0 +1,70 @@
+"""Test-only stand-ins for ANSYS (SIMLINK_FAKE_MAPDL=1): believable numbers, no licence, no VPN.
+
+Templates are wrapped, never patched, so the real template code is untouched.
+"""
+from __future__ import annotations
+
+import os
+import tempfile
+import time
+
+import numpy as np
+from materialfit.ansys_export import COLS
+
+from simlink.references import kt_net_heywood
+
+
+def enabled() -> bool:
+    return os.environ.get("SIMLINK_FAKE_MAPDL") == "1"
+
+
+def _delay():
+    time.sleep(float(os.environ.get("SIMLINK_FAKE_DELAY", "0.3")))
+
+
+class FakeMapdl:
+    def __init__(self):
+        self.directory = tempfile.mkdtemp(prefix="simlink-fake-")
+
+    def exit(self):
+        pass
+
+
+def fake_factory():
+    _delay()
+    return FakeMapdl()
+
+
+class FakeSolve:
+    """Delegates everything to the real template except solve()."""
+
+    def __init__(self, template):
+        self._t = template
+
+    def __getattr__(self, name):
+        return getattr(self._t, name)
+
+    def solve(self, mapdl, p, mesh_level):
+        _delay()
+        if self._t.key == "plate":
+            kt = kt_net_heywood(p["d"], p["W"]) * (1 + 0.002 * (1 - mesh_level))
+            sigma_net = p["F"] / ((p["W"] - p["d"]) * p["t"])
+            return {"sigma_max": kt * sigma_net, "sigma_net": sigma_net, "kt_net": kt,
+                    "u_end": p["F"] * p["L"] / 2 / (p["E"] * p["W"] * p["t"])}
+        return self._tensile(p)
+
+    def _tensile(self, p):
+        m = self._t.material
+        if m.eng_strain is not None:
+            e, s = np.asarray(m.eng_strain, float), np.asarray(m.eng_stress, float)
+        else:  # from the hardening table: true -> engineering
+            ep, st = m.table[COLS[0]].to_numpy(float), m.table[COLS[1]].to_numpy(float)
+            e = np.expm1(ep + st / m.E)
+            s = st / (1 + e)
+            e, s = np.r_[0.0, e], np.r_[0.0, s]
+        k = int(np.argmax(s)) + 1
+        e, s = np.r_[e[:k], e[k - 1] * 1.3], np.r_[s[:k], s[k - 1] * 0.9]  # neck: force drops
+        a0 = self._t._a0(p)
+        curve = [(float(x * p["L0"]), float(y * a0)) for x, y in zip(e, s)]
+        out, _ = self._t._outputs(p, curve)
+        return out
