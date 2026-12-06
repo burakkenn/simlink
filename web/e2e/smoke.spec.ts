@@ -74,6 +74,7 @@ test('notched: AP50 material, two notched tests, notch sizes, solve and compare'
   await files.nth(0).setInputFiles(AP50('AP50_malzeme.csv'));
   await page.locator('.field', { hasText: 'E (MPa)' }).locator('input').fill('200000');
   await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
+  await expect(page.getByText(/karşılaştırma grafiği çizilmez/)).toHaveCount(0); // the notched tab compares via its own card
   await files.nth(1).setInputFiles([AP50('AP50_r3.18_test1.csv'), AP50('AP50_r3.18_test2.csv')]);
   await expect(page.getByText('AP50_r3.18_test2.csv')).toBeVisible();
   const card = page.locator('section', { hasText: 'Karşılaştırma testi' });

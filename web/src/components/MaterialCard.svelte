@@ -39,7 +39,7 @@
   {#if test}
     <p class="hint">MaterialFit'in okuduğu ham çekme testi dosyası (CSV, TXT, Excel). Sertleşme tablosu, E ve test eğrisi buradan çıkar.</p>
   {:else}
-    <p class="hint">MaterialFit'in "Workbench CSV" çıktısı. Bu yolda test eğrisi olmadığı için karşılaştırma grafiği çizilmez.</p>
+    <p class="hint">MaterialFit'in "Workbench CSV" çıktısı.{app.templateKey === 'tensile' ? ' Bu yolda test eğrisi olmadığı için karşılaştırma grafiği çizilmez.' : ' Sertleşme tablosu buradan gelir.'}</p>
   {/if}
 
   {#if app.file}
