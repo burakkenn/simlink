@@ -6,6 +6,7 @@
   import RunCard from './components/RunCard.svelte';
   import ChartPanel from './components/ChartPanel.svelte';
   import ResultsTable from './components/ResultsTable.svelte';
+  import PicturesCard from './components/PicturesCard.svelte';
   import { app } from './lib/store.svelte';
   import { loadTheme, type Theme } from './lib/theme';
   import { solved } from './lib/view';
@@ -26,6 +27,7 @@
       <ParamsCard />
       {#if app.templateKey === 'plate'}<SweepCard />{/if}
       {#if solved(rows).length}<ChartPanel {rows} />{/if}
+      {#if rows.some((r) => Object.keys(r.pictures ?? {}).length)}<PicturesCard {rows} />{/if}
       {#if rows.length}<ResultsTable {rows} />{/if}
     </div>
     <aside class="right">

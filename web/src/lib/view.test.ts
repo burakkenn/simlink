@@ -27,3 +27,22 @@ describe('runCardError', () => {
     expect(runCardError(null)).toBeNull();
   });
 });
+
+import { pictureUrl, caseLabel, PICTURE_LABELS } from './view';
+
+const row = (params: Record<string, number>, pictures?: Record<string, string>) =>
+  ({ params, status: 'tamam', outputs: {}, reference: null, ref_error_pct: null, mesh_change_pct: null, flags: [], message: '', pictures }) as any;
+
+describe('pictures', () => {
+  it('url names the run so a new run never shows an old image', () => {
+    expect(pictureUrl('C:/runs/a b', 'case_001_vonmises.png')).toBe('/api/run/picture/case_001_vonmises.png?run=C%3A%2Fruns%2Fa%20b');
+  });
+  it('case label lists only the parameters that change', () => {
+    const rows = [row({ d: 5, W: 50 }), row({ d: 15, W: 50 })];
+    expect(caseLabel(rows, 1)).toBe('Durum 2 — d=15');
+    expect(caseLabel([row({ d: 5 })], 0)).toBe('Durum 1');
+  });
+  it('labels every kind', () => {
+    expect(Object.keys(PICTURE_LABELS).sort()).toEqual(['deform', 'plastic', 'vonmises']);
+  });
+});

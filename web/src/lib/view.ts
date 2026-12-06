@@ -1,4 +1,5 @@
 import type { CaseRow, JobStatus } from './api';
+import { fmt } from './format';
 
 /** Top-strip text for the job state. No "ready": ANSYS is only tried when Çöz is pressed. */
 export function jobText(j: JobStatus | null, templateKey?: string): string {
@@ -27,4 +28,22 @@ export const solved = (rows: CaseRow[]) => rows.filter((r) => (r.status === 'tam
 
 export function heywood(dw: number): number {
   return 2 + (1 - dw) ** 3;
+}
+
+export const PICTURE_LABELS: Record<string, string> = {
+  vonmises: 'von Mises gerilmesi',
+  plastic: 'Plastik şekil değiştirme',
+  deform: 'Yer değiştirme',
+};
+
+/** The run folder rides along so the browser never shows the previous run's image. */
+export function pictureUrl(folder: string, name: string): string {
+  return `/api/run/picture/${name}?run=${encodeURIComponent(folder)}`;
+}
+
+/** "Durum 2 — d=15": only the parameters that differ between the rows. */
+export function caseLabel(rows: CaseRow[], i: number): string {
+  const keys = Object.keys(rows[i].params).filter((k) => rows.some((r) => r.params[k] !== rows[i].params[k]));
+  const bits = keys.map((k) => `${k}=${fmt(rows[i].params[k])}`);
+  return `Durum ${i + 1}${bits.length ? ' — ' + bits.join(', ') : ''}`;
 }

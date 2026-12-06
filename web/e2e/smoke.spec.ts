@@ -16,6 +16,19 @@ test('plate sweep solves and draws Kt against Heywood', async ({ page }) => {
   const download = page.waitForEvent('download');
   await page.getByText('Sonuç tablosunu indir (CSV)').click();
   expect((await download).suggestedFilename()).toBe('results.csv');
+
+  const pics = page.locator('section', { hasText: 'Görüntüler' });
+  await pics.getByRole('combobox').selectOption({ label: 'Durum 3 — d=25' });
+  const img = pics.getByRole('img', { name: /von Mises/ });
+  await expect(img).toBeVisible();
+  await expect.poll(() => img.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBe(1400);
+  await expect(img).toHaveAttribute('src', /case_003_vonmises\.png/);
+  await pics.getByRole('button', { name: 'Yer değiştirme' }).click();
+  await expect(pics.getByRole('img', { name: /Yer değiştirme/ })).toBeVisible();
+  await pics.getByRole('img', { name: /Yer değiştirme/ }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('tensile with sample data compares to the test curve', async ({ page }) => {
@@ -28,4 +41,7 @@ test('tensile with sample data compares to the test curve', async ({ page }) => 
   await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
   await expect(page.locator('tbody tr')).toHaveCount(1);
   await expect(page.getByText(/Test eğrisinden en büyük fark/)).toBeVisible();
+  const pics = page.locator('section', { hasText: 'Görüntüler' });
+  for (const name of ['von Mises gerilmesi', 'Plastik şekil değiştirme', 'Yer değiştirme'])
+    await expect(pics.getByRole('button', { name })).toBeVisible();
 });
