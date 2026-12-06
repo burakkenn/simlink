@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('./api', async (orig) => {
   const real = await orig<typeof import('./api')>();
   return { ...real, startRun: vi.fn(), runStatus: vi.fn(), stopRun: vi.fn(), countCases: vi.fn(),
-    loadFile: vi.fn(), setMaterial: vi.fn() };
+    loadFile: vi.fn(), setMaterial: vi.fn(), setCompare: vi.fn() };
 });
 
 import * as api from './api';
@@ -184,5 +184,80 @@ describe('sources of swept boxes', () => {
     s.applyFills({ plate: { E: 200000 } }, { plate: {} });
     s.toggleSweep('E');
     expect(s.req().sources).toEqual({ E: 'tarama' });
+  });
+});
+
+describe('comparison test card (notched)', () => {
+  function three(): AppState {
+    const s = new AppState();
+    const p = (name: string, d: number) => ({ name, label: name, unit: 'mm', default: d, min: 0, max: 100 });
+    s.templates = [
+      { key: 'plate', title: 'Plaka', explanation_md: '', main_output: 'kt_net', params: [p('E', 210000)] },
+      { key: 'tensile', title: 'Çekme', explanation_md: '', main_output: 'F_max', params: [p('D', 12.5)] },
+      { key: 'notched', title: 'Çentikli çekme', explanation_md: '', main_output: 'F_max', params: [p('D', 12.7), p('r', 3.18), p('Lc', 76.2)] },
+    ];
+    s.selectTemplate('notched');
+    return s;
+  }
+  const cmp = (r: number): api.CompareInfo => ({ curves: [{ name: 'a.csv', points: [[0, 0], [1, 10]] }], pull: 1,
+    fills: { notched: { D: 12.7, r } }, missing: { notched: { Lc: 'varsayılan — testte yok' } } });
+  beforeEach(() => { m(api.setCompare).mockReset(); m(api.setMaterial).mockReset(); });
+
+  it('compare fills do not touch tensile boxes', async () => {
+    const s = three();
+    s.applyFills({ tensile: { D: 10 }, plate: { E: 200000 } }, { tensile: {}, plate: {} });
+    m(api.setCompare).mockResolvedValue(cmp(3.18));
+    await s.applyCompare();
+    expect(s.bases.tensile.D).toBe(10);
+    expect(s.origins.tensile).toEqual({ D: 'test' });
+    expect(s.bases.notched).toMatchObject({ D: 12.7, r: 3.18 });
+    expect(s.origins.notched).toEqual({ D: 'test', r: 'test' });
+    expect(s.cmpCurves).toHaveLength(1);
+  });
+
+  it('material fills do not touch notched boxes', async () => {
+    const s = three();
+    m(api.setCompare).mockResolvedValue(cmp(1.52));
+    await s.applyCompare();
+    s.file = { file_id: 'm', name: 'm.csv', columns: [], guess: [0, 1] };
+    m(api.setMaterial).mockResolvedValueOnce({ E: 200000, nu: 0.3, yield_stress: 300, source: 's', test_curve: null,
+      fills: { tensile: { D: 10 }, plate: {} }, missing: { tensile: {}, plate: {} } })
+      .mockRejectedValueOnce(new api.ApiError('bozuk', 'material'));
+    await s.applyMaterial();
+    expect(s.bases.tensile.D).toBe(10);
+    await s.applyMaterial(); // a failed material clears only its own templates
+    expect(s.bases.notched.r).toBe(1.52);
+    expect(s.origins.notched.r).toBe('test');
+  });
+
+  it('a box changed by hand survives a new comparison answer', async () => {
+    const s = three();
+    m(api.setCompare).mockResolvedValueOnce(cmp(3.18)).mockResolvedValueOnce(cmp(6.35));
+    await s.applyCompare();
+    s.setParam('r', 2);
+    await s.applyCompare();
+    expect(s.bases.notched.r).toBe(2);
+    expect(s.origins.notched.r).toBe('elle');
+  });
+
+  it('a failed comparison clears its fills and curves', async () => {
+    const s = three();
+    m(api.setCompare).mockResolvedValueOnce(cmp(3.18)).mockRejectedValueOnce(new api.ApiError('bozuk', 'compare'));
+    await s.applyCompare();
+    await s.applyCompare();
+    expect(s.origins.notched).toEqual({});
+    expect(s.bases.notched.r).toBe(3.18);
+    expect(s.cmpCurves).toEqual([]);
+    expect(s.error?.field).toBe('compare');
+  });
+
+  it('sends files, columns and notch sizes', async () => {
+    const s = three();
+    m(api.setCompare).mockResolvedValue(cmp(3.18));
+    s.cmp = { ...s.cmp, files: [{ file_id: 'f1', name: 'a.csv', columns: ['u', 'k'], guess: [0, 1] }], x_col: 'u', y_col: 'k' };
+    s.setNotch('D', 12.7);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(m(api.setCompare).mock.calls[0][0]).toEqual({ files: ['f1'], x_col: 'u', y_col: 'k',
+      notch: { D: 12.7, d: null, r: null, Le: null } });
   });
 });

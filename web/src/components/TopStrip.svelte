@@ -1,7 +1,7 @@
 <script lang="ts">
   import ThemeToggle from './ThemeToggle.svelte';
   import { app } from '../lib/store.svelte';
-  import { jobText } from '../lib/view';
+  import { jobText, TEMPLATE_NAMES } from '../lib/view';
   import type { Theme } from '../lib/theme';
 
   let { theme = $bindable('light') }: { theme: Theme } = $props();
@@ -13,7 +13,7 @@
   <div class="seg" role="group" aria-label="Analiz">
     {#each app.templates as t}
       <button class:on={app.templateKey === t.key} onclick={() => app.selectTemplate(t.key)}>
-        {t.key === 'plate' ? 'Delikli plaka' : 'Çekme numunesi'}
+        {TEMPLATE_NAMES[t.key]}
       </button>
     {/each}
   </div>

@@ -64,3 +64,33 @@ test('tensile with a test file compares to the test curve', async ({ page }) => 
   for (const name of ['von Mises gerilmesi', 'Plastik şekil değiştirme', 'Yer değiştirme'])
     await expect(pics.getByRole('button', { name })).toBeVisible();
 });
+
+test('notched: AP50 material, two notched tests, notch sizes, solve and compare', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Çentikli çekme' }).click();
+  await expect(page.getByRole('button', { name: 'Çöz' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Workbench CSV tablosu' }).click();
+  const files = page.locator('input[type=file]');
+  await files.nth(0).setInputFiles(AP50('AP50_malzeme.csv'));
+  await page.locator('.field', { hasText: 'E (MPa)' }).locator('input').fill('200000');
+  await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
+  await files.nth(1).setInputFiles([AP50('AP50_r3.18_test1.csv'), AP50('AP50_r3.18_test2.csv')]);
+  await expect(page.getByText('AP50_r3.18_test2.csv')).toBeVisible();
+  const card = page.locator('section', { hasText: 'Karşılaştırma testi' });
+  const size = (label: string) => card.locator('.field', { hasText: label }).locator('input');
+  await size('Dış çap D').fill('12.7');
+  await size('Çentik dibi çapı d').fill('6.35');
+  await size('Çentik yarıçapı r').fill('3.18');
+  await size('Ölçüm boyu').fill('25.4');
+  await expect(card.getByText(/2 test eğrisi okundu/)).toBeVisible();
+  const box = (label: string) => page.locator('.grid .field', { hasText: label });
+  await expect(box('Çentik yarıçapı r')).toContainText('testten');
+  await expect(box('Çekme miktarı')).toContainText('testten');
+  await expect(box('İnce bölge boyu Lc')).toContainText('varsayılan — testte yok');
+  await page.getByRole('button', { name: 'Çöz' }).click();
+  await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
+  await expect(page.locator('.plot .scatterlayer .trace')).toHaveCount(3);
+  await expect(page.getByText(/test ortalamasından/)).toBeVisible();
+  await page.getByRole('button', { name: 'Çekme numunesi' }).click();
+  await expect(page.locator('.plot')).toHaveCount(0); // the notched run is not shown under the tensile tab
+});

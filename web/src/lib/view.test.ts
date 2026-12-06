@@ -57,3 +57,10 @@ describe('paramBadge', () => {
     expect(paramBadge(undefined, undefined)).toBeNull();
   });
 });
+
+describe('TEMPLATE_NAMES', () => {
+  it('names the three tabs', async () => {
+    const { TEMPLATE_NAMES } = await import('./view');
+    expect(TEMPLATE_NAMES).toEqual({ plate: 'Delikli plaka', tensile: 'Çekme numunesi', notched: 'Çentikli çekme' });
+  });
+});

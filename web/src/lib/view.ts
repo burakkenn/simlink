@@ -24,6 +24,10 @@ export function runCardError(e: { message: string; field: string } | null): stri
   return e && e.field === 'run' ? e.message : null;
 }
 
+export const TEMPLATE_NAMES: Record<string, string> = {
+  plate: 'Delikli plaka', tensile: 'Çekme numunesi', notched: 'Çentikli çekme',
+};
+
 export const solved = (rows: CaseRow[]) => rows.filter((r) => (r.status === 'tamam' || r.status === 'yakınsamadı') && Object.keys(r.outputs).length > 0);
 
 export function heywood(dw: number): number {

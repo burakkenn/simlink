@@ -7,6 +7,7 @@
   import ChartPanel from './components/ChartPanel.svelte';
   import ResultsTable from './components/ResultsTable.svelte';
   import PicturesCard from './components/PicturesCard.svelte';
+  import CompareCard from './components/CompareCard.svelte';
   import { app } from './lib/store.svelte';
   import { loadTheme, type Theme } from './lib/theme';
   import { solved } from './lib/view';
@@ -23,7 +24,8 @@
   <TopStrip bind:theme />
   <div class="body">
     <div class="left">
-      {#if app.templateKey === 'tensile'}<MaterialCard />{/if}
+      {#if app.templateKey !== 'plate'}<MaterialCard />{/if}
+      {#if app.templateKey === 'notched'}<CompareCard />{/if}
       <ParamsCard />
       {#if app.templateKey === 'plate'}<SweepCard />{/if}
       {#if solved(rows).length}<ChartPanel {rows} />{/if}

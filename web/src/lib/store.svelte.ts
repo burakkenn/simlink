@@ -1,5 +1,5 @@
 import * as api from './api';
-import type { CaseCount, ErrorField, JobStatus, LoadInfo, MaterialInfo, Mode, PerTemplate, Specimen, Sweep, TemplateInfo } from './api';
+import type { CaseCount, ErrorField, JobStatus, LoadInfo, MaterialInfo, Mode, Notch, PerTemplate, Specimen, Sweep, TemplateInfo, TemplateKey, TestCurve } from './api';
 import { paramBadge, type Origin } from './view';
 
 export const POLL_MS = 500;
@@ -11,6 +11,12 @@ export interface MatInputs {
   E: number | null; nu: number;
 }
 
+export interface CmpInputs { files: LoadInfo[]; x_col: string; y_col: string; notch: Notch }
+export const EMPTY_NOTCH: Notch = { D: null, d: null, r: null, Le: null };
+/** template boxes filled by the material card; the comparison card fills the notched template */
+const MATERIAL_KEYS = ['plate', 'tensile'];
+const COMPARE_KEYS = ['notched'];
+
 export const EMPTY_SPEC: Specimen = { shape: 'round', D: null, width: null, thickness: null, L0: null, Lc: null, R: null, Dg: null };
 
 function toError(e: unknown): ErrorField {
@@ -20,7 +26,7 @@ function toError(e: unknown): ErrorField {
 
 export class AppState {
   templates = $state<TemplateInfo[]>([]);
-  templateKey = $state<'plate' | 'tensile'>('plate');
+  templateKey = $state<TemplateKey>('plate');
   /** per template, so switching back keeps what was typed */
   bases = $state<Record<string, Record<string, number>>>({});
   /** per template too; only the plate template sweeps today */
@@ -36,6 +42,10 @@ export class AppState {
   /** per template: specimen boxes the test could not fill, with the reason */
   missing = $state<PerTemplate<string>>({});
 
+  /** Karşılaştırma testi card (notched) */
+  cmp = $state<CmpInputs>({ files: [], x_col: '', y_col: '', notch: { ...EMPTY_NOTCH } });
+  cmpCurves = $state<TestCurve[]>([]);
+
   job = $state<JobStatus | null>(null);
   error = $state<ErrorField | null>(null);
 
@@ -43,6 +53,8 @@ export class AppState {
   #countTimer: ReturnType<typeof setTimeout> | null = null;
   #matTimer: ReturnType<typeof setTimeout> | null = null;
   #matSeq = 0; // only the newest material answer may touch the boxes
+  #cmpTimer: ReturnType<typeof setTimeout> | null = null;
+  #cmpSeq = 0;
 
   get template(): TemplateInfo | undefined { return this.templates.find((t) => t.key === this.templateKey); }
   get base(): Record<string, number> { return this.bases[this.templateKey] ?? {}; }
@@ -60,7 +72,7 @@ export class AppState {
     await this.refreshJob();
   }
 
-  selectTemplate(key: 'plate' | 'tensile') {
+  selectTemplate(key: TemplateKey) {
     this.templateKey = key;
     const t = this.template;
     if (t && !this.bases[key]) this.bases[key] = Object.fromEntries(t.params.map((p) => [p.name, p.default]));
@@ -80,10 +92,11 @@ export class AppState {
     return t ? Object.fromEntries(t.params.map((p) => [p.name, p.default])) : {};
   }
 
-  /** Put the material's values into every template's boxes, except those the user changed. */
-  applyFills(fills: PerTemplate<number>, missing: PerTemplate<string>) {
+  /** Put the values into the boxes of the given templates (default: all), except those the user changed. */
+  applyFills(fills: PerTemplate<number>, missing: PerTemplate<string>, keys?: string[]) {
     for (const t of this.templates) {
       const key = t.key;
+      if (keys && !keys.includes(key)) continue;
       const own = { ...(this.origins[key] ?? {}) };
       const base = { ...(this.bases[key] ?? this.#defaults(key)) };
       const defaults = this.#defaults(key);
@@ -177,7 +190,7 @@ export class AppState {
 
   setMat<K extends keyof MatInputs>(k: K, v: MatInputs[K]) {
     this.mat = { ...this.mat, [k]: v };
-    if (k === 'source') { this.file = null; this.material = null; this.applyFills({}, {}); return; }
+    if (k === 'source') { this.file = null; this.material = null; this.applyFills({}, {}, MATERIAL_KEYS); return; }
     this.#scheduleMaterial();
   }
 
@@ -201,12 +214,64 @@ export class AppState {
         : { source: 'csv', file_id: this.file.file_id, E: m.E, nu: m.nu });
       if (seq !== this.#matSeq) return;
       this.material = material;
-      this.applyFills(material.fills, material.missing);
+      this.applyFills(material.fills, material.missing, MATERIAL_KEYS);
       if (this.error?.field === 'material') this.error = null;
     } catch (e) {
       if (seq !== this.#matSeq) return;
       this.material = null;
-      this.applyFills({}, {});
+      this.applyFills({}, {}, MATERIAL_KEYS);
+      this.error = toError(e);
+    }
+  }
+
+  // ---------------------------------------------------------------- comparison test (notched)
+  async addCompareFile(f: File) {
+    try {
+      const info = await api.loadFile(f);
+      const first = this.cmp.files.length === 0;
+      const [xi, yi] = info.guess;
+      this.cmp = { ...this.cmp, files: [...this.cmp.files, info],
+        x_col: first ? info.columns[xi] ?? '' : this.cmp.x_col, y_col: first ? info.columns[yi] ?? '' : this.cmp.y_col };
+      if (this.error?.field === 'file') this.error = null;
+      await this.applyCompare();
+    } catch (e) {
+      this.error = toError(e);
+    }
+  }
+
+  removeCompareFile(i: number) {
+    this.cmp = { ...this.cmp, files: this.cmp.files.filter((_, j) => j !== i) };
+    this.#scheduleCompare();
+  }
+
+  setCmp(k: 'x_col' | 'y_col', v: string) {
+    this.cmp = { ...this.cmp, [k]: v };
+    this.#scheduleCompare();
+  }
+
+  setNotch<K extends keyof Notch>(k: K, v: Notch[K]) {
+    this.cmp = { ...this.cmp, notch: { ...this.cmp.notch, [k]: v } };
+    this.#scheduleCompare();
+  }
+
+  #scheduleCompare() {
+    if (this.#cmpTimer) clearTimeout(this.#cmpTimer);
+    this.#cmpTimer = setTimeout(() => this.applyCompare(), DEBOUNCE_MS);
+  }
+
+  async applyCompare() {
+    const c = this.cmp;
+    const seq = ++this.#cmpSeq;
+    try {
+      const info = await api.setCompare({ files: c.files.map((f) => f.file_id), x_col: c.x_col, y_col: c.y_col, notch: { ...c.notch } });
+      if (seq !== this.#cmpSeq) return;
+      this.cmpCurves = info.curves;
+      this.applyFills(info.fills, info.missing, COMPARE_KEYS);
+      if (this.error?.field === 'compare') this.error = null;
+    } catch (e) {
+      if (seq !== this.#cmpSeq) return;
+      this.cmpCurves = [];
+      this.applyFills({}, {}, COMPARE_KEYS);
       this.error = toError(e);
     }
   }

@@ -14,7 +14,9 @@
 
   const ok = $derived(solved(rows));
   const plate = $derived(app.templateKey === 'plate');
-  const cmp = $derived(!plate && ok[0] && ok[0].outputs.max_diff_pct != null ? ok[0].outputs : null);
+  const notched = $derived(app.templateKey === 'notched');
+  const cmp = $derived(app.templateKey === 'tensile' && ok[0] && ok[0].outputs.max_diff_pct != null ? ok[0].outputs : null);
+  const peak = $derived(notched && ok[0] && ok[0].outputs.peak_diff_pct != null ? ok[0].outputs : null);
 
   onMount(() => {
     const mo = new MutationObserver(() => themeTick++);
@@ -38,6 +40,16 @@
           hovertemplate: 'd/W %{x:.3f}<br>Kt %{y:.3f}<extra></extra>' },
       ];
       xt = 'd/W'; yt = 'Kt_net';
+    } else if (notched && ok[0]) {
+      const tests = app.job?.test_curves ?? [];
+      const colors = [c.s2, c.s3];
+      tests.forEach((t, i) => data.push({ x: t.points.map((p) => p[0]), y: t.points.map((p) => p[1] / 1000), mode: 'lines',
+        name: t.name.replace(/\.[^.]+$/, ''), line: { color: colors[i] ?? c.muted, dash: 'dash', width: 1.8 },
+        hovertemplate: 'ΔL %{x:.3f} mm<br>F %{y:.2f} kN<extra></extra>' }));
+      const e = ok[0].outputs.curve as [number, number][];
+      data.push({ x: e.map((p) => p[0]), y: e.map((p) => p[1] / 1000), mode: 'lines', name: 'ANSYS (SimLink)',
+        line: { color: c.s1, width: 3 }, hovertemplate: 'ΔL %{x:.3f} mm<br>F %{y:.2f} kN<extra></extra>' });
+      xt = 'Uzama (ölçüm boyu) [mm]'; yt = 'Kuvvet [kN]';
     } else if (ok[0]) {
       const e = ok[0].outputs.eng_curve as [number, number][];
       const tc = app.job?.test_curve;
@@ -53,8 +65,12 @@
 </script>
 
 <section class="card">
-  <h2>{plate ? 'Kt_net – d/W' : 'Gerilme–gerinim (mühendislik)'}</h2>
+  <h2>{plate ? 'Kt_net – d/W' : notched ? 'Kuvvet–uzama' : 'Gerilme–gerinim (mühendislik)'}</h2>
   <div class="plot" bind:this={plot}></div>
+  {#if peak}
+    <p class="cmp">ANSYS tepe kuvveti <b class="mono">{fmt(peak.F_max / 1000)}</b> kN, test ortalamasından
+      <b class="mono">%{fmt(peak.peak_diff_pct)}</b> farklı (testler: <span class="mono">{fmt(peak.test_peak_min / 1000)}–{fmt(peak.test_peak_max / 1000)}</span> kN)</p>
+  {/if}
   {#if cmp}
     <p class="cmp">Test eğrisinden en büyük fark (UTS'ye kadar): <b class="mono">%{fmt(cmp.max_diff_pct)}</b>,
       UTS farkı: <b class="mono">%{fmt(cmp.uts_diff_pct)}</b></p>

@@ -3,14 +3,14 @@
   import { app } from '../lib/store.svelte';
   import { CSV_URL } from '../lib/api';
   import { fmt } from '../lib/format';
-  import { runCardError, stopText } from '../lib/view';
+  import { runCardError, stopText, TEMPLATE_NAMES } from '../lib/view';
 
   let { rows }: { rows: import('../lib/api').CaseRow[] } = $props();
 
   const job = $derived(app.job);
   const mine = $derived(!!job && job.template === app.templateKey);
   const otherBusy = $derived(app.busy && !mine);
-  const needMaterial = $derived(app.templateKey === 'tensile' && !app.material);
+  const needMaterial = $derived(app.templateKey !== 'plate' && !app.material);
   const n = $derived(app.templateKey === 'plate' ? app.count?.n ?? 1 : 1);
   const pct = $derived(job && job.n ? Math.round((job.i / job.n) * 100) : 0);
   const nOk = $derived(rows.filter((r) => r.status === 'tamam').length);
@@ -30,7 +30,7 @@
     </div>
     <p class="small mono">{job?.i ?? 0}/{job?.n ?? 0} durum</p>
     {#if job?.stopping}<p class="small">{stopText(job)}</p>{/if}
-    {#if otherBusy}<p class="small">{job?.template === 'plate' ? 'Delikli plaka' : 'Çekme numunesi'} çözümü sürüyor.</p>{/if}
+    {#if otherBusy}<p class="small">{TEMPLATE_NAMES[job?.template ?? ''] ?? ''} çözümü sürüyor.</p>{/if}
   {:else}
     <button class="primary go" disabled={needMaterial} onclick={() => app.runStudy()}>
       <Icon name="play" size={16} /> Çöz{n > 1 ? ` (${n} durum)` : ''}

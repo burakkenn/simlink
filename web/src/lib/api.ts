@@ -12,7 +12,8 @@ export class ApiError extends Error {
 }
 
 export interface ParamSpec { name: string; label: string; unit: string; default: number; min: number; max: number }
-export interface TemplateInfo { key: 'plate' | 'tensile'; title: string; explanation_md: string; main_output: string; params: ParamSpec[] }
+export type TemplateKey = 'plate' | 'tensile' | 'notched';
+export interface TemplateInfo { key: TemplateKey; title: string; explanation_md: string; main_output: string; params: ParamSpec[] }
 export type Mode = 'stress_strain' | 'force_extension';
 
 export interface LoadInfo {
@@ -34,6 +35,12 @@ export interface MaterialInfo {
   fills: PerTemplate<number>; missing: PerTemplate<string>;
 }
 
+/** a comparison test: force–elongation, [mm, N] */
+export interface TestCurve { name: string; points: [number, number][] }
+export interface Notch { D: number | null; d: number | null; r: number | null; Le: number | null }
+export interface CompareReq { files: string[]; x_col: string; y_col: string; notch: Notch | null }
+export interface CompareInfo { curves: TestCurve[]; pull: number | null; fills: PerTemplate<number>; missing: PerTemplate<string> }
+
 export type Sweep = Record<string, [number, number, number]>;
 export interface StudyReq { template: string; base: Record<string, number>; sweep: Sweep; sources?: Record<string, string> }
 export interface CaseCount { n: number; n_invalid: number; first_reason: string | null }
@@ -53,6 +60,8 @@ export interface JobStatus {
   error: string | null; template: string | null; stopping: boolean;
   /** test curve of the material this run used (tensile), not the one loaded now */
   test_curve?: [number, number][] | null;
+  /** comparison tests of the run (notched) */
+  test_curves?: TestCurve[];
 }
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -83,6 +92,7 @@ export function loadFile(file: File): Promise<LoadInfo> {
   return call<LoadInfo>('/api/material/load', { method: 'POST', body: fd });
 }
 export const setMaterial = (req: MaterialReq) => post<MaterialInfo>('/api/material', req);
+export const setCompare = (req: CompareReq) => post<CompareInfo>('/api/compare', req);
 export const countCases = (req: StudyReq) => post<CaseCount>('/api/cases', req);
 export const startRun = (req: StudyReq) => post<JobStatus>('/api/run', req);
 export const runStatus = () => call<JobStatus>('/api/run');
