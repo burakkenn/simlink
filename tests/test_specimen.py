@@ -35,3 +35,16 @@ def test_prefill_plate_material():
 
 def test_prefill_no_specimen():
     assert prefill("tensile", None, E=200000, nu=0.3) == ({}, {})
+
+
+def test_prefill_notched():
+    from simlink.specimen import Notch, prefill_notched
+    fills, missing = prefill_notched(Notch(D=12.7, d=6.35, r=3.18, Le=25.4), pull=1.07)
+    assert fills == {"D": 12.7, "d": 6.35, "r": 3.18, "Le": 25.4, "pull": 1.07}
+    assert missing == {"Lc": MISSING, "R": MISSING, "Dg": MISSING}
+    fills, missing = prefill_notched(Notch(D=12.7, d=None, r=None, Le=None), pull=None)
+    assert fills == {"D": 12.7} and missing == {"d": MISSING, "r": MISSING, "Le": MISSING, "pull": MISSING,
+                                                "Lc": MISSING, "R": MISSING, "Dg": MISSING}
+    assert prefill_notched(None, None) == ({}, {})
+    assert prefill_notched(None, 1.0) == ({"pull": 1.0}, {"D": MISSING, "d": MISSING, "r": MISSING, "Le": MISSING,
+                                                          "Lc": MISSING, "R": MISSING, "Dg": MISSING})

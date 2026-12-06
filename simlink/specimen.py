@@ -39,6 +39,40 @@ class Specimen:
         return None
 
 
+@dataclass
+class Notch:
+    """The notched specimen of the comparison test (Karşılaştırma testi card), mm."""
+    D: float | None = None
+    d: float | None = None
+    r: float | None = None
+    Le: float | None = None
+
+
+NOTCH_FILLS = ("D", "d", "r", "Le")
+NOTCH_DEFAULTED = ("Lc", "R", "Dg")  # never in the comparison card: always template defaults
+
+
+def prefill_notched(notch: Notch | None, pull: float | None) -> tuple[dict[str, float], dict[str, str]]:
+    """Notched template boxes from the comparison card; nothing at all when the card is empty."""
+    if notch is None and pull is None:
+        return {}, {}
+    fills: dict[str, float] = {}
+    missing: dict[str, str] = {}
+    for name in NOTCH_FILLS:
+        v = getattr(notch, name) if notch is not None else None
+        if v is None:
+            missing[name] = MISSING
+        else:
+            fills[name] = v
+    if pull is None:
+        missing["pull"] = MISSING
+    else:
+        fills["pull"] = pull
+    for name in NOTCH_DEFAULTED:
+        missing[name] = MISSING
+    return fills, missing
+
+
 def prefill(template_key: str, specimen: Specimen | None, E: float | None, nu: float | None
             ) -> tuple[dict[str, float], dict[str, str]]:
     """(values to put into the template's boxes, reason for each specimen box left at its default)."""
