@@ -86,7 +86,7 @@
           <Field label="Kalınlık (mm)"><NumberBox value={app.spec.thickness} onchange={(v) => app.setSpec('thickness', v)} /></Field>
         {/if}
         <Field label="Kesit A₀ (mm²)"><span class="calc mono">{area ? fmt(area) : '—'}</span></Field>
-        <Field label="Ölçü boyu L₀ (mm)"><NumberBox value={app.spec.L0} onchange={(v) => app.setSpec('L0', v)} /></Field>
+        <Field label="Ölçü boyu L₀ (mm)" wide><NumberBox value={app.spec.L0} onchange={(v) => app.setSpec('L0', v)} /></Field>
       </div>
       <details>
         <summary>Diğer ölçüler (isteğe bağlı)</summary>

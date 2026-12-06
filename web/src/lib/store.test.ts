@@ -108,12 +108,12 @@ describe('specimen fills', () => {
     expect(s.origins.tensile.D).toBe('elle');
   });
 
-  it('a material without the value drops the "testten" label', () => {
+  it('a material without the value drops the "testten" label and restores the default', () => {
     const s = both();
     s.applyFills({ tensile: { D: 10 }, plate: {} }, { tensile: {}, plate: {} });
     s.applyFills({}, {});
     expect(s.origins.tensile).toEqual({});
-    expect(s.base.D).toBe(10);
+    expect(s.base.D).toBe(12.5); // the box must not keep an old test value labelled "varsayılan"
   });
 
   it('run request says where each box came from', () => {

@@ -85,7 +85,12 @@ export class AppState {
       const key = t.key;
       const own = { ...(this.origins[key] ?? {}) };
       const base = { ...(this.bases[key] ?? this.#defaults(key)) };
-      for (const [name, o] of Object.entries(own)) if (o === 'test') delete own[name];
+      const defaults = this.#defaults(key);
+      for (const [name, o] of Object.entries(own)) {
+        if (o !== 'test') continue;
+        delete own[name];
+        base[name] = defaults[name]; // a dropped test value must not linger under a "varsayılan" label
+      }
       for (const [name, v] of Object.entries(fills[key] ?? {})) {
         if (own[name] === 'elle') continue;
         base[name] = v;
