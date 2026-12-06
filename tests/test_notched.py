@@ -31,7 +31,7 @@ BASE = {p.name: p.default for p in TPL.params}
 def test_params():
     assert BASE == {"D": 12.7, "d": 6.35, "r": 3.18, "Le": 25.4, "Lc": 76.2, "R": 6.35, "Dg": 25.4, "pull": 1.0}
     assert TPL.key == "notched" and TPL.title == "Çentikli çekme"
-    assert TPL.main_output == "F_max" and TPL.reference_output == "F_elastic" and TPL.tolerance == 0.05
+    assert TPL.main_output == "F_max" and TPL.reference_output == "F_max" and TPL.tolerance == 0.05
 
 
 def test_validate():
@@ -60,10 +60,10 @@ def test_compliance_of_plain_bar():
     assert TPL.gauge_compliance(p) == pytest.approx(BASE["Le"] / 2 / (math.pi * 12.7 ** 2 / 4), rel=1e-3)
 
 
-def test_reference_is_elastic_force_at_dl_ref():
-    c = TPL.gauge_compliance(BASE)
-    assert TPL.reference(BASE) == pytest.approx(200000 * TPL._dl_ref(BASE) / (2 * c), rel=1e-9)
-    assert TPL.reference(BASE) < 0.5 * 344.7 * math.pi * 6.35 ** 2 / 4  # well inside elastic range
+def test_reference_is_mean_test_peak():
+    assert TPL.reference(BASE) is None  # no tests: no reference
+    peaks = [max(f for _, f in x["points"]) for x in _tests()]
+    assert NotchedTemplate(_mat(), _tests()).reference(BASE) == pytest.approx(np.mean(peaks))
 
 
 def test_pull_from_tests():
@@ -93,3 +93,50 @@ def test_outputs_cut_at_pull_and_compare_peaks():
 def test_outputs_without_tests_has_no_comparison():
     out, _ = TPL._outputs(BASE, [(0.0, 0.0), (0.5, 20000.0), (1.0, 21000.0)])
     assert "peak_diff_pct" not in out
+
+
+def test_steps_elastic_then_past_pull():
+    hc, ytop = 38.1, 38.1 + 6.35 + 25.4
+    u1, u_knee, u2 = TPL._steps(BASE, hc, ytop)
+    assert 0 < u1 < u_knee < u2
+    assert u2 > BASE["pull"] / 2  # the grip moves at least the half-gauge target
+    assert TPL._gauge_y(BASE) == BASE["Le"] / 2
+
+
+def _ap50():
+    from simlink.materials import material_from_csv
+    return material_from_csv(AP50 / "AP50_malzeme.csv", E=200000, nu=0.3)
+
+
+@pytest.mark.mapdl
+def test_ap50_r318_matches_tests(tmp_path):
+    from simlink.session import start_mapdl
+    tests = _tests("r3.18")
+    tpl = NotchedTemplate(_ap50(), tests)
+    p = {**BASE, "pull": pull_from_tests(tests)}
+    m = start_mapdl()
+    try:
+        out = tpl.solve(m, p, 0)
+        pics = tpl.save_pictures(m, p, tmp_path, 1)
+    finally:
+        m.exit()
+    print({k: v for k, v in out.items() if k != "curve"})
+    assert out["curve"][-1][0] == pytest.approx(p["pull"])
+    assert 0.95 * out["test_peak_min"] <= out["F_max"] <= 1.05 * out["test_peak_max"], out["F_max"]
+    assert abs(out["peak_diff_pct"]) < 5
+    assert set(pics) == {"vonmises", "plastic", "deform"}
+
+
+@pytest.mark.mapdl
+def test_u_notch_builds():
+    from simlink.session import start_mapdl
+    p = {**BASE, "r": 1.52}
+    m = start_mapdl()
+    try:
+        TPL._build(m, p, 0)
+        n_el = int(m.get_value("ELEM", 0, "COUNT"))
+        n_gauge = m.queries.node(0, p["Le"] / 2, 0)
+        y = float(m.get_value("NODE", n_gauge, "LOC", "Y"))
+    finally:
+        m.exit()
+    assert n_el > 100 and y == pytest.approx(p["Le"] / 2)

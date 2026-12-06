@@ -163,7 +163,7 @@ class TensileTemplate:
     def _post(self, m, p, ytop):
         """(ΔL, F) for every converged substep, ΔL over L0 like an extensometer."""
         m.post1()
-        n_ext = m.queries.node(0, p["L0"] / 2, 0)
+        n_ext = m.queries.node(0, self._gauge_y(p), 0)
         m.nsel("S", "LOC", "Y", ytop)
         top = [int(n) for n in m.mesh.nnum]
         m.allsel()
@@ -197,6 +197,17 @@ class TensileTemplate:
         out.update(compare_to_test(eng, self.material))
         return out, reached
 
+    def _gauge_y(self, p) -> float:
+        """Height of the extensometer point on the axis (half the gauge length)."""
+        return p["L0"] / 2
+
+    def _steps(self, p, hc, ytop) -> tuple[float, float, float]:
+        """Grip displacement at the end of step 1 (elastic), 2 (yield knee), 3 (past the peak)."""
+        u1 = 0.7 * self.rp / self.material.E * hc
+        u_knee = 6 * self.rp / self.material.E * hc + u1
+        u2 = max(1.5 * max(self.ag, 0.05) * hc + u1, 2 * u_knee)
+        return u1, u_knee, u2
+
     @staticmethod
     def _converged(m) -> bool:
         return int(m.get_value("ACTIVE", 0, "SOLU", "CNVG")) == 1
@@ -206,9 +217,7 @@ class TensileTemplate:
         self.picture_set = None  # never show an earlier case's moment
         hc, ytop = self._build(m, p, mesh_level)
         # step 1: small elastic step (the reference ΔL lies inside it)
-        u1 = 0.7 * self.rp / self.material.E * hc
-        u_knee = 6 * self.rp / self.material.E * hc + u1
-        u2 = max(1.5 * max(self.ag, 0.05) * hc + u1, 2 * u_knee)
+        u1, u_knee, u2 = self._steps(p, hc, ytop)
         m.slashsolu()
         m.antype("STATIC")
         m.nlgeom("ON")

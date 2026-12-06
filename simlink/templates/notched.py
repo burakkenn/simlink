@@ -5,6 +5,7 @@ import math
 
 import numpy as np
 
+from simlink.materials import COLS
 from simlink.sweep import ParamSpec
 from simlink.templates.tensile import TensileTemplate
 
@@ -24,9 +25,9 @@ uzatılıyor. Çıktı kuvvet–uzama eğrisi; bunu yüklediğin çentikli test 
 - Kopma modellenmiyor. Çekme, ölçüm boyundaki uzama "Çekme miktarı"na ulaşınca bitiyor; bu değer
   test eğrilerinden, numune kopmaya başlamadan önceki son uzama olarak alınıyor.
 
-**Kontroller:** Elastik bölgede kuvvet, ölçüm boyunu çentik profiliyle ince dilimlere bölen el
-hesabıyla karşılaştırılır (kaba bir hesap, %5 tolerans). Tepe kuvveti test eğrilerinin tepe
-kuvvetleriyle karşılaştırılır.
+**Kontroller:** Referans, yüklediğin test eğrilerinin tepe kuvvetlerinin ortalaması; ANSYS'in
+tepe kuvveti bundan %5'ten fazla saparsa uyarı çıkar. Çentikte basit bir el hesabı yok: çubuğu
+dilimlere bölen hesap çentiğin yanındaki malzemeyi de taşıyıcı sayıyor ve %10–15 yanılıyor.
 """.strip()
 
 
@@ -62,7 +63,7 @@ class NotchedTemplate(TensileTemplate):
         ParamSpec("pull", "Çekme miktarı (uzama)", "mm", 1.0, 0.05, 20.0),
     ]
     main_output = "F_max"
-    reference_output = "F_elastic"
+    reference_output = "F_max"  # the reference is the tests' mean peak force
     tolerance = 0.05
 
     def __init__(self, material, tests: list[dict] | None = None):
@@ -112,12 +113,71 @@ class NotchedTemplate(TensileTemplate):
     def _a_root(self, p):
         return math.pi * p["d"] ** 2 / 4
 
-    def _dl_ref(self, p):
-        """Gauge elongation at which the notch section carries 20 % of yield (well elastic)."""
-        return 0.2 * self.rp * self._a_root(p) / self.material.E * 2 * self.gauge_compliance(p)
-
     def reference(self, p: dict) -> float | None:
-        return self.material.E * self._dl_ref(p) / (2 * self.gauge_compliance(p))
+        """Mean peak force of the uploaded tests; no hand formula is good enough at a notch
+        (a 1D bar through the notch profile is 10–15 % too stiff: the stress does not fill the
+        section next to the notch)."""
+        if not self.tests:
+            return None
+        return float(np.mean([_peak(t) for t in self.tests]))
+
+    # ------------------------------------------------------------ model
+    def _gauge_y(self, p) -> float:
+        return p["Le"] / 2
+
+    def _half_compliance(self, p, hc, ytop) -> float:
+        """∫ dz / A(z) from the notch centre to the grip end (1D bar)."""
+        a_d, a_g = math.pi * p["D"] ** 2 / 4, math.pi * p["Dg"] ** 2 / 4
+        return self.gauge_compliance(p) + (hc - p["Le"] / 2) / a_d + (ytop - hc) / a_g
+
+    def _steps(self, p, hc, ytop) -> tuple[float, float, float]:
+        """Grip displacement: notch section at 30 % of yield, then through the knee, then past `pull`."""
+        per_stress = self._a_root(p) / self.material.E * self._half_compliance(p, hc, ytop)  # u per MPa net stress
+        u1 = 0.3 * self.rp * per_stress
+        u_knee = 3.0 * self.rp * per_stress + u1
+        rest = self._half_compliance(p, hc, ytop) - self.gauge_compliance(p)
+        u2 = 0.55 * p["pull"] + 3.0 * self.rp * self._a_root(p) / self.material.E * rest  # the bar outside stays elastic
+        return u1, u_knee, max(u2, 2 * u_knee)
+
+    def _build(self, m, p, level):
+        D, d, r, Le, Lc, R, Dg = (float(p[k]) for k in ("D", "d", "r", "Le", "Lc", "R", "Dg"))
+        ro, rg, h = D / 2, Dg / 2, (D - d) / 2
+        hc, ytop = Lc / 2, Lc / 2 + max(R, rg - ro) + Dg
+        mat = self.material
+        m.clear()
+        m.prep7()
+        m.et(1, "PLANE183")
+        m.keyopt(1, 3, 1)  # axisymmetric
+        m.mp("EX", 1, mat.E)
+        m.mp("PRXY", 1, mat.nu)
+        rows = list(mat.table[COLS].itertuples(index=False))
+        m.tb("PLAS", 1, 1, len(rows), "MISO")
+        for ep, sg in rows:
+            m.tbpt("DEFI", float(ep), float(sg))
+        # notch half of the gauge (y 0..Le/2) minus the notch; the axis keypoint at Le/2 is the extensometer
+        a1 = m.rectng(0, ro, 0, Le / 2)
+        m.rectng(0, ro, Le / 2, hc)
+        cut = m.cyl4(d / 2 + r, 0, r)
+        a1 = m.asba(a1, cut)
+        if r < h:  # U notch: straight flanks from the round bottom out to the surface
+            a1 = m.asba(a1, m.rectng(d / 2 + r, ro + 1.0, 0, r))
+        a_box = m.rectng(0, rg, hc, ytop)
+        m.asba(a_box, m.cyl4(ro + R, hc, R))
+        m.aglue("ALL")
+        fine = min(D / 12, r / 4) / 2 ** level
+        m.esize(D / 12 / 2 ** level)
+        m.asel("S", "LOC", "Y", 0, Le / 2)
+        m.aesize("ALL", fine)
+        m.allsel()
+        m.mshape(0, "2D")
+        m.mshkey(0)
+        m.amesh("ALL")
+        m.nsel("S", "LOC", "Y", 0)
+        m.d("ALL", "UY", 0)
+        m.nsel("S", "LOC", "X", 0)
+        m.d("ALL", "UX", 0)  # nodes on the axis stay on the axis
+        m.allsel()
+        return hc, ytop
 
     # ------------------------------------------------------------ outputs
     def _outputs(self, p, curve):
@@ -133,7 +193,6 @@ class NotchedTemplate(TensileTemplate):
                 c = c[: i + 1]
         k = int(np.argmax(c[:, 1]))
         out = {"F_max": float(c[k, 1]), "dl_at_Fmax": float(c[k, 0]),
-               "F_elastic": float(np.interp(self._dl_ref(p), c[:, 0], c[:, 1])),
                "curve": [tuple(map(float, row)) for row in c]}
         if self.tests:
             peaks = [_peak(t) for t in self.tests]
