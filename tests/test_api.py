@@ -195,3 +195,24 @@ def test_same_name_upload_keeps_the_earlier_file(client):
     b = client.post("/api/material/load", files={"file": ("tablo.csv", b"c,d\n3,4\n", "text/csv")}).json()
     assert a["columns"] == ["a", "b"] and b["columns"] == ["c", "d"] and b["name"] == "tablo.csv"
     assert store.get(a["file_id"]).read_bytes() == b"a,b\n1,2\n"
+
+
+def test_fake_run_serves_pictures(fake_client):
+    r = fake_client.post("/api/run", json={"template": "plate", "base": PLATE_BASE, "sweep": {"d": [5, 25, 2]}})
+    assert r.status_code == 200
+    s = wait_done(fake_client)
+    assert [sorted(row["pictures"]) for row in s["rows"]] == [["deform", "vonmises"]] * 2
+    name = s["rows"][1]["pictures"]["vonmises"]
+    assert name == "case_002_vonmises.png"
+    img = fake_client.get(f"/api/run/picture/{name}")
+    assert img.status_code == 200 and img.headers["content-type"] == "image/png"
+    assert img.content[:4] == b"\x89PNG"
+
+
+def test_picture_endpoint_rejects_bad_names(fake_client):
+    assert fake_client.get("/api/run/picture/case_001_vonmises.png").status_code == 404  # no run yet
+    fake_client.post("/api/run", json={"template": "plate", "base": PLATE_BASE, "sweep": {}})
+    wait_done(fake_client)
+    for bad in ("results.csv", "..%2Fresults.csv", "inputs.json", "case_001_x.png", "case_1_vonmises.png"):
+        r = fake_client.get(f"/api/run/picture/{bad}")
+        assert r.status_code == 404, bad

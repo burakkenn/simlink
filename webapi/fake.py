@@ -11,6 +11,7 @@ import time
 import numpy as np
 from materialfit.ansys_export import COLS
 
+from simlink import pictures
 from simlink.references import kt_net_heywood
 
 
@@ -52,6 +53,17 @@ class FakeSolve:
             return {"sigma_max": kt * sigma_net, "sigma_net": sigma_net, "kt_net": kt,
                     "u_end": p["F"] * p["L"] / 2 / (p["E"] * p["W"] * p["t"])}
         return self._tensile(p)
+
+    def save_pictures(self, mapdl, p, folder, index):
+        """Real renderer on a made-up mesh, so the UI gets real PNGs without ANSYS."""
+        grid = pictures.synthetic_grid()
+        layout = {"mirror": ("x", "y")} if self._t.key == "plate" else {"mirror": ("y",), "revolve": True}
+        done = {}
+        for kind in self._t.picture_kinds:
+            name = f"case_{index:03d}_{kind}.png"
+            pictures.render(grid, grid.points[:, 0] * (1 + index), folder / name, pictures.LABELS[kind], **layout)
+            done[kind] = name
+        return done
 
     def _tensile(self, p):
         m = self._t.material

@@ -28,6 +28,7 @@ class CaseResult:
     mesh_change_pct: float | None = None
     flags: list[str] = field(default_factory=list)
     message: str = ""
+    pictures: dict = field(default_factory=dict)  # kind -> PNG file name in the run folder
 
 
 def default_out_root() -> Path:
@@ -62,6 +63,17 @@ def _solve_case(template, mapdl, p: dict) -> CaseResult:
         if res.ref_error_pct > template.tolerance * 100.0:
             res.flags.append("referanstan sapma")
     return res
+
+
+def _pictures(template, mapdl, p: dict, folder: Path, index: int) -> dict:
+    """Contour PNGs of the case just solved; never costs the results."""
+    save = getattr(template, "save_pictures", None)
+    if save is None:
+        return {}
+    try:
+        return dict(save(mapdl, p, folder, index))
+    except Exception:  # noqa: BLE001
+        return {}
 
 
 def _make_folder(root: Path, key: str) -> Path:
@@ -136,7 +148,10 @@ def run_study(template, cases: list[dict], mapdl_factory=start_mapdl,
                 results.append(CaseResult(p, "hata", message=DIED_MSG))
             else:
                 try:
-                    results.append(_solve_case(template, mapdl, p))
+                    res = _solve_case(template, mapdl, p)
+                    if res.status == "tamam":
+                        res.pictures = _pictures(template, mapdl, p, folder, i)
+                    results.append(res)
                 except Exception as exc:  # one bad case must not stop the study
                     if _died(exc):
                         dead = True

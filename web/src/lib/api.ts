@@ -34,6 +34,8 @@ export interface CaseRow {
   params: Record<string, number>; status: Status; outputs: Record<string, any>;
   reference: number | null; ref_error_pct: number | null; mesh_change_pct: number | null;
   flags: string[]; message: string;
+  /** kind (vonmises, deform, plastic) -> PNG name in the run folder */
+  pictures?: Record<string, string>;
 }
 export type JobState = 'boşta' | 'ANSYS açılıyor' | 'çözülüyor' | 'bitti' | 'durduruldu' | 'hata';
 export const BUSY_STATES: JobState[] = ['ANSYS açılıyor', 'çözülüyor'];

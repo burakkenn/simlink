@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import uuid
 from pathlib import Path
 from typing import Literal
@@ -26,6 +27,7 @@ from .serialize import material_json
 REPO = Path(__file__).resolve().parent.parent
 MF_SAMPLE = REPO.parent / "materialfit" / "samples" / "ornek_celik.csv"
 SAMPLE_DEFAULTS = {"A0": 78.5, "L0": 50}
+PICTURE_NAME = re.compile(r"^case_\d{3}_[a-z]+\.png$")
 MAX_STEPS = 20  # per swept parameter, as in v1: at most 20 x 20 = 400 cases
 
 
@@ -234,6 +236,14 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         if path is None or not path.exists():
             raise ApiError("Henüz bir sonuç tablosu yok.", "run", 404)
         return FileResponse(path, media_type="text/csv", filename="results.csv")
+
+    @app.get("/api/run/picture/{name}")
+    def run_picture(name: str):
+        folder = app.state.job.status()["folder"]
+        path = Path(folder) / name if folder and PICTURE_NAME.match(name) else None
+        if path is None or not path.is_file():
+            raise ApiError("Bu görüntü yok.", "run", 404)
+        return FileResponse(path, media_type="image/png")
 
     # ---- static front end: mounted last so the catch-all never shadows an API route
     if dist.exists():

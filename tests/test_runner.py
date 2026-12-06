@@ -243,3 +243,32 @@ def test_on_update_raise_before_first_case(tmp_path):
     df = pd.read_csv(next(tmp_path.iterdir()) / "results.csv")
     assert list(df["mesaj"]) == [STOPPED_MSG] * 3
     assert t.calls == [] and m.exited
+
+
+class PictureTemplate(FakeTemplate):
+    def __init__(self, broken=False, **kw):
+        super().__init__(**kw)
+        self.broken, self.pic_calls = broken, []
+
+    def save_pictures(self, mapdl, p, folder, index):
+        self.pic_calls.append((p["x"], index))
+        if self.broken:
+            raise RuntimeError("çizilemedi")
+        name = f"case_{index:03d}_vonmises.png"
+        (folder / name).write_bytes(b"png")
+        return {"vonmises": name}
+
+
+def test_pictures_saved_for_ok_cases_only(tmp_path):
+    tpl = PictureTemplate(diverge_at=3.0)
+    res, folder, _ = _run(tpl, [1.0, -1.0, 3.0, 4.0], tmp_path)
+    assert tpl.pic_calls == [(1.0, 1), (4.0, 4)]
+    assert [r.pictures for r in res] == [{"vonmises": "case_001_vonmises.png"}, {}, {},
+                                         {"vonmises": "case_004_vonmises.png"}]
+    assert (folder / "case_004_vonmises.png").exists()
+
+
+def test_picture_failure_keeps_case(tmp_path):
+    res, _, _ = _run(PictureTemplate(broken=True), [1.0], tmp_path)
+    assert res[0].status == "tamam" and res[0].pictures == {} and res[0].outputs["y"] == 10.0
+    assert res[0].flags == []
