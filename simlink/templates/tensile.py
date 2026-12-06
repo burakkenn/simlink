@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from simlink import pictures
 from simlink.materials import COLS, Material
 from simlink.references import elastic_force
 from simlink.sweep import ParamSpec
@@ -61,6 +62,12 @@ def compare_to_test(eng_curve, material: Material) -> dict:
             "uts_diff_pct": float((ss.max() - ts[i_uts]) / ts[i_uts] * 100.0)}
 
 
+def picture_set_for(sets: list, n_kept: int) -> int:
+    """Result set of the last curve point the study kept (the moment the curve ends)."""
+    s = sets[n_kept - 1] if 0 < n_kept <= len(sets) else None
+    return s if s is not None else next(x for x in reversed(sets) if x is not None)
+
+
 class TensileTemplate:
     key = "tensile"
     title = "Yuvarlak çekme numunesi"
@@ -81,6 +88,7 @@ class TensileTemplate:
         self.material = material
         self.rp = float(material.table[COLS[1]].iloc[0])
         self.ag = _uniform_elongation(material)
+        self.picture_set: int | None = None  # set shown by save_pictures (last solve)
 
     def validate(self, p: dict) -> str | None:
         if p["D"] <= 0 or p["L0"] <= 0 or p["R"] <= 0:
@@ -160,6 +168,7 @@ class TensileTemplate:
         top = [int(n) for n in m.mesh.nnum]
         m.allsel()
         curve = [(0.0, 0.0)]
+        self._sets = [None]  # result set of every curve point
         for i in range(1, m.post_processing.nsets + 1):
             m.set(nset=i)
             if int(m.get_value("ACTIVE", 0, "SET", "SBST")) == 999999:  # unconverged debug substep
@@ -167,6 +176,7 @@ class TensileTemplate:
             dl = 2 * float(m.get_value("NODE", n_ext, "U", "Y"))
             f = sum(float(m.get_value("NODE", n, "RF", "FY")) for n in top)  # axisymmetric: full 360°
             curve.append((dl, abs(f)))
+            self._sets.append(i)
         m.finish()
         return curve
 
@@ -193,6 +203,7 @@ class TensileTemplate:
 
     def solve(self, mapdl, p: dict, mesh_level: int) -> dict:
         m = mapdl
+        self.picture_set = None  # never show an earlier case's moment
         hc, ytop = self._build(m, p, mesh_level)
         # step 1: small elastic step (the reference ΔL lies inside it)
         u1 = 0.7 * self.rp / self.material.E * hc
@@ -232,9 +243,25 @@ class TensileTemplate:
         failed = not converged
         curve = self._post(m, p, ytop)
         out, reached = self._outputs(p, curve)
+        if len(self._sets) > 1:
+            self.picture_set = picture_set_for(self._sets, len(out["curve"]))
         if failed and not reached:
             raise ConvergenceError("Çözüm yakınsamadı; eğrinin çözülebilen kısmı kaydedildi.", out)
         return out
+
+    picture_kinds = ("vonmises", "plastic", "deform")
+
+    def save_pictures(self, mapdl, p: dict, folder, index: int) -> dict[str, str]:
+        """Contour PNGs at the moment the curve ends, the half section turned into a 3D specimen."""
+        mapdl.post1()
+        if self.picture_set is not None:
+            mapdl.set(nset=self.picture_set)
+        else:
+            mapdl.set("LAST")
+        try:
+            return pictures.save_all(mapdl, self.picture_kinds, folder, index, mirror=("y",), revolve=True)
+        finally:
+            mapdl.finish()
 
 
 def make_tensile(material: Material) -> TensileTemplate:

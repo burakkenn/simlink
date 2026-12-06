@@ -18,6 +18,9 @@ LABELS = {
 SIZE = (1400, 800)
 BANDS = 9  # ANSYS shows 9 colour bands
 PLATE_WARP = 0.05  # plate: largest move drawn as 5 % of the body size (real moves are invisible)
+FONT = Path(r"C:\Windows\Fonts\segoeui.ttf")  # VTK's own fonts have no ş, ğ, ı
+TILT = -35.0  # revolved body: look into the cut-away quarter (it faces -y, +z)
+BODY_W, BODY_H = 0.80, 0.85  # share of the picture a flat body may fill; the colour bar is on the right
 
 
 def synthetic_grid(nx: int = 20, ny: int = 10, w: float = 10.0, h: float = 5.0) -> pv.UnstructuredGrid:
@@ -49,22 +52,81 @@ def render(grid: pv.UnstructuredGrid, values: np.ndarray, path: Path, label: str
     if revolve:
         body = body.extract_surface(algorithm=None).extrude_rotate(resolution=90, rotation_axis=(0, 1, 0),
                                                       angle=270.0, capping=True)
+        body = body.rotate_z(-90.0)  # lay the specimen down: a long body fills a wide picture
     pl = pv.Plotter(off_screen=True, window_size=SIZE)
     pl.set_background("white")
     pl.add_mesh(body, scalars="v", cmap="jet", n_colors=BANDS, smooth_shading=revolve,
+                ambient=0.55 if revolve else 0.0, diffuse=0.5 if revolve else 1.0, specular=0.0,
                 show_scalar_bar=True,
                 scalar_bar_args={"title": label, "color": "black", "fmt": "%.3g", "n_labels": BANDS + 1,
                                  "vertical": True, "position_x": 0.86, "position_y": 0.1,
                                  "height": 0.8, "width": 0.06, "title_font_size": 18,
                                  "label_font_size": 15})
+    _turkish_font(pl)
+    _fit_flat(pl, body.bounds)
     if revolve:
-        pl.view_xy()
-        pl.camera.azimuth = -35
-        pl.camera.elevation = 15
-        pl.reset_camera()
-    else:
-        pl.view_xy()
-        pl.reset_camera()
-        pl.camera.tight(padding=0.08, adjust_render_window=False, view="xy")
+        pl.camera.elevation = TILT
     pl.screenshot(str(path))
     pl.close()
+
+
+def from_mapdl(mapdl, kind: str, warp: float | None = None) -> tuple[pv.UnstructuredGrid, np.ndarray]:
+    """Mesh + one value per node for `kind`, from the active result set (call inside /POST1).
+    `deform` moves the nodes: by the real displacement (warp=None) or scaled so the largest move
+    is `warp` × the body size."""
+    grid = mapdl.mesh.grid.copy()
+    order = np.searchsorted(np.asarray(mapdl.mesh.nnum), np.asarray(grid["ansys_node_num"]))
+    pp = mapdl.post_processing
+    if kind == "vonmises":
+        return grid, np.asarray(pp.nodal_eqv_stress(), float)[order]
+    if kind == "plastic":
+        return grid, np.asarray(pp.nodal_plastic_eqv_strain(), float)[order]
+    if kind == "deform":
+        u = np.asarray(pp.nodal_displacement("ALL"), float)[order]
+        mag = np.linalg.norm(u, axis=1)
+        scale = 1.0
+        if warp is not None and mag.max() > 0:
+            scale = warp * max(grid.bounds[1] - grid.bounds[0], grid.bounds[3] - grid.bounds[2]) / mag.max()
+        grid.points = grid.points + scale * u
+        return grid, mag
+    raise ValueError(f"bilinmeyen görüntü türü: {kind}")
+
+
+def save_all(mapdl, kinds, folder: Path, index: int, *, warp: float | None = None, **layout) -> dict[str, str]:
+    """Render every kind to case_NNN_<kind>.png; a kind that fails is skipped, the rest still come."""
+    done = {}
+    for kind in kinds:
+        name = f"case_{index:03d}_{kind}.png"
+        try:
+            grid, values = from_mapdl(mapdl, kind, warp)
+            render(grid, values, Path(folder) / name, LABELS[kind], **layout)
+            done[kind] = name
+        except Exception:  # noqa: BLE001 — a picture must never cost the results
+            pass
+    return done
+
+
+def _turkish_font(pl: pv.Plotter) -> None:
+    if not FONT.exists():
+        return
+    for bar in pl.scalar_bars.values():
+        for prop in (bar.GetTitleTextProperty(), bar.GetLabelTextProperty()):
+            prop.SetFontFamily(4)  # VTK_FONT_FILE
+            prop.SetFontFile(str(FONT))
+
+
+def _fit_flat(pl: pv.Plotter, bounds) -> None:
+    """Look straight at the XY plane and fit the body into the left part of the picture."""
+    x0, x1, y0, y1 = bounds[0], bounds[1], bounds[2], bounds[3]
+    w, h = x1 - x0, y1 - y0
+    aspect = SIZE[0] / SIZE[1]
+    scale = max(w / (2 * BODY_W * aspect), h / (2 * BODY_H))  # half the visible height
+    visible_w = 2 * scale * aspect
+    fx = (x0 + x1) / 2 + (0.5 - BODY_W / 2 - 0.02) * visible_w  # body centred in the left part
+    cy = (y0 + y1) / 2
+    pl.enable_parallel_projection()
+    pl.camera.focal_point = (fx, cy, 0.0)
+    pl.camera.position = (fx, cy, 10 * max(w, h))
+    pl.camera.up = (0.0, 1.0, 0.0)
+    pl.camera.parallel_scale = scale
+    pl.renderer.ResetCameraClippingRange()

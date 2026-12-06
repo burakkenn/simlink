@@ -101,3 +101,29 @@ def test_validate_gauge_shorter_than_parallel_length():
 def test_extra_inputs_has_material():
     ex = TPL.extra_inputs()["material"]
     assert ex["E"] == 200000 and ex["nu"] == 0.3 and len(ex["table"]) == 3
+
+
+def test_picture_set_is_last_kept_point():
+    from simlink.templates.tensile import picture_set_for
+    sets = [None, 1, 2, 4, 5]  # curve point -> result set (point 0 is the unloaded start)
+    assert picture_set_for(sets, 4) == 4
+    assert picture_set_for(sets, 5) == 5
+    assert picture_set_for(sets, 1) == 5  # nothing loaded kept: show the last set
+
+
+@pytest.mark.mapdl
+def test_tensile_pictures(tmp_path):
+    from simlink.session import start_mapdl
+    mat = material_from_test(SAMPLE, "force_extension", "Uzama (mm)", "Kuvvet (N)", nu=0.3, A0=78.5, L0=50)
+    tpl = make_tensile(mat)
+    p = {**{q.name: q.default for q in tpl.params}, "D": 10.0}
+    m = start_mapdl()
+    try:
+        tpl.solve(m, p, 1)
+        got = tpl.save_pictures(m, p, tmp_path, 2)
+    finally:
+        m.exit()
+    assert set(got) == {"vonmises", "plastic", "deform"}
+    assert got["plastic"] == "case_002_plastic.png"
+    for name in got.values():
+        assert (tmp_path / name).stat().st_size > 10_000

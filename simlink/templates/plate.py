@@ -1,6 +1,7 @@
 """Plate with a central hole under tension: quarter-symmetry 2D model, checked against Heywood."""
 from __future__ import annotations
 
+from simlink import pictures
 from simlink.references import kt_net_heywood
 from simlink.sweep import ParamSpec
 
@@ -99,6 +100,18 @@ class PlateTemplate:
         sigma_net = F / ((W - d) * t)
         return {"sigma_max": sigma_max, "sigma_net": sigma_net,
                 "kt_net": sigma_max / sigma_net, "u_end": u_end}
+
+    picture_kinds = ("vonmises", "deform")
+
+    def save_pictures(self, mapdl, p: dict, folder, index: int) -> dict[str, str]:
+        """Contour PNGs of the last solve, the quarter model mirrored to the whole plate."""
+        mapdl.post1()
+        mapdl.set("LAST")
+        try:
+            return pictures.save_all(mapdl, self.picture_kinds, folder, index,
+                                     warp=pictures.PLATE_WARP, mirror=("x", "y"))
+        finally:
+            mapdl.finish()
 
 
 PLATE = PlateTemplate()

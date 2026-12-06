@@ -43,3 +43,17 @@ def test_plate_matches_heywood():
     assert abs(o1["kt_net"] - o0["kt_net"]) / o0["kt_net"] < 0.02
     assert o1["sigma_net"] == pytest.approx(10000 / (40 * 5))
     assert o1["u_end"] > 0
+
+
+@pytest.mark.mapdl
+def test_plate_pictures(tmp_path):
+    from simlink.session import start_mapdl
+    m = start_mapdl()
+    try:
+        PLATE.solve(m, BASE, 1)
+        got = PLATE.save_pictures(m, BASE, tmp_path, 1)
+    finally:
+        m.exit()
+    assert got == {"vonmises": "case_001_vonmises.png", "deform": "case_001_deform.png"}
+    for name in got.values():
+        assert (tmp_path / name).stat().st_size > 10_000
