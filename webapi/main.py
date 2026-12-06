@@ -238,9 +238,10 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         return FileResponse(path, media_type="text/csv", filename="results.csv")
 
     @app.get("/api/run/picture/{name}")
-    def run_picture(name: str):
+    def run_picture(name: str, run: str | None = None):
         folder = app.state.job.status()["folder"]
-        path = Path(folder) / name if folder and PICTURE_NAME.match(name) else None
+        ok = folder and PICTURE_NAME.fullmatch(name) and (run is None or run == folder)  # older run's page: 404
+        path = Path(folder) / name if ok else None
         if path is None or not path.is_file():
             raise ApiError("Bu görüntü yok.", "run", 404)
         return FileResponse(path, media_type="image/png")

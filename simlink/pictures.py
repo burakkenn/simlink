@@ -75,7 +75,10 @@ def from_mapdl(mapdl, kind: str, warp: float | None = None) -> tuple[pv.Unstruct
     `deform` moves the nodes: by the real displacement (warp=None) or scaled so the largest move
     is `warp` × the body size."""
     grid = mapdl.mesh.grid.copy()
-    order = np.searchsorted(np.asarray(mapdl.mesh.nnum), np.asarray(grid["ansys_node_num"]))
+    nnum, ids = np.asarray(mapdl.mesh.nnum), np.asarray(grid["ansys_node_num"])
+    order = np.searchsorted(nnum, ids)
+    if np.any(order >= len(nnum)) or np.any(nnum[np.minimum(order, len(nnum) - 1)] != ids):
+        raise ValueError("ağdaki bazı düğümlerin sonucu yok; renkler yanlış düğüme düşerdi")
     pp = mapdl.post_processing
     if kind == "vonmises":
         return grid, np.asarray(pp.nodal_eqv_stress(), float)[order]

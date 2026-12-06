@@ -216,3 +216,11 @@ def test_picture_endpoint_rejects_bad_names(fake_client):
     for bad in ("results.csv", "..%2Fresults.csv", "inputs.json", "case_001_x.png", "case_1_vonmises.png"):
         r = fake_client.get(f"/api/run/picture/{bad}")
         assert r.status_code == 404, bad
+
+
+def test_picture_of_an_older_run_is_404(fake_client):
+    fake_client.post("/api/run", json={"template": "plate", "base": PLATE_BASE, "sweep": {}})
+    s = wait_done(fake_client)
+    name = s["rows"][0]["pictures"]["vonmises"]
+    assert fake_client.get(f"/api/run/picture/{name}", params={"run": s["folder"]}).status_code == 200
+    assert fake_client.get(f"/api/run/picture/{name}", params={"run": s["folder"] + "-eski"}).status_code == 404
