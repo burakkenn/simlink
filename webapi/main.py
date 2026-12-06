@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from simlink import materials, session
+from simlink.specimen import Specimen, prefill
 from simlink.sweep import grid
 from simlink.templates.plate import PLATE
 from simlink.templates.tensile import TensileTemplate, make_tensile
@@ -26,7 +27,7 @@ from .serialize import material_json
 
 REPO = Path(__file__).resolve().parent.parent
 MF_SAMPLE = REPO.parent / "materialfit" / "samples" / "ornek_celik.csv"
-SAMPLE_DEFAULTS = {"A0": 78.5, "L0": 50}
+SAMPLE_SPECIMEN = {"shape": "round", "D": 10.0, "L0": 50.0}  # A0 = 78.5 mm², as in MaterialFit
 PICTURE_NAME = re.compile(r"^case_\d{3}_[a-z]+\.png$")
 MAX_STEPS = 20  # per swept parameter, as in v1: at most 20 x 20 = 400 cases
 
@@ -43,14 +44,24 @@ class SettingsBody(BaseModel):
     theme: Literal["light", "dark"]
 
 
+class SpecimenIn(BaseModel):
+    shape: Literal["round", "flat"] = "round"
+    D: float | None = None
+    width: float | None = None
+    thickness: float | None = None
+    L0: float | None = None
+    Lc: float | None = None
+    R: float | None = None
+    Dg: float | None = None
+
+
 class MaterialIn(BaseModel):
     source: Literal["test", "csv"]
     file_id: str
     mode: Literal["stress_strain", "force_extension"] | None = None
     x_col: str | None = None
     y_col: str | None = None
-    A0: float | None = None
-    L0: float | None = None
+    specimen: SpecimenIn | None = None
     E: float | None = None
     nu: float = 0.3
 
@@ -63,7 +74,27 @@ def describe(path: Path, is_sample: bool) -> dict:
         raise ApiError(str(exc), "file") from exc
     xi, yi = guess_columns(cols)
     return {"file_id": store.put(path), "name": path.name, "columns": cols, "guess": [xi, yi],
-            "is_sample": is_sample, "defaults": dict(SAMPLE_DEFAULTS) if is_sample else {"A0": None, "L0": None}}
+            "is_sample": is_sample, "defaults": {"specimen": dict(SAMPLE_SPECIMEN) if is_sample else None}}
+
+
+def specimen_of(body: MaterialIn) -> Specimen | None:
+    """The tested specimen; only a raw test has one (a Workbench table carries no sizes)."""
+    if body.source != "test" or body.specimen is None:
+        return None
+    spec = Specimen(**body.specimen.model_dump())
+    reason = spec.validate()
+    if reason:
+        raise ValueError(reason)
+    return spec
+
+
+def material_answer(m, spec: Specimen | None) -> dict:
+    """material_json plus, per template, the boxes this material fills and the sizes it lacks."""
+    out = material_json(m)
+    out["fills"], out["missing"] = {}, {}
+    for key in ("plate", "tensile"):
+        out["fills"][key], out["missing"][key] = prefill(key, spec, E=float(m.E), nu=float(m.nu))
+    return out
 
 
 def build_material(body: MaterialIn):
@@ -72,8 +103,9 @@ def build_material(body: MaterialIn):
         if body.source == "test":
             if not (body.mode and body.x_col and body.y_col):
                 raise ValueError("Veri türünü ve sütunları seç.")
+            spec = specimen_of(body)
             return materials.material_from_test(path, body.mode, body.x_col, body.y_col, nu=body.nu,
-                                                A0=body.A0, L0=body.L0)
+                                                A0=spec.area() if spec else None, L0=spec.L0 if spec else None)
         if body.E is None:
             raise ValueError("E değerini gir.")
         return materials.material_from_csv(path, E=body.E, nu=body.nu)
@@ -85,6 +117,7 @@ class StudyIn(BaseModel):
     template: Literal["plate", "tensile"]
     base: dict[str, float]
     sweep: dict[str, tuple[float, float, int]] = {}
+    sources: dict[str, str] = {}  # param -> where its value came from (testten / elle / varsayılan …)
 
 
 class SpaStaticFiles(StaticFiles):
@@ -198,7 +231,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
     @app.post("/api/material")
     def material(body: MaterialIn):
         app.state.material = build_material(body)
-        return material_json(app.state.material)
+        return material_answer(app.state.material, specimen_of(body))
 
     @app.post("/api/cases")
     def cases(body: StudyIn):
@@ -215,7 +248,8 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
             # the test curve of the material this run used, so a later material change can't mislabel the chart
             m = app.state.material if body.template == "tensile" else None
             extra = {"test_curve": material_json(m)["test_curve"] if m is not None else None}
-            app.state.job.start(t, cs, mapdl_factory, app.state.out_root, extra=extra)
+            app.state.job.start(t, cs, mapdl_factory, app.state.out_root, extra=extra,
+                                meta={"param_sources": dict(body.sources)})
         except RuntimeError as exc:
             raise ApiError(str(exc), "run", 409) from exc
         return app.state.job.status()

@@ -37,12 +37,15 @@ def test_spa_fallback_serves_index(client):
     assert r.status_code == 200 and "simlink" in r.text
 
 
+SAMPLE_SPEC = {"shape": "round", "D": 10.0, "L0": 50.0}
+
+
 def test_sample_then_material_test_source(client):
     info = client.post("/api/material/sample").json()
-    assert info["is_sample"] and info["defaults"] == {"A0": 78.5, "L0": 50}
+    assert info["is_sample"] and info["defaults"] == {"specimen": {"shape": "round", "D": 10.0, "L0": 50.0}}
     xi, yi = info["guess"]
     body = {"source": "test", "file_id": info["file_id"], "mode": "force_extension",
-            "x_col": info["columns"][xi], "y_col": info["columns"][yi], "A0": 78.5, "L0": 50, "nu": 0.3}
+            "x_col": info["columns"][xi], "y_col": info["columns"][yi], "specimen": SAMPLE_SPEC, "nu": 0.3}
     r = client.post("/api/material", json=body)
     assert r.status_code == 200, r.text
     m = r.json()
@@ -130,7 +133,7 @@ def test_run_tensile_fake_with_sample(fake_client):
     xi, yi = info["guess"]
     fake_client.post("/api/material", json={"source": "test", "file_id": info["file_id"], "mode": "force_extension",
                                             "x_col": info["columns"][xi], "y_col": info["columns"][yi],
-                                            "A0": 78.5, "L0": 50, "nu": 0.3})
+                                            "specimen": SAMPLE_SPEC, "nu": 0.3})
     base = {p["name"]: p["default"] for p in fake_client.get("/api/templates").json()[1]["params"]}
     assert fake_client.post("/api/run", json={"template": "tensile", "base": base, "sweep": {}}).status_code == 200
     s = wait_done(fake_client)
@@ -177,14 +180,14 @@ def test_job_keeps_test_curve_of_its_own_material(fake_client):
     info = fake_client.post("/api/material/sample").json()
     xi, yi = info["guess"]
     body = {"source": "test", "file_id": info["file_id"], "mode": "force_extension",
-            "x_col": info["columns"][xi], "y_col": info["columns"][yi], "A0": 78.5, "L0": 50, "nu": 0.3}
+            "x_col": info["columns"][xi], "y_col": info["columns"][yi], "specimen": SAMPLE_SPEC, "nu": 0.3}
     fake_client.post("/api/material", json=body)
     base = {p["name"]: p["default"] for p in fake_client.get("/api/templates").json()[1]["params"]}
     fake_client.post("/api/run", json={"template": "tensile", "base": base, "sweep": {}})
     s = wait_done(fake_client)
     first = s["test_curve"]
     assert first and len(first) > 10
-    fake_client.post("/api/material", json={**body, "A0": 50.0})  # material changed after the run
+    fake_client.post("/api/material", json={**body, "specimen": {**SAMPLE_SPEC, "D": 8.0}})  # material changed after the run
     s = fake_client.get("/api/run").json()
     assert s["test_curve"] == first
 
@@ -224,3 +227,52 @@ def test_picture_of_an_older_run_is_404(fake_client):
     name = s["rows"][0]["pictures"]["vonmises"]
     assert fake_client.get(f"/api/run/picture/{name}", params={"run": s["folder"]}).status_code == 200
     assert fake_client.get(f"/api/run/picture/{name}", params={"run": s["folder"] + "-eski"}).status_code == 404
+
+
+def _sample_body(c, **spec):
+    info = c.post("/api/material/sample").json()
+    xi, yi = info["guess"]
+    return {"source": "test", "file_id": info["file_id"], "mode": "force_extension",
+            "x_col": info["columns"][xi], "y_col": info["columns"][yi], "nu": 0.3,
+            "specimen": {**SAMPLE_SPEC, **spec}}
+
+
+def test_material_sample_fills_tensile(client):
+    m = client.post("/api/material", json=_sample_body(client)).json()
+    assert m["fills"]["tensile"] == {"D": 10.0, "L0": 50.0}
+    assert set(m["missing"]["tensile"]) == {"Lc", "R", "Dg"}
+    assert m["fills"]["plate"] == {"E": m["E"], "nu": 0.3} and m["missing"]["plate"] == {}
+
+
+def test_material_flat_specimen_area(client):
+    body = _sample_body(client, shape="flat", D=None, width=10.0, thickness=7.85)
+    r = client.post("/api/material", json=body)
+    assert r.status_code == 200, r.text
+    m = r.json()
+    assert m["missing"]["tensile"]["D"] == "varsayılan — test yassı" and m["fills"]["tensile"] == {"L0": 50.0}
+    round_E = client.post("/api/material", json=_sample_body(client)).json()["E"]
+    assert abs(m["E"] - round_E) / round_E < 0.01  # A0 78.5 vs 78.54: same material
+
+
+def test_material_bad_specimen_422(client):
+    r = client.post("/api/material", json=_sample_body(client, D=-1.0))
+    assert r.status_code == 422 and r.json()["error"]["field"] == "material"
+    assert "D" in r.json()["error"]["message"]
+
+
+def test_csv_material_fills_only_E_nu(client):
+    csv = "Plastic Strain [-],Stress [MPa]\n0,300\n0.05,400\n0.1,450\n".encode()
+    up = client.post("/api/material/load", files={"file": ("t.csv", csv, "text/csv")}).json()
+    m = client.post("/api/material", json={"source": "csv", "file_id": up["file_id"], "E": 200000, "nu": 0.3}).json()
+    assert m["fills"] == {"plate": {"E": 200000.0, "nu": 0.3}, "tensile": {}}
+    assert m["missing"] == {"plate": {}, "tensile": {}}
+
+
+def test_run_writes_param_sources(fake_client):
+    import json
+    from pathlib import Path
+    src = {"E": "testten", "d": "elle"}
+    fake_client.post("/api/run", json={"template": "plate", "base": PLATE_BASE, "sweep": {}, "sources": src})
+    s = wait_done(fake_client)
+    inputs = json.loads((Path(s["folder"]) / "inputs.json").read_text(encoding="utf-8"))
+    assert inputs["param_sources"] == src

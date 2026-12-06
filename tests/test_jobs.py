@@ -123,11 +123,11 @@ def test_unexpected_error_mid_run_marks_the_rest_like_the_csv(tmp_path, monkeypa
     from simlink import runner
     real_write, calls = runner._write, []
 
-    def flaky_write(folder, template, cases_, results):
+    def flaky_write(folder, template, cases_, results, meta=None):
         calls.append(1)
         if len(calls) == 2:
             raise OSError("disk dolu")
-        real_write(folder, template, cases_, results)
+        real_write(folder, template, cases_, results, meta)
 
     monkeypatch.setattr(runner, "_write", flaky_write)
     job = Job()

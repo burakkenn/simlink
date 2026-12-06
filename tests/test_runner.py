@@ -272,3 +272,8 @@ def test_picture_failure_keeps_case(tmp_path):
     res, _, _ = _run(PictureTemplate(broken=True), [1.0], tmp_path)
     assert res[0].status == "tamam" and res[0].pictures == {} and res[0].outputs["y"] == 10.0
     assert res[0].flags == []
+
+
+def test_meta_written_to_inputs(tmp_path):
+    _, folder, _ = _run(FakeTemplate(), [1.0], tmp_path, meta={"param_sources": {"x": "elle"}})
+    assert json.loads((folder / "inputs.json").read_text(encoding="utf-8"))["param_sources"] == {"x": "elle"}

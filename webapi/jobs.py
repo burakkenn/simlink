@@ -36,18 +36,19 @@ class Job:
     def busy(self) -> bool:
         return self.state in (OPENING, SOLVING)
 
-    def start(self, template, cases: list[dict], mapdl_factory, out_root=None, extra: dict | None = None) -> None:
+    def start(self, template, cases: list[dict], mapdl_factory, out_root=None, extra: dict | None = None,
+              meta: dict | None = None) -> None:
         with self._lock:
             if self.busy:
                 raise RuntimeError(BUSY_MSG)
             self._stop.clear()
             self._set(OPENING, n=len(cases), template=template.key)
             self.extra = {"test_curve": None, **(extra or {})}
-            self._thread = threading.Thread(target=self._run, args=(template, cases, mapdl_factory, out_root),
+            self._thread = threading.Thread(target=self._run, args=(template, cases, mapdl_factory, out_root, meta),
                                             daemon=True)
             self._thread.start()
 
-    def _run(self, template, cases, mapdl_factory, out_root):
+    def _run(self, template, cases, mapdl_factory, out_root, meta=None):
         def on_update(results, folder):
             with self._lock:
                 self.rows = [case_json(r) for r in results]
@@ -57,7 +58,7 @@ class Job:
 
         try:
             runner.run_study(template, cases, mapdl_factory=mapdl_factory, out_root=out_root,
-                             on_update=on_update)
+                             on_update=on_update, meta=meta)
             final = DONE
         except StopRequested:
             with self._lock:

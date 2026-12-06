@@ -87,11 +87,12 @@ def _make_folder(root: Path, key: str) -> Path:
     return folder
 
 
-def _write(folder: Path, template, cases: list[dict], results: list[CaseResult]) -> None:
+def _write(folder: Path, template, cases: list[dict], results: list[CaseResult], meta: dict | None = None) -> None:
     """Rewritten after every case, so an interrupted study keeps what it finished."""
     inputs = {"template": template.key, "cases": cases}
     if hasattr(template, "extra_inputs"):
         inputs.update(template.extra_inputs())
+    inputs.update(meta or {})
     (folder / "inputs.json").write_text(json.dumps(inputs, ensure_ascii=False, indent=2), encoding="utf-8")
     rows = []
     for i, r in enumerate(results, start=1):
@@ -129,9 +130,10 @@ def _close(mapdl) -> None:
 
 def run_study(template, cases: list[dict], mapdl_factory=start_mapdl,
               progress=lambda i, n: None, out_root: Path | None = None,
-              on_update=lambda results, folder: None):
+              on_update=lambda results, folder: None, meta: dict | None = None):
     """on_update(results, folder): called once the folder exists and after every case; anything
-    it raises interrupts the study like a stop (finished cases kept, the rest marked)."""
+    it raises interrupts the study like a stop (finished cases kept, the rest marked).
+    meta: extra keys for inputs.json (e.g. param_sources: where each box's value came from)."""
     n = len(cases)
     reasons = [template.validate(p) for p in cases]
     # Start ANSYS only if something needs solving; a start failure propagates before any file is written.
@@ -158,14 +160,14 @@ def run_study(template, cases: list[dict], mapdl_factory=start_mapdl,
                         results.append(CaseResult(p, "hata", message=DIED_MSG))
                     else:
                         results.append(CaseResult(p, "hata", message=f"{type(exc).__name__}: {exc}"))
-            _write(folder, template, cases, results)
+            _write(folder, template, cases, results, meta)
             progress(i, n)
             on_update(results, folder)
     except BaseException:
         # stopped from outside (Stop button via on_update, Ctrl+C): keep finished cases, mark the rest
         if "folder" in locals():
             results += [CaseResult(p, "hata", message=STOPPED_MSG) for p in cases[len(results):]]
-            _write(folder, template, cases, results)
+            _write(folder, template, cases, results, meta)
             try:  # let the caller see exactly the rows that were written
                 on_update(results, folder)
             except BaseException:  # noqa: BLE001 — the original error is the one to raise
