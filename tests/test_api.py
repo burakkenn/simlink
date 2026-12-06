@@ -27,7 +27,7 @@ def test_settings_roundtrip(client):
 
 def test_templates_lists_both(client):
     data = client.get("/api/templates").json()
-    assert [t["key"] for t in data] == ["plate", "tensile"]
+    assert [t["key"] for t in data][:2] == ["plate", "tensile"]
     plate = data[0]
     d = next(p for p in plate["params"] if p["name"] == "d")
     assert d["default"] == 10 and d["unit"] == "mm"
@@ -296,3 +296,71 @@ def test_force_mode_without_sizes_points_to_specimen(client):
     assert r.status_code == 422
     msg = r.json()["error"]["message"]
     assert "Numune bilgisi" in msg and "çap" in msg
+
+
+AP50 = Path(__file__).resolve().parents[1] / "docs" / "veri" / "AP50"
+NOTCH = {"D": 12.7, "d": 6.35, "r": 3.18, "Le": 25.4}
+
+
+def _compare(c, names=("AP50_r3.18_test1.csv", "AP50_r3.18_test2.csv"), notch=NOTCH):
+    ids = [_upload(c, AP50 / n)["file_id"] for n in names]
+    return c.post("/api/compare", json={"files": ids, "x_col": "uzama_mm", "y_col": "kuvvet_N", "notch": notch})
+
+
+def _ap50_material(c):
+    up = _upload(c, AP50 / "AP50_malzeme.csv")
+    r = c.post("/api/material", json={"source": "csv", "file_id": up["file_id"], "E": 200000, "nu": 0.3})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_templates_lists_three(client):
+    data = client.get("/api/templates").json()
+    assert [t["key"] for t in data] == ["plate", "tensile", "notched"]
+    assert data[2]["title"] == "Çentikli çekme" and [p["name"] for p in data[2]["params"]][:4] == ["D", "d", "r", "Le"]
+
+
+def test_compare_reads_ap50(client):
+    r = _compare(client, ("AP50_r3.18_test1.csv", "AP50_r3.18_test2.csv", "AP50_r3.18_abaqus.csv"))
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert [c["name"] for c in out["curves"]] == ["AP50_r3.18_test1.csv", "AP50_r3.18_test2.csv", "AP50_r3.18_abaqus.csv"]
+    assert out["curves"][0]["points"][0] == [0.0, 0.0]
+    assert out["pull"] == pytest.approx(1.143, abs=0.001)  # abaqus curve runs to 0.045" at 94 % of its peak
+    assert out["fills"]["notched"] == {**NOTCH, "pull": out["pull"]}
+    assert set(out["missing"]["notched"]) == {"Lc", "R", "Dg"}
+
+
+def test_compare_empty_card_fills_nothing(client):
+    out = client.post("/api/compare", json={"files": [], "x_col": "", "y_col": "", "notch": None}).json()
+    assert out == {"curves": [], "pull": None, "fills": {"notched": {}}, "missing": {"notched": {}}}
+
+
+def test_compare_bad_file_422(client):
+    up = _upload(client, AP50 / "AP50_malzeme.csv")  # a material table is not a force–elongation file
+    r = client.post("/api/compare", json={"files": [up["file_id"]], "x_col": "uzama_mm", "y_col": "kuvvet_N", "notch": NOTCH})
+    assert r.status_code == 422 and r.json()["error"]["field"] == "compare"
+    assert "AP50_malzeme.csv" in r.json()["error"]["message"]
+    back = client.post("/api/material/load", files={"file": ("b.csv", b"uzama_mm,kuvvet_N\n0,0\n2,5\n1,6\n", "text/csv")}).json()
+    r = client.post("/api/compare", json={"files": [back["file_id"]], "x_col": "uzama_mm", "y_col": "kuvvet_N", "notch": NOTCH})
+    assert r.status_code == 422 and "azal" in r.json()["error"]["message"]
+
+
+def test_run_notched_fake(fake_client):
+    _ap50_material(fake_client)
+    _compare(fake_client)
+    base = {p["name"]: p["default"] for p in fake_client.get("/api/templates").json()[2]["params"]}
+    r = fake_client.post("/api/run", json={"template": "notched", "base": base, "sweep": {"r": [1, 5, 3]}})
+    assert r.status_code == 200, r.text
+    s = wait_done(fake_client)
+    assert s["state"] == "bitti", s
+    assert len(s["rows"]) == 1  # one case: notched does not sweep
+    out = s["rows"][0]["outputs"]
+    assert "peak_diff_pct" in out and out["curve"][-1][0] == pytest.approx(base["pull"])
+    assert [t["name"] for t in s["test_curves"]] == ["AP50_r3.18_test1.csv", "AP50_r3.18_test2.csv"]
+    assert sorted(s["rows"][0]["pictures"]) == ["deform", "plastic", "vonmises"]
+
+
+def test_run_notched_without_material_422(fake_client):
+    r = fake_client.post("/api/run", json={"template": "notched", "base": {}, "sweep": {}})
+    assert r.status_code == 422 and r.json()["error"]["field"] == "material"

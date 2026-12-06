@@ -52,6 +52,8 @@ class FakeSolve:
             sigma_net = p["F"] / ((p["W"] - p["d"]) * p["t"])
             return {"sigma_max": kt * sigma_net, "sigma_net": sigma_net, "kt_net": kt,
                     "u_end": p["F"] * p["L"] / 2 / (p["E"] * p["W"] * p["t"])}
+        if self._t.key == "notched":
+            return self._notched(p)
         return self._tensile(p)
 
     def save_pictures(self, mapdl, p, folder, index):
@@ -64,6 +66,19 @@ class FakeSolve:
             pictures.render(grid, grid.points[:, 0] * (1 + index), folder / name, pictures.LABELS[kind], **layout)
             done[kind] = name
         return done
+
+    def _notched(self, p):
+        """Hardening table → force on the notch section (×1.3 for the notch's constraint), past `pull`."""
+        m = self._t.material
+        ep, st = m.table[COLS[0]].to_numpy(float), m.table[COLS[1]].to_numpy(float)
+        e = np.r_[0.0, np.expm1(ep + st / m.E)]
+        s = np.r_[0.0, st / (1 + e[1:])]
+        a = np.pi * p["d"] ** 2 / 4 * 1.3
+        dl = e * p["Le"] * 0.25
+        dl = np.r_[dl[dl < p["pull"]], 1.2 * p["pull"]]
+        f = np.interp(dl, e * p["Le"] * 0.25, s * a)
+        out, _ = self._t._outputs(p, list(zip(dl.tolist(), f.tolist())))
+        return out
 
     def _tensile(self, p):
         m = self._t.material

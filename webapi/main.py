@@ -15,9 +15,11 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from simlink import materials, session
-from simlink.specimen import Specimen, prefill
+from simlink.compare import read_test_curve
+from simlink.specimen import Notch, Specimen, prefill, prefill_notched
 from simlink.sweep import grid
 from simlink.templates.plate import PLATE
+from simlink.templates.notched import NotchedTemplate, make_notched, pull_from_tests
 from simlink.templates.tensile import TensileTemplate, make_tensile
 
 from . import fake, jobs
@@ -113,8 +115,22 @@ def build_material(body: MaterialIn):
         raise ApiError(str(exc), "material") from exc
 
 
+class NotchIn(BaseModel):
+    D: float | None = None
+    d: float | None = None
+    r: float | None = None
+    Le: float | None = None
+
+
+class CompareIn(BaseModel):
+    files: list[str] = []
+    x_col: str = ""
+    y_col: str = ""
+    notch: NotchIn | None = None
+
+
 class StudyIn(BaseModel):
-    template: Literal["plate", "tensile"]
+    template: Literal["plate", "tensile", "notched"]
     base: dict[str, float]
     sweep: dict[str, tuple[float, float, int]] = {}
     sources: dict[str, str] = {}  # param -> where its value came from (testten / elle / varsayılan …)
@@ -152,6 +168,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
     env_root = os.environ.get("SIMLINK_OUT_ROOT")  # tests / e2e: never write into Belgeler
     app.state.out_root = out_root if out_root is not None else (Path(env_root) if env_root else None)
     app.state.material = None
+    app.state.compare = []  # test curves of the Karşılaştırma testi card
     app.state.job = jobs.Job()
     if mapdl_factory is None:
         mapdl_factory = fake.fake_factory if fake.enabled() else session.start_mapdl
@@ -163,12 +180,14 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
             if need_material:
                 raise ApiError("Önce malzemeyi yükle.", "material")
             return None
+        elif key == "notched":
+            t = make_notched(app.state.material, app.state.compare)
         else:
             t = make_tensile(app.state.material)
         return fake.FakeSolve(t) if fake.enabled() else t
 
     def cases_for(body: StudyIn) -> list[dict]:
-        if body.template == "tensile":
+        if body.template != "plate":
             return [dict(body.base)]
         if any(int(n) > MAX_STEPS for _, _, n in body.sweep.values()):
             # checked before grid(): 5000 x 5000 steps would build 25 million cases
@@ -212,7 +231,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
 
     @app.get("/api/templates")
     def templates():
-        return [template_json(PLATE), template_json(TensileTemplate)]
+        return [template_json(PLATE), template_json(TensileTemplate), template_json(NotchedTemplate)]
 
     @app.post("/api/material/load")
     async def material_load(file: UploadFile = File(...)):
@@ -226,6 +245,20 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
     def material(body: MaterialIn):
         app.state.material = build_material(body)
         return material_answer(app.state.material, specimen_of(body))
+
+    @app.post("/api/compare")
+    def compare(body: CompareIn):
+        try:
+            curves = [read_test_curve(store.get(f), body.x_col, body.y_col) for f in body.files]
+            notch = Notch(**body.notch.model_dump()) if body.notch else None
+            if notch is not None and any(v is not None and v <= 0 for v in vars(notch).values()):
+                raise ValueError("Çentik ölçüleri sıfırdan büyük olmalı.")
+        except ValueError as exc:
+            raise ApiError(str(exc), "compare") from exc
+        app.state.compare = curves
+        pull = pull_from_tests(curves)
+        fills, missing = prefill_notched(notch if notch and any(vars(notch).values()) else None, pull)
+        return {"curves": curves, "pull": pull, "fills": {"notched": fills}, "missing": {"notched": missing}}
 
     @app.post("/api/cases")
     def cases(body: StudyIn):
@@ -242,6 +275,8 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
             # the test curve of the material this run used, so a later material change can't mislabel the chart
             m = app.state.material if body.template == "tensile" else None
             extra = {"test_curve": material_json(m)["test_curve"] if m is not None else None}
+            if body.template == "notched":
+                extra["test_curves"] = list(app.state.compare)
             app.state.job.start(t, cs, mapdl_factory, app.state.out_root, extra=extra,
                                 meta={"param_sources": dict(body.sources)})
         except RuntimeError as exc:
