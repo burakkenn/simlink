@@ -32,7 +32,6 @@
 
   <div class="row">
     <button class="primary" onclick={() => picker.click()}><Icon name="upload" size={16} /> Dosya yükle</button>
-    {#if test}<button onclick={() => app.loadSample()}><Icon name="flask" size={16} /> Örnek veri</button>{/if}
     {#if app.file}<span class="chip"><Icon name="file" size={16} /><span class="name">{app.file.name}</span></span>{/if}
     <input bind:this={picker} type="file" accept={test ? '.csv,.txt,.xlsx' : '.csv'} hidden onchange={picked} />
   </div>
@@ -108,7 +107,7 @@
       akma ≈ <span class="mono">{fmt(Math.round(app.material.yield_stress))}</span> MPa
       <span class="src">({app.material.source})</span></p>
   {:else if !app.file}
-    <p class="msg">Bir dosya yükle{test ? ' ya da örnek veriyi kullan' : ''}.</p>
+    <p class="msg">Bir dosya yükle.</p>
   {/if}
 </section>
 

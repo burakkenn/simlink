@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -38,11 +40,22 @@ def test_spa_fallback_serves_index(client):
 
 
 SAMPLE_SPEC = {"shape": "round", "D": 10.0, "L0": 50.0}
+MF_FILE = Path(__file__).resolve().parents[2] / "materialfit" / "samples" / "ornek_celik.csv"
 
 
-def test_sample_then_material_test_source(client):
-    info = client.post("/api/material/sample").json()
-    assert info["is_sample"] and info["defaults"] == {"specimen": {"shape": "round", "D": 10.0, "L0": 50.0}}
+def _upload(c, path=MF_FILE):
+    """The user's own file, through the same route the Dosya yükle button uses."""
+    return c.post("/api/material/load", files={"file": (path.name, path.read_bytes(), "text/csv")}).json()
+
+
+def test_sample_route_gone(client):
+    assert client.post("/api/material/sample").status_code in (404, 405)
+    info = _upload(client)
+    assert set(info) == {"file_id", "name", "columns", "guess"}
+
+
+def test_upload_then_material_test_source(client):
+    info = _upload(client)
     xi, yi = info["guess"]
     body = {"source": "test", "file_id": info["file_id"], "mode": "force_extension",
             "x_col": info["columns"][xi], "y_col": info["columns"][yi], "specimen": SAMPLE_SPEC, "nu": 0.3}
@@ -128,8 +141,8 @@ def test_run_tensile_without_material_422(fake_client):
     assert r.json()["error"]["message"] == "Önce malzemeyi yükle."
 
 
-def test_run_tensile_fake_with_sample(fake_client):
-    info = fake_client.post("/api/material/sample").json()
+def test_run_tensile_fake_with_test_file(fake_client):
+    info = _upload(fake_client)
     xi, yi = info["guess"]
     fake_client.post("/api/material", json={"source": "test", "file_id": info["file_id"], "mode": "force_extension",
                                             "x_col": info["columns"][xi], "y_col": info["columns"][yi],
@@ -177,7 +190,7 @@ def test_sweep_step_cap_422(fake_client):
 
 
 def test_job_keeps_test_curve_of_its_own_material(fake_client):
-    info = fake_client.post("/api/material/sample").json()
+    info = _upload(fake_client)
     xi, yi = info["guess"]
     body = {"source": "test", "file_id": info["file_id"], "mode": "force_extension",
             "x_col": info["columns"][xi], "y_col": info["columns"][yi], "specimen": SAMPLE_SPEC, "nu": 0.3}
@@ -229,33 +242,33 @@ def test_picture_of_an_older_run_is_404(fake_client):
     assert fake_client.get(f"/api/run/picture/{name}", params={"run": s["folder"] + "-eski"}).status_code == 404
 
 
-def _sample_body(c, **spec):
-    info = c.post("/api/material/sample").json()
+def _test_body(c, **spec):
+    info = _upload(c)
     xi, yi = info["guess"]
     return {"source": "test", "file_id": info["file_id"], "mode": "force_extension",
             "x_col": info["columns"][xi], "y_col": info["columns"][yi], "nu": 0.3,
             "specimen": {**SAMPLE_SPEC, **spec}}
 
 
-def test_material_sample_fills_tensile(client):
-    m = client.post("/api/material", json=_sample_body(client)).json()
+def test_material_test_fills_tensile(client):
+    m = client.post("/api/material", json=_test_body(client)).json()
     assert m["fills"]["tensile"] == {"D": 10.0, "L0": 50.0}
     assert set(m["missing"]["tensile"]) == {"Lc", "R", "Dg"}
     assert m["fills"]["plate"] == {"E": m["E"], "nu": 0.3} and m["missing"]["plate"] == {}
 
 
 def test_material_flat_specimen_area(client):
-    body = _sample_body(client, shape="flat", D=None, width=10.0, thickness=7.85)
+    body = _test_body(client, shape="flat", D=None, width=10.0, thickness=7.85)
     r = client.post("/api/material", json=body)
     assert r.status_code == 200, r.text
     m = r.json()
     assert m["missing"]["tensile"]["D"] == "varsayılan — test yassı" and m["fills"]["tensile"] == {"L0": 50.0}
-    round_E = client.post("/api/material", json=_sample_body(client)).json()["E"]
+    round_E = client.post("/api/material", json=_test_body(client)).json()["E"]
     assert abs(m["E"] - round_E) / round_E < 0.01  # A0 78.5 vs 78.54: same material
 
 
 def test_material_bad_specimen_422(client):
-    r = client.post("/api/material", json=_sample_body(client, D=-1.0))
+    r = client.post("/api/material", json=_test_body(client, D=-1.0))
     assert r.status_code == 422 and r.json()["error"]["field"] == "material"
     assert "D" in r.json()["error"]["message"]
 
@@ -279,7 +292,7 @@ def test_run_writes_param_sources(fake_client):
 
 
 def test_force_mode_without_sizes_points_to_specimen(client):
-    r = client.post("/api/material", json=_sample_body(client, D=None))
+    r = client.post("/api/material", json=_test_body(client, D=None))
     assert r.status_code == 422
     msg = r.json()["error"]["message"]
     assert "Numune bilgisi" in msg and "çap" in msg

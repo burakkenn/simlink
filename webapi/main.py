@@ -26,8 +26,6 @@ from . import store
 from .serialize import material_json
 
 REPO = Path(__file__).resolve().parent.parent
-MF_SAMPLE = REPO.parent / "materialfit" / "samples" / "ornek_celik.csv"
-SAMPLE_SPECIMEN = {"shape": "round", "D": 10.0, "L0": 50.0}  # A0 = 78.5 mm², as in MaterialFit
 PICTURE_NAME = re.compile(r"^case_\d{3}_[a-z]+\.png$")
 MAX_STEPS = 20  # per swept parameter, as in v1: at most 20 x 20 = 400 cases
 
@@ -66,15 +64,14 @@ class MaterialIn(BaseModel):
     nu: float = 0.3
 
 
-def describe(path: Path, is_sample: bool) -> dict:
+def describe(path: Path) -> dict:
     from materialfit.io import guess_columns
     try:
         cols = materials.read_columns(path)
     except ValueError as exc:
         raise ApiError(str(exc), "file") from exc
     xi, yi = guess_columns(cols)
-    return {"file_id": store.put(path), "name": path.name, "columns": cols, "guess": [xi, yi],
-            "is_sample": is_sample, "defaults": {"specimen": dict(SAMPLE_SPECIMEN) if is_sample else None}}
+    return {"file_id": store.put(path), "name": path.name, "columns": cols, "guess": [xi, yi]}
 
 
 def specimen_of(body: MaterialIn) -> Specimen | None:
@@ -223,13 +220,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / Path(file.filename or "dosya.csv").name
         path.write_bytes(await file.read())
-        return describe(path, False)
-
-    @app.post("/api/material/sample")
-    def material_sample():
-        if not MF_SAMPLE.exists():
-            raise ApiError("MaterialFit örnek verisi bulunamadı.", "file")
-        return describe(MF_SAMPLE, True)
+        return describe(path)
 
     @app.post("/api/material")
     def material(body: MaterialIn):

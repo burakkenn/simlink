@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('./api', async (orig) => {
   const real = await orig<typeof import('./api')>();
   return { ...real, startRun: vi.fn(), runStatus: vi.fn(), stopRun: vi.fn(), countCases: vi.fn(),
-    loadSample: vi.fn(), loadFile: vi.fn(), setMaterial: vi.fn() };
+    loadFile: vi.fn(), setMaterial: vi.fn() };
 });
 
 import * as api from './api';
@@ -128,8 +128,7 @@ describe('specimen fills', () => {
 
 
 describe('material loading', () => {
-  const info = (is_sample: boolean): api.LoadInfo => ({ file_id: 'f', name: 'a.csv', columns: ['x', 'y'], guess: [0, 1], is_sample,
-    defaults: { specimen: is_sample ? { shape: 'round', D: 10, L0: 50, width: null, thickness: null, Lc: null, R: null, Dg: null } : null } });
+  const info = (): api.LoadInfo => ({ file_id: 'f', name: 'a.csv', columns: ['x', 'y'], guess: [0, 1] });
   const mat = (D: number): api.MaterialInfo => ({ E: 200000, nu: 0.3, yield_stress: 300, source: 's', test_curve: null,
     fills: { tensile: { D }, plate: {} }, missing: { tensile: {}, plate: {} } });
   function tensile(): AppState {
@@ -139,23 +138,22 @@ describe('material loading', () => {
     s.selectTemplate('tensile');
     return s;
   }
-  beforeEach(() => { for (const f of [api.loadSample, api.loadFile, api.setMaterial]) m(f).mockReset(); });
+  beforeEach(() => { for (const f of [api.loadFile, api.setMaterial]) m(f).mockReset(); });
 
-  it("the sample's specimen never carries over to the user's own file", async () => {
+  it("a new file starts with an empty specimen", async () => {
     const s = tensile();
-    m(api.loadSample).mockResolvedValue(info(true));
+    s.spec = { ...s.spec, D: 10, L0: 50 };
     m(api.setMaterial).mockResolvedValue(mat(10));
-    await s.loadSample();
-    expect(s.spec.D).toBe(10);
-    m(api.loadFile).mockResolvedValue(info(false));
+    m(api.loadFile).mockResolvedValue(info());
     await s.loadFile(new File(['x'], 'a.csv'));
+    expect(s.error).toBeNull();
     expect(s.spec.D).toBeNull();
     expect(s.spec.L0).toBeNull();
   });
 
   it('an older, slower answer never overwrites a newer one', async () => {
     const s = tensile();
-    s.file = info(false);
+    s.file = info();
     let slow!: (v: api.MaterialInfo) => void;
     m(api.setMaterial).mockReturnValueOnce(new Promise((r) => (slow = r))).mockResolvedValueOnce(mat(11));
     const first = s.applyMaterial();
@@ -168,7 +166,7 @@ describe('material loading', () => {
 
   it('a failed material clears its fills', async () => {
     const s = tensile();
-    s.file = info(false);
+    s.file = info();
     m(api.setMaterial).mockResolvedValueOnce(mat(10)).mockRejectedValueOnce(new api.ApiError('bozuk', 'material'));
     await s.applyMaterial();
     await s.applyMaterial();

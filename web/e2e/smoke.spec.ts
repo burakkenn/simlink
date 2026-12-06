@@ -1,4 +1,8 @@
+import path from 'node:path';
 import { test, expect } from '@playwright/test';
+
+const MF_FILE = path.resolve(process.cwd(), '../../materialfit/samples/ornek_celik.csv');
+const AP50 = (name: string) => path.resolve(process.cwd(), '../docs/veri/AP50', name);
 
 test('plate sweep solves and draws Kt against Heywood', async ({ page }) => {
   await page.goto('/');
@@ -31,11 +35,16 @@ test('plate sweep solves and draws Kt against Heywood', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('tensile with sample data compares to the test curve', async ({ page }) => {
+
+test('tensile with a test file compares to the test curve', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Çekme numunesi' }).click();
   await expect(page.getByRole('button', { name: 'Çöz' })).toBeDisabled();
-  await page.getByRole('button', { name: 'Örnek veri' }).click();
+  await expect(page.getByRole('button', { name: 'Örnek veri' })).toHaveCount(0);
+  await page.locator('input[type=file]').first().setInputFiles(MF_FILE);
+  const spec = (label: string) => page.locator('.spec .field', { hasText: label }).locator('input');
+  await spec('Çap D').fill('10');
+  await spec('Ölçü boyu').fill('50');
   await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
   const box = (label: string) => page.locator('.grid .field', { hasText: label });
   await expect(box('Ölçü bölgesi çapı D')).toContainText('testten');

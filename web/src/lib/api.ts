@@ -16,8 +16,7 @@ export interface TemplateInfo { key: 'plate' | 'tensile'; title: string; explana
 export type Mode = 'stress_strain' | 'force_extension';
 
 export interface LoadInfo {
-  file_id: string; name: string; columns: string[]; guess: [number, number]; is_sample: boolean;
-  defaults: { specimen: Specimen | null };
+  file_id: string; name: string; columns: string[]; guess: [number, number];
 }
 /** the tested specimen, entered once; it fills the template boxes (mm) */
 export interface Specimen {
@@ -83,7 +82,6 @@ export function loadFile(file: File): Promise<LoadInfo> {
   fd.append('file', file);
   return call<LoadInfo>('/api/material/load', { method: 'POST', body: fd });
 }
-export const loadSample = () => post<LoadInfo>('/api/material/sample');
 export const setMaterial = (req: MaterialReq) => post<MaterialInfo>('/api/material', req);
 export const countCases = (req: StudyReq) => post<CaseCount>('/api/cases', req);
 export const startRun = (req: StudyReq) => post<JobStatus>('/api/run', req);

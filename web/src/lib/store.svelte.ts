@@ -158,17 +158,15 @@ export class AppState {
 
   // ---------------------------------------------------------------- material
   async loadFile(f: File) { await this.#loaded(() => api.loadFile(f)); }
-  async loadSample() { await this.#loaded(() => api.loadSample()); }
 
   async #loaded(fn: () => Promise<LoadInfo>) {
     try {
       const info = await fn();
       this.file = info;
       const [xi, yi] = info.guess;
-      this.mat = { ...this.mat, x_col: info.columns[xi] ?? '', y_col: info.columns[yi] ?? '',
-        mode: info.is_sample ? 'force_extension' : this.mat.mode };
-      // a new file is a new specimen: never carry the sample's sizes over under a "testten" label
-      this.spec = { ...EMPTY_SPEC, ...(info.defaults.specimen ?? {}) };
+      this.mat = { ...this.mat, x_col: info.columns[xi] ?? '', y_col: info.columns[yi] ?? '' };
+      // a new file is a new specimen: never carry the old sizes over under a "testten" label
+      this.spec = { ...EMPTY_SPEC };
       this.error = null;
       this.material = null;
       await this.applyMaterial();
