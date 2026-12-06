@@ -104,6 +104,9 @@ def build_material(body: MaterialIn):
             if not (body.mode and body.x_col and body.y_col):
                 raise ValueError("Veri türünü ve sütunları seç.")
             spec = specimen_of(body)
+            if body.mode == "force_extension" and not (spec and spec.area() and spec.L0):
+                raise ValueError("Kuvvet–uzama verisi için Numune bilgisine çapı (yassıysa genişlik ve "
+                                 "kalınlığı) ve ölçü boyu L₀'ı gir.")
             return materials.material_from_test(path, body.mode, body.x_col, body.y_col, nu=body.nu,
                                                 A0=spec.area() if spec else None, L0=spec.L0 if spec else None)
         if body.E is None:

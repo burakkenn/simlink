@@ -42,6 +42,7 @@ export class AppState {
   #poll: ReturnType<typeof setTimeout> | null = null;
   #countTimer: ReturnType<typeof setTimeout> | null = null;
   #matTimer: ReturnType<typeof setTimeout> | null = null;
+  #matSeq = 0; // only the newest material answer may touch the boxes
 
   get template(): TemplateInfo | undefined { return this.templates.find((t) => t.key === this.templateKey); }
   get base(): Record<string, number> { return this.bases[this.templateKey] ?? {}; }
@@ -108,6 +109,7 @@ export class AppState {
     const key = this.templateKey;
     const out: Record<string, string> = {};
     for (const p of this.template?.params ?? []) {
+      if (this.sentSweep()[p.name]) { out[p.name] = 'tarama'; continue; }
       out[p.name] = paramBadge(this.origins[key]?.[p.name], this.missing[key]?.[p.name])?.text ?? 'varsayılan';
     }
     return out;
@@ -130,6 +132,10 @@ export class AppState {
     r[idx] = idx === 2 ? Math.round(v) : v;
     this.sweep = { ...this.sweep, [name]: r };
     this.scheduleCount();
+  }
+
+  sentSweep(): Sweep {
+    return this.templateKey === 'plate' ? this.sweep : {};
   }
 
   req(): api.StudyReq {
@@ -161,7 +167,8 @@ export class AppState {
       const [xi, yi] = info.guess;
       this.mat = { ...this.mat, x_col: info.columns[xi] ?? '', y_col: info.columns[yi] ?? '',
         mode: info.is_sample ? 'force_extension' : this.mat.mode };
-      if (info.defaults.specimen) this.spec = { ...EMPTY_SPEC, ...info.defaults.specimen };
+      // a new file is a new specimen: never carry the sample's sizes over under a "testten" label
+      this.spec = { ...EMPTY_SPEC, ...(info.defaults.specimen ?? {}) };
       this.error = null;
       this.material = null;
       await this.applyMaterial();
@@ -189,13 +196,17 @@ export class AppState {
   async applyMaterial() {
     if (!this.file) return;
     const m = this.mat;
+    const seq = ++this.#matSeq;
     try {
-      this.material = await api.setMaterial(m.source === 'test'
+      const material = await api.setMaterial(m.source === 'test'
         ? { source: 'test', file_id: this.file.file_id, mode: m.mode, x_col: m.x_col, y_col: m.y_col, specimen: { ...this.spec }, nu: m.nu }
         : { source: 'csv', file_id: this.file.file_id, E: m.E, nu: m.nu });
-      this.applyFills(this.material.fills, this.material.missing);
+      if (seq !== this.#matSeq) return;
+      this.material = material;
+      this.applyFills(material.fills, material.missing);
       if (this.error?.field === 'material') this.error = null;
     } catch (e) {
+      if (seq !== this.#matSeq) return;
       this.material = null;
       this.applyFills({}, {});
       this.error = toError(e);

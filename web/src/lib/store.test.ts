@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('./api', async (orig) => {
   const real = await orig<typeof import('./api')>();
-  return { ...real, startRun: vi.fn(), runStatus: vi.fn(), stopRun: vi.fn(), countCases: vi.fn() };
+  return { ...real, startRun: vi.fn(), runStatus: vi.fn(), stopRun: vi.fn(), countCases: vi.fn(),
+    loadSample: vi.fn(), loadFile: vi.fn(), setMaterial: vi.fn() };
 });
 
 import * as api from './api';
@@ -122,5 +123,68 @@ describe('specimen fills', () => {
     expect(s.req().sources).toEqual({ D: 'testten', R: 'varsayılan — testte yok' });
     s.setParam('R', 12);
     expect(s.req().sources).toEqual({ D: 'testten', R: 'elle' });
+  });
+});
+
+
+describe('material loading', () => {
+  const info = (is_sample: boolean): api.LoadInfo => ({ file_id: 'f', name: 'a.csv', columns: ['x', 'y'], guess: [0, 1], is_sample,
+    defaults: { specimen: is_sample ? { shape: 'round', D: 10, L0: 50, width: null, thickness: null, Lc: null, R: null, Dg: null } : null } });
+  const mat = (D: number): api.MaterialInfo => ({ E: 200000, nu: 0.3, yield_stress: 300, source: 's', test_curve: null,
+    fills: { tensile: { D }, plate: {} }, missing: { tensile: {}, plate: {} } });
+  function tensile(): AppState {
+    const s = new AppState();
+    s.templates = [{ key: 'tensile', title: 'Çekme', explanation_md: '', main_output: 'F_max',
+      params: [{ name: 'D', label: 'D', unit: 'mm', default: 12.5, min: 6, max: 20 }] }];
+    s.selectTemplate('tensile');
+    return s;
+  }
+  beforeEach(() => { for (const f of [api.loadSample, api.loadFile, api.setMaterial]) m(f).mockReset(); });
+
+  it("the sample's specimen never carries over to the user's own file", async () => {
+    const s = tensile();
+    m(api.loadSample).mockResolvedValue(info(true));
+    m(api.setMaterial).mockResolvedValue(mat(10));
+    await s.loadSample();
+    expect(s.spec.D).toBe(10);
+    m(api.loadFile).mockResolvedValue(info(false));
+    await s.loadFile(new File(['x'], 'a.csv'));
+    expect(s.spec.D).toBeNull();
+    expect(s.spec.L0).toBeNull();
+  });
+
+  it('an older, slower answer never overwrites a newer one', async () => {
+    const s = tensile();
+    s.file = info(false);
+    let slow!: (v: api.MaterialInfo) => void;
+    m(api.setMaterial).mockReturnValueOnce(new Promise((r) => (slow = r))).mockResolvedValueOnce(mat(11));
+    const first = s.applyMaterial();
+    await s.applyMaterial();
+    slow(mat(9));
+    await first;
+    expect(s.base.D).toBe(11);
+    expect(s.material?.fills.tensile.D).toBe(11);
+  });
+
+  it('a failed material clears its fills', async () => {
+    const s = tensile();
+    s.file = info(false);
+    m(api.setMaterial).mockResolvedValueOnce(mat(10)).mockRejectedValueOnce(new api.ApiError('bozuk', 'material'));
+    await s.applyMaterial();
+    await s.applyMaterial();
+    expect(s.origins.tensile).toEqual({});
+    expect(s.base.D).toBe(12.5);
+  });
+});
+
+describe('sources of swept boxes', () => {
+  it('a swept box is recorded as "tarama"', () => {
+    const s = new AppState();
+    s.templates = [{ key: 'plate', title: 'Plaka', explanation_md: '', main_output: 'kt_net',
+      params: [{ name: 'E', label: 'E', unit: 'MPa', default: 210000, min: 1, max: 1e6 }] }];
+    s.selectTemplate('plate');
+    s.applyFills({ plate: { E: 200000 } }, { plate: {} });
+    s.toggleSweep('E');
+    expect(s.req().sources).toEqual({ E: 'tarama' });
   });
 });

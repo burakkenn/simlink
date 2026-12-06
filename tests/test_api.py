@@ -276,3 +276,10 @@ def test_run_writes_param_sources(fake_client):
     s = wait_done(fake_client)
     inputs = json.loads((Path(s["folder"]) / "inputs.json").read_text(encoding="utf-8"))
     assert inputs["param_sources"] == src
+
+
+def test_force_mode_without_sizes_points_to_specimen(client):
+    r = client.post("/api/material", json=_sample_body(client, D=None))
+    assert r.status_code == 422
+    msg = r.json()["error"]["message"]
+    assert "Numune bilgisi" in msg and "çap" in msg
