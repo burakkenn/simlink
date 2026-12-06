@@ -47,3 +47,13 @@ export function caseLabel(rows: CaseRow[], i: number): string {
   const bits = keys.map((k) => `${k}=${fmt(rows[i].params[k])}`);
   return `Durum ${i + 1}${bits.length ? ' — ' + bits.join(', ') : ''}`;
 }
+
+export type Origin = 'test' | 'elle';
+
+/** Label next to a template box: where its value came from. */
+export function paramBadge(origin: Origin | undefined, missing: string | undefined): { text: string; warn: boolean } | null {
+  if (origin === 'elle') return { text: 'elle', warn: false };
+  if (origin === 'test') return { text: 'testten', warn: false };
+  if (missing) return { text: missing, warn: true };
+  return null;
+}

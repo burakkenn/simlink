@@ -46,3 +46,14 @@ describe('pictures', () => {
     expect(Object.keys(PICTURE_LABELS).sort()).toEqual(['deform', 'plastic', 'vonmises']);
   });
 });
+
+import { paramBadge } from './view';
+
+describe('paramBadge', () => {
+  it('says where a box value came from', () => {
+    expect(paramBadge('test', undefined)).toEqual({ text: 'testten', warn: false });
+    expect(paramBadge('elle', 'varsayılan — testte yok')).toEqual({ text: 'elle', warn: false });
+    expect(paramBadge(undefined, 'varsayılan — test yassı')).toEqual({ text: 'varsayılan — test yassı', warn: true });
+    expect(paramBadge(undefined, undefined)).toBeNull();
+  });
+});

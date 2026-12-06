@@ -75,3 +75,52 @@ describe('AppState', () => {
     expect(s.job?.state).toBe('bitti');
   });
 });
+
+describe('specimen fills', () => {
+  function both(): AppState {
+    const s = new AppState();
+    s.templates = [
+      { key: 'plate', title: 'Plaka', explanation_md: '', main_output: 'kt_net',
+        params: [{ name: 'E', label: 'E', unit: 'MPa', default: 210000, min: 1, max: 1e6 },
+                 { name: 'd', label: 'd', unit: 'mm', default: 10, min: 1, max: 90 }] },
+      { key: 'tensile', title: 'Çekme', explanation_md: '', main_output: 'F_max',
+        params: [{ name: 'D', label: 'D', unit: 'mm', default: 12.5, min: 6, max: 20 },
+                 { name: 'R', label: 'R', unit: 'mm', default: 10, min: 1, max: 50 }] }];
+    s.selectTemplate('tensile');
+    return s;
+  }
+
+  it('fills every template, also one not opened yet', () => {
+    const s = both();
+    s.applyFills({ tensile: { D: 10 }, plate: { E: 200000 } }, { tensile: { R: 'varsayılan — testte yok' }, plate: {} });
+    expect(s.base).toEqual({ D: 10, R: 10 });
+    expect(s.bases.plate).toEqual({ E: 200000, d: 10 });
+    expect(s.origins.tensile).toEqual({ D: 'test' });
+    expect(s.missing.tensile).toEqual({ R: 'varsayılan — testte yok' });
+  });
+
+  it('never overwrites a box the user changed', () => {
+    const s = both();
+    s.applyFills({ tensile: { D: 10 }, plate: {} }, { tensile: {}, plate: {} });
+    s.setParam('D', 8);
+    s.applyFills({ tensile: { D: 11 }, plate: {} }, { tensile: {}, plate: {} });
+    expect(s.base.D).toBe(8);
+    expect(s.origins.tensile.D).toBe('elle');
+  });
+
+  it('a material without the value drops the "testten" label', () => {
+    const s = both();
+    s.applyFills({ tensile: { D: 10 }, plate: {} }, { tensile: {}, plate: {} });
+    s.applyFills({}, {});
+    expect(s.origins.tensile).toEqual({});
+    expect(s.base.D).toBe(10);
+  });
+
+  it('run request says where each box came from', () => {
+    const s = both();
+    s.applyFills({ tensile: { D: 10 }, plate: {} }, { tensile: { R: 'varsayılan — testte yok' }, plate: {} });
+    expect(s.req().sources).toEqual({ D: 'testten', R: 'varsayılan — testte yok' });
+    s.setParam('R', 12);
+    expect(s.req().sources).toEqual({ D: 'testten', R: 'elle' });
+  });
+});

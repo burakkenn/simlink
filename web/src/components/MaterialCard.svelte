@@ -8,6 +8,10 @@
   let picker: HTMLInputElement;
   const test = $derived(app.mat.source === 'test');
   const force = $derived(app.mat.mode === 'force_extension');
+  const round = $derived(app.spec.shape === 'round');
+  const area = $derived(round
+    ? (app.spec.D ? (Math.PI * app.spec.D ** 2) / 4 : null)
+    : (app.spec.width && app.spec.thickness ? app.spec.width * app.spec.thickness : null));
   const err = $derived(app.error && ['material', 'file'].includes(app.error.field) ? app.error.message : null);
 
   function picked() {
@@ -58,14 +62,41 @@
             {#each app.file.columns as c}<option value={c}>{c}</option>{/each}
           </select>
         </Field>
-        {#if force}
-          <Field label="Test A₀ (mm²)"><NumberBox value={app.mat.A0} onchange={(v) => app.setMat('A0', v)} /></Field>
-          <Field label="Test L₀ (mm)"><NumberBox value={app.mat.L0} onchange={(v) => app.setMat('L0', v)} /></Field>
-        {/if}
       {:else}
         <Field label="E (MPa)"><NumberBox value={app.mat.E} onchange={(v) => app.setMat('E', v)} /></Field>
       {/if}
       <Field label="Poisson ν"><NumberBox value={app.mat.nu} onchange={(v) => v !== null && app.setMat('nu', v)} /></Field>
+    </div>
+  {/if}
+
+  {#if app.file && test}
+    <div class="spec">
+      <div class="head">
+        <h3>Numune bilgisi</h3>
+        <div class="seg" role="group" aria-label="Numune şekli">
+          <button class:on={round} onclick={() => app.setSpec('shape', 'round')}>Yuvarlak</button>
+          <button class:on={!round} onclick={() => app.setSpec('shape', 'flat')}>Yassı</button>
+        </div>
+      </div>
+      <div class="row inputs">
+        {#if round}
+          <Field label="Çap D (mm)"><NumberBox value={app.spec.D} onchange={(v) => app.setSpec('D', v)} /></Field>
+        {:else}
+          <Field label="Genişlik (mm)"><NumberBox value={app.spec.width} onchange={(v) => app.setSpec('width', v)} /></Field>
+          <Field label="Kalınlık (mm)"><NumberBox value={app.spec.thickness} onchange={(v) => app.setSpec('thickness', v)} /></Field>
+        {/if}
+        <Field label="Kesit A₀ (mm²)"><span class="calc mono">{area ? fmt(area) : '—'}</span></Field>
+        <Field label="Ölçü boyu L₀ (mm)"><NumberBox value={app.spec.L0} onchange={(v) => app.setSpec('L0', v)} /></Field>
+      </div>
+      <details>
+        <summary>Diğer ölçüler (isteğe bağlı)</summary>
+        <div class="row inputs">
+          <Field label="İnce bölge Lc (mm)"><NumberBox value={app.spec.Lc} onchange={(v) => app.setSpec('Lc', v)} /></Field>
+          <Field label="Geçiş R (mm)"><NumberBox value={app.spec.R} onchange={(v) => app.setSpec('R', v)} /></Field>
+          <Field label="Tutucu çapı Dg (mm)"><NumberBox value={app.spec.Dg} onchange={(v) => app.setSpec('Dg', v)} /></Field>
+        </div>
+      </details>
+      <p class="hint">Buraya girdiklerin şablon kutularına kendiliğinden geçer{force ? '; A₀ ve L₀ kuvvet–uzamayı gerilme–gerinime çevirmek için de kullanılır' : ''}.</p>
     </div>
   {/if}
 
@@ -100,4 +131,8 @@
   .msg.ok :global(svg) { color: var(--ok); }
   .msg.bad { color: var(--bad); }
   .src { color: var(--muted); }
+  .spec { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+  h3 { margin: 0; font-size: 13px; }
+  .calc { display: block; padding: 7px 0; color: var(--muted); }
+  summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--accent-ink); margin-bottom: 6px; }
 </style>

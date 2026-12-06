@@ -37,6 +37,16 @@ test('tensile with sample data compares to the test curve', async ({ page }) => 
   await expect(page.getByRole('button', { name: 'Çöz' })).toBeDisabled();
   await page.getByRole('button', { name: 'Örnek veri' }).click();
   await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
+  const box = (label: string) => page.locator('.grid .field', { hasText: label });
+  await expect(box('Ölçü bölgesi çapı D')).toContainText('testten');
+  await expect(box('Ölçü bölgesi çapı D').locator('input')).toHaveValue('10');
+  await expect(box('Geçiş yarıçapı R')).toContainText('varsayılan — testte yok');
+  await box('Ölçü bölgesi çapı D').locator('input').fill('10.5');
+  await expect(box('Ölçü bölgesi çapı D')).toContainText('elle');
+  await box('Ölçü bölgesi çapı D').locator('input').fill('10');
+  await page.getByRole('button', { name: 'Delikli plaka' }).click();
+  await expect(box('Elastisite modülü E')).toContainText('testten');
+  await page.getByRole('button', { name: 'Çekme numunesi' }).click();
   await page.getByRole('button', { name: 'Çöz' }).click();
   await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
   await expect(page.locator('tbody tr')).toHaveCount(1);

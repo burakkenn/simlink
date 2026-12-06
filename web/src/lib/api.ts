@@ -17,16 +17,26 @@ export type Mode = 'stress_strain' | 'force_extension';
 
 export interface LoadInfo {
   file_id: string; name: string; columns: string[]; guess: [number, number]; is_sample: boolean;
-  defaults: { A0: number | null; L0: number | null };
+  defaults: { specimen: Specimen | null };
 }
+/** the tested specimen, entered once; it fills the template boxes (mm) */
+export interface Specimen {
+  shape: 'round' | 'flat'; D: number | null; width: number | null; thickness: number | null;
+  L0: number | null; Lc: number | null; R: number | null; Dg: number | null;
+}
+/** per template: box -> value (fills) or box -> why it stayed at its default (missing) */
+export type PerTemplate<T> = Record<string, Record<string, T>>;
 export interface MaterialReq {
   source: 'test' | 'csv'; file_id: string; mode?: Mode; x_col?: string; y_col?: string;
-  A0?: number | null; L0?: number | null; E?: number | null; nu: number;
+  specimen?: Specimen | null; E?: number | null; nu: number;
 }
-export interface MaterialInfo { E: number; nu: number; yield_stress: number; source: string; test_curve: [number, number][] | null }
+export interface MaterialInfo {
+  E: number; nu: number; yield_stress: number; source: string; test_curve: [number, number][] | null;
+  fills: PerTemplate<number>; missing: PerTemplate<string>;
+}
 
 export type Sweep = Record<string, [number, number, number]>;
-export interface StudyReq { template: string; base: Record<string, number>; sweep: Sweep }
+export interface StudyReq { template: string; base: Record<string, number>; sweep: Sweep; sources?: Record<string, string> }
 export interface CaseCount { n: number; n_invalid: number; first_reason: string | null }
 
 export type Status = 'tamam' | 'geçersiz' | 'hata' | 'yakınsamadı';
