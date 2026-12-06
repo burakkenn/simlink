@@ -66,6 +66,7 @@ export class AppState {
     try {
       this.templates = await api.templates();
       this.selectTemplate(this.templateKey);
+      void this.applyCompare(); // after a reload the card is empty: the server must forget older test curves
     } catch (e) {
       this.error = toError(e);
     }
@@ -232,11 +233,11 @@ export class AppState {
       const [xi, yi] = info.guess;
       this.cmp = { ...this.cmp, files: [...this.cmp.files, info],
         x_col: first ? info.columns[xi] ?? '' : this.cmp.x_col, y_col: first ? info.columns[yi] ?? '' : this.cmp.y_col };
-      if (this.error?.field === 'file') this.error = null;
-      await this.applyCompare();
     } catch (e) {
-      this.error = toError(e);
+      this.error = { message: `${f.name}: ${toError(e).message}`, field: 'compare' };
+      return;
     }
+    await this.applyCompare();
   }
 
   removeCompareFile(i: number) {

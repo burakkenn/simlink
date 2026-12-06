@@ -364,3 +364,15 @@ def test_run_notched_fake(fake_client):
 def test_run_notched_without_material_422(fake_client):
     r = fake_client.post("/api/run", json={"template": "notched", "base": {}, "sweep": {}})
     assert r.status_code == 422 and r.json()["error"]["field"] == "material"
+
+
+def test_compare_error_forgets_old_curves(fake_client):
+    _ap50_material(fake_client)
+    assert _compare(fake_client).status_code == 200
+    bad = _upload(fake_client, AP50 / "AP50_malzeme.csv")
+    r = fake_client.post("/api/compare", json={"files": [bad["file_id"]], "x_col": "uzama_mm", "y_col": "kuvvet_N", "notch": NOTCH})
+    assert r.status_code == 422
+    base = {p["name"]: p["default"] for p in fake_client.get("/api/templates").json()[2]["params"]}
+    fake_client.post("/api/run", json={"template": "notched", "base": base, "sweep": {}})
+    s = wait_done(fake_client)
+    assert s["test_curves"] == [] and "peak_diff_pct" not in s["rows"][0]["outputs"]

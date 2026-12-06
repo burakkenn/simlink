@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('./api', async (orig) => {
   const real = await orig<typeof import('./api')>();
   return { ...real, startRun: vi.fn(), runStatus: vi.fn(), stopRun: vi.fn(), countCases: vi.fn(),
-    loadFile: vi.fn(), setMaterial: vi.fn(), setCompare: vi.fn() };
+    loadFile: vi.fn(), setMaterial: vi.fn(), setCompare: vi.fn(), templates: vi.fn() };
 });
 
 import * as api from './api';
@@ -249,6 +249,31 @@ describe('comparison test card (notched)', () => {
     expect(s.bases.notched.r).toBe(3.18);
     expect(s.cmpCurves).toEqual([]);
     expect(s.error?.field).toBe('compare');
+  });
+
+  it('a page (re)load tells the server the comparison card is empty', async () => {
+    m(api.setCompare).mockResolvedValue({ curves: [], pull: null, fills: { notched: {} }, missing: { notched: {} } });
+    m(api.templates).mockResolvedValue(three().templates);
+    m(api.runStatus).mockResolvedValue(st('boşta'));
+    await new AppState().init();
+    expect(m(api.setCompare).mock.calls[0][0]).toEqual({ files: [], x_col: '', y_col: '', notch: { D: null, d: null, r: null, Le: null } });
+  });
+
+  it('a comparison file that fails to load is reported on the comparison card, by name', async () => {
+    const s = three();
+    s.error = { message: 'malzeme bozuk', field: 'file' };
+    m(api.loadFile).mockRejectedValueOnce(new api.ApiError('Dosyada sayısal veri bulunamadı.', 'file'));
+    await s.addCompareFile(new File(['x'], 'bos.csv'));
+    expect(s.error).toEqual({ message: 'bos.csv: Dosyada sayısal veri bulunamadı.', field: 'compare' });
+  });
+
+  it('a good comparison file does not clear a material file error', async () => {
+    const s = three();
+    m(api.setCompare).mockResolvedValue(cmp(3.18));
+    s.error = { message: 'malzeme bozuk', field: 'file' };
+    m(api.loadFile).mockResolvedValueOnce({ file_id: 'f', name: 'a.csv', columns: ['u', 'k'], guess: [0, 1] });
+    await s.addCompareFile(new File(['x'], 'a.csv'));
+    expect(s.error?.field).toBe('file');
   });
 
   it('sends files, columns and notch sizes', async () => {

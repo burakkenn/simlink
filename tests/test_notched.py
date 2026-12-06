@@ -140,3 +140,15 @@ def test_u_notch_builds():
     finally:
         m.exit()
     assert n_el > 100 and y == pytest.approx(p["Le"] / 2)
+
+
+def test_converged_but_short_of_pull_is_not_silent():
+    from simlink.templates.base import ConvergenceError
+    out = {"F_max": 1.0, "curve": [(0, 0), (0.5, 1.0)]}
+    with pytest.raises(ConvergenceError, match="Çekme miktarı"):
+        TPL._finish(out, reached=False, failed=False)
+    with pytest.raises(ConvergenceError):
+        TPL._finish(out, reached=False, failed=True)
+    assert TPL._finish(out, reached=True, failed=True) is out
+    from simlink.templates.tensile import make_tensile
+    assert make_tensile(_mat())._finish(out, reached=False, failed=False) is out  # tensile: unchanged

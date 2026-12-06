@@ -7,6 +7,7 @@ import numpy as np
 
 from simlink.materials import COLS
 from simlink.sweep import ParamSpec
+from simlink.templates.base import ConvergenceError
 from simlink.templates.tensile import TensileTemplate
 
 KEEP = 0.9  # a test counts as "not yet breaking" while its force stays above 90 % of its peak
@@ -178,6 +179,12 @@ class NotchedTemplate(TensileTemplate):
         m.d("ALL", "UX", 0)  # nodes on the axis stay on the axis
         m.allsel()
         return hc, ytop
+
+    def _finish(self, out, reached, failed):
+        if not reached and not failed:  # converged, but the grip ran out before the gauge got to `pull`
+            raise ConvergenceError("Çekme miktarına ulaşılamadı (tutucu yeterince çekilmedi); eğrinin "
+                                   "çözülebilen kısmı kaydedildi. Çekme miktarını küçültmeyi dene.", out)
+        return super()._finish(out, reached, failed)
 
     # ------------------------------------------------------------ outputs
     def _outputs(self, p, curve):

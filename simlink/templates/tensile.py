@@ -254,6 +254,10 @@ class TensileTemplate:
         out, reached = self._outputs(p, curve)
         if len(self._sets) > 1:
             self.picture_set = picture_set_for(self._sets, len(out["curve"]))
+        return self._finish(out, reached, failed)
+
+    def _finish(self, out, reached, failed):
+        """The case result, or ConvergenceError carrying the partial curve."""
         if failed and not reached:
             raise ConvergenceError("Çözüm yakınsamadı; eğrinin çözülebilen kısmı kaydedildi.", out)
         return out

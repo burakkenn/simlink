@@ -254,6 +254,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
             if notch is not None and any(v is not None and v <= 0 for v in vars(notch).values()):
                 raise ValueError("Çentik ölçüleri sıfırdan büyük olmalı.")
         except ValueError as exc:
+            app.state.compare = []  # what the card shows (nothing) is what a run compares with
             raise ApiError(str(exc), "compare") from exc
         app.state.compare = curves
         pull = pull_from_tests(curves)
