@@ -140,3 +140,44 @@ def test_report_pdf_without_edge_503(fake_client, monkeypatch):
     r = fake_client.get("/api/run/report?fmt=pdf")
     assert r.status_code == 503 and r.json()["error"]["message"] == rp.EDGE_MISSING
     assert fake_client.get("/api/run/report?fmt=docx").status_code == 200
+
+
+def test_report_blocked_while_calibrating(fake_client):
+    from webapi import jobs
+    _plate_run(fake_client)
+    fake_client.app.state.calib.state = jobs.SOLVING
+    r = fake_client.get("/api/run/report?fmt=docx")
+    assert r.status_code == 409 and r.json()["error"]["message"] == "Ters çözüm sürüyor; bitince raporu kaydet."
+
+
+def test_report_ready_says_if_pdf_is_possible(fake_client, monkeypatch):
+    _plate_run(fake_client)
+    monkeypatch.setattr(rp, "find_edge", lambda: None)
+    assert fake_client.get("/api/run/report/ready").json() == {"pdf": False}
+    monkeypatch.setattr(rp, "find_edge", lambda: Path(__file__))
+    assert fake_client.get("/api/run/report/ready").json() == {"pdf": True}
+
+
+def test_pdf_timeout_is_a_turkish_message(monkeypatch, tmp_path):
+    import subprocess
+
+    def slow(*a, **k):
+        raise subprocess.TimeoutExpired(a[0], 90)
+    monkeypatch.setattr(subprocess, "run", slow)
+    with pytest.raises(RuntimeError, match="^PDF 90 saniyede oluşturulamadı; Word olarak kaydetmeyi dene.$"):
+        rp.to_pdf(_sample_report(), edge=Path(__file__))
+
+
+def test_results_table_number_column_is_no(fake_client):
+    rep = rp.build(Path(_plate_run(fake_client)["folder"]))
+    assert [b for b in rep.blocks if isinstance(b, rp.Table)][-1].header[:2] == ["No", "durum"]
+
+
+def test_report_pdf_failure_message_reaches_user(fake_client, monkeypatch):
+    _plate_run(fake_client)
+
+    def fails(rep, edge=None):
+        raise RuntimeError("PDF 90 saniyede oluşturulamadı; Word olarak kaydetmeyi dene.")
+    monkeypatch.setattr(rp, "to_pdf", fails)
+    r = fake_client.get("/api/run/report?fmt=pdf")
+    assert r.status_code == 500 and r.json()["error"]["message"] == "PDF 90 saniyede oluşturulamadı; Word olarak kaydetmeyi dene."

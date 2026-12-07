@@ -42,3 +42,31 @@ describe('reportStem', () => {
     expect(reportStem('C:/x/garip')).toBe('simlink_rapor');
   });
 });
+
+describe('saveReport safety', () => {
+  it('offers only Word when PDF cannot be made, and never "All files"', async () => {
+    const sink: { data?: Blob } = {};
+    const picker = vi.fn(async () => handle('r.docx', sink));
+    await saveReport('s', async () => new Blob(['w']), { picker }, { pdf: false });
+    const opts = (picker.mock.calls[0] as unknown as [any])[0];
+    expect(opts.types.map((t: any) => t.description)).toEqual(['Word belgesi']);
+    expect(opts.suggestedName).toBe('s.docx');
+    expect(opts.excludeAcceptAllOption).toBe(true);
+  });
+
+  it('a failed download removes the empty file the window made, then reports the error', async () => {
+    const remove = vi.fn(async () => {});
+    const h = { name: 'r.pdf', remove, getFile: async () => new File([], 'r.pdf'), createWritable: vi.fn() };
+    const picker = vi.fn(async () => h);
+    await expect(saveReport('s', async () => { throw new Error('PDF olmadı'); }, { picker })).rejects.toThrow('PDF olmadı');
+    expect(remove).toHaveBeenCalled();
+    expect(h.createWritable).not.toHaveBeenCalled();
+  });
+
+  it('a failed download leaves a non-empty chosen file alone', async () => {
+    const remove = vi.fn(async () => {});
+    const h = { name: 'r.pdf', remove, getFile: async () => new File(['eski'], 'r.pdf'), createWritable: vi.fn() };
+    await expect(saveReport('s', async () => { throw new Error('x'); }, { picker: async () => h })).rejects.toThrow('x');
+    expect(remove).not.toHaveBeenCalled();
+  });
+});

@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { app } from '../lib/store.svelte';
-  import { CSV_URL, reportBlob } from '../lib/api';
+  import { CSV_URL, reportBlob, reportReady } from '../lib/api';
   import { reportStem, saveReport } from '../lib/save';
   import { fmt } from '../lib/format';
   import { meshSummary, runCardError, stopText, TEMPLATE_NAMES } from '../lib/view';
@@ -22,13 +22,17 @@
   const final = $derived(mine && job && ['bitti', 'durduruldu'].includes(job.state));
   let saving = $state(false);
   let reportErr: string | null = $state(null);
+  let can = $state({ pdf: true });
+  $effect(() => {
+    if (final && job?.folder) reportReady().then((r) => { can = r; }).catch(() => {});
+  });
 
   async function saveRep() {
     if (!job?.folder) return;
     saving = true;
     reportErr = null;
     try {
-      await saveReport(reportStem(job.folder), reportBlob);
+      await saveReport(reportStem(job.folder), reportBlob, undefined, can);
     } catch (e) {
       reportErr = e instanceof Error ? e.message : String(e);
     } finally {
@@ -75,7 +79,7 @@
     <a class="dl" href={CSV_URL} download="results.csv"><Icon name="download" size={16} /> Sonuç tablosunu indir (CSV)</a>
     <div class="rep">
       <button class="primary" disabled={saving} onclick={saveRep}><Icon name="file" size={16} /> {saving ? 'Rapor hazırlanıyor…' : 'Raporu kaydet'}</button>
-      <p class="small">PDF ya da Word: girdiler, malzeme, ağ, sonuçlar, grafikler ve resimler tek belgede.</p>
+      <p class="small">{can.pdf ? 'PDF ya da Word' : 'Word (PDF için Edge gerekli)'}: girdiler, malzeme, ağ, sonuçlar, grafikler ve resimler tek belgede.</p>
       {#if reportErr}<p class="err" role="alert">{reportErr}</p>{/if}
     </div>
   {/if}

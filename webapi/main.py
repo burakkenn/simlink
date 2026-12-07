@@ -306,6 +306,11 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
             raise ApiError("Henüz bir sonuç tablosu yok.", "run", 404)
         return FileResponse(path, media_type="text/csv", filename="results.csv")
 
+    @app.get("/api/run/report/ready")
+    def run_report_ready():
+        """Which formats can be made here: the Save-as window only offers those."""
+        return {"pdf": report_mod.find_edge() is not None}
+
     @app.get("/api/run/report")
     def run_report(fmt: Literal["pdf", "docx"]):
         job = app.state.job
@@ -314,11 +319,15 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
             raise ApiError("Henüz bir çalışma yok.", "report", 404)
         if job.busy:
             raise ApiError("Çözüm sürüyor; bitince raporu kaydet.", "report", 409)
+        if app.state.calib.busy:  # ters_cozum/ is still being written
+            raise ApiError("Ters çözüm sürüyor; bitince raporu kaydet.", "report", 409)
         rep = report_mod.build(Path(folder))
         try:
             data = report_mod.to_pdf(rep) if fmt == "pdf" else report_mod.to_docx(rep)
         except report_mod.EdgeMissing as exc:
             raise ApiError(str(exc), "report", 503) from exc
+        except RuntimeError as exc:  # Edge timed out / wrote nothing: its own Turkish message
+            raise ApiError(str(exc), "report", 500) from exc
         media = "application/pdf" if fmt == "pdf" else             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         name = f"{report_mod.file_stem(Path(folder))}.{fmt}"
         return Response(data, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})

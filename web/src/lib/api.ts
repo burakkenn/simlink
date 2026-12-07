@@ -103,6 +103,9 @@ export const runStatus = () => call<JobStatus>('/api/run');
 export const stopRun = () => post<{ ok: boolean }>('/api/run/stop');
 export const CSV_URL = '/api/run/csv';
 
+/** Which report formats this computer can make (PDF needs Edge). */
+export const reportReady = () => call<{ pdf: boolean }>('/api/run/report/ready');
+
 /** The report of the last run as PDF or Word; server errors become ApiError (field "report"). */
 export async function reportBlob(fmt: 'pdf' | 'docx'): Promise<Blob> {
   let r: Response;

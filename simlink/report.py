@@ -184,7 +184,7 @@ def build(folder: Path) -> Report:
 
     head("Sonuçlar")
     outs = [c for c in res.columns if c not in specs and c not in META_COLS]
-    header = ["Durum", "durum"] + varying + outs + ["referans", "ref. sapma %", "uyarılar"]
+    header = ["No", "durum"] + varying + outs + ["referans", "ref. sapma %", "uyarılar"]
     trows = []
     for i, r in res.iterrows():
         trows.append([str(i + 1), str(r["durum"])] + [_value(r.get(k)) for k in varying + outs]
@@ -416,12 +416,16 @@ def to_pdf(rep: Report, edge: Path | None = None) -> bytes:
     edge = edge if edge is not None else find_edge()
     if edge is None or not Path(edge).exists():
         raise EdgeMissing(EDGE_MISSING)
-    with tempfile.TemporaryDirectory(prefix="simlink_rapor_") as tmp:
+    # Edge's helper processes may still hold the temp profile: a cleanup error must not cost the PDF
+    with tempfile.TemporaryDirectory(prefix="simlink_rapor_", ignore_cleanup_errors=True) as tmp:
         html, pdf = Path(tmp) / "rapor.html", Path(tmp) / "rapor.pdf"
         html.write_text(to_html(rep), encoding="utf-8")
-        subprocess.run([str(edge), "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
-                        f"--user-data-dir={Path(tmp) / 'profile'}", f"--print-to-pdf={pdf}", html.as_uri()],
-                       capture_output=True, timeout=90, check=False)
+        try:
+            subprocess.run([str(edge), "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
+                            f"--user-data-dir={Path(tmp) / 'profile'}", f"--print-to-pdf={pdf}", html.as_uri()],
+                           capture_output=True, timeout=90, check=False)
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError("PDF 90 saniyede oluşturulamadı; Word olarak kaydetmeyi dene.") from exc
         if not pdf.exists():
             raise RuntimeError("PDF oluşturulamadı.")
         return pdf.read_bytes()

@@ -2,17 +2,24 @@
 
 export type ReportFmt = 'pdf' | 'docx';
 type Writable = { write(data: Blob): Promise<void> | void; close(): Promise<void> | void };
+type Handle = {
+  name?: string;
+  createWritable(): Promise<Writable>;
+  getFile?(): Promise<File>;
+  remove?(): Promise<void>;
+};
 type Picker = (opts: {
   suggestedName: string;
   types: { description: string; accept: Record<string, string[]> }[];
-}) => Promise<{ name?: string; createWritable(): Promise<Writable> }>;
+  excludeAcceptAllOption?: boolean;
+}) => Promise<Handle>;
 
 export interface SaveEnv {
   picker?: Picker;
   download?: (blob: Blob, name: string) => void;
 }
 
-const TYPES = [
+const TYPES: { description: string; accept: Record<string, string[]> }[] = [
   { description: 'PDF belgesi', accept: { 'application/pdf': ['.pdf'] } },
   { description: 'Word belgesi',
     accept: { 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'] } },
@@ -41,24 +48,39 @@ function defaultEnv(): SaveEnv {
   return { picker: w?.showSaveFilePicker?.bind(w), download: browserDownload };
 }
 
-/** 'saved' (where the user chose), 'downloaded' (PDF to Downloads) or 'cancelled'. */
+/**
+ * 'saved' (where the user chose), 'downloaded' (PDF to Downloads) or 'cancelled'.
+ * can.pdf false (no Edge on this computer): the window offers Word only.
+ * The window may already have made the file when the user pressed Kaydet; if the report then fails, an empty file
+ * is removed so nothing is left behind, and a file with content (never written yet) is left as it was.
+ */
 export async function saveReport(stem: string, fetchBlob: (fmt: ReportFmt) => Promise<Blob>,
-    env: SaveEnv = defaultEnv()): Promise<'saved' | 'downloaded' | 'cancelled'> {
+    env: SaveEnv = defaultEnv(), can: { pdf: boolean } = { pdf: true }): Promise<'saved' | 'downloaded' | 'cancelled'> {
   if (env.picker) {
-    let handle;
+    const types = can.pdf ? TYPES : TYPES.slice(1);
+    let handle: Handle;
     try {
-      handle = await env.picker({ suggestedName: `${stem}.pdf`, types: TYPES });
+      handle = await env.picker({ suggestedName: `${stem}.${can.pdf ? 'pdf' : 'docx'}`, types,
+        excludeAcceptAllOption: true });
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled';
       throw e;
     }
-    const fmt: ReportFmt = (handle.name ?? '').toLowerCase().endsWith('.docx') ? 'docx' : 'pdf';
-    const blob = await fetchBlob(fmt);
+    const fmt: ReportFmt = !can.pdf || (handle.name ?? '').toLowerCase().endsWith('.docx') ? 'docx' : 'pdf';
+    let blob: Blob;
+    try {
+      blob = await fetchBlob(fmt);
+    } catch (e) {
+      try {
+        if (handle.getFile && handle.remove && (await handle.getFile()).size === 0) await handle.remove();
+      } catch { /* the error that matters is the report's */ }
+      throw e;
+    }
     const out = await handle.createWritable();
     await out.write(blob);
     await out.close();
     return 'saved';
   }
-  (env.download ?? browserDownload)(await fetchBlob('pdf'), `${stem}.pdf`);
+  (env.download ?? browserDownload)(await fetchBlob(can.pdf ? 'pdf' : 'docx'), `${stem}.${can.pdf ? 'pdf' : 'docx'}`);
   return 'downloaded';
 }
