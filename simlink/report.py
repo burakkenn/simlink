@@ -98,12 +98,13 @@ def _chart(series: list[dict], xlabel: str, ylabel: str, logx: bool = False) -> 
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    fig, ax = plt.subplots(figsize=(7.2, 3.6), dpi=150)
+    fig, ax = plt.subplots(figsize=(7.2, 3.6), dpi=200)
     for s in series:
         ax.plot(s["x"], s["y"], label=s["name"], color=s.get("color", ANSYS), lw=s.get("lw", 2),
                 ls=s.get("ls", "-"), marker=s.get("marker"), ms=5)
     if logx:
         ax.set_xscale("log")
+    ax.ticklabel_format(axis="y", useOffset=False, style="plain")  # 39720, never "+3.97e4" over the axis
     ax.set_xlabel(xlabel, color="#333")
     ax.set_ylabel(ylabel, color="#333")
     ax.grid(alpha=0.3)
