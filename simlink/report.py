@@ -298,3 +298,129 @@ def _inverse(inv: Path, mat: dict | None) -> list:
     out.append(Image(_chart(series, "Plastik gerinim [-]", "Gerçek gerilme [MPa]"), "Malzeme eğrisi: eski ve bulunan"))
     out.append(Para(UNVERIFIED_NOTE, muted=True))
     return out
+
+
+# ---------------------------------------------------------------- writers
+
+class EdgeMissing(RuntimeError):
+    pass
+
+
+EDGE_MISSING = "PDF için Microsoft Edge bulunamadı; Word olarak kaydet."
+
+
+def to_docx(rep: Report) -> bytes:
+    import docx
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.shared import Cm, Pt, RGBColor
+
+    d = docx.Document()
+    sec = d.sections[0]
+    sec.page_width, sec.page_height = Cm(21), Cm(29.7)
+    for side in ("left_margin", "right_margin", "top_margin", "bottom_margin"):
+        setattr(sec, side, Cm(2))
+    d.styles["Normal"].font.name = "Segoe UI"
+    d.styles["Normal"].font.size = Pt(10)
+    d.add_heading(rep.title, level=0)
+    sub = d.add_paragraph(rep.subtitle)
+    sub.runs[0].font.color.rgb = RGBColor(0x5F, 0x6B, 0x7A)
+    for b in rep.blocks:
+        if isinstance(b, Heading):
+            d.add_heading(b.text, level=b.level)
+        elif isinstance(b, Para):
+            p = d.add_paragraph(b.text)
+            if b.muted:
+                p.runs[0].font.color.rgb = RGBColor(0x5F, 0x6B, 0x7A)
+        elif isinstance(b, Table):
+            t = d.add_table(rows=1, cols=len(b.header))
+            t.style = "Light Grid Accent 1"
+            for c, h in zip(t.rows[0].cells, b.header):
+                c.text = h
+            for row in b.rows:
+                for c, v in zip(t.add_row().cells, row):
+                    c.text = v
+            if len(b.header) > 6:
+                for row in t.rows:
+                    for c in row.cells:
+                        for p in c.paragraphs:
+                            for r in p.runs:
+                                r.font.size = Pt(7.5)
+            d.add_paragraph()
+        elif isinstance(b, Image):
+            d.add_picture(io.BytesIO(b.png), width=Cm(b.width_cm))
+            d.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+            cap = d.add_paragraph(b.caption)
+            cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            cap.runs[0].font.size = Pt(8.5)
+            cap.runs[0].font.color.rgb = RGBColor(0x5F, 0x6B, 0x7A)
+    buf = io.BytesIO()
+    d.save(buf)
+    return buf.getvalue()
+
+
+CSS = """
+@page { size: A4; margin: 16mm 15mm; }
+body { font-family: "Segoe UI", sans-serif; font-size: 10pt; color: #222; }
+h1 { font-size: 18pt; margin: 0 0 2pt; } .sub { color: #5f6b7a; margin: 0 0 10pt; }
+h2 { font-size: 12.5pt; color: #0b7d6b; border-bottom: 1px solid #ddd; padding-bottom: 2pt; margin: 14pt 0 6pt;
+     break-after: avoid; }
+table { border-collapse: collapse; width: 100%; margin: 4pt 0 8pt; font-size: 9pt; break-inside: auto; }
+th { text-align: left; background: #eef4f3; font-weight: 600; } th, td { border-bottom: 1px solid #e3e3e3; padding: 2pt 5pt; }
+table.wide { font-size: 7.5pt; } .muted { color: #5f6b7a; }
+figure { margin: 6pt 0 10pt; text-align: center; break-inside: avoid; display: inline-block; vertical-align: top; }
+figcaption { font-size: 8.5pt; color: #5f6b7a; }
+"""
+
+
+def to_html(rep: Report) -> str:
+    import base64
+    from html import escape
+
+    parts = [f"<!doctype html><html lang='tr'><head><meta charset='utf-8'><title>{escape(rep.title)}</title>"
+             f"<style>{CSS}</style></head><body><h1>{escape(rep.title)}</h1><p class='sub'>{escape(rep.subtitle)}</p>"]
+    for b in rep.blocks:
+        if isinstance(b, Heading):
+            parts.append(f"<h2>{escape(b.text)}</h2>")
+        elif isinstance(b, Para):
+            parts.append(f"<p{' class=muted' if b.muted else ''}>{escape(b.text)}</p>")
+        elif isinstance(b, Table):
+            head = "".join(f"<th>{escape(h)}</th>" for h in b.header)
+            body = "".join("<tr>" + "".join(f"<td>{escape(v)}</td>" for v in r) + "</tr>" for r in b.rows)
+            cls = " class='wide'" if len(b.header) > 6 else ""
+            parts.append(f"<table{cls}><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>")
+        elif isinstance(b, Image):
+            src = base64.b64encode(b.png).decode()
+            width = f"{b.width_cm / 18 * 100:.0f}%"
+            parts.append(f"<figure style='width:{width}'><img style='width:100%' src=\"data:image/png;base64,{src}\">"
+                         f"<figcaption>{escape(b.caption)}</figcaption></figure>")
+    parts.append("</body></html>")
+    return "".join(parts)
+
+
+def find_edge() -> Path | None:
+    import os
+    import shutil
+    for root in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")):
+        if root:
+            p = Path(root) / "Microsoft" / "Edge" / "Application" / "msedge.exe"
+            if p.exists():
+                return p
+    w = shutil.which("msedge")
+    return Path(w) if w else None
+
+
+def to_pdf(rep: Report, edge: Path | None = None) -> bytes:
+    import subprocess
+    import tempfile
+    edge = edge if edge is not None else find_edge()
+    if edge is None or not Path(edge).exists():
+        raise EdgeMissing(EDGE_MISSING)
+    with tempfile.TemporaryDirectory(prefix="simlink_rapor_") as tmp:
+        html, pdf = Path(tmp) / "rapor.html", Path(tmp) / "rapor.pdf"
+        html.write_text(to_html(rep), encoding="utf-8")
+        subprocess.run([str(edge), "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
+                        f"--user-data-dir={Path(tmp) / 'profile'}", f"--print-to-pdf={pdf}", html.as_uri()],
+                       capture_output=True, timeout=90, check=False)
+        if not pdf.exists():
+            raise RuntimeError("PDF oluşturulamadı.")
+        return pdf.read_bytes()

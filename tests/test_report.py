@@ -77,3 +77,37 @@ def test_report_old_folder_without_test_curve(fake_client):
 def test_file_stem():
     assert rp.file_stem(Path("C:/x/20261207-230002_tensile")) == "simlink_rapor_cekme_20261207-230002"
     assert rp.file_stem(Path("C:/x/20261207-230002-2_notched")) == "simlink_rapor_centikli_20261207-230002-2"
+
+
+def _sample_report():
+    png = rp._chart([{"x": [0, 1], "y": [0, 1], "name": "a"}], "x", "y")
+    return rp.Report("SimLink raporu — Deneme", "7 Aralık 2026 · klasör: x", [
+        rp.Heading("1. Numune ve girdiler"), rp.Table(["Girdi", "Değer", "Birim"], [["Çap D", "10", "mm"]]),
+        rp.Para("Açıklama"), rp.Heading("2. Sonuçlar"), rp.Image(png, "Grafik"), rp.Para("Not", muted=True),
+        rp.Table(["a", "b"], [["1", "2"], ["3", "4"]]), rp.Image(png, "Resim", 7.5)])
+
+
+def test_docx_has_headings_tables_images():
+    import docx
+    d = docx.Document(io.BytesIO(rp.to_docx(_sample_report())))
+    text = [p.text for p in d.paragraphs]
+    assert "SimLink raporu — Deneme" in text and "1. Numune ve girdiler" in text and "2. Sonuçlar" in text
+    assert len(d.tables) == 2 and d.tables[0].cell(1, 0).text == "Çap D"
+    assert len(d.inline_shapes) == 2
+
+
+def test_html_embeds_images():
+    h = rp.to_html(_sample_report())
+    assert h.count('src="data:image/png;base64,') == 2 and "<h2>1. Numune ve girdiler</h2>" in h
+    assert "<table" in h and "Çap D" in h
+
+
+@pytest.mark.skipif(rp.find_edge() is None, reason="Edge yok")
+def test_pdf_bytes():
+    b = rp.to_pdf(_sample_report())
+    assert b[:4] == b"%PDF" and len(b) > 20_000
+
+
+def test_pdf_without_edge_raises(tmp_path):
+    with pytest.raises(rp.EdgeMissing, match="PDF için Microsoft Edge bulunamadı; Word olarak kaydet."):
+        rp.to_pdf(_sample_report(), edge=tmp_path / "yok.exe")
