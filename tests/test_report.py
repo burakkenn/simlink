@@ -111,3 +111,32 @@ def test_pdf_bytes():
 def test_pdf_without_edge_raises(tmp_path):
     with pytest.raises(rp.EdgeMissing, match="PDF için Microsoft Edge bulunamadı; Word olarak kaydet."):
         rp.to_pdf(_sample_report(), edge=tmp_path / "yok.exe")
+
+
+def test_report_endpoint_docx_and_pdf(fake_client):
+    s = _plate_run(fake_client)
+    r = fake_client.get("/api/run/report?fmt=docx")
+    assert r.status_code == 200 and r.content[:2] == b"PK"
+    stem = rp.file_stem(Path(s["folder"]))
+    assert f'filename="{stem}.docx"' in r.headers["content-disposition"]
+    if rp.find_edge() is not None:
+        r = fake_client.get("/api/run/report?fmt=pdf")
+        assert r.status_code == 200 and r.content[:4] == b"%PDF" and r.headers["content-type"] == "application/pdf"
+
+
+def test_report_before_run_404(fake_client):
+    r = fake_client.get("/api/run/report?fmt=pdf")
+    assert r.status_code == 404 and r.json()["error"] == {"message": "Henüz bir çalışma yok.", "field": "report"}
+
+
+def test_report_bad_fmt_422(fake_client):
+    _plate_run(fake_client)
+    assert fake_client.get("/api/run/report?fmt=xls").status_code == 422
+
+
+def test_report_pdf_without_edge_503(fake_client, monkeypatch):
+    _plate_run(fake_client)
+    monkeypatch.setattr(rp, "find_edge", lambda: None)
+    r = fake_client.get("/api/run/report?fmt=pdf")
+    assert r.status_code == 503 and r.json()["error"]["message"] == rp.EDGE_MISSING
+    assert fake_client.get("/api/run/report?fmt=docx").status_code == 200

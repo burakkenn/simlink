@@ -9,12 +9,13 @@ from typing import Literal
 
 from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from simlink import calibrate, materials, session
+from simlink import report as report_mod
 from simlink.materials import COLS
 from simlink.compare import read_test_curve
 from simlink.specimen import Notch, Specimen, prefill, prefill_notched
@@ -304,6 +305,23 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         if path is None or not path.exists():
             raise ApiError("Henüz bir sonuç tablosu yok.", "run", 404)
         return FileResponse(path, media_type="text/csv", filename="results.csv")
+
+    @app.get("/api/run/report")
+    def run_report(fmt: Literal["pdf", "docx"]):
+        job = app.state.job
+        folder = job.status()["folder"]
+        if not folder or not (Path(folder) / "results.csv").exists():
+            raise ApiError("Henüz bir çalışma yok.", "report", 404)
+        if job.busy:
+            raise ApiError("Çözüm sürüyor; bitince raporu kaydet.", "report", 409)
+        rep = report_mod.build(Path(folder))
+        try:
+            data = report_mod.to_pdf(rep) if fmt == "pdf" else report_mod.to_docx(rep)
+        except report_mod.EdgeMissing as exc:
+            raise ApiError(str(exc), "report", 503) from exc
+        media = "application/pdf" if fmt == "pdf" else             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        name = f"{report_mod.file_stem(Path(folder))}.{fmt}"
+        return Response(data, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     @app.get("/api/run/picture/{name}")
     def run_picture(name: str, run: str | None = None):
