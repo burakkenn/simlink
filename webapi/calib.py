@@ -1,0 +1,160 @@
+"""Ters çözüm in the background: one ANSYS session, the old tail first, then the search for w."""
+from __future__ import annotations
+
+import threading
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from simlink import calibrate as cal
+from simlink.materials import COLS, Material
+from simlink.session import MapdlUnavailable
+from simlink.templates.base import ConvergenceError
+from simlink.templates.tensile import make_tensile
+
+from . import fake
+from .jobs import BUSY_MSG, DONE, FAILED, IDLE, OPENING, SOLVING, STOPPED
+
+NONE_SOLVED = "Hiçbir deneme çözülemedi: ANSYS numuneyi testin sonuna kadar çekemedi."
+
+
+def _fd(eng, p) -> list:
+    """Engineering curve → force–elongation [mm, kN] of this specimen."""
+    a0 = np.pi * p["D"] ** 2 / 4
+    return [[float(e) * p["L0"], float(s) * a0 / 1000] for e, s in eng]
+
+
+def _table(t: pd.DataFrame | None) -> list:
+    return [] if t is None else t[COLS].to_numpy(float).tolist()
+
+
+class CalibJob:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self.state = IDLE
+        self._reset(None, {}, None)
+
+    def _reset(self, material, p, folder):
+        self.material: Material | None = material  # the material the search started from
+        self.applied: Material | None = None
+        self.p, self.folder = p, folder
+        self.trials: list[cal.Trial] = []
+        self.fit: cal.Fit | None = None
+        self.old_pct: float | None = None
+        self.old_eng: list = []
+        self.error: str | None = None
+
+    @property
+    def busy(self) -> bool:
+        return self.state in (OPENING, SOLVING)
+
+    def start(self, material: Material, p: dict, level: int, folder: Path, mapdl_factory) -> None:
+        with self._lock:
+            if self.busy:
+                raise RuntimeError(BUSY_MSG)
+            self._stop.clear()
+            self._reset(material, dict(p), Path(folder))
+            self.state = OPENING
+            self._thread = threading.Thread(target=self._run, args=(level, mapdl_factory), daemon=True)
+            self._thread.start()
+
+    def _run(self, level, mapdl_factory):
+        m, p = self.material, self.p
+        run_to = float(cal.target_range(m)[0][-1])
+        mapdl = None
+        try:
+            mapdl = mapdl_factory()
+
+            def solve(mat):
+                t = make_tensile(mat, run_to=run_to)
+                t = fake.FakeSolve(t) if fake.enabled() else t
+                return t.solve(mapdl, p, level)["eng_curve"]
+
+            with self._lock:
+                self.state = SOLVING
+            try:  # the tail MaterialFit guessed, pulled just as far: the "eski tahmin" line
+                self.old_eng = solve(m)
+                self.old_pct = cal.mismatch_pct(self.old_eng, cal.target_range(m))
+            except ConvergenceError:
+                self.old_eng, self.old_pct = [], None
+            fit = cal.fit(m, solve, on_trial=self._on_trial)
+            with self._lock:
+                self.fit = fit
+                if fit.stopped:
+                    self.state = STOPPED
+                elif fit.ok:
+                    self.state = DONE
+                else:
+                    self.error, self.state = NONE_SOLVED, FAILED
+        except MapdlUnavailable as exc:
+            self.error, self.state = str(exc), FAILED
+        except Exception as exc:  # noqa: BLE001 — shown to the user, never crashes the server
+            self.error, self.state = f"Beklenmeyen hata: {type(exc).__name__}: {exc}", FAILED
+        finally:
+            if mapdl is not None:
+                try:
+                    mapdl.exit()
+                except Exception:  # noqa: BLE001
+                    pass
+
+    def _on_trial(self, trial: cal.Trial) -> None:
+        with self._lock:
+            self.trials.append(trial)
+        self._write()
+        if self._stop.is_set():
+            raise cal.StopFit()
+
+    def _best(self) -> cal.Trial | None:
+        good = [t for t in self.trials if t.pct < cal.FAIL]
+        return min(good, key=lambda t: t.pct) if good else None
+
+    def _write(self) -> None:
+        """Every trial so far and the best tail, so a stopped or crashed search keeps its work."""
+        self.folder.mkdir(parents=True, exist_ok=True)
+        pd.DataFrame([{"deneme": i, "w": t.w, "fark_yuzde": None if t.pct >= cal.FAIL else t.pct}
+                      for i, t in enumerate(self.trials, start=1)]).to_csv(
+            self.folder / "denemeler.csv", index=False, encoding="utf-8-sig")
+        best = self._best()
+        if best is not None:
+            cal.ling_table(self.material, best.w).to_csv(self.folder / "egri.csv", index=False)
+
+    def stop(self) -> None:
+        if self.busy:
+            self._stop.set()
+
+    def wait(self, timeout: float | None = None) -> None:
+        if self._thread is not None:
+            self._thread.join(timeout)
+
+    def new_material(self) -> Material | None:
+        best = self._best()
+        if best is None:
+            return None
+        return cal.with_table(self.material, cal.ling_table(self.material, best.w), f" + ters çözüm (w={best.w:.2f})")
+
+    def is_stale(self, current: Material | None) -> bool:
+        return self.material is not None and current is not self.material and current is not self.applied
+
+    def status(self, current: Material | None) -> dict:
+        with self._lock:
+            best = self._best()
+            m, p = self.material, self.p
+            out = {"state": self.state, "i": len(self.trials), "max": cal.MAX_EVALS, "error": self.error,
+                   "trials": [{"w": t.w, "pct": None if t.pct >= cal.FAIL else t.pct} for t in self.trials],
+                   "best": None, "old_pct": self.old_pct, "old_fd": [], "new_fd": [], "test_fd": [],
+                   "old_table": [], "new_table": [], "folder": str(self.folder) if self.folder else None,
+                   "stale": self.is_stale(current), "stopping": self._stop.is_set() and self.busy}
+            if m is None:
+                return out
+            out["old_table"] = _table(m.table)
+            out["test_fd"] = _fd(zip(m.eng_strain, m.eng_stress), p)
+            out["old_fd"] = _fd(self.old_eng, p)
+            if best is not None:
+                out["best"] = {"w": best.w, "pct": best.pct, "settled": best.pct <= cal.FIT_LIMIT_PCT,
+                               "edge": best.w <= 0.02 or best.w >= 0.98}
+                out["new_fd"] = _fd(best.eng_curve, p)
+                out["new_table"] = _table(cal.ling_table(m, best.w))
+            return out

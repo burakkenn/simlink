@@ -1,0 +1,112 @@
+"""Ters çözüm (eğrinin sonunu bul) over the API, with the fake ANSYS."""
+import time
+from pathlib import Path
+
+import pytest
+
+from test_api import SAMPLE_SPEC, _ap50_material, _upload, fake_client, wait_done  # noqa: F401 — fixture
+
+
+def _material(c, **spec):
+    info = _upload(c)
+    xi, yi = info["guess"]
+    body = {"source": "test", "file_id": info["file_id"], "mode": "force_extension",
+            "x_col": info["columns"][xi], "y_col": info["columns"][yi], "specimen": {**SAMPLE_SPEC, **spec}, "nu": 0.3}
+    assert c.post("/api/material", json=body).status_code == 200
+    return body
+
+
+def _solved(c):
+    body = _material(c)
+    base = {p["name"]: p["default"] for p in c.get("/api/templates").json()[1]["params"]}
+    c.post("/api/run", json={"template": "tensile", "base": base, "sweep": {}})
+    assert wait_done(c)["state"] == "bitti"
+    return body
+
+
+def calib_done(c, timeout=20):
+    end = time.time() + timeout
+    while time.time() < end:
+        s = c.get("/api/calibrate").json()
+        if s["state"] in ("bitti", "durduruldu", "hata"):
+            return s
+        time.sleep(0.02)
+    raise AssertionError("ters çözüm bitmedi")
+
+
+def test_calibrate_fake_settles(fake_client):
+    _solved(fake_client)
+    r = fake_client.post("/api/calibrate")
+    assert r.status_code == 200, r.text
+    s = calib_done(fake_client)
+    assert s["state"] == "bitti", s
+    best = s["best"]
+    assert best["w"] == pytest.approx(0.6, abs=0.03) and best["settled"] and not best["edge"]
+    assert 1 <= len(s["trials"]) <= s["max"] == 40 and s["old_pct"] > best["pct"]
+    for k in ("old_fd", "new_fd", "test_fd", "old_table", "new_table"):
+        assert len(s[k]) > 3, k
+    folder = Path(s["folder"])
+    assert folder.name == "ters_cozum" and (folder / "denemeler.csv").exists() and (folder / "egri.csv").exists()
+    csv = fake_client.get("/api/calibrate/csv")
+    assert csv.status_code == 200 and csv.text.splitlines()[0].startswith("Plastic Strain")
+
+
+def test_calibrate_needs_finished_tensile_run(fake_client):
+    _material(fake_client)
+    r = fake_client.post("/api/calibrate")
+    assert r.status_code == 422 and "Çöz" in r.json()["error"]["message"]
+
+
+def test_calibrate_rejects_without_test_curve(fake_client):
+    _ap50_material(fake_client)  # a Workbench table: no test curve
+    base = {p["name"]: p["default"] for p in fake_client.get("/api/templates").json()[1]["params"]}
+    fake_client.post("/api/run", json={"template": "tensile", "base": base, "sweep": {}})
+    wait_done(fake_client)
+    r = fake_client.post("/api/calibrate")
+    assert r.status_code == 422 and r.json()["error"]["message"] == "Önce test eğrili bir malzeme yükle."
+
+
+def test_calibrate_and_run_exclusive(fake_client, monkeypatch):
+    _solved(fake_client)
+    monkeypatch.setenv("SIMLINK_FAKE_DELAY", "0.05")
+    assert fake_client.post("/api/calibrate").status_code == 200
+    base = {p["name"]: p["default"] for p in fake_client.get("/api/templates").json()[1]["params"]}
+    r = fake_client.post("/api/run", json={"template": "tensile", "base": base, "sweep": {}})
+    assert r.status_code == 409 and r.json()["error"]["message"] == "Zaten bir çözüm sürüyor."
+    assert fake_client.post("/api/calibrate").status_code == 409
+    fake_client.post("/api/calibrate/stop")
+    calib_done(fake_client)
+
+
+def test_calibrate_stop_keeps_best(fake_client, monkeypatch):
+    _solved(fake_client)
+    monkeypatch.setenv("SIMLINK_FAKE_DELAY", "0.05")
+    fake_client.post("/api/calibrate")
+    end = time.time() + 10
+    while len(fake_client.get("/api/calibrate").json()["trials"]) < 2 and time.time() < end:
+        time.sleep(0.02)
+    fake_client.post("/api/calibrate/stop")
+    s = calib_done(fake_client)
+    assert s["state"] == "durduruldu" and s["best"] is not None and len(s["trials"]) < 10
+    assert fake_client.post("/api/calibrate/apply").status_code == 200
+
+
+def test_apply_changes_material_and_notched_uses_it(fake_client):
+    _solved(fake_client)
+    fake_client.post("/api/calibrate")
+    s = calib_done(fake_client)
+    r = fake_client.post("/api/calibrate/apply")
+    assert r.status_code == 200 and "ters çözüm (w=" in r.json()["source"]
+    assert fake_client.post("/api/calibrate/apply").status_code == 200  # applying twice is harmless
+    from webapi import main
+    assert fake_client.app.state.material.table[main.COLS[1]].iloc[-1] == pytest.approx(s["new_table"][-1][1])
+
+
+def test_apply_stale_409(fake_client):
+    body = _solved(fake_client)
+    fake_client.post("/api/calibrate")
+    calib_done(fake_client)
+    fake_client.post("/api/material", json=body)  # material rebuilt after the search
+    assert fake_client.get("/api/calibrate").json()["stale"]
+    r = fake_client.post("/api/calibrate/apply")
+    assert r.status_code == 409 and r.json()["error"]["message"] == "Malzeme değişti; ters çözümü yeniden çalıştır."

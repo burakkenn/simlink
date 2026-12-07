@@ -14,7 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from simlink import materials, session
+from simlink import calibrate, materials, session
+from simlink.materials import COLS
 from simlink.compare import read_test_curve
 from simlink.specimen import Notch, Specimen, prefill, prefill_notched
 from simlink.sweep import grid
@@ -22,7 +23,7 @@ from simlink.templates.plate import PLATE
 from simlink.templates.notched import NotchedTemplate, make_notched, pull_from_tests
 from simlink.templates.tensile import TensileTemplate, make_tensile
 
-from . import fake, jobs
+from . import calib, fake, jobs
 from . import settings as settings_mod
 from . import store
 from .serialize import material_json
@@ -170,6 +171,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
     app.state.material = None
     app.state.compare = []  # test curves of the Karşılaştırma testi card
     app.state.job = jobs.Job()
+    app.state.calib = calib.CalibJob()  # ters çözüm; never runs together with app.state.job
     if mapdl_factory is None:
         mapdl_factory = fake.fake_factory if fake.enabled() else session.start_mapdl
 
@@ -272,6 +274,8 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
     def run(body: StudyIn):
         t = template_for(body.template, need_material=True)
         cs = cases_for(body)
+        if app.state.calib.busy:
+            raise ApiError(jobs.BUSY_MSG, "run", 409)
         try:
             # the test curve of the material this run used, so a later material change can't mislabel the chart
             m = app.state.material if body.template == "tensile" else None
@@ -309,6 +313,57 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         if path is None or not path.is_file():
             raise ApiError("Bu görüntü yok.", "run", 404)
         return FileResponse(path, media_type="image/png")
+
+    @app.post("/api/calibrate")
+    def calibrate_start():
+        m = app.state.material
+        if m is None or m.eng_strain is None:
+            raise ApiError("Önce test eğrili bir malzeme yükle.", "calibrate")
+        if calibrate.target_range(m) is None:
+            raise ApiError("Testte boyun sonrası veri yok.", "calibrate")
+        js = app.state.job.status()
+        if app.state.job.busy or app.state.calib.busy:
+            raise ApiError(jobs.BUSY_MSG, "calibrate", 409)
+        if js["template"] != "tensile" or js["state"] != jobs.DONE or not js["rows"] or not js["folder"]:
+            raise ApiError("Önce Çekme numunesini Çöz; ölçüler ve ağ oradan alınır.", "calibrate")
+        row = js["rows"][0]
+        if row["status"] != "tamam" or js.get("test_curve") != material_json(m)["test_curve"]:
+            raise ApiError("Önce Çekme numunesini bu malzemeyle Çöz; ölçüler ve ağ oradan alınır.", "calibrate")
+        level = row.get("mesh_level")
+        app.state.calib.start(m, row["params"], 1 if level is None else int(level),
+                              Path(js["folder"]) / "ters_cozum", mapdl_factory)
+        return app.state.calib.status(app.state.material)
+
+    @app.get("/api/calibrate")
+    def calibrate_status():
+        return app.state.calib.status(app.state.material)
+
+    @app.post("/api/calibrate/stop")
+    def calibrate_stop():
+        app.state.calib.stop()
+        return {"ok": True}
+
+    @app.post("/api/calibrate/apply")
+    def calibrate_apply():
+        c = app.state.calib
+        if c.busy:
+            raise ApiError(jobs.BUSY_MSG, "calibrate", 409)
+        if c.is_stale(app.state.material):
+            raise ApiError("Malzeme değişti; ters çözümü yeniden çalıştır.", "calibrate", 409)
+        if app.state.material is not c.applied:
+            new = c.new_material()
+            if new is None:
+                raise ApiError("Kullanılacak bir eğri yok.", "calibrate", 409)
+            c.applied = app.state.material = new
+        return material_json(app.state.material)
+
+    @app.get("/api/calibrate/csv")
+    def calibrate_csv():
+        folder = app.state.calib.status(app.state.material)["folder"]
+        path = Path(folder) / "egri.csv" if folder else None
+        if path is None or not path.exists():
+            raise ApiError("Henüz bulunan bir eğri yok.", "calibrate", 404)
+        return FileResponse(path, media_type="text/csv", filename="ters_cozum_egri.csv")
 
     # ---- static front end: mounted last so the catch-all never shadows an API route
     if dist.exists():
