@@ -314,12 +314,24 @@ def test_max_level_flags(tmp_path):
     assert res[0].mesh_level == 3 and len(res[0].mesh) == 4 and res[0].flags == ["ağ yetersiz"]
 
 
+def test_finer_failure_with_big_change_is_also_yetersiz(tmp_path):
+    res, _, _ = _run(Scripted([10.0, 8.0, None, 1.0]), [1.0], tmp_path)  # 10 -> 8 is 25 %, then mesh 3 fails
+    assert res[0].flags == ["ağ yakınsamadı", "ağ yetersiz"] and res[0].mesh_level == 1
+
+
+def test_finer_failure_with_small_change_is_not_yetersiz(tmp_path):
+    res, _, _ = _run(Scripted([10.0, 9.0, 8.9, None]), [1.0], tmp_path)  # 9 -> 8.9 settles first: never reaches 4
+    assert res[0].flags == []
+    res, _, _ = _run(Scripted([10.0, None, 1.0, 1.0]), [2.0], tmp_path)  # only one mesh: nothing measured
+    assert res[0].flags == ["ağ yakınsamadı"]
+
+
 def test_finer_failure_falls_back(tmp_path):
     t = Scripted([10.0, 8.0, None, 1.0])
     res, _, _ = _run(t, [1.0], tmp_path)
     r = res[0]
     assert r.status == "tamam" and r.mesh_level == 1 and r.outputs["y"] == 8.0
-    assert r.flags == ["ağ yakınsamadı"] and len(r.mesh) == 2
+    assert r.flags == ["ağ yakınsamadı", "ağ yetersiz"] and len(r.mesh) == 2
     assert t.calls == [(1.0, 0), (1.0, 1), (1.0, 2), (1.0, 1), ("resim", None)]  # pictures from the chosen mesh
 
 
@@ -344,7 +356,7 @@ def test_fallback_resolve_failure_keeps_results(tmp_path):
     res, _, _ = _run(t, [1.0], tmp_path)
     r = res[0]
     assert r.status == "tamam" and r.mesh_level == 1 and r.outputs["y"] == 8.0
-    assert r.flags == ["ağ yakınsamadı"] and r.pictures == {}
+    assert r.flags == ["ağ yakınsamadı", "ağ yetersiz"] and r.pictures == {}
     assert ("resim", None) not in t.calls  # the model in memory is the failed one: no pictures of it
 
 

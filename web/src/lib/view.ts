@@ -68,7 +68,8 @@ const meshed = (r: CaseRow) => (r.mesh?.length ?? 0) > 0 && r.mesh_level != null
 /** "3 ✓" (settled on the 3rd mesh) or "4 !" (flagged); empty for rows without a mesh history. */
 export function meshStep(r: CaseRow): string {
   if (!meshed(r)) return '';
-  return `${(r.mesh_level as number) + 1} ${r.flags.some((f) => MESH_BAD.includes(f)) ? '!' : '✓'}`;
+  const mark = r.flags.some((f) => MESH_BAD.includes(f)) ? '!' : r.mesh_change_pct == null ? '–' : '✓';
+  return `${(r.mesh_level as number) + 1} ${mark}`;
 }
 
 /** One line for the run card. */
@@ -79,12 +80,19 @@ export function meshSummary(rows: CaseRow[]): string {
   const failed = rows.some((r) => !meshed(r) && r.status !== 'geçersiz'); // solved but never settled: yakınsamadı / hata
   if (done.length === 1 && !failed) {
     const r = done[0];
-    if (r.flags.includes('ağ yakınsamadı')) return `Ağ: ${n(r) + 1}. adım çözülemedi, ${n(r)}. ağ kullanıldı`;
+    if (r.flags.includes('ağ yakınsamadı')) {
+      const base = `Ağ: ${n(r) + 1}. adım çözülemedi, ${n(r)}. ağ kullanıldı`;
+      return r.flags.includes('ağ yetersiz') && r.mesh_change_pct != null
+        ? `${base} — son fark %${r.mesh_change_pct.toFixed(1)}, sınırın (%2) üstünde` : base;
+    }
     if (r.flags.includes('ağ yetersiz')) return `Ağ: ${n(r)}. adımda da oturmadı`;
+    if (r.mesh_change_pct == null) return `Ağ: ${r.mesh!.length} ağ çözüldü, sonuç sıfır olduğu için fark ölçülemedi`;
     return `Ağ: ${n(r)}. adımda oturdu`;
   }
   const bad = done.filter((r) => r.flags.some((f) => MESH_BAD.includes(f))).length;
   if (bad) return `Ağ: ${bad} durumda yetersiz`;
+  const unmeasured = done.filter((r) => r.mesh_change_pct == null).length;
+  if (unmeasured) return `Ağ: ${unmeasured} durumda fark ölçülemedi`;
   return `Ağ: ${failed ? 'çözülenlerin ' : ''}hepsi oturdu (en çok ${Math.max(...done.map(n))}. adım)`;
 }
 

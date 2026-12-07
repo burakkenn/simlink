@@ -80,6 +80,8 @@ def _solve_case(template, mapdl, p: dict) -> CaseResult:
         res.mesh_change_pct = _pct(fine[key], solved[-2][key])
     if flag:
         res.flags.append(flag)
+    if flag == "ağ yakınsamadı" and res.mesh_change_pct is not None and res.mesh_change_pct > MESH_LIMIT_PCT:
+        res.flags.append("ağ yetersiz")  # the last change measured was still too big: not settled either
     if flag == "ağ yakınsamadı":
         try:  # pictures must show the chosen mesh, not the failed one
             template.solve(mapdl, p, res.mesh_level)

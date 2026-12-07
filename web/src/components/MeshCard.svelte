@@ -87,7 +87,7 @@
   </table>
   {#if row}
     {#if flags.includes('ağ yakınsamadı')}
-      <p class="msg warn">{pick + 2}. ağ çözülemedi; sonuçlar ve resimler {pick + 1}. ağdan.</p>
+      <p class="msg warn">{pick + 2}. ağ çözülemedi; sonuçlar ve resimler {pick + 1}. ağdan.{#if flags.includes('ağ yetersiz') && change(last) != null} Son fark %{fmt(change(last))}, sınırın (%2) üstünde: sonuç ağa bağlı olabilir.{/if}</p>
     {:else if flags.includes('ağ yetersiz')}
       <p class="msg warn">{pick + 1} ağda da sonuç %2'den fazla değişti; sonuç ağa bağlı olabilir. Sonuçlar en sık ağdan.</p>
     {:else if mesh.length > 1 && change(last) != null}

@@ -66,8 +66,8 @@ describe('TEMPLATE_NAMES', () => {
 });
 
 describe('mesh texts', () => {
-  const row = (level: number | null, flags: string[] = []) => ({
-    params: {}, status: 'tamam', outputs: {}, reference: null, ref_error_pct: null, mesh_change_pct: null, flags, message: '',
+  const row = (level: number | null, flags: string[] = [], change: number | null = level ? 0.5 : null) => ({
+    params: {}, status: 'tamam', outputs: {}, reference: null, ref_error_pct: null, mesh_change_pct: change, flags, message: '',
     mesh: level === null ? [] : Array.from({ length: level + 1 }, (_, i) => ({ level: i, n_elem: 100 * 4 ** i, value: 1 })),
     mesh_level: level,
   }) as any;
@@ -77,6 +77,7 @@ describe('mesh texts', () => {
     expect(meshStep(row(3, ['ağ yetersiz']))).toBe('4 !');
     expect(meshStep(row(1, ['ağ yakınsamadı']))).toBe('2 !');
     expect(meshStep(row(null))).toBe('');
+    expect(meshStep(row(1, [], null))).toBe('2 –'); // zero output: change never measured
     expect(meshStep({ ...row(null), mesh: undefined, mesh_level: undefined })).toBe(''); // older runs
   });
   it('meshSummary', async () => {
@@ -87,6 +88,10 @@ describe('mesh texts', () => {
     expect(meshSummary([row(1), row(2)])).toBe('Ağ: hepsi oturdu (en çok 3. adım)');
     expect(meshSummary([row(1), row(3, ['ağ yetersiz']), row(3, ['ağ yetersiz'])])).toBe('Ağ: 2 durumda yetersiz');
     expect(meshSummary([row(null)])).toBe('');
+    expect(meshSummary([row(1, [], null)])).toBe('Ağ: 2 ağ çözüldü, sonuç sıfır olduğu için fark ölçülemedi');
+    expect(meshSummary([row(1, ['ağ yakınsamadı', 'ağ yetersiz'], 4.08)]))
+      .toBe('Ağ: 3. adım çözülemedi, 2. ağ kullanıldı — son fark %4.1, sınırın (%2) üstünde');
+    expect(meshSummary([row(1), row(2, [], null)])).toBe('Ağ: 1 durumda fark ölçülemedi');
     const failed = { ...row(null), status: 'yakınsamadı' };
     expect(meshSummary([row(1), row(2), failed])).toBe('Ağ: çözülenlerin hepsi oturdu (en çok 3. adım)');
     expect(meshSummary([row(2), failed])).toBe('Ağ: çözülenlerin hepsi oturdu (en çok 3. adım)');
