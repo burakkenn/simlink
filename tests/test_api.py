@@ -398,3 +398,33 @@ def test_fake_plain_tensile_has_mesh_history(fake_client):
     assert row["status"] == "tamam" and row["mesh_level"] >= 1 and len(row["mesh"]) == row["mesh_level"] + 1
     counts = [m["n_elem"] for m in row["mesh"]]
     assert counts == sorted(counts) and row["mesh"][-1]["value"] == row["outputs"]["F_max"]
+
+
+def _tensile_run(c):
+    info = _upload(c)
+    xi, yi = info["guess"]
+    body = {"source": "test", "file_id": info["file_id"], "mode": "force_extension", "x_col": info["columns"][xi],
+            "y_col": info["columns"][yi], "specimen": SAMPLE_SPEC, "nu": 0.3}
+    assert c.post("/api/material", json=body).status_code == 200
+    base = {p["name"]: p["default"] for p in c.get("/api/templates").json()[1]["params"]}
+    c.post("/api/run", json={"template": "tensile", "base": base, "sweep": {}})
+    return wait_done(c)
+
+
+def _notched_run(c):
+    _ap50_material(c)
+    _compare(c)
+    base = {p["name"]: p["default"] for p in c.get("/api/templates").json()[2]["params"]}
+    c.post("/api/run", json={"template": "notched", "base": base, "sweep": {}})
+    return wait_done(c)
+
+
+def test_run_folder_keeps_test_curve(fake_client):
+    import json
+    s = _tensile_run(fake_client)
+    inp = json.loads((Path(s["folder"]) / "inputs.json").read_text(encoding="utf-8"))
+    assert len(inp["test_curve"]) > 10 and len(inp["test_curve"][0]) == 2
+    s = _notched_run(fake_client)
+    inp = json.loads((Path(s["folder"]) / "inputs.json").read_text(encoding="utf-8"))
+    assert [t["name"] for t in inp["test_curves"]] == ["AP50_r3.18_test1.csv", "AP50_r3.18_test2.csv"]
+    assert len(inp["test_curves"][0]["points"]) > 10

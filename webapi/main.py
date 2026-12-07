@@ -283,7 +283,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
             if body.template == "notched":
                 extra["test_curves"] = list(app.state.compare)
             app.state.job.start(t, cs, mapdl_factory, app.state.out_root, extra=extra,
-                                meta={"param_sources": dict(body.sources)})
+                                meta={"param_sources": dict(body.sources), **extra})  # folder keeps its tests
         except RuntimeError as exc:
             raise ApiError(str(exc), "run", 409) from exc
         return app.state.job.status()
