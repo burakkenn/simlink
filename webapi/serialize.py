@@ -22,7 +22,8 @@ def case_json(r: CaseResult) -> dict:
             "outputs": {k: _clean(v) for k, v in r.outputs.items()},
             "reference": _clean(r.reference), "ref_error_pct": _clean(r.ref_error_pct),
             "mesh_change_pct": _clean(r.mesh_change_pct), "flags": list(r.flags), "message": r.message,
-            "pictures": dict(r.pictures)}
+            "pictures": dict(r.pictures), "mesh": _clean([dict(h) for h in r.mesh]) if r.mesh else [],
+            "mesh_level": r.mesh_level}
 
 
 def material_json(m: Material) -> dict:

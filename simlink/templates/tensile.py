@@ -216,6 +216,7 @@ class TensileTemplate:
         m = mapdl
         self.picture_set = None  # never show an earlier case's moment
         hc, ytop = self._build(m, p, mesh_level)
+        n_elem = int(m.get_value("ELEM", 0, "COUNT"))
         # step 1: small elastic step (the reference ΔL lies inside it)
         u1, u_knee, u2 = self._steps(p, hc, ytop)
         m.slashsolu()
@@ -252,6 +253,7 @@ class TensileTemplate:
         failed = not converged
         curve = self._post(m, p, ytop)
         out, reached = self._outputs(p, curve)
+        out["n_elem"] = n_elem
         if len(self._sets) > 1:
             self.picture_set = picture_set_for(self._sets, len(out["curve"]))
         return self._finish(out, reached, failed)

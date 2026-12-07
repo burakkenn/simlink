@@ -43,6 +43,7 @@ def test_plate_matches_heywood():
     assert abs(o1["kt_net"] - o0["kt_net"]) / o0["kt_net"] < 0.02
     assert o1["sigma_net"] == pytest.approx(10000 / (40 * 5))
     assert o1["u_end"] > 0
+    assert 0 < o0["n_elem"] < o1["n_elem"]
 
 
 @pytest.mark.mapdl

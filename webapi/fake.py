@@ -51,10 +51,12 @@ class FakeSolve:
             kt = kt_net_heywood(p["d"], p["W"]) * (1 + 0.002 * (1 - mesh_level))
             sigma_net = p["F"] / ((p["W"] - p["d"]) * p["t"])
             return {"sigma_max": kt * sigma_net, "sigma_net": sigma_net, "kt_net": kt,
-                    "u_end": p["F"] * p["L"] / 2 / (p["E"] * p["W"] * p["t"])}
-        if self._t.key == "notched":
-            return self._notched(p)
-        return self._tensile(p)
+                    "u_end": p["F"] * p["L"] / 2 / (p["E"] * p["W"] * p["t"]), "n_elem": 900 * 4 ** mesh_level}
+        # a coarse mesh is a little too stiff: settles on the third mesh, like a real notch
+        stiff = 1 + 0.03 / 4 ** mesh_level
+        out = self._notched(p, stiff) if self._t.key == "notched" else self._tensile(p, stiff)
+        out["n_elem"] = 900 * 4 ** mesh_level
+        return out
 
     def save_pictures(self, mapdl, p, folder, index):
         """Real renderer on a made-up mesh, so the UI gets real PNGs without ANSYS."""
@@ -67,7 +69,7 @@ class FakeSolve:
             done[kind] = name
         return done
 
-    def _notched(self, p):
+    def _notched(self, p, stiff=1.0):
         """Hardening table → force on the notch section (×1.3 for the notch's constraint), past `pull`."""
         m = self._t.material
         ep, st = m.table[COLS[0]].to_numpy(float), m.table[COLS[1]].to_numpy(float)
@@ -76,11 +78,11 @@ class FakeSolve:
         a = np.pi * p["d"] ** 2 / 4 * 1.3
         dl = e * p["Le"] * 0.25
         dl = np.r_[dl[dl < p["pull"]], 1.2 * p["pull"]]
-        f = np.interp(dl, e * p["Le"] * 0.25, s * a)
+        f = np.interp(dl, e * p["Le"] * 0.25, s * a) * stiff
         out, _ = self._t._outputs(p, list(zip(dl.tolist(), f.tolist())))
         return out
 
-    def _tensile(self, p):
+    def _tensile(self, p, stiff=1.0):
         m = self._t.material
         if m.eng_strain is not None:
             e, s = np.asarray(m.eng_strain, float), np.asarray(m.eng_stress, float)
@@ -92,6 +94,6 @@ class FakeSolve:
         k = int(np.argmax(s)) + 1
         e, s = np.r_[e[:k], e[k - 1] * 1.3], np.r_[s[:k], s[k - 1] * 0.9]  # neck: force drops
         a0 = self._t._a0(p)
-        curve = [(float(x * p["L0"]), float(y * a0)) for x, y in zip(e, s)]
+        curve = [(float(x * p["L0"]), float(y * a0 * stiff)) for x, y in zip(e, s)]
         out, _ = self._t._outputs(p, curve)
         return out

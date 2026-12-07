@@ -124,6 +124,7 @@ def test_ap50_r318_matches_tests(tmp_path):
     assert out["curve"][-1][0] == pytest.approx(p["pull"])
     assert 0.95 * out["test_peak_min"] <= out["F_max"] <= 1.05 * out["test_peak_max"], out["F_max"]
     assert abs(out["peak_diff_pct"]) < 5
+    assert out["n_elem"] > 100
     assert set(pics) == {"vonmises", "plastic", "deform"}
 
 

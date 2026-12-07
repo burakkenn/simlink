@@ -376,3 +376,15 @@ def test_compare_error_forgets_old_curves(fake_client):
     fake_client.post("/api/run", json={"template": "notched", "base": base, "sweep": {}})
     s = wait_done(fake_client)
     assert s["test_curves"] == [] and "peak_diff_pct" not in s["rows"][0]["outputs"]
+
+
+def test_fake_run_has_mesh_history(fake_client):
+    _ap50_material(fake_client)
+    _compare(fake_client)
+    base = {p["name"]: p["default"] for p in fake_client.get("/api/templates").json()[2]["params"]}
+    fake_client.post("/api/run", json={"template": "notched", "base": base, "sweep": {}})
+    row = wait_done(fake_client)["rows"][0]
+    assert row["mesh_level"] == 2 and [m["level"] for m in row["mesh"]] == [0, 1, 2]
+    counts = [m["n_elem"] for m in row["mesh"]]
+    assert counts == sorted(counts) and counts[0] > 0
+    assert row["mesh"][-1]["value"] == row["outputs"]["F_max"] and "n_elem" not in row["outputs"]

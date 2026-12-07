@@ -73,6 +73,7 @@ class PlateTemplate:
         m.esize(h_far)
         m.mshape(1, "2D")  # triangles grade smoothly from the fine hole edge
         m.amesh("ALL")
+        n_elem = int(m.get_value("ELEM", 0, "COUNT"))
         m.nsel("S", "LOC", "X", 0)
         m.d("ALL", "UX", 0)
         m.nsel("S", "LOC", "Y", 0)
@@ -99,7 +100,7 @@ class PlateTemplate:
         m.finish()
         sigma_net = F / ((W - d) * t)
         return {"sigma_max": sigma_max, "sigma_net": sigma_net,
-                "kt_net": sigma_max / sigma_net, "u_end": u_end}
+                "kt_net": sigma_max / sigma_net, "u_end": u_end, "n_elem": n_elem}
 
     picture_kinds = ("vonmises", "deform")
 
