@@ -77,7 +77,8 @@ class CalibJob:
                 self.state = SOLVING
             try:  # the tail MaterialFit guessed, pulled just as far: the "eski tahmin" line
                 self.old_eng = solve(m)
-                self.old_pct = cal.mismatch_pct(self.old_eng, cal.target_range(m))
+                pct = cal.mismatch_pct(self.old_eng, cal.target_range(m))
+                self.old_pct = None if pct >= cal.FAIL else pct  # stopped short of the test: no comparison
             except ConvergenceError:
                 self.old_eng, self.old_pct = [], None
             fit = cal.fit(m, solve, on_trial=self._on_trial)
@@ -112,7 +113,16 @@ class CalibJob:
         return min(good, key=lambda t: t.pct) if good else None
 
     def _write(self) -> None:
-        """Every trial so far and the best tail, so a stopped or crashed search keeps its work."""
+        """Every trial so far and the best tail, so a stopped or crashed search keeps its work.
+
+        A file held open elsewhere (Excel on Windows) must not end the search: the next trial writes again.
+        """
+        try:
+            self._write_files()
+        except OSError:
+            pass
+
+    def _write_files(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
         pd.DataFrame([{"deneme": i, "w": t.w, "fark_yuzde": None if t.pct >= cal.FAIL else t.pct}
                       for i, t in enumerate(self.trials, start=1)]).to_csv(

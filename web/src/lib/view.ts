@@ -127,3 +127,16 @@ export function splitKnown(old: [number, number][], neu: [number, number][]): nu
   while (k < old.length && k < neu.length && old[k][0] === neu[k][0] && old[k][1] === neu[k][1]) k++;
   return k;
 }
+
+/** The test goes on past its force peak (≥ 3 points before a fracture drop), like calibrate.target_range. */
+export function hasPostPeak(curve: [number, number][] | null | undefined): boolean {
+  if (!curve || curve.length < 2) return false;
+  let i = 0;
+  curve.forEach((q, n) => { if (q[1] > curve[i][1]) i = n; });
+  const peak = curve[i][1];
+  let end = curve.length - 1;
+  for (let n = i; n < curve.length - 1; n++) {
+    if (curve[n + 1][1] - curve[n][1] < -0.05 * peak) { end = n; break; }
+  }
+  return end - i >= 3;
+}

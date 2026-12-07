@@ -130,3 +130,35 @@ def test_worse_than_old_is_not_offered(fake_client, monkeypatch):
     assert s["best"]["worse"] and s["old_pct"] == 0.001
     r = fake_client.post("/api/calibrate/apply")
     assert r.status_code == 409 and r.json()["error"]["message"] == "Bulunan eğri eski tahminden iyi değil; eski tahmin kalıyor."
+
+
+def test_old_tail_short_of_range_shows_no_percent(fake_client, monkeypatch):
+    """The old tail solved but stopped short of the test: no '%1000000000' in the summary, apply still allowed."""
+    from simlink import calibrate as cal
+    from webapi import calib
+    real = cal.mismatch_pct
+    calls = []
+
+    def old_fails(curve, target):
+        calls.append(1)
+        return cal.FAIL if len(calls) == 1 else real(curve, target)
+    monkeypatch.setattr(calib.cal, "mismatch_pct", old_fails)
+    _solved(fake_client)
+    fake_client.post("/api/calibrate")
+    s = calib_done(fake_client)
+    assert s["state"] == "bitti" and s["old_pct"] is None and not s["best"]["worse"]
+    assert fake_client.post("/api/calibrate/apply").status_code == 200
+
+
+def test_locked_csv_does_not_end_the_search(fake_client, monkeypatch):
+    """A results CSV held open in Excel (PermissionError on write) must not throw away the ANSYS work."""
+    import pandas as pd
+
+    def locked(*a, **k):
+        raise PermissionError("dosya başka bir programda açık")
+    _solved(fake_client)
+    monkeypatch.setattr(pd.DataFrame, "to_csv", locked)
+    fake_client.post("/api/calibrate")
+    s = calib_done(fake_client)
+    assert s["state"] == "bitti", s
+    assert s["best"]["settled"]

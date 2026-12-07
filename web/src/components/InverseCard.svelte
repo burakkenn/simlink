@@ -5,7 +5,7 @@
   import { app } from '../lib/store.svelte';
   import { CALIB_CSV_URL } from '../lib/api';
   import { chartColors, baseLayout, axis, MONO } from '../charts/theme';
-  import { fitSummary, splitKnown } from '../lib/view';
+  import { fitSummary, hasPostPeak, splitKnown } from '../lib/view';
 
   let left: HTMLDivElement | undefined = $state();
   let right: HTMLDivElement | undefined = $state();
@@ -15,8 +15,9 @@
   const c = $derived(app.calib);
   const job = $derived(app.job);
   const hasTest = $derived(!!app.material?.test_curve);
+  const postPeak = $derived(hasPostPeak(app.material?.test_curve));
   const solvedHere = $derived(!!job && job.template === 'tensile' && job.state === 'bitti' && job.rows[0]?.status === 'tamam');
-  const canStart = $derived(hasTest && solvedHere && !app.busy && !app.calibBusy);
+  const canStart = $derived(hasTest && postPeak && solvedHere && !app.busy && !app.calibBusy);
   const last = $derived(c && c.trials.length ? c.trials[c.trials.length - 1].pct : null);
   const pct = $derived(c ? Math.round((c.i / c.max) * 100) : 0);
   const showPlots = $derived(!!c && !app.calibBusy && (c.new_fd.length > 0 || c.old_fd.length > 0));
@@ -81,6 +82,8 @@
       <button class="primary" disabled={!canStart} onclick={() => app.startCalib()}><Icon name="play" size={16} /> Boyun sonrası eğriyi testten bul</button>
       {#if !hasTest}
         <span class="small">Malzeme bir çekme testinden yüklenmeli (Workbench tablosunda test eğrisi yok).</span>
+      {:else if !postPeak}
+        <span class="small">Testte boyun sonrası veri yok: test eğrisi en yüksek kuvvette bitiyor.</span>
       {:else if !solvedHere}
         <span class="small">Önce Çöz: numune ölçüleri ve ağ oradan alınır.</span>
       {:else if app.busy}

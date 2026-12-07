@@ -142,3 +142,15 @@ describe('ters çözüm texts', () => {
     expect(splitKnown([], [[0, 1]])).toBe(0);
   });
 });
+
+describe('hasPostPeak', () => {
+  it('needs at least 3 test points after the force peak, before fracture', async () => {
+    const { hasPostPeak } = await import('./view');
+    const rise: [number, number][] = [[0, 0], [0.1, 300], [0.2, 400]];
+    expect(hasPostPeak(null)).toBe(false);
+    expect(hasPostPeak(rise)).toBe(false); // ends at the peak
+    expect(hasPostPeak([...rise, [0.21, 399], [0.22, 398]])).toBe(false); // 2 points after
+    expect(hasPostPeak([...rise, [0.21, 399], [0.22, 398], [0.23, 396]])).toBe(true);
+    expect(hasPostPeak([...rise, [0.21, 399], [0.22, 100], [0.23, 90], [0.24, 80]])).toBe(false); // fracture right after
+  });
+});
