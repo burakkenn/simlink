@@ -1,0 +1,150 @@
+"""Post-necking hardening from the test: a one-knob Ling (1996) tail, fitted by solving the specimen.
+
+Before the neck the true curve comes straight from the test (MaterialFit's table). After it the test
+only gives force–elongation, so the tail is guessed with Ling's weighted linear/power law and its weight
+w is searched until the simulated force–elongation curve matches the test past the peak.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+from typing import Callable
+
+import numpy as np
+import pandas as pd
+from scipy.optimize import minimize_scalar
+
+from simlink.materials import COLS, Material
+from simlink.templates.base import ConvergenceError
+
+MAX_EVALS = 40
+FIT_LIMIT_PCT = 2.0
+FAIL = 1e9  # score of a trial that could not be compared
+TAIL_POINTS = 25
+TAIL_END = 1.5  # plastic strain where the table ends (MISO is flat beyond it)
+FRACTURE_DROP = 0.05  # a step drop bigger than 5 % of UTS is fracture
+REACH = 0.95  # a curve must cover 95 % of the target range
+
+
+class StopFit(Exception):
+    """Raised from on_trial to end the search early; the best trial so far is kept."""
+
+
+@dataclass
+class Trial:
+    w: float
+    pct: float
+    eng_curve: list
+
+
+@dataclass
+class Fit:
+    w: float | None
+    pct: float
+    settled: bool
+    edge: bool
+    trials: list[Trial] = field(default_factory=list)
+    table: pd.DataFrame | None = None
+    stopped: bool = False
+
+    @property
+    def ok(self) -> bool:
+        return self.w is not None
+
+
+def uts_point(m: Material) -> tuple[float, float]:
+    """True strain and true stress at the test's force peak."""
+    i = int(np.argmax(m.eng_stress))
+    e, s = float(m.eng_strain[i]), float(m.eng_stress[i])
+    return float(np.log1p(e)), s * (1 + e)
+
+
+def ling_stress(eps, w: float, eu: float, su: float):
+    """Ling: σ_u [w (1 + ε − ε_u) + (1 − w)(ε/ε_u)^ε_u]; value and slope σ_u at ε_u."""
+    eps = np.asarray(eps, float)
+    return su * (w * (1 + eps - eu) + (1 - w) * (eps / eu) ** eu)
+
+
+def ling_table(m: Material, w: float) -> pd.DataFrame:
+    """Known part of the table up to the neck, then the Ling tail out to plastic strain 1.5."""
+    eu, su = uts_point(m)
+    epu = eu - su / m.E
+    t = m.table[COLS]
+    known = t[(t[COLS[0]] < epu) & (t[COLS[1]] < su)]
+    ep = np.linspace(epu, TAIL_END, TAIL_POINTS + 1)[1:]
+    sig = ling_stress(ep + su / m.E, w, eu, su)
+    for _ in range(5):  # σ = Ling(εp + σ/E): the elastic part is tiny, so this settles at once
+        sig = ling_stress(ep + sig / m.E, w, eu, su)
+    tail = pd.DataFrame({COLS[0]: np.r_[epu, ep], COLS[1]: np.r_[su, sig]})
+    return pd.concat([known, tail], ignore_index=True)
+
+
+def target_range(m: Material) -> tuple[np.ndarray, np.ndarray] | None:
+    """Test engineering curve from the peak to just before fracture; None without a post-peak part."""
+    if m.eng_strain is None:
+        return None
+    e, s = np.asarray(m.eng_strain, float), np.asarray(m.eng_stress, float)
+    i = int(np.argmax(s))
+    end = len(s) - 1
+    drops = np.nonzero(np.diff(s[i:]) < -FRACTURE_DROP * s[i])[0]
+    if len(drops):
+        end = i + int(drops[0])
+    if end - i < 3:
+        return None
+    return e[i:end + 1], s[i:end + 1]
+
+
+def mismatch_pct(eng_curve, target) -> float:
+    """Mean |Δσ| / σ (%) on the target strains; FAIL if the curve stops short of the range."""
+    te, ts = target
+    c = np.asarray(eng_curve, float)
+    if len(c) < 2 or c[:, 0].max() < te[0] + REACH * (te[-1] - te[0]):
+        return FAIL
+    sel = te <= c[:, 0].max()
+    sim = np.interp(te[sel], c[:, 0], c[:, 1])
+    return float(np.mean(np.abs(sim - ts[sel]) / ts[sel]) * 100.0)
+
+
+def with_table(m: Material, table: pd.DataFrame, note: str) -> Material:
+    return replace(m, table=table.reset_index(drop=True), source=m.source + note)
+
+
+class _Budget(Exception):
+    pass
+
+
+def fit(m: Material, solve: Callable[[Material], list], on_trial: Callable[[Trial], None] | None = None,
+        max_evals: int = MAX_EVALS) -> Fit:
+    """Bounded search for w in [0, 1]; each trial solves the specimen with that tail."""
+    target = target_range(m)
+    if target is None:
+        raise ValueError("Testte boyun sonrası veri yok.")
+    trials: list[Trial] = []
+    stopped = False
+
+    def score(w: float) -> float:
+        if len(trials) >= max_evals:
+            raise _Budget()
+        w = float(w)
+        try:
+            curve = solve(with_table(m, ling_table(m, w), ""))
+            pct = mismatch_pct(curve, target)
+        except ConvergenceError:
+            curve, pct = [], FAIL
+        trials.append(Trial(w, pct, list(curve)))
+        if on_trial is not None:
+            on_trial(trials[-1])
+        return pct
+
+    try:
+        minimize_scalar(score, bounds=(0.0, 1.0), method="bounded",
+                        options={"xatol": 0.01, "maxiter": max_evals})
+    except _Budget:
+        pass
+    except StopFit:
+        stopped = True
+    good = [t for t in trials if t.pct < FAIL]
+    if not good:
+        return Fit(None, FAIL, False, False, trials, None, stopped)
+    best = min(good, key=lambda t: t.pct)
+    return Fit(best.w, best.pct, best.pct <= FIT_LIMIT_PCT, best.w <= 0.02 or best.w >= 0.98,
+               trials, ling_table(m, best.w), stopped)
