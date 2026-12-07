@@ -1,7 +1,8 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { app } from '../lib/store.svelte';
-  import { CSV_URL } from '../lib/api';
+  import { CSV_URL, reportBlob } from '../lib/api';
+  import { reportStem, saveReport } from '../lib/save';
   import { fmt } from '../lib/format';
   import { meshSummary, runCardError, stopText, TEMPLATE_NAMES } from '../lib/view';
 
@@ -19,6 +20,21 @@
   const main = $derived(app.template?.main_output ?? '');
   const runErr = $derived(runCardError(app.error));
   const final = $derived(mine && job && ['bitti', 'durduruldu'].includes(job.state));
+  let saving = $state(false);
+  let reportErr: string | null = $state(null);
+
+  async function saveRep() {
+    if (!job?.folder) return;
+    saving = true;
+    reportErr = null;
+    try {
+      await saveReport(reportStem(job.folder), reportBlob);
+    } catch (e) {
+      reportErr = e instanceof Error ? e.message : String(e);
+    } finally {
+      saving = false;
+    }
+  }
 </script>
 
 <section class="card pad">
@@ -57,6 +73,11 @@
   {#if final && job?.folder}
     <p class="folder"><Icon name="folder" size={16} /><span class="mono">{job.folder}</span></p>
     <a class="dl" href={CSV_URL} download="results.csv"><Icon name="download" size={16} /> Sonuç tablosunu indir (CSV)</a>
+    <div class="rep">
+      <button class="primary" disabled={saving} onclick={saveRep}><Icon name="file" size={16} /> {saving ? 'Rapor hazırlanıyor…' : 'Raporu kaydet'}</button>
+      <p class="small">PDF ya da Word: girdiler, malzeme, ağ, sonuçlar, grafikler ve resimler tek belgede.</p>
+      {#if reportErr}<p class="err" role="alert">{reportErr}</p>{/if}
+    </div>
   {/if}
 </section>
 
@@ -81,5 +102,7 @@
   .main .mono { font-size: 18px; }
   .folder { margin: 0; display: flex; gap: 6px; font-size: 11px; color: var(--muted); }
   .folder .mono { word-break: break-all; }
+  .rep { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .rep button { padding: 8px 14px; font-weight: 600; }
   .dl { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-ink); font-weight: 600; text-decoration: none; font-size: 13px; }
 </style>

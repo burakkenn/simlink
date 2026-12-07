@@ -133,3 +133,41 @@ test('tensile inverse: find the tail after a solve, apply it', async ({ page }) 
   await card.getByText('Eğriyi indir (CSV)').click();
   expect((await download).suggestedFilename()).toBe('ters_cozum_egri.csv');
 });
+
+test('Raporu kaydet: Save-as window, Word then PDF', async ({ page }) => {
+  // stands in for the system "Save as" window: the user picks the name in `next`, the test reads what was written
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, any>;
+    w.__next = 'rapor.docx';
+    w.showSaveFilePicker = async (opts: { suggestedName: string }) => ({
+      name: w.__next,
+      createWritable: async () => ({
+        write: async (b: Blob) => {
+          const head = Array.from(new Uint8Array(await b.slice(0, 4).arrayBuffer())).map((c) => String.fromCharCode(c)).join('');
+          w.__saved = { suggested: opts.suggestedName, head };
+        },
+        close: async () => {},
+      }),
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Çekme numunesi' }).click();
+  await page.locator('input[type=file]').first().setInputFiles(MF_FILE);
+  const spec = (label: string) => page.locator('.spec .field', { hasText: label }).locator('input');
+  await spec('Çap D').fill('10');
+  await spec('Ölçü boyu').fill('50');
+  await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
+  await page.getByRole('button', { name: 'Çöz' }).click();
+  await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
+  const save = page.getByRole('button', { name: 'Raporu kaydet' });
+  await save.click();
+  const saved = await page.waitForFunction(() => (window as any).__saved);
+  const word = (await saved.jsonValue()) as { suggested: string; head: string };
+  expect(word.suggested).toMatch(/^simlink_rapor_cekme_\d{8}-\d{6}(-\d+)?\.pdf$/);
+  expect(word.head.slice(0, 2)).toBe('PK');
+  await page.evaluate(() => { const w = window as any; w.__saved = null; w.__next = 'rapor.pdf'; });
+  await save.click();
+  const pdf = await page.waitForFunction(() => (window as any).__saved, null, { timeout: 60_000 });
+  expect(((await pdf.jsonValue()) as { head: string }).head).toBe('%PDF');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});

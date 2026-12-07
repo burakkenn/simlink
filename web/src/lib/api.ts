@@ -103,6 +103,22 @@ export const runStatus = () => call<JobStatus>('/api/run');
 export const stopRun = () => post<{ ok: boolean }>('/api/run/stop');
 export const CSV_URL = '/api/run/csv';
 
+/** The report of the last run as PDF or Word; server errors become ApiError (field "report"). */
+export async function reportBlob(fmt: 'pdf' | 'docx'): Promise<Blob> {
+  let r: Response;
+  try {
+    r = await fetch(`/api/run/report?fmt=${fmt}`);
+  } catch {
+    throw new ApiError('Sunucuya ulaşılamadı. SimLink penceresini kapatıp yeniden aç.');
+  }
+  if (!r.ok) {
+    let msg = `Rapor hazırlanamadı (${r.status}).`;
+    try { msg = (await r.json()).error?.message ?? msg; } catch { /* gövde JSON değil */ }
+    throw new ApiError(msg, 'report', r.status);
+  }
+  return r.blob();
+}
+
 /** ters çözüm: the search for the post-necking tail */
 export interface FitBest { w: number; pct: number; settled: boolean; edge: boolean; worse?: boolean }
 export interface CalibStatus {
