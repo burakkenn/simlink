@@ -4,7 +4,7 @@
   import type { CaseRow } from '../lib/api';
   import { app } from '../lib/store.svelte';
   import { chartColors, baseLayout, axis, MONO } from '../charts/theme';
-  import { caseLabel } from '../lib/view';
+  import { caseLabel, meshRange } from '../lib/view';
   import { fmt } from '../lib/format';
 
   let { rows }: { rows: CaseRow[] } = $props();
@@ -52,9 +52,10 @@
     ];
     if (sel >= 0) data.push({ x: [x[sel]], y: [y[sel]], mode: 'markers+text', showlegend: false, hoverinfo: 'skip',
       marker: { size: 16, color: c.card, line: { width: 3, color: c.s1 } },
-      text: [`${pick + 1}. ağ ✓ seçilen`], textposition: 'bottom center', textfont: { color: c.s1, size: 12 } });
+      text: [`${pick + 1}. ağ ✓ seçilen`], textposition: 'top left', textfont: { color: c.s1, size: 12 } });
     const layout = { ...baseLayout(c), height: 300, showlegend: false,
-      xaxis: axis(c, 'eleman sayısı (log)', false, { type: 'log' }), yaxis: axis(c, unit, true),
+      xaxis: axis(c, 'eleman sayısı (log)', false, { type: 'log' }),
+      yaxis: axis(c, unit, true, sel >= 0 && y[sel] != null ? { range: meshRange(y.filter((v): v is number => v != null), y[sel] as number) } : {}),
       hoverlabel: { font: { family: MONO } } };
     if (plot) void Plotly.react(plot, data, layout, CONFIG);
   });

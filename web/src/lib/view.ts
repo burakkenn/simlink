@@ -85,3 +85,10 @@ export function meshSummary(rows: CaseRow[]): string {
   const bad = done.filter((r) => r.flags.some((f) => MESH_BAD.includes(f))).length;
   return bad ? `Ağ: ${bad} durumda yetersiz` : `Ağ: hepsi oturdu (en çok ${Math.max(...done.map(n))}. adım)`;
 }
+
+/** y range of the mesh chart: at least ±3 % around the chosen value, so a tiny change looks tiny. */
+export function meshRange(values: number[], chosen: number): [number, number] {
+  const lo = Math.min(...values, chosen * 0.97), hi = Math.max(...values, chosen * 1.03);
+  const pad = values.some((v) => v < chosen * 0.97 || v > chosen * 1.03) ? (hi - lo) * 0.08 : 0;
+  return [lo - pad, hi + pad];
+}

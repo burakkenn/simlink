@@ -89,3 +89,12 @@ describe('mesh texts', () => {
     expect(meshSummary([row(null)])).toBe('');
   });
 });
+
+describe('meshRange', () => {
+  it('never zooms in closer than ±3 % of the chosen value', async () => {
+    const { meshRange } = await import('./view');
+    expect(meshRange([24.15, 24.13], 24.13)).toEqual([24.13 * 0.97, 24.13 * 1.03]);
+    const [lo, hi] = meshRange([30, 24], 24);
+    expect(lo).toBeLessThan(24 * 0.97); expect(hi).toBeGreaterThan(30); // a big change gets a little padding
+  });
+});
