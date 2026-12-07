@@ -87,6 +87,10 @@ describe('mesh texts', () => {
     expect(meshSummary([row(1), row(2)])).toBe('Ağ: hepsi oturdu (en çok 3. adım)');
     expect(meshSummary([row(1), row(3, ['ağ yetersiz']), row(3, ['ağ yetersiz'])])).toBe('Ağ: 2 durumda yetersiz');
     expect(meshSummary([row(null)])).toBe('');
+    const failed = { ...row(null), status: 'yakınsamadı' };
+    expect(meshSummary([row(1), row(2), failed])).toBe('Ağ: çözülenlerin hepsi oturdu (en çok 3. adım)');
+    expect(meshSummary([row(2), failed])).toBe('Ağ: çözülenlerin hepsi oturdu (en çok 3. adım)');
+    expect(meshSummary([row(2), { ...row(null), status: 'geçersiz' }])).toBe('Ağ: 3. adımda oturdu');
   });
 });
 

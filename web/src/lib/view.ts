@@ -76,14 +76,16 @@ export function meshSummary(rows: CaseRow[]): string {
   const done = rows.filter(meshed);
   if (!done.length) return '';
   const n = (r: CaseRow) => (r.mesh_level as number) + 1;
-  if (done.length === 1) {
+  const failed = rows.some((r) => !meshed(r) && r.status !== 'geçersiz'); // solved but never settled: yakınsamadı / hata
+  if (done.length === 1 && !failed) {
     const r = done[0];
     if (r.flags.includes('ağ yakınsamadı')) return `Ağ: ${n(r) + 1}. adım çözülemedi, ${n(r)}. ağ kullanıldı`;
     if (r.flags.includes('ağ yetersiz')) return `Ağ: ${n(r)}. adımda da oturmadı`;
     return `Ağ: ${n(r)}. adımda oturdu`;
   }
   const bad = done.filter((r) => r.flags.some((f) => MESH_BAD.includes(f))).length;
-  return bad ? `Ağ: ${bad} durumda yetersiz` : `Ağ: hepsi oturdu (en çok ${Math.max(...done.map(n))}. adım)`;
+  if (bad) return `Ağ: ${bad} durumda yetersiz`;
+  return `Ağ: ${failed ? 'çözülenlerin ' : ''}hepsi oturdu (en çok ${Math.max(...done.map(n))}. adım)`;
 }
 
 /** y range of the mesh chart: at least ±3 % around the chosen value, so a tiny change looks tiny. */

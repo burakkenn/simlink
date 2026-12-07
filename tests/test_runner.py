@@ -290,7 +290,7 @@ class Scripted(FakeTemplate):
         self.calls.append((p["x"], mesh_level))
         v = self.values[mesh_level]
         if v is None:
-            raise ConvergenceError("yakınsamadı", {"y": 0.0, "curve": [(0, 0)]})
+            raise ConvergenceError("yakınsamadı", {"y": 0.0, "n_elem": 100 * 4 ** mesh_level, "curve": [(0, 0)]})
         return {"y": v, "n_elem": 100 * 4 ** mesh_level, "curve": [(0, 0), (1, v)]}
 
     def save_pictures(self, mapdl, p, folder, index):
@@ -326,6 +326,26 @@ def test_finer_failure_falls_back(tmp_path):
 def test_first_mesh_failure_is_yakinsamadi(tmp_path):
     res, _, _ = _run(Scripted([None, 8.0, 7.0, 6.0]), [1.0], tmp_path)
     assert res[0].status == "yakınsamadı"
+    assert "n_elem" not in res[0].outputs  # n_elem never reaches the results table
+
+
+class ResolveFails(Scripted):
+    """Like Scripted, but the fallback re-solve of the chosen mesh fails too."""
+
+    def solve(self, mapdl, p, mesh_level):
+        if self.calls.count((p["x"], mesh_level)) == 1:
+            self.calls.append((p["x"], mesh_level))
+            raise ConvergenceError("yakınsamadı", {"y": 0.0})
+        return super().solve(mapdl, p, mesh_level)
+
+
+def test_fallback_resolve_failure_keeps_results(tmp_path):
+    t = ResolveFails([10.0, 8.0, None, 1.0])
+    res, _, _ = _run(t, [1.0], tmp_path)
+    r = res[0]
+    assert r.status == "tamam" and r.mesh_level == 1 and r.outputs["y"] == 8.0
+    assert r.flags == ["ağ yakınsamadı"] and r.pictures == {}
+    assert ("resim", None) not in t.calls  # the model in memory is the failed one: no pictures of it
 
 
 def test_zero_output_stops_at_level_1(tmp_path):

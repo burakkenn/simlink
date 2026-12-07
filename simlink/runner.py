@@ -32,6 +32,7 @@ class CaseResult:
     pictures: dict = field(default_factory=dict)  # kind -> PNG file name in the run folder
     mesh: list = field(default_factory=list)  # every mesh solved: {"level", "n_elem", "value"}
     mesh_level: int | None = None  # the mesh the outputs come from
+    pictures_ok: bool = True  # False when the model in memory is not the mesh the outputs come from
 
 
 def default_out_root() -> Path:
@@ -56,7 +57,9 @@ def _solve_case(template, mapdl, p: dict) -> CaseResult:
             out = dict(template.solve(mapdl, p, level))
         except ConvergenceError as exc:
             if not solved:
-                return CaseResult(p, "yakınsamadı", outputs=dict(exc.outputs), message=str(exc))
+                outputs = dict(exc.outputs)
+                outputs.pop("n_elem", None)
+                return CaseResult(p, "yakınsamadı", outputs=outputs, message=str(exc))
             flag = "ağ yakınsamadı"
             break
         n_elem = out.pop("n_elem", None)
@@ -78,7 +81,10 @@ def _solve_case(template, mapdl, p: dict) -> CaseResult:
     if flag:
         res.flags.append(flag)
     if flag == "ağ yakınsamadı":
-        template.solve(mapdl, p, res.mesh_level)  # pictures must show the chosen mesh, not the failed one
+        try:  # pictures must show the chosen mesh, not the failed one
+            template.solve(mapdl, p, res.mesh_level)
+        except ConvergenceError:
+            res.pictures_ok = False  # results stand; the model in memory is not the chosen mesh
     ref = template.reference(p)
     rkey = getattr(template, "reference_output", key)
     if ref is not None and ref != 0 and fine.get(rkey) is not None:
@@ -176,7 +182,7 @@ def run_study(template, cases: list[dict], mapdl_factory=start_mapdl,
             else:
                 try:
                     res = _solve_case(template, mapdl, p)
-                    if res.status == "tamam":
+                    if res.status == "tamam" and res.pictures_ok:
                         res.pictures = _pictures(template, mapdl, p, folder, i)
                     results.append(res)
                 except Exception as exc:  # one bad case must not stop the study
