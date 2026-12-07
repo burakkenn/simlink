@@ -20,8 +20,12 @@ def test_material_csv_loads():
     assert len(m.table) == 7
 
 
+def test_no_simulation_curves():
+    assert not list(AP50.glob("*abaqus*"))  # only real tests: every uploaded curve counts as a test
+
+
 def test_curves_shape():
-    names = [f"AP50_{t}_{k}.csv" for t in TAGS for k in ("test1", "test2", "abaqus")]
+    names = [f"AP50_{t}_{k}.csv" for t in TAGS for k in ("test1", "test2")]
     for n in names:
         df = _curve(n)
         assert list(df.columns) == ["uzama_mm", "kuvvet_N"], n

@@ -321,12 +321,12 @@ def test_templates_lists_three(client):
 
 
 def test_compare_reads_ap50(client):
-    r = _compare(client, ("AP50_r3.18_test1.csv", "AP50_r3.18_test2.csv", "AP50_r3.18_abaqus.csv"))
+    r = _compare(client)
     assert r.status_code == 200, r.text
     out = r.json()
-    assert [c["name"] for c in out["curves"]] == ["AP50_r3.18_test1.csv", "AP50_r3.18_test2.csv", "AP50_r3.18_abaqus.csv"]
+    assert [c["name"] for c in out["curves"]] == ["AP50_r3.18_test1.csv", "AP50_r3.18_test2.csv"]
     assert out["curves"][0]["points"][0] == [0.0, 0.0]
-    assert out["pull"] == pytest.approx(1.143, abs=0.001)  # abaqus curve runs to 0.045" at 94 % of its peak
+    assert out["pull"] == pytest.approx(0.042 * 25.4, abs=0.001)  # test2 still at ≥ 90 % of its peak at 0.042"
     assert out["fills"]["notched"] == {**NOTCH, "pull": out["pull"]}
     assert set(out["missing"]["notched"]) == {"Lc", "R", "Dg"}
 

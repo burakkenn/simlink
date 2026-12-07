@@ -47,7 +47,7 @@ dosyalar olarak repoya konur.
 
 ## Veri dosyaları (`docs/veri/AP50/`)
 - `AP50_malzeme.csv` — Workbench formatı (MaterialFit başlıkları), MPa. E = 200 000 MPa, ν = 0.3 elle.
-- `AP50_r1.52_test1.csv`, `..._test2.csv`, `AP50_r1.52_abaqus.csv`; aynı r3.18 ve r6.35 için.
+- `AP50_r1.52_test1.csv`, `..._test2.csv`; aynı r3.18 ve r6.35 için. (ABAQUS eğrileri 2026-12-07 kullanıcı kararıyla çıkarıldı: yüklenen her eğri test sayılır.)
   Sütunlar `uzama_mm,kuvvet_N`. Şekil 4.9'dan elle okundu (≈%2 okuma hatası).
 - `BENİOKU.md` — kaynak, birim çevirisi, okuma hatası, Şekil 4.9a'daki 0.026"'teki dikey kesik
   çizginin yok sayıldığı, numune ölçüleri.
