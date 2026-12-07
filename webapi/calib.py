@@ -119,7 +119,7 @@ class CalibJob:
             self.folder / "denemeler.csv", index=False, encoding="utf-8-sig")
         best = self._best()
         if best is not None:
-            cal.ling_table(self.material, best.w).to_csv(self.folder / "egri.csv", index=False)
+            cal.tail_table(self.material, best.w).to_csv(self.folder / "egri.csv", index=False)
 
     def stop(self) -> None:
         if self.busy:
@@ -133,7 +133,12 @@ class CalibJob:
         best = self._best()
         if best is None:
             return None
-        return cal.with_table(self.material, cal.ling_table(self.material, best.w), f" + ters çözüm (w={best.w:.2f})")
+        return cal.with_table(self.material, cal.tail_table(self.material, best.w), f" + ters çözüm (w={best.w:.2f})")
+
+    def is_worse(self) -> bool:
+        """The found tail misses the test more than the material's own tail: never offer it."""
+        best = self._best()
+        return best is not None and self.old_pct is not None and best.pct >= self.old_pct
 
     def is_stale(self, current: Material | None) -> bool:
         return self.material is not None and current is not self.material and current is not self.applied
@@ -154,7 +159,7 @@ class CalibJob:
             out["old_fd"] = _fd(self.old_eng, p)
             if best is not None:
                 out["best"] = {"w": best.w, "pct": best.pct, "settled": best.pct <= cal.FIT_LIMIT_PCT,
-                               "edge": best.w <= 0.02 or best.w >= 0.98}
+                               "edge": best.w <= 0.02 or best.w >= 0.98, "worse": self.is_worse()}
                 out["new_fd"] = _fd(best.eng_curve, p)
-                out["new_table"] = _table(cal.ling_table(m, best.w))
+                out["new_table"] = _table(cal.tail_table(m, best.w))
             return out

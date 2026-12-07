@@ -1,8 +1,10 @@
-"""Post-necking hardening from the test: a one-knob Ling (1996) tail, fitted by solving the specimen.
+"""Post-necking hardening from the test: a one-knob tail, fitted by solving the specimen.
 
 Before the neck the true curve comes straight from the test (MaterialFit's table). After it the test
-only gives force–elongation, so the tail is guessed with Ling's weighted linear/power law and its weight
-w is searched until the simulated force–elongation curve matches the test past the peak.
+only gives force–elongation, so the tail is a slope-matched saturation curve whose one knob w runs from
+a straight line to an almost flat tail; w is searched until the simulated force–elongation curve matches
+the test past the peak. (Ling's linear/power blend was tried first: it can only be harder than a power
+law, and a real ANSYS run on MaterialFit's sample needed a softer tail.)
 """
 from __future__ import annotations
 
@@ -23,6 +25,7 @@ TAIL_POINTS = 25
 TAIL_END = 1.5  # plastic strain where the table ends (MISO is flat beyond it)
 FRACTURE_DROP = 0.05  # a step drop bigger than 5 % of UTS is fracture
 REACH = 0.95  # a curve must cover 95 % of the target range
+BETA_MAX = 20.0  # knob 1: the tail saturates 5 % above σ_u
 
 
 class StopFit(Exception):
@@ -58,22 +61,28 @@ def uts_point(m: Material) -> tuple[float, float]:
     return float(np.log1p(e)), s * (1 + e)
 
 
-def ling_stress(eps, w: float, eu: float, su: float):
-    """Ling: σ_u [w (1 + ε − ε_u) + (1 − w)(ε/ε_u)^ε_u]; value and slope σ_u at ε_u."""
-    eps = np.asarray(eps, float)
-    return su * (w * (1 + eps - eu) + (1 - w) * (eps / eu) ** eu)
+def tail_stress(eps, k: float, eu: float, su: float):
+    """σ_u [1 + (1 − e^(−βΔε)) / β], β = 20 k²: value and slope σ_u at the neck (Considère).
+
+    k = 0 is a straight line (hardest), k = 1 almost flat (softest); a power law lies in between.
+    """
+    d = np.asarray(eps, float) - eu
+    beta = BETA_MAX * float(k) ** 2
+    if beta < 1e-9:
+        return su * (1 + d)
+    return su * (1 + -np.expm1(-beta * d) / beta)
 
 
-def ling_table(m: Material, w: float) -> pd.DataFrame:
-    """Known part of the table up to the neck, then the Ling tail out to plastic strain 1.5."""
+def tail_table(m: Material, w: float) -> pd.DataFrame:
+    """Known part of the table up to the neck, then the tail out to plastic strain 1.5."""
     eu, su = uts_point(m)
     epu = eu - su / m.E
     t = m.table[COLS]
     known = t[(t[COLS[0]] < epu) & (t[COLS[1]] < su)]
     ep = np.linspace(epu, TAIL_END, TAIL_POINTS + 1)[1:]
-    sig = ling_stress(ep + su / m.E, w, eu, su)
-    for _ in range(5):  # σ = Ling(εp + σ/E): the elastic part is tiny, so this settles at once
-        sig = ling_stress(ep + sig / m.E, w, eu, su)
+    sig = tail_stress(ep + su / m.E, w, eu, su)
+    for _ in range(5):  # σ = tail(εp + σ/E): the elastic part is tiny, so this settles at once
+        sig = tail_stress(ep + sig / m.E, w, eu, su)
     tail = pd.DataFrame({COLS[0]: np.r_[epu, ep], COLS[1]: np.r_[su, sig]})
     return pd.concat([known, tail], ignore_index=True)
 
@@ -126,7 +135,7 @@ def fit(m: Material, solve: Callable[[Material], list], on_trial: Callable[[Tria
             raise _Budget()
         w = float(w)
         try:
-            curve = solve(with_table(m, ling_table(m, w), ""))
+            curve = solve(with_table(m, tail_table(m, w), ""))
             pct = mismatch_pct(curve, target)
         except ConvergenceError:
             curve, pct = [], FAIL
@@ -147,4 +156,4 @@ def fit(m: Material, solve: Callable[[Material], list], on_trial: Callable[[Tria
         return Fit(None, FAIL, False, False, trials, None, stopped)
     best = min(good, key=lambda t: t.pct)
     return Fit(best.w, best.pct, best.pct <= FIT_LIMIT_PCT, best.w <= 0.02 or best.w >= 0.98,
-               trials, ling_table(m, best.w), stopped)
+               trials, tail_table(m, best.w), stopped)

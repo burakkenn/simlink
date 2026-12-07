@@ -88,7 +88,8 @@ def test_calibrate_stop_keeps_best(fake_client, monkeypatch):
     fake_client.post("/api/calibrate/stop")
     s = calib_done(fake_client)
     assert s["state"] == "durduruldu" and s["best"] is not None and len(s["trials"]) < 10
-    assert fake_client.post("/api/calibrate/apply").status_code == 200
+    expect = 409 if s["best"]["worse"] else 200  # a stopped search's best is offered only if it beats the old tail
+    assert fake_client.post("/api/calibrate/apply").status_code == expect
 
 
 def test_apply_changes_material_and_notched_uses_it(fake_client):
@@ -110,3 +111,22 @@ def test_apply_stale_409(fake_client):
     assert fake_client.get("/api/calibrate").json()["stale"]
     r = fake_client.post("/api/calibrate/apply")
     assert r.status_code == 409 and r.json()["error"]["message"] == "Malzeme değişti; ters çözümü yeniden çalıştır."
+
+
+def test_worse_than_old_is_not_offered(fake_client, monkeypatch):
+    """A found tail that misses the test more than MaterialFit's own guess must never replace it."""
+    from simlink import calibrate as cal
+    from webapi import calib
+    real = cal.mismatch_pct
+    calls = []
+
+    def old_is_perfect(curve, target):
+        calls.append(1)
+        return 0.001 if len(calls) == 1 else real(curve, target)  # the first score is the old tail's
+    monkeypatch.setattr(calib.cal, "mismatch_pct", old_is_perfect)
+    _solved(fake_client)
+    fake_client.post("/api/calibrate")
+    s = calib_done(fake_client)
+    assert s["best"]["worse"] and s["old_pct"] == 0.001
+    r = fake_client.post("/api/calibrate/apply")
+    assert r.status_code == 409 and r.json()["error"]["message"] == "Bulunan eğri eski tahminden iyi değil; eski tahmin kalıyor."

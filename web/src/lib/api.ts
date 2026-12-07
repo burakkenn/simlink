@@ -104,7 +104,7 @@ export const stopRun = () => post<{ ok: boolean }>('/api/run/stop');
 export const CSV_URL = '/api/run/csv';
 
 /** ters çözüm: the search for the post-necking tail */
-export interface FitBest { w: number; pct: number; settled: boolean; edge: boolean }
+export interface FitBest { w: number; pct: number; settled: boolean; edge: boolean; worse?: boolean }
 export interface CalibStatus {
   state: JobState; i: number; max: number; error: string | null;
   trials: { w: number; pct: number | null }[]; best: FitBest | null; old_pct: number | null;

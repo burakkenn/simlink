@@ -89,7 +89,7 @@ class FakeSolve:
         eu, su = cal.uts_point(m)
         ep = eu - su / m.E + 0.3
         have = float(np.interp(ep, m.table[COLS[0]], m.table[COLS[1]]))
-        ref = cal.ling_table(m, 0.6)
+        ref = cal.tail_table(m, 0.6)
         r = have / float(np.interp(ep, ref[COLS[0]], ref[COLS[1]]))
         s = np.r_[s[:k], s[k:] * (1 + 3 * (r - 1))]
         end = 1.1 * self._t.run_to

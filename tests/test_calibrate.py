@@ -24,21 +24,34 @@ def _material(post=True, drop=False):
     return Material(E=E, nu=0.3, table=table, eng_strain=np.r_[0.0, e], eng_stress=np.r_[0.0, s], source="test")
 
 
-def test_ling_continuous_at_uts():
+def test_tail_continuous_at_uts():
     m = _material()
     eu, su = cal.uts_point(m)
     h = 1e-6
     for w in (0.0, 0.5, 1.0):
-        assert cal.ling_stress(eu, w, eu, su) == pytest.approx(su)
-        slope = (cal.ling_stress(eu + h, w, eu, su) - cal.ling_stress(eu, w, eu, su)) / h
+        assert cal.tail_stress(eu, w, eu, su) == pytest.approx(su)
+        slope = (cal.tail_stress(eu + h, w, eu, su) - cal.tail_stress(eu, w, eu, su)) / h
         assert slope == pytest.approx(su, rel=1e-3)  # Considère: dσ/dε = σ at the neck
 
 
-def test_ling_table_increasing_and_keeps_known_part():
+def test_tail_spans_linear_to_flat():
+    """One knob from a straight line (hardest) through a power law to an almost flat tail (softest)."""
+    m = _material()
+    eu, su = cal.uts_point(m)
+    eps = eu + 1.0
+    assert cal.tail_stress(eps, 0.0, eu, su) == pytest.approx(2 * su)  # linear: σu (1 + Δε)
+    assert cal.tail_stress(eps, 1.0, eu, su) < 1.06 * su  # nearly flat
+    power = su * (eps / eu) ** eu
+    vals = [float(cal.tail_stress(eps, k, eu, su)) for k in np.linspace(0, 1, 101)]
+    assert all(a > b for a, b in zip(vals, vals[1:]))  # softer as the knob turns
+    assert min(vals) < power < max(vals)  # the power law (Hollomon) lies inside the range
+
+
+def test_tail_table_increasing_and_keeps_known_part():
     m = _material()
     eu, su = cal.uts_point(m)
     epu = eu - su / E
-    t = cal.ling_table(m, 0.5)
+    t = cal.tail_table(m, 0.5)
     assert list(t.columns) == list(COLS)
     a = t.to_numpy()
     assert (np.diff(a, axis=0) > 0).all()
@@ -80,11 +93,14 @@ def _stub(best=0.6):
     return m0, solve
 
 
+_GRID = np.linspace(0, 1, 2001)
+
+
 def _w_of(mat, m0):
-    """Recover w from the tail point at plastic strain 1.5 (Ling is linear in w)."""
-    s = mat.table[COLS[1]].iloc[-1]
-    s0, s1 = (cal.ling_table(m0, w)[COLS[1]].iloc[-1] for w in (0.0, 1.0))
-    return (s - s0) / (s1 - s0)
+    """Recover the knob from the tail's last stress (monotonic in the knob)."""
+    if not hasattr(_w_of, "ends"):
+        _w_of.ends = np.array([cal.tail_table(m0, k)[COLS[1]].iloc[-1] for k in _GRID])
+    return float(_GRID[np.argmin(np.abs(_w_of.ends - mat.table[COLS[1]].iloc[-1]))])
 
 
 def test_fit_finds_w():
@@ -94,7 +110,7 @@ def test_fit_finds_w():
     assert f.w == pytest.approx(0.6, abs=0.02) and f.settled and not f.edge and not f.stopped
     assert len(f.trials) == len(seen) <= cal.MAX_EVALS
     assert f.pct == min(t.pct for t in f.trials)
-    assert f.table.equals(cal.ling_table(m, f.w))
+    assert f.table.equals(cal.tail_table(m, f.w))
 
 
 def test_fit_failed_trial_scores_1e9():
@@ -137,7 +153,7 @@ def test_fit_stop_keeps_best():
 
 def test_with_table_copies():
     m = _material()
-    t = cal.ling_table(m, 0.3)
+    t = cal.tail_table(m, 0.3)
     n = cal.with_table(m, t, " + ters çözüm (w=0.30)")
     assert n.source == "test + ters çözüm (w=0.30)" and n.table.equals(t) and m.table is not t
     assert n.eng_strain is m.eng_strain

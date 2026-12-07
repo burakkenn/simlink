@@ -155,7 +155,7 @@ def test_fake_run_to_reaches_target():
     p = {**BASE, "D": 10.0}
     scores = {}
     for w in (0.2, 0.6, 1.0):
-        fs = FakeSolve(make_tensile(cal.with_table(m, cal.ling_table(m, w), ""), run_to=float(te[-1])))
+        fs = FakeSolve(make_tensile(cal.with_table(m, cal.tail_table(m, w), ""), run_to=float(te[-1])))
         out = fs.solve(None, p, 2)  # the mesh the fake settles on (level 0 is 3 % stiff)
         assert out["eng_curve"][-1][0] >= te[-1]
         scores[w] = cal.mismatch_pct(out["eng_curve"], cal.target_range(m))

@@ -110,6 +110,8 @@ const one = (v: number) => v.toFixed(1);
 export function fitSummary(s: CalibStatus): string {
   const b = s.best;
   if (!b) return '';
+  if (b.worse && s.old_pct != null)
+    return `! Bulunan eğri eski tahminden iyi değil (fark %${one(b.pct)}, eskisi %${one(s.old_pct)}); eski tahmin kalıyor.`;
   if (s.state === 'durduruldu') return `Durduruldu: ${s.i} denemede en iyi fark %${one(b.pct)}.`;
   const edge = b.edge ? ' Ayar ucuna dayandı: formül bu teste yetmeyebilir.' : '';
   if (!b.settled) return `! Oturmadı — en iyi fark %${one(b.pct)} (sınır %2).${edge}`;

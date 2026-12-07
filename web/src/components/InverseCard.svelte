@@ -102,12 +102,16 @@
     {#if fitSummary(c)}<p class="msg" class:ok={c.best?.settled} class:warn={!c.best?.settled}>{fitSummary(c)}</p>{/if}
     {#if c.best}
       <div class="row">
+        {#if c.best.worse}
+          <span class="small">Bu yüzden "Kullan" yok; istersen eğriyi yine de indirebilirsin.</span>
+        {:else}
         {#if c.stale}
           <span class="small warn">Malzeme değişti; ters çözümü yeniden çalıştır.</span>
         {:else if app.calibApplied}
           <span class="chip"><Icon name="check" size={16} /> Bu eğri kullanılıyor</span>
         {:else}
           <button class="primary" onclick={() => app.applyCalib()}>Bu eğriyi kullan</button>
+        {/if}
         {/if}
         <a class="dl" href={CALIB_CSV_URL} download="ters_cozum_egri.csv"><Icon name="download" size={16} /> Eğriyi indir (CSV)</a>
         <span class="small">"Kullan" deyince Çekme ve Çentikli sekmelerinde malzeme bu eğri olur. MaterialFit dosyası değişmez.</span>

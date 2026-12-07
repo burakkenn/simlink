@@ -351,6 +351,8 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         if c.is_stale(app.state.material):
             raise ApiError("Malzeme değişti; ters çözümü yeniden çalıştır.", "calibrate", 409)
         if app.state.material is not c.applied:
+            if c.is_worse():
+                raise ApiError("Bulunan eğri eski tahminden iyi değil; eski tahmin kalıyor.", "calibrate", 409)
             new = c.new_material()
             if new is None:
                 raise ApiError("Kullanılacak bir eğri yok.", "calibrate", 409)
