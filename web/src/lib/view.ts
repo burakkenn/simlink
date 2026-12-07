@@ -61,3 +61,27 @@ export function paramBadge(origin: Origin | undefined, missing: string | undefin
   if (missing) return { text: missing, warn: true };
   return null;
 }
+
+const MESH_BAD = ['ağ yetersiz', 'ağ yakınsamadı'];
+const meshed = (r: CaseRow) => (r.mesh?.length ?? 0) > 0 && r.mesh_level != null;
+
+/** "3 ✓" (settled on the 3rd mesh) or "4 !" (flagged); empty for rows without a mesh history. */
+export function meshStep(r: CaseRow): string {
+  if (!meshed(r)) return '';
+  return `${(r.mesh_level as number) + 1} ${r.flags.some((f) => MESH_BAD.includes(f)) ? '!' : '✓'}`;
+}
+
+/** One line for the run card. */
+export function meshSummary(rows: CaseRow[]): string {
+  const done = rows.filter(meshed);
+  if (!done.length) return '';
+  const n = (r: CaseRow) => (r.mesh_level as number) + 1;
+  if (done.length === 1) {
+    const r = done[0];
+    if (r.flags.includes('ağ yakınsamadı')) return `Ağ: ${n(r) + 1}. adım çözülemedi, ${n(r)}. ağ kullanıldı`;
+    if (r.flags.includes('ağ yetersiz')) return `Ağ: ${n(r)}. adımda da oturmadı`;
+    return `Ağ: ${n(r)}. adımda oturdu`;
+  }
+  const bad = done.filter((r) => r.flags.some((f) => MESH_BAD.includes(f))).length;
+  return bad ? `Ağ: ${bad} durumda yetersiz` : `Ağ: hepsi oturdu (en çok ${Math.max(...done.map(n))}. adım)`;
+}

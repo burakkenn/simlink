@@ -52,7 +52,11 @@ export interface CaseRow {
   flags: string[]; message: string;
   /** kind (vonmises, deform, plastic) -> PNG name in the run folder */
   pictures?: Record<string, string>;
+  /** every mesh solved (coarse → fine) and the one the outputs come from; absent in older runs */
+  mesh?: MeshStep[];
+  mesh_level?: number | null;
 }
+export interface MeshStep { level: number; n_elem: number | null; value: number | null }
 export type JobState = 'boşta' | 'ANSYS açılıyor' | 'çözülüyor' | 'bitti' | 'durduruldu' | 'hata';
 export const BUSY_STATES: JobState[] = ['ANSYS açılıyor', 'çözülüyor'];
 export interface JobStatus {

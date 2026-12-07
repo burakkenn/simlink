@@ -64,3 +64,28 @@ describe('TEMPLATE_NAMES', () => {
     expect(TEMPLATE_NAMES).toEqual({ plate: 'Delikli plaka', tensile: 'Çekme numunesi', notched: 'Çentikli çekme' });
   });
 });
+
+describe('mesh texts', () => {
+  const row = (level: number | null, flags: string[] = []) => ({
+    params: {}, status: 'tamam', outputs: {}, reference: null, ref_error_pct: null, mesh_change_pct: null, flags, message: '',
+    mesh: level === null ? [] : Array.from({ length: level + 1 }, (_, i) => ({ level: i, n_elem: 100 * 4 ** i, value: 1 })),
+    mesh_level: level,
+  }) as any;
+  it('meshStep', async () => {
+    const { meshStep } = await import('./view');
+    expect(meshStep(row(2))).toBe('3 ✓');
+    expect(meshStep(row(3, ['ağ yetersiz']))).toBe('4 !');
+    expect(meshStep(row(1, ['ağ yakınsamadı']))).toBe('2 !');
+    expect(meshStep(row(null))).toBe('');
+    expect(meshStep({ ...row(null), mesh: undefined, mesh_level: undefined })).toBe(''); // older runs
+  });
+  it('meshSummary', async () => {
+    const { meshSummary } = await import('./view');
+    expect(meshSummary([row(2)])).toBe('Ağ: 3. adımda oturdu');
+    expect(meshSummary([row(3, ['ağ yetersiz'])])).toBe('Ağ: 4. adımda da oturmadı');
+    expect(meshSummary([row(1, ['ağ yakınsamadı'])])).toBe('Ağ: 3. adım çözülemedi, 2. ağ kullanıldı');
+    expect(meshSummary([row(1), row(2)])).toBe('Ağ: hepsi oturdu (en çok 3. adım)');
+    expect(meshSummary([row(1), row(3, ['ağ yetersiz']), row(3, ['ağ yetersiz'])])).toBe('Ağ: 2 durumda yetersiz');
+    expect(meshSummary([row(null)])).toBe('');
+  });
+});

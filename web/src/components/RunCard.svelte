@@ -3,7 +3,7 @@
   import { app } from '../lib/store.svelte';
   import { CSV_URL } from '../lib/api';
   import { fmt } from '../lib/format';
-  import { runCardError, stopText, TEMPLATE_NAMES } from '../lib/view';
+  import { meshSummary, runCardError, stopText, TEMPLATE_NAMES } from '../lib/view';
 
   let { rows }: { rows: import('../lib/api').CaseRow[] } = $props();
 
@@ -50,6 +50,7 @@
     {#if single && single.outputs[main] != null}
       <p class="main"><span class="lbl">{main}</span> <span class="mono">{fmt(single.outputs[main])}</span></p>
     {/if}
+    {#if meshSummary(rows)}<p class="mesh">{meshSummary(rows)}</p>{/if}
     {#if job?.state === 'durduruldu'}<p class="small">Çalışma durduruldu; çözülenler kaydedildi.</p>{/if}
   {/if}
   {#if final && job?.folder}
@@ -66,6 +67,7 @@
   .stop { padding: 10px 16px; }
   .bar { height: 6px; border-radius: 3px; background: var(--field); overflow: hidden; }
   .bar span { display: block; height: 100%; background: var(--accent); transition: width 300ms; }
+  .mesh { margin: 0; font-size: 13px; font-weight: 600; }
   .small { margin: 0; font-size: 12px; color: var(--muted); }
   .small b { color: var(--ink); }
   .err { margin: 0; font-size: 13px; color: var(--bad); }

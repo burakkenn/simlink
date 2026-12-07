@@ -14,9 +14,15 @@ test('plate sweep solves and draws Kt against Heywood', async ({ page }) => {
   await boxes.nth(2).fill('3');
   await page.getByRole('button', { name: 'Çöz (3 durum)' }).click();
   await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
-  await expect(page.locator('tbody tr')).toHaveCount(3);
-  await expect(page.locator('tbody .st.ok')).toHaveCount(3);
-  await expect(page.locator('.plot .scatterlayer .trace')).toHaveCount(2);
+  const results = page.locator('section', { hasText: 'Sonuçlar' });
+  await expect(results.locator('tbody tr')).toHaveCount(3);
+  await expect(results.locator('tbody .st.ok')).toHaveCount(3);
+  await expect(results.locator('tbody tr').first()).toContainText('2 ✓');
+  await expect(page.getByText('Ağ: hepsi oturdu (en çok 2. adım)')).toBeVisible();
+  const mesh = page.locator('section', { hasText: 'Ağ yakınsaması' });
+  await mesh.getByRole('combobox', { name: 'Durum (ağ)' }).selectOption({ label: 'Durum 3 — d=25' });
+  await expect(mesh.locator('tbody tr')).toHaveCount(2);
+  await expect(page.locator('.plot').first().locator('.scatterlayer .trace')).toHaveCount(2);
   const download = page.waitForEvent('download');
   await page.getByText('Sonuç tablosunu indir (CSV)').click();
   expect((await download).suggestedFilename()).toBe('results.csv');
@@ -58,7 +64,7 @@ test('tensile with a test file compares to the test curve', async ({ page }) => 
   await page.getByRole('button', { name: 'Çekme numunesi' }).click();
   await page.getByRole('button', { name: 'Çöz' }).click();
   await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
-  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await expect(page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody tr')).toHaveCount(1);
   await expect(page.getByText(/Test eğrisinden en büyük fark/)).toBeVisible();
   const pics = page.locator('section', { hasText: 'Görüntüler' });
   for (const name of ['von Mises gerilmesi', 'Plastik şekil değiştirme', 'Yer değiştirme'])
@@ -90,8 +96,13 @@ test('notched: AP50 material, two notched tests, notch sizes, solve and compare'
   await expect(box('İnce bölge boyu Lc')).toContainText('varsayılan — testte yok');
   await page.getByRole('button', { name: 'Çöz' }).click();
   await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
-  await expect(page.locator('.plot .scatterlayer .trace')).toHaveCount(3);
+  await expect(page.locator('.plot').first().locator('.scatterlayer .trace')).toHaveCount(3);
   await expect(page.getByText(/test ortalamasından/)).toBeVisible();
+  const mesh = page.locator('section', { hasText: 'Ağ yakınsaması' });
+  await expect(mesh.locator('tbody tr')).toHaveCount(3);
+  await expect(mesh.getByText(/Ağ 3. adımda oturdu/)).toBeVisible();
+  await expect(page.getByText('Ağ: 3. adımda oturdu')).toBeVisible();
+  await expect(page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody tr')).toContainText('3 ✓');
   await page.getByRole('button', { name: 'Çekme numunesi' }).click();
   await expect(page.locator('.plot')).toHaveCount(0); // the notched run is not shown under the tensile tab
 });

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CaseRow } from '../lib/api';
   import { fmt } from '../lib/format';
+  import { meshStep } from '../lib/view';
 
   let { rows }: { rows: CaseRow[] } = $props();
 
@@ -22,7 +23,7 @@
           <th>durum</th><th>uyarılar</th>
           {#each paramCols as c}<th class="num">{c}</th>{/each}
           {#each outCols as c}<th class="num">{c}</th>{/each}
-          <th class="num">referans</th><th class="num">ref. sapma %</th><th class="num">ağ değişimi %</th><th>mesaj</th>
+          <th class="num">referans</th><th class="num">ref. sapma %</th><th class="num">ağ adımı</th><th class="num">ağ değişimi %</th><th>mesaj</th>
         </tr>
       </thead>
       <tbody>
@@ -34,6 +35,7 @@
             {#each outCols as c}<td class="num mono">{fmt(r.outputs[c])}</td>{/each}
             <td class="num mono">{fmt(r.reference)}</td>
             <td class="num mono">{fmt(r.ref_error_pct)}</td>
+            <td class="num mono">{meshStep(r)}</td>
             <td class="num mono">{fmt(r.mesh_change_pct)}</td>
             <td class="msg">{r.message}</td>
           </tr>
