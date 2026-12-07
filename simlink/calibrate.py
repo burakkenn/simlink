@@ -1,10 +1,11 @@
-"""Post-necking hardening from the test: a one-knob tail, fitted by solving the specimen.
+"""Post-necking hardening from the test: the material's own tail, tilted by one knob, fitted by solving.
 
-Before the neck the true curve comes straight from the test (MaterialFit's table). After it the test
-only gives force–elongation, so the tail is a slope-matched saturation curve whose one knob w runs from
-a straight line to an almost flat tail; w is searched until the simulated force–elongation curve matches
-the test past the peak. (Ling's linear/power blend was tried first: it can only be harder than a power
-law, and a real ANSYS run on MaterialFit's sample needed a softer tail.)
+Before the neck the true curve comes straight from the test (MaterialFit's table). After it the test only
+gives force–elongation, and MaterialFit's tail is a guess. The knob tilts that tail softer or harder and is
+searched until the simulated force–elongation curve matches the test past the peak; the untilted tail is
+one knob setting, so the result is never worse than the guess it started from.
+(Tried first on real ANSYS: Ling's linear/power blend, then a slope-matched saturation curve — both missed
+MaterialFit's sample by more than its own tail did.)
 """
 from __future__ import annotations
 
@@ -25,7 +26,9 @@ TAIL_POINTS = 25
 TAIL_END = 1.5  # plastic strain where the table ends (MISO is flat beyond it)
 FRACTURE_DROP = 0.05  # a step drop bigger than 5 % of UTS is fracture
 REACH = 0.95  # a curve must cover 95 % of the target range
-BETA_MAX = 20.0  # knob 1: the tail saturates 5 % above σ_u
+A_MIN, A_MAX = -0.6, 0.9  # tilt of the old tail per unit plastic strain at knob 0 and 1
+NEUTRAL = -A_MIN / (A_MAX - A_MIN)  # knob value that keeps the old tail
+MIN_RISE = 1e-3  # MISO needs a strictly rising table
 
 
 class StopFit(Exception):
@@ -61,28 +64,24 @@ def uts_point(m: Material) -> tuple[float, float]:
     return float(np.log1p(e)), s * (1 + e)
 
 
-def tail_stress(eps, k: float, eu: float, su: float):
-    """σ_u [1 + (1 − e^(−βΔε)) / β], β = 20 k²: value and slope σ_u at the neck (Considère).
+def tail_table(m: Material, k: float) -> pd.DataFrame:
+    """Known part of the table up to the neck, then the material's own tail tilted by the knob.
 
-    k = 0 is a straight line (hardest), k = 1 almost flat (softest); a power law lies in between.
+    tail(εp) = old(εp) · σ_u/old(εp_u) · (1 + a (εp − εp_u)), a from −0.6 (k = 0, softer) to 0.9 (k = 1,
+    harder); k = NEUTRAL leaves the old tail as it is, so the search can only match or beat it.
+    The old table is read flat past its end, like ANSYS MISO; the tail never falls (min 0.1 % per point).
     """
-    d = np.asarray(eps, float) - eu
-    beta = BETA_MAX * float(k) ** 2
-    if beta < 1e-9:
-        return su * (1 + d)
-    return su * (1 + -np.expm1(-beta * d) / beta)
-
-
-def tail_table(m: Material, w: float) -> pd.DataFrame:
-    """Known part of the table up to the neck, then the tail out to plastic strain 1.5."""
     eu, su = uts_point(m)
     epu = eu - su / m.E
     t = m.table[COLS]
+    old = lambda x: np.interp(x, t[COLS[0]].to_numpy(float), t[COLS[1]].to_numpy(float))  # noqa: E731
     known = t[(t[COLS[0]] < epu) & (t[COLS[1]] < su)]
     ep = np.linspace(epu, TAIL_END, TAIL_POINTS + 1)[1:]
-    sig = tail_stress(ep + su / m.E, w, eu, su)
-    for _ in range(5):  # σ = tail(εp + σ/E): the elastic part is tiny, so this settles at once
-        sig = tail_stress(ep + sig / m.E, w, eu, su)
+    a = A_MIN + (A_MAX - A_MIN) * float(k)
+    sig = old(ep) * su / float(old(epu)) * (1 + a * (ep - epu))
+    prev = su
+    for n in range(len(sig)):
+        sig[n] = prev = max(sig[n], prev * (1 + MIN_RISE))
     tail = pd.DataFrame({COLS[0]: np.r_[epu, ep], COLS[1]: np.r_[su, sig]})
     return pd.concat([known, tail], ignore_index=True)
 

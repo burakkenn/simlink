@@ -15,6 +15,9 @@ from simlink import pictures
 from simlink.references import kt_net_heywood
 
 
+FAKE_TRUE = 1.2  # fake tensile: true stress 0.3 plastic strain past the neck, as a multiple of σ_u
+
+
 def enabled() -> bool:
     return os.environ.get("SIMLINK_FAKE_MAPDL") == "1"
 
@@ -83,14 +86,13 @@ class FakeSolve:
         return out
 
     def _tail_curve(self, e, s, k):
-        """Post-peak test points × (tail stress at εp_u + 0.3) / (Ling w = 0.6 there): a search settles at 0.6."""
+        """Post-peak test points × (tail stress at εp_u + 0.3) / (1.2 σ_u): the fake's 'true' tail passes 1.2 σ_u there."""
         from simlink import calibrate as cal
         m = self._t.material
         eu, su = cal.uts_point(m)
         ep = eu - su / m.E + 0.3
         have = float(np.interp(ep, m.table[COLS[0]], m.table[COLS[1]]))
-        ref = cal.tail_table(m, 0.6)
-        r = have / float(np.interp(ep, ref[COLS[0]], ref[COLS[1]]))
+        r = have / (FAKE_TRUE * su)
         s = np.r_[s[:k], s[k:] * (1 + 3 * (r - 1))]
         end = 1.1 * self._t.run_to
         return np.r_[e, end], np.r_[s, s[-1]]

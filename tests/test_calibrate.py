@@ -24,27 +24,32 @@ def _material(post=True, drop=False):
     return Material(E=E, nu=0.3, table=table, eng_strain=np.r_[0.0, e], eng_stress=np.r_[0.0, s], source="test")
 
 
-def test_tail_continuous_at_uts():
-    m = _material()
-    eu, su = cal.uts_point(m)
-    h = 1e-6
-    for w in (0.0, 0.5, 1.0):
-        assert cal.tail_stress(eu, w, eu, su) == pytest.approx(su)
-        slope = (cal.tail_stress(eu + h, w, eu, su) - cal.tail_stress(eu, w, eu, su)) / h
-        assert slope == pytest.approx(su, rel=1e-3)  # Considère: dσ/dε = σ at the neck
+def _old_at(m, ep):
+    t = m.table
+    return np.interp(ep, t[COLS[0]], t[COLS[1]])  # flat past the end, as ANSYS MISO
 
 
-def test_tail_spans_linear_to_flat():
-    """One knob from a straight line (hardest) through a power law to an almost flat tail (softest)."""
+def test_tail_knob_includes_the_old_tail():
+    """At the knob's neutral point the tail is the material's own tail (scaled to meet σ_u at the neck)."""
     m = _material()
     eu, su = cal.uts_point(m)
-    eps = eu + 1.0
-    assert cal.tail_stress(eps, 0.0, eu, su) == pytest.approx(2 * su)  # linear: σu (1 + Δε)
-    assert cal.tail_stress(eps, 1.0, eu, su) < 1.06 * su  # nearly flat
-    power = su * (eps / eu) ** eu
-    vals = [float(cal.tail_stress(eps, k, eu, su)) for k in np.linspace(0, 1, 101)]
-    assert all(a > b for a, b in zip(vals, vals[1:]))  # softer as the knob turns
-    assert min(vals) < power < max(vals)  # the power law (Hollomon) lies inside the range
+    epu = eu - su / E
+    t = cal.tail_table(m, cal.NEUTRAL).to_numpy()
+    tail = t[t[:, 0] > epu]
+    expect = _old_at(m, tail[:, 0]) * su / _old_at(m, epu)
+    inside = tail[:, 0] <= m.table[COLS[0]].iloc[-1]
+    assert np.allclose(tail[inside, 1], expect[inside], rtol=2e-3)
+    assert (tail[~inside, 1] <= expect[~inside] * 1.03).all()  # past the old end: only the 0.1 % rise per point
+
+
+def test_tail_knob_tilts_softer_and_harder():
+    m = _material()
+    eu, su = cal.uts_point(m)
+    ep = eu - su / E + 0.5
+    at = lambda k: float(np.interp(ep, *cal.tail_table(m, k).to_numpy().T))  # noqa: E731
+    vals = [at(k) for k in np.linspace(0, 1, 51)]
+    assert all(a <= b for a, b in zip(vals, vals[1:]))  # harder as the knob turns
+    assert vals[0] < at(cal.NEUTRAL) < vals[-1]
 
 
 def test_tail_table_increasing_and_keeps_known_part():
@@ -93,14 +98,14 @@ def _stub(best=0.6):
     return m0, solve
 
 
-_GRID = np.linspace(0, 1, 2001)
+_GRID = np.linspace(0, 1, 1001)
 
 
 def _w_of(mat, m0):
-    """Recover the knob from the tail's last stress (monotonic in the knob)."""
-    if not hasattr(_w_of, "ends"):
-        _w_of.ends = np.array([cal.tail_table(m0, k)[COLS[1]].iloc[-1] for k in _GRID])
-    return float(_GRID[np.argmin(np.abs(_w_of.ends - mat.table[COLS[1]].iloc[-1]))])
+    """Recover the knob: the grid table closest to the one the solve got."""
+    if not hasattr(_w_of, "tables"):
+        _w_of.tables = np.array([cal.tail_table(m0, k)[COLS[1]].to_numpy() for k in _GRID])
+    return float(_GRID[np.argmin(np.abs(_w_of.tables - mat.table[COLS[1]].to_numpy()).sum(axis=1))])
 
 
 def test_fit_finds_w():

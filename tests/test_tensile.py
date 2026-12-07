@@ -154,12 +154,13 @@ def test_fake_run_to_reaches_target():
     te, _ = cal.target_range(m)
     p = {**BASE, "D": 10.0}
     scores = {}
-    for w in (0.2, 0.6, 1.0):
+    for w in np.linspace(0, 1, 21):
         fs = FakeSolve(make_tensile(cal.with_table(m, cal.tail_table(m, w), ""), run_to=float(te[-1])))
         out = fs.solve(None, p, 2)  # the mesh the fake settles on (level 0 is 3 % stiff)
         assert out["eng_curve"][-1][0] >= te[-1]
         scores[w] = cal.mismatch_pct(out["eng_curve"], cal.target_range(m))
-    assert scores[0.6] < 0.5 < min(scores[0.2], scores[1.0])  # the fake settles near w = 0.6
+    best = min(scores, key=scores.get)
+    assert scores[best] < 0.5 < min(scores[0.0], scores[1.0]) and 0 < best < 1  # one knob setting fits the fake
 
 
 @pytest.mark.mapdl

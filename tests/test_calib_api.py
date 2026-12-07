@@ -41,7 +41,7 @@ def test_calibrate_fake_settles(fake_client):
     s = calib_done(fake_client)
     assert s["state"] == "bitti", s
     best = s["best"]
-    assert best["w"] == pytest.approx(0.6, abs=0.03) and best["settled"] and not best["edge"]
+    assert best["settled"] and best["pct"] < 0.5 and not best["edge"] and not best["worse"]
     assert 1 <= len(s["trials"]) <= s["max"] == 40 and s["old_pct"] > best["pct"]
     for k in ("old_fd", "new_fd", "test_fd", "old_table", "new_table"):
         assert len(s[k]) > 3, k
