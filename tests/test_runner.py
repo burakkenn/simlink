@@ -357,3 +357,11 @@ def test_zero_output_stops_at_level_1(tmp_path):
 def test_csv_has_ag_adimi(tmp_path):
     _, folder, _ = _run(Scripted([10.0, 9.0, 8.9, 1.0]), [1.0], tmp_path)
     assert pd.read_csv(folder / "results.csv")["ag_adimi"].tolist() == [3]
+
+
+def test_mesh_history_saved_to_disk(tmp_path):
+    _, folder, _ = _run(Scripted([10.0, 9.0, 8.9, 1.0]), [1.0, 2.0], tmp_path)
+    df = pd.read_csv(folder / "ag_gecmisi.csv")
+    assert list(df.columns) == ["durum", "ag", "eleman_sayisi", "deger"]
+    assert df["durum"].tolist() == [1, 1, 1, 2, 2, 2] and df["ag"].tolist() == [1, 2, 3, 1, 2, 3]
+    assert df["eleman_sayisi"].tolist()[:3] == [100, 400, 1600] and df["deger"].tolist()[2] == 8.9

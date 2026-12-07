@@ -137,6 +137,10 @@ def _write(folder: Path, template, cases: list[dict], results: list[CaseResult],
             pd.DataFrame(list(curve), columns=["x", "y"]).to_csv(
                 folder / f"case_{i:03d}_curve.csv", index=False)
     pd.DataFrame(rows).to_csv(folder / "results.csv", index=False, encoding="utf-8-sig")
+    mesh = [{"durum": i, "ag": m["level"] + 1, "eleman_sayisi": m["n_elem"], "deger": m["value"]}
+            for i, r in enumerate(results, start=1) for m in r.mesh]
+    if mesh:  # every mesh solved, so a finished run folder can redraw the convergence chart
+        pd.DataFrame(mesh).to_csv(folder / "ag_gecmisi.csv", index=False, encoding="utf-8-sig")
 
 
 def _save_log(mapdl, folder: Path) -> None:

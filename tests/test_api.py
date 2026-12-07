@@ -388,3 +388,13 @@ def test_fake_run_has_mesh_history(fake_client):
     counts = [m["n_elem"] for m in row["mesh"]]
     assert counts == sorted(counts) and counts[0] > 0
     assert row["mesh"][-1]["value"] == row["outputs"]["F_max"] and "n_elem" not in row["outputs"]
+
+
+def test_fake_plain_tensile_has_mesh_history(fake_client):
+    _ap50_material(fake_client)
+    base = {p["name"]: p["default"] for p in fake_client.get("/api/templates").json()[1]["params"]}
+    fake_client.post("/api/run", json={"template": "tensile", "base": base, "sweep": {}})
+    row = wait_done(fake_client)["rows"][0]
+    assert row["status"] == "tamam" and row["mesh_level"] >= 1 and len(row["mesh"]) == row["mesh_level"] + 1
+    counts = [m["n_elem"] for m in row["mesh"]]
+    assert counts == sorted(counts) and row["mesh"][-1]["value"] == row["outputs"]["F_max"]

@@ -101,4 +101,11 @@ describe('meshRange', () => {
     const [lo, hi] = meshRange([30, 24], 24);
     expect(lo).toBeLessThan(24 * 0.97); expect(hi).toBeGreaterThan(30); // a big change gets a little padding
   });
+  it('never collapses for a zero or negative value', async () => {
+    const { meshRange } = await import('./view');
+    const [a, b] = meshRange([0, 0], 0);
+    expect(b).toBeGreaterThan(a);
+    const [c, d] = meshRange([-10], -10);
+    expect(c).toBeLessThan(-10); expect(d).toBeGreaterThan(-10);
+  });
 });

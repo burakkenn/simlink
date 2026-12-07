@@ -90,7 +90,8 @@ export function meshSummary(rows: CaseRow[]): string {
 
 /** y range of the mesh chart: at least ±3 % around the chosen value, so a tiny change looks tiny. */
 export function meshRange(values: number[], chosen: number): [number, number] {
-  const lo = Math.min(...values, chosen * 0.97), hi = Math.max(...values, chosen * 1.03);
-  const pad = values.some((v) => v < chosen * 0.97 || v > chosen * 1.03) ? (hi - lo) * 0.08 : 0;
+  const half = Math.abs(chosen) * 0.03 || 1; // a zero value still gets a visible band
+  const lo = Math.min(...values, chosen - half), hi = Math.max(...values, chosen + half);
+  const pad = values.some((v) => v < chosen - half || v > chosen + half) ? (hi - lo) * 0.08 : 0;
   return [lo - pad, hi + pad];
 }
