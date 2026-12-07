@@ -103,7 +103,7 @@
     {#if c.best}
       <div class="row">
         {#if c.best.worse}
-          <span class="small">Bu yüzden "Kullan" yok; istersen eğriyi yine de indirebilirsin.</span>
+          <span class="small">Malzeme olduğu gibi kalıyor; istersen bulunan eğriyi yine de indirebilirsin.</span>
         {:else}
         {#if c.stale}
           <span class="small warn">Malzeme değişti; ters çözümü yeniden çalıştır.</span>

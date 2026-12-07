@@ -133,6 +133,8 @@ describe('ters çözüm texts', () => {
     expect(fitSummary(cs({ best: null }))).toBe('');
     expect(fitSummary(cs({ old_pct: 2.21, best: { w: 0.01, pct: 5.43, settled: false, edge: true, worse: true } })))
       .toBe('! Bulunan eğri eski tahminden iyi değil (fark %5.4, eskisi %2.2); eski tahmin kalıyor.');
+    expect(fitSummary(cs({ old_pct: 2.2085, best: { w: 0.4, pct: 2.2133, settled: false, edge: false, worse: true } })))
+      .toBe('Eski tahmin zaten en iyisi (testle fark %2.2); değiştirmeye gerek yok.');
   });
   it('splitKnown finds where the new tail starts', async () => {
     const { splitKnown } = await import('./view');
