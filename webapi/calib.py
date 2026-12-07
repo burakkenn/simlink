@@ -10,7 +10,6 @@ import pandas as pd
 from simlink import calibrate as cal
 from simlink.materials import COLS, Material
 from simlink.session import MapdlUnavailable
-from simlink.templates.base import ConvergenceError
 from simlink.templates.tensile import make_tensile
 
 from . import fake
@@ -75,12 +74,11 @@ class CalibJob:
 
             with self._lock:
                 self.state = SOLVING
-            try:  # the tail MaterialFit guessed, pulled just as far: the "eski tahmin" line
-                self.old_eng = solve(m)
-                pct = cal.mismatch_pct(self.old_eng, cal.target_range(m))
+            # the tail MaterialFit guessed, pulled just as far: the "eski tahmin" line
+            old_eng, pct = cal.solve_and_score(solve, m, cal.target_range(m))
+            with self._lock:
+                self.old_eng = old_eng
                 self.old_pct = None if pct >= cal.FAIL else pct  # stopped short of the test: no comparison
-            except ConvergenceError:
-                self.old_eng, self.old_pct = [], None
             fit = cal.fit(m, solve, on_trial=self._on_trial)
             with self._lock:
                 self.fit = fit

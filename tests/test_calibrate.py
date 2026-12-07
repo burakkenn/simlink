@@ -129,6 +129,30 @@ def test_fit_failed_trial_scores_1e9():
     assert any(t.pct == 1e9 for t in f.trials) and f.w == pytest.approx(0.6, abs=0.02)
 
 
+def test_fit_uses_a_partial_curve_that_covers_the_range():
+    """ANSYS stopped near the end of the test: the curve it got is still compared, not thrown away."""
+    m, solve = _stub(0.6)
+    te, _ = cal.target_range(m)
+
+    def stops_late(mat):
+        c = solve(mat)
+        part = [q for q in c if q[0] <= te[0] + 0.97 * (te[-1] - te[0])]
+        raise ConvergenceError("yakınsamadı", {"eng_curve": part})
+    f = cal.fit(m, stops_late)
+    assert f.ok and all(t.pct < 1e9 for t in f.trials) and f.w == pytest.approx(0.6, abs=0.02)
+
+
+def test_fit_partial_curve_too_short_still_fails():
+    m, solve = _stub(0.6)
+    te, _ = cal.target_range(m)
+
+    def stops_early(mat):
+        part = [q for q in solve(mat) if q[0] <= te[0] + 0.5 * (te[-1] - te[0])]
+        raise ConvergenceError("yakınsamadı", {"eng_curve": part})
+    f = cal.fit(m, stops_early, max_evals=3)
+    assert not f.ok and all(t.pct == 1e9 for t in f.trials)
+
+
 def test_fit_all_failed_is_not_ok():
     m, _ = _stub()
 

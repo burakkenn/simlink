@@ -116,6 +116,15 @@ def with_table(m: Material, table: pd.DataFrame, note: str) -> Material:
     return replace(m, table=table.reset_index(drop=True), source=m.source + note)
 
 
+def solve_and_score(solve: Callable[[Material], list], m: Material, target) -> tuple[list, float]:
+    """Solve and compare to the test. A solve that stopped early still counts if its partial curve covers the range."""
+    try:
+        curve = list(solve(m))
+    except ConvergenceError as exc:
+        curve = list(exc.outputs.get("eng_curve", []))
+    return curve, mismatch_pct(curve, target)
+
+
 class _Budget(Exception):
     pass
 
@@ -133,11 +142,7 @@ def fit(m: Material, solve: Callable[[Material], list], on_trial: Callable[[Tria
         if len(trials) >= max_evals:
             raise _Budget()
         w = float(w)
-        try:
-            curve = solve(with_table(m, tail_table(m, w), ""))
-            pct = mismatch_pct(curve, target)
-        except ConvergenceError:
-            curve, pct = [], FAIL
+        curve, pct = solve_and_score(solve, with_table(m, tail_table(m, w), ""), target)
         trials.append(Trial(w, pct, list(curve)))
         if on_trial is not None:
             on_trial(trials[-1])
