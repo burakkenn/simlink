@@ -277,3 +277,63 @@ def test_picture_failure_keeps_case(tmp_path):
 def test_meta_written_to_inputs(tmp_path):
     _, folder, _ = _run(FakeTemplate(), [1.0], tmp_path, meta={"param_sources": {"x": "elle"}})
     assert json.loads((folder / "inputs.json").read_text(encoding="utf-8"))["param_sources"] == {"x": "elle"}
+
+
+class Scripted(FakeTemplate):
+    """Main output per mesh level from a list; None = ConvergenceError at that level."""
+
+    def __init__(self, values):
+        super().__init__()
+        self.values = values
+
+    def solve(self, mapdl, p, mesh_level):
+        self.calls.append((p["x"], mesh_level))
+        v = self.values[mesh_level]
+        if v is None:
+            raise ConvergenceError("yakınsamadı", {"y": 0.0, "curve": [(0, 0)]})
+        return {"y": v, "n_elem": 100 * 4 ** mesh_level, "curve": [(0, 0), (1, v)]}
+
+    def save_pictures(self, mapdl, p, folder, index):
+        self.calls.append(("resim", None))
+        return {}
+
+
+def test_stops_when_change_small(tmp_path):
+    t = Scripted([10.0, 9.0, 8.9, 1.0])
+    res, _, _ = _run(t, [1.0], tmp_path)
+    r = res[0]
+    assert r.status == "tamam" and r.mesh_level == 2 and r.outputs["y"] == 8.9 and r.flags == []
+    assert r.mesh == [{"level": 0, "n_elem": 100, "value": 10.0}, {"level": 1, "n_elem": 400, "value": 9.0},
+                      {"level": 2, "n_elem": 1600, "value": 8.9}]
+    assert "n_elem" not in r.outputs
+    assert r.mesh_change_pct == pytest.approx(100 * 0.1 / 9.0)  # change relative to the previous mesh
+
+
+def test_max_level_flags(tmp_path):
+    res, _, _ = _run(Scripted([10.0, 8.0, 6.0, 4.0]), [1.0], tmp_path)
+    assert res[0].mesh_level == 3 and len(res[0].mesh) == 4 and res[0].flags == ["ağ yetersiz"]
+
+
+def test_finer_failure_falls_back(tmp_path):
+    t = Scripted([10.0, 8.0, None, 1.0])
+    res, _, _ = _run(t, [1.0], tmp_path)
+    r = res[0]
+    assert r.status == "tamam" and r.mesh_level == 1 and r.outputs["y"] == 8.0
+    assert r.flags == ["ağ yakınsamadı"] and len(r.mesh) == 2
+    assert t.calls == [(1.0, 0), (1.0, 1), (1.0, 2), (1.0, 1), ("resim", None)]  # pictures from the chosen mesh
+
+
+def test_first_mesh_failure_is_yakinsamadi(tmp_path):
+    res, _, _ = _run(Scripted([None, 8.0, 7.0, 6.0]), [1.0], tmp_path)
+    assert res[0].status == "yakınsamadı"
+
+
+def test_zero_output_stops_at_level_1(tmp_path):
+    t = Scripted([0.0, 5.0, 5.0, 5.0])
+    res, _, _ = _run(t, [1.0], tmp_path)
+    assert res[0].mesh_level == 1 and res[0].mesh_change_pct is None and len(res[0].mesh) == 2
+
+
+def test_csv_has_ag_adimi(tmp_path):
+    _, folder, _ = _run(Scripted([10.0, 9.0, 8.9, 1.0]), [1.0], tmp_path)
+    assert pd.read_csv(folder / "results.csv")["ag_adimi"].tolist() == [3]

@@ -14,6 +14,7 @@ from simlink.session import start_mapdl
 from simlink.templates.base import ConvergenceError
 
 MESH_LIMIT_PCT = 2.0
+MAX_LEVEL = 3  # four meshes; each halves the element size
 DIED_MSG = "ANSYS beklenmedik şekilde kapandı"
 STOPPED_MSG = "Çalışma yarıda kesildi; bu durum çözülmedi."
 
@@ -29,6 +30,8 @@ class CaseResult:
     flags: list[str] = field(default_factory=list)
     message: str = ""
     pictures: dict = field(default_factory=dict)  # kind -> PNG file name in the run folder
+    mesh: list = field(default_factory=list)  # every mesh solved: {"level", "n_elem", "value"}
+    mesh_level: int | None = None  # the mesh the outputs come from
 
 
 def default_out_root() -> Path:
@@ -45,16 +48,37 @@ def _died(exc: BaseException) -> bool:
 
 def _solve_case(template, mapdl, p: dict) -> CaseResult:
     key = template.main_output
-    try:
-        coarse = template.solve(mapdl, p, 0)
-        fine = template.solve(mapdl, p, 1)
-    except ConvergenceError as exc:
-        return CaseResult(p, "yakınsamadı", outputs=dict(exc.outputs), message=str(exc))
-    res = CaseResult(p, "tamam", outputs=fine)
-    if coarse.get(key) not in (None, 0):
-        res.mesh_change_pct = _pct(fine[key], coarse[key])
-        if res.mesh_change_pct > MESH_LIMIT_PCT:
-            res.flags.append("ağ yetersiz")
+    solved: list[dict] = []
+    history: list[dict] = []
+    flag = None
+    for level in range(MAX_LEVEL + 1):
+        try:
+            out = dict(template.solve(mapdl, p, level))
+        except ConvergenceError as exc:
+            if not solved:
+                return CaseResult(p, "yakınsamadı", outputs=dict(exc.outputs), message=str(exc))
+            flag = "ağ yakınsamadı"
+            break
+        n_elem = out.pop("n_elem", None)
+        solved.append(out)
+        history.append({"level": level, "n_elem": n_elem, "value": out.get(key)})
+        if level == 0:
+            continue
+        before, now = solved[-2].get(key), out.get(key)
+        if before in (None, 0) or now is None:
+            break  # nothing to measure the change on: two meshes, as before
+        if _pct(now, before) <= MESH_LIMIT_PCT:
+            break
+        if level == MAX_LEVEL:
+            flag = "ağ yetersiz"
+    fine = solved[-1]
+    res = CaseResult(p, "tamam", outputs=fine, mesh=history, mesh_level=history[-1]["level"])
+    if len(solved) > 1 and solved[-2].get(key) not in (None, 0) and fine.get(key) is not None:
+        res.mesh_change_pct = _pct(fine[key], solved[-2][key])
+    if flag:
+        res.flags.append(flag)
+    if flag == "ağ yakınsamadı":
+        template.solve(mapdl, p, res.mesh_level)  # pictures must show the chosen mesh, not the failed one
     ref = template.reference(p)
     rkey = getattr(template, "reference_output", key)
     if ref is not None and ref != 0 and fine.get(rkey) is not None:
@@ -99,7 +123,8 @@ def _write(folder: Path, template, cases: list[dict], results: list[CaseResult],
         row = dict(r.params)
         row.update({k: v for k, v in r.outputs.items() if not isinstance(v, (list, tuple))})
         row.update(durum=r.status, referans=r.reference, referans_sapma_yuzde=r.ref_error_pct,
-                   ag_degisim_yuzde=r.mesh_change_pct, uyarilar="; ".join(r.flags), mesaj=r.message)
+                   ag_degisim_yuzde=r.mesh_change_pct,
+                   ag_adimi=None if r.mesh_level is None else r.mesh_level + 1, uyarilar="; ".join(r.flags), mesaj=r.message)
         rows.append(row)
         curve = r.outputs.get("curve")
         if curve:
