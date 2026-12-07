@@ -1,4 +1,4 @@
-import type { CaseRow, JobStatus } from './api';
+import type { CalibStatus, CaseRow, JobStatus } from './api';
 import { fmt } from './format';
 
 /** Top-strip text for the job state. No "ready": ANSYS is only tried when Çöz is pressed. */
@@ -102,4 +102,24 @@ export function meshRange(values: number[], chosen: number): [number, number] {
   const lo = Math.min(...values, chosen - half), hi = Math.max(...values, chosen + half);
   const pad = values.some((v) => v < chosen - half || v > chosen + half) ? (hi - lo) * 0.08 : 0;
   return [lo - pad, hi + pad];
+}
+
+const one = (v: number) => v.toFixed(1);
+
+/** The sentence under the ters çözüm charts. */
+export function fitSummary(s: CalibStatus): string {
+  const b = s.best;
+  if (!b) return '';
+  if (s.state === 'durduruldu') return `Durduruldu: ${s.i} denemede en iyi fark %${one(b.pct)}.`;
+  const edge = b.edge ? ' Ayar ucuna dayandı: formül bu teste yetmeyebilir.' : '';
+  if (!b.settled) return `! Oturmadı — en iyi fark %${one(b.pct)} (sınır %2).${edge}`;
+  const old = s.old_pct != null ? ` (eski tahminle %${one(s.old_pct)})` : '';
+  return `✔ ${s.i} denemede oturdu: tepeden sonra testle ortalama fark %${one(b.pct)}${old}.${edge}`;
+}
+
+/** How many leading rows the found table shares with the old one: the part known from the test. */
+export function splitKnown(old: [number, number][], neu: [number, number][]): number {
+  let k = 0;
+  while (k < old.length && k < neu.length && old[k][0] === neu[k][0] && old[k][1] === neu[k][1]) k++;
+  return k;
 }

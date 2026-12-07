@@ -106,3 +106,29 @@ test('notched: AP50 material, two notched tests, notch sizes, solve and compare'
   await page.getByRole('button', { name: 'Çekme numunesi' }).click();
   await expect(page.locator('.plot')).toHaveCount(0); // the notched run is not shown under the tensile tab
 });
+
+test('tensile inverse: find the tail after a solve, apply it', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Çekme numunesi' }).click();
+  await page.locator('input[type=file]').first().setInputFiles(MF_FILE);
+  const spec = (label: string) => page.locator('.spec .field', { hasText: label }).locator('input');
+  await spec('Çap D').fill('10');
+  await spec('Ölçü boyu').fill('50');
+  await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
+  const card = page.locator('section', { hasText: 'Eğrinin sonunu bul (ters çözüm)' });
+  const find = card.getByRole('button', { name: 'Eğrinin sonunu bul' });
+  await expect(find).toBeDisabled();
+  await expect(card.getByText('Önce Çöz: numune ölçüleri ve ağ oradan alınır.')).toBeVisible();
+  await page.getByRole('button', { name: 'Çöz' }).click();
+  await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
+  await find.click();
+  await expect(card.getByText(/denemede oturdu: tepeden sonra testle ortalama fark/)).toBeVisible({ timeout: 20_000 });
+  await expect(card.locator('.plot')).toHaveCount(2);
+  await expect(card.locator('.plot').nth(1).locator('.scatterlayer .trace')).toHaveCount(3);
+  await card.getByRole('button', { name: 'Bu eğriyi kullan' }).click();
+  await expect(card.getByText('Bu eğri kullanılıyor')).toBeVisible();
+  await expect(page.getByText(/ters çözüm \(w=0\.\d\d\)/)).toBeVisible();  // material card shows the new source
+  const download = page.waitForEvent('download');
+  await card.getByText('Eğriyi indir (CSV)').click();
+  expect((await download).suggestedFilename()).toBe('ters_cozum_egri.csv');
+});

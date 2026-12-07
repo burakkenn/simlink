@@ -47,9 +47,13 @@ export class AppState {
   cmpCurves = $state<TestCurve[]>([]);
 
   job = $state<JobStatus | null>(null);
+  /** ters çözüm (tensile tab) */
+  calib = $state<api.CalibStatus | null>(null);
+  calibApplied = $state(false);
   error = $state<ErrorField | null>(null);
 
   #poll: ReturnType<typeof setTimeout> | null = null;
+  #calibPoll: ReturnType<typeof setTimeout> | null = null;
   #countTimer: ReturnType<typeof setTimeout> | null = null;
   #matTimer: ReturnType<typeof setTimeout> | null = null;
   #matSeq = 0; // only the newest material answer may touch the boxes
@@ -61,6 +65,7 @@ export class AppState {
   get sweep(): Sweep { return this.sweeps[this.templateKey] ?? {}; }
   set sweep(s: Sweep) { this.sweeps[this.templateKey] = s; }
   get busy(): boolean { return !!this.job && api.BUSY_STATES.includes(this.job.state); }
+  get calibBusy(): boolean { return !!this.calib && api.BUSY_STATES.includes(this.calib.state); }
 
   async init() {
     try {
@@ -71,6 +76,7 @@ export class AppState {
       this.error = toError(e);
     }
     await this.refreshJob();
+    await this.refreshCalib();
   }
 
   selectTemplate(key: TemplateKey) {
@@ -215,6 +221,8 @@ export class AppState {
         : { source: 'csv', file_id: this.file.file_id, E: m.E, nu: m.nu });
       if (seq !== this.#matSeq) return;
       this.material = material;
+      this.calibApplied = false; // a rebuilt material drops the found tail
+      void this.refreshCalib();
       this.applyFills(material.fills, material.missing, MATERIAL_KEYS);
       if (this.error?.field === 'material') this.error = null;
     } catch (e) {
@@ -305,6 +313,52 @@ export class AppState {
       return;
     }
     if (this.busy) this.#schedulePoll();
+  }
+
+  // ---------------------------------------------------------------- ters çözüm
+  async startCalib() {
+    if (this.error?.field === 'calibrate') this.error = null;
+    try {
+      this.calib = await api.startCalib();
+      this.calibApplied = false;
+      this.#scheduleCalib();
+    } catch (e) {
+      this.error = toError(e);
+    }
+  }
+
+  async stopCalib() {
+    try {
+      await api.stopCalib();
+      if (this.calib) this.calib = { ...this.calib, stopping: true };
+    } catch (e) {
+      this.error = toError(e);
+    }
+  }
+
+  async applyCalib() {
+    try {
+      const m = await api.applyCalib();
+      if (this.material) this.material = { ...this.material, ...m };
+      this.calibApplied = true;
+      if (this.error?.field === 'calibrate') this.error = null;
+    } catch (e) {
+      this.error = toError(e);
+    }
+  }
+
+  async refreshCalib() {
+    try {
+      this.calib = await api.calibStatus();
+    } catch {
+      return; // the card simply stays empty
+    }
+    if (this.calibBusy) this.#scheduleCalib();
+  }
+
+  #scheduleCalib() {
+    if (this.#calibPoll) clearTimeout(this.#calibPoll);
+    this.#calibPoll = setTimeout(() => { this.#calibPoll = null; void this.refreshCalib(); }, POLL_MS);
   }
 
   #schedulePoll() {

@@ -3,7 +3,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('./api', async (orig) => {
   const real = await orig<typeof import('./api')>();
   return { ...real, startRun: vi.fn(), runStatus: vi.fn(), stopRun: vi.fn(), countCases: vi.fn(),
-    loadFile: vi.fn(), setMaterial: vi.fn(), setCompare: vi.fn(), templates: vi.fn() };
+    loadFile: vi.fn(), setMaterial: vi.fn(), setCompare: vi.fn(), templates: vi.fn(),
+    startCalib: vi.fn(), calibStatus: vi.fn(), stopCalib: vi.fn(), applyCalib: vi.fn() };
 });
 
 import * as api from './api';
@@ -284,5 +285,43 @@ describe('comparison test card (notched)', () => {
     await vi.advanceTimersByTimeAsync(300);
     expect(m(api.setCompare).mock.calls[0][0]).toEqual({ files: ['f1'], x_col: 'u', y_col: 'k',
       notch: { D: 12.7, d: null, r: null, Le: null } });
+  });
+});
+
+
+describe('ters çözüm', () => {
+  const cs = (state: string, i = 0) => ({ state, i, max: 40, trials: [], best: null, old_pct: null, old_fd: [], new_fd: [],
+    test_fd: [], old_table: [], new_table: [], error: null, folder: null, stale: false, stopping: false }) as any;
+  beforeEach(() => { for (const f of [api.startCalib, api.calibStatus, api.stopCalib, api.applyCalib]) m(f).mockReset(); });
+
+  it('startCalib polls until a final state', async () => {
+    const s = new AppState();
+    m(api.startCalib).mockResolvedValue(cs('ANSYS açılıyor'));
+    m(api.calibStatus).mockResolvedValueOnce(cs('çözülüyor', 3)).mockResolvedValueOnce(cs('bitti', 9));
+    await s.startCalib();
+    expect(s.calibBusy).toBe(true);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(s.calib?.i).toBe(3);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(s.calib?.state).toBe('bitti');
+    await vi.advanceTimersByTimeAsync(POLL_MS * 3);
+    expect(m(api.calibStatus)).toHaveBeenCalledTimes(2);
+  });
+
+  it('applyCalib swaps the material info but keeps the box fills', async () => {
+    const s = new AppState();
+    s.material = { E: 1, nu: 0.3, yield_stress: 300, source: 'MaterialFit: a.csv', test_curve: null, fills: { tensile: { D: 10 } }, missing: {} };
+    m(api.applyCalib).mockResolvedValue({ E: 1, nu: 0.3, yield_stress: 300, source: 'MaterialFit: a.csv + ters çözüm (w=0.62)', test_curve: null });
+    await s.applyCalib();
+    expect(s.material?.source).toContain('ters çözüm') ;
+    expect(s.material?.fills).toEqual({ tensile: { D: 10 } });
+    expect(s.calibApplied).toBe(true);
+  });
+
+  it('a start error lands on the calibrate field', async () => {
+    const s = new AppState();
+    m(api.startCalib).mockRejectedValue(new api.ApiError('Zaten bir çözüm sürüyor.', 'calibrate', 409));
+    await s.startCalib();
+    expect(s.error).toEqual({ message: 'Zaten bir çözüm sürüyor.', field: 'calibrate' });
   });
 });

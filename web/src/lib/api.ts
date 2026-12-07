@@ -102,3 +102,21 @@ export const startRun = (req: StudyReq) => post<JobStatus>('/api/run', req);
 export const runStatus = () => call<JobStatus>('/api/run');
 export const stopRun = () => post<{ ok: boolean }>('/api/run/stop');
 export const CSV_URL = '/api/run/csv';
+
+/** ters çözüm: the search for the post-necking tail */
+export interface FitBest { w: number; pct: number; settled: boolean; edge: boolean }
+export interface CalibStatus {
+  state: JobState; i: number; max: number; error: string | null;
+  trials: { w: number; pct: number | null }[]; best: FitBest | null; old_pct: number | null;
+  /** force–elongation [mm, kN] */
+  old_fd: [number, number][]; new_fd: [number, number][]; test_fd: [number, number][];
+  /** hardening tables [plastic strain, true stress MPa] */
+  old_table: [number, number][]; new_table: [number, number][];
+  folder: string | null; stale: boolean; stopping: boolean;
+}
+export type MaterialBasics = Omit<MaterialInfo, 'fills' | 'missing'>;
+export const startCalib = () => post<CalibStatus>('/api/calibrate');
+export const calibStatus = () => call<CalibStatus>('/api/calibrate');
+export const stopCalib = () => post<{ ok: boolean }>('/api/calibrate/stop');
+export const applyCalib = () => post<MaterialBasics>('/api/calibrate/apply');
+export const CALIB_CSV_URL = '/api/calibrate/csv';

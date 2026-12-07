@@ -32,10 +32,11 @@
     {#if job?.stopping}<p class="small">{stopText(job)}</p>{/if}
     {#if otherBusy}<p class="small">{TEMPLATE_NAMES[job?.template ?? ''] ?? ''} çözümü sürüyor.</p>{/if}
   {:else}
-    <button class="primary go" disabled={needMaterial} onclick={() => app.runStudy()}>
+    <button class="primary go" disabled={needMaterial || app.calibBusy} onclick={() => app.runStudy()}>
       <Icon name="play" size={16} /> Çöz{n > 1 ? ` (${n} durum)` : ''}
     </button>
     {#if needMaterial}<p class="small">Önce malzemeyi yükle.</p>{/if}
+    {#if app.calibBusy}<p class="small">Ters çözüm sürüyor; bitince çözebilirsin.</p>{/if}
     <p class="small">ANSYS lisansı için <b>İTÜ VPN açık olmalı.</b></p>
   {/if}
 

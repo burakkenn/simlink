@@ -114,3 +114,27 @@ describe('meshRange', () => {
     expect(c).toBeLessThan(-10); expect(d).toBeGreaterThan(-10);
   });
 });
+
+describe('ters çözüm texts', () => {
+  const cs = (over: Record<string, unknown> = {}) => ({
+    state: 'bitti', i: 9, max: 40, error: null, trials: [], best: { w: 0.62, pct: 1.13, settled: true, edge: false },
+    old_pct: 6.84, old_fd: [], new_fd: [], test_fd: [], old_table: [], new_table: [], folder: null, stale: false, stopping: false,
+    ...over,
+  }) as any;
+  it('fitSummary', async () => {
+    const { fitSummary } = await import('./view');
+    expect(fitSummary(cs())).toBe('✔ 9 denemede oturdu: tepeden sonra testle ortalama fark %1.1 (eski tahminle %6.8).');
+    expect(fitSummary(cs({ old_pct: null }))).toBe('✔ 9 denemede oturdu: tepeden sonra testle ortalama fark %1.1.');
+    expect(fitSummary(cs({ best: { w: 0.4, pct: 3.46, settled: false, edge: false } })))
+      .toBe('! Oturmadı — en iyi fark %3.5 (sınır %2).');
+    expect(fitSummary(cs({ best: { w: 1, pct: 3.46, settled: false, edge: true } })))
+      .toBe('! Oturmadı — en iyi fark %3.5 (sınır %2). Ayar ucuna dayandı: formül bu teste yetmeyebilir.');
+    expect(fitSummary(cs({ state: 'durduruldu', i: 3 }))).toBe('Durduruldu: 3 denemede en iyi fark %1.1.');
+    expect(fitSummary(cs({ best: null }))).toBe('');
+  });
+  it('splitKnown finds where the new tail starts', async () => {
+    const { splitKnown } = await import('./view');
+    expect(splitKnown([[0, 300], [0.1, 400], [0.5, 500]], [[0, 300], [0.1, 400], [0.18, 450], [0.3, 470]])).toBe(2);
+    expect(splitKnown([], [[0, 1]])).toBe(0);
+  });
+});
