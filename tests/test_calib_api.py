@@ -1,4 +1,4 @@
-"""Ters çözüm (eğrinin sonunu bul) over the API, with the fake ANSYS."""
+"""Ters çözüm (boyun sonrası eğriyi testten bul) over the API, with the fake ANSYS."""
 import time
 from pathlib import Path
 

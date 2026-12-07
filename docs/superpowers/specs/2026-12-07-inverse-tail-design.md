@@ -1,4 +1,4 @@
-# Eğrinin sonunu bul (ters çözüm) — tasarım
+# Boyun sonrası eğriyi testten bul (ters çözüm) — tasarım
 
 **Tarih:** 2026-12-07 · **Önizleme (onaylı):** `2026-12-07-inverse-tail-preview.png`
 
@@ -47,9 +47,21 @@ kullanışlı bir özellik (kullanıcı projeyi kendi gelişimi için yapıyor).
   w=0.6 Ling değerine oranıyla ölçekler; arama 0.6 civarında oturur.
 
 ## Kullanıcıya görünen metinler (önizlemedeki gibi)
-Kart başlığı "Eğrinin sonunu bul (ters çözüm)"; tuş "▷ Eğrinin sonunu bul"; çalışırken "Deneme N / en çok 40 ·
+Kart başlığı "Boyun sonrası eğriyi testten bul (ters çözüm)"; tuş "▷ Boyun sonrası eğriyi testten bul"; çalışırken "Deneme N / en çok 40 ·
 testle şu anki fark %X" + Durdur; bitince iki grafik (malzeme eğrisi: testten biliniyor / eski tahmin /
 bulunan; kuvvet–uzama: test / eski / bulunan), özet cümlesi, "Bu eğriyi kullan", "Eğriyi indir (CSV)".
 
 ## Kurucuya kalanlar
 Grafik renk/çizgi ayrıntıları mevcut ChartPanel stiline uyar; ilerleme yoklaması mevcut 500 ms düzeni.
+
+## Sonradan eklenenler (2026-12-07)
+
+- Düğme ayarı Ling karışımı değil: MaterialFit'in kendi kuyruğu eğiliyor,
+  `tail(εp) = old(εp)·σu/old(εpu)·(1 + a(εp−εpu))`, a = −0.6 (k=0) … 0.9 (k=1); k = 0.4 eski kuyruğu aynen bırakır.
+- Gerçek test verisiyle doğrulanamadı: bakılan açık veriler (BAM S355 yassı numune, ekstensometre %3.9'da sökülmüş;
+  Mendeley Q235 yuvarlak ama ekstensometre sütunları boş) boyun sonrası uzamayı vermiyor.
+- İkiz sınav (gerçek ANSYS, ağ seviyesi 1): ANSYS'in kendi ürettiği "test" eğrisinden bilinen kuyruk
+  bulundu — k 0.55 → 0.556, k 0.28 → 0.297; kuyruk farkı %0.07–0.08, 9'ar deneme, ~7 dk.
+  Çok sert (0.75: boyun hiç oluşmadı) ve çok yumuşak (0.15: çözüm yakınsamadı) gizli cevaplar sınanamadı.
+- Kartta her sonucun altında not: "Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı. Kullanmadan önce
+  grafiklere bakıp sonucu kendin kontrol et." Gerçek testle doğrulanınca kaldırılacak.

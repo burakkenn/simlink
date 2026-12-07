@@ -59,7 +59,7 @@
 </script>
 
 <section class="card pad">
-  <h2>Eğrinin sonunu bul (ters çözüm)</h2>
+  <h2>Boyun sonrası eğriyi testten bul (ters çözüm)</h2>
   <p class="hint">Boyun verdikten sonraki kısım testten doğrudan hesaplanamaz. SimLink bu kısmı değiştirip numuneyi
     ANSYS'te tekrar tekrar çeker; kuvvet–uzama eğrisi teste oturunca durur. Yaklaşık 10–20 dakika sürer.</p>
 
@@ -78,7 +78,7 @@
     </div>
   {:else}
     <div class="row">
-      <button class="primary" disabled={!canStart} onclick={() => app.startCalib()}><Icon name="play" size={16} /> Eğrinin sonunu bul</button>
+      <button class="primary" disabled={!canStart} onclick={() => app.startCalib()}><Icon name="play" size={16} /> Boyun sonrası eğriyi testten bul</button>
       {#if !hasTest}
         <span class="small">Malzeme bir çekme testinden yüklenmeli (Workbench tablosunda test eğrisi yok).</span>
       {:else if !solvedHere}
@@ -99,7 +99,9 @@
       <div><h3>Malzeme eğrisi</h3><div class="plot" bind:this={left}></div></div>
       <div><h3>Kuvvet – uzama: test ile karşılaştırma</h3><div class="plot" bind:this={right}></div></div>
     </div>
-    {#if fitSummary(c)}<p class="msg" class:ok={c.best?.settled} class:warn={!c.best?.settled}>{fitSummary(c)}</p>{/if}
+    {#if fitSummary(c)}<p class="msg" class:ok={c.best?.settled} class:warn={!c.best?.settled}>{fitSummary(c)}</p>
+      <p class="small">Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı. Kullanmadan önce grafiklere bakıp sonucu kendin kontrol et.</p>
+    {/if}
     {#if c.best}
       <div class="row">
         {#if c.best.worse}
