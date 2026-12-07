@@ -10,6 +10,7 @@ from simlink.sweep import ParamSpec
 from simlink.templates.base import ConvergenceError
 
 DROP = 0.98  # curve ends once F falls below 98 % of the peak
+RUN_TO_MARGIN = 1.05  # run_to mode: curve ends 5 % past the target strain
 
 EXPLANATION = """
 **Ne çözülüyor?** Yuvarlak bir çekme numunesi, laboratuvardaki çekme testi gibi
@@ -84,8 +85,9 @@ class TensileTemplate:
     reference_output = "F_elastic"
     tolerance = 0.02
 
-    def __init__(self, material: Material):
+    def __init__(self, material: Material, run_to: float | None = None):
         self.material = material
+        self.run_to = run_to  # engineering strain to pull to (ters çözüm); None: stop after the peak
         self.rp = float(material.table[COLS[1]].iloc[0])
         self.ag = _uniform_elongation(material)
         self.picture_set: int | None = None  # set shown by save_pictures (last solve)
@@ -183,11 +185,17 @@ class TensileTemplate:
     def _outputs(self, p, curve):
         c = np.asarray(curve, float)
         F = c[:, 1]
-        peak = int(np.argmax(F))
-        after = np.nonzero(F[peak:] < DROP * F[peak])[0]
-        reached = len(after) > 0
-        if reached:
-            c = c[: peak + after[0] + 1]
+        if self.run_to is not None:  # pull to a strain, not to a force drop
+            after = np.nonzero(c[:, 0] / p["L0"] >= RUN_TO_MARGIN * self.run_to)[0]
+            reached = len(after) > 0
+            if reached:
+                c = c[: after[0] + 1]
+        else:
+            peak = int(np.argmax(F))
+            after = np.nonzero(F[peak:] < DROP * F[peak])[0]
+            reached = len(after) > 0
+            if reached:
+                c = c[: peak + after[0] + 1]
         a0 = self._a0(p)
         eng = [(dl / p["L0"], f / a0) for dl, f in c]
         out = {"F_max": float(c[:, 1].max()),
@@ -206,6 +214,8 @@ class TensileTemplate:
         u1 = 0.7 * self.rp / self.material.E * hc
         u_knee = 6 * self.rp / self.material.E * hc + u1
         u2 = max(1.5 * max(self.ag, 0.05) * hc + u1, 2 * u_knee)
+        if self.run_to is not None:  # the whole parallel length stretched to the target, with margin
+            u2 = max(u2, 1.1 * RUN_TO_MARGIN * self.run_to * hc + u1)
         return u1, u_knee, u2
 
     @staticmethod
@@ -279,5 +289,5 @@ class TensileTemplate:
             mapdl.finish()
 
 
-def make_tensile(material: Material) -> TensileTemplate:
-    return TensileTemplate(material)
+def make_tensile(material: Material, run_to: float | None = None) -> TensileTemplate:
+    return TensileTemplate(material, run_to)

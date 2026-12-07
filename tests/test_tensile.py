@@ -127,3 +127,53 @@ def test_tensile_pictures(tmp_path):
     assert got["plastic"] == "case_002_plastic.png"
     for name in got.values():
         assert (tmp_path / name).stat().st_size > 10_000
+
+
+def test_run_to_trims_at_target():
+    tpl = make_tensile(_mat(), run_to=0.2)
+    p = dict(BASE)
+    curve = [(e * p["L0"], 1000 * (1 - (e - 0.15) ** 2)) for e in np.linspace(0, 0.3, 61)]
+    out, reached = tpl._outputs(p, curve)
+    last = out["curve"][-1][0] / p["L0"]
+    assert reached and 1.05 * 0.2 <= last < 1.05 * 0.2 + 0.006  # not cut at the 98 % drop
+    out, reached = tpl._outputs(p, curve[:30])  # stops at 0.145: short of the target
+    assert not reached
+
+
+def test_run_to_pulls_far_enough():
+    tpl, plain = make_tensile(_mat(), run_to=0.5), make_tensile(_mat())
+    hc = BASE["Lc"] / 2
+    u1, _, u2 = tpl._steps(BASE, hc, 0)
+    assert u2 >= 1.05 * 0.5 * hc + u1 and u2 > plain._steps(BASE, hc, 0)[2]
+
+
+def test_fake_run_to_reaches_target():
+    from simlink import calibrate as cal
+    from webapi.fake import FakeSolve
+    m = material_from_test(SAMPLE, "force_extension", "Uzama (mm)", "Kuvvet (N)", nu=0.3, A0=78.5, L0=50)
+    te, _ = cal.target_range(m)
+    p = {**BASE, "D": 10.0}
+    scores = {}
+    for w in (0.2, 0.6, 1.0):
+        fs = FakeSolve(make_tensile(cal.with_table(m, cal.ling_table(m, w), ""), run_to=float(te[-1])))
+        out = fs.solve(None, p, 2)  # the mesh the fake settles on (level 0 is 3 % stiff)
+        assert out["eng_curve"][-1][0] >= te[-1]
+        scores[w] = cal.mismatch_pct(out["eng_curve"], cal.target_range(m))
+    assert scores[0.6] < 0.5 < min(scores[0.2], scores[1.0])  # the fake settles near w = 0.6
+
+
+@pytest.mark.mapdl
+def test_run_to_real():
+    from simlink import calibrate as cal
+    from simlink.session import start_mapdl
+    mat = material_from_test(SAMPLE, "force_extension", "Uzama (mm)", "Kuvvet (N)", nu=0.3, A0=78.5, L0=50)
+    te, _ = cal.target_range(mat)
+    tpl = make_tensile(mat, run_to=float(te[-1]))
+    p = {**{q.name: q.default for q in tpl.params}, "D": 10.0}
+    m = start_mapdl()
+    try:
+        out = tpl.solve(m, p, 0)
+    finally:
+        m.exit()
+    assert out["eng_curve"][-1][0] >= te[-1]
+    assert cal.mismatch_pct(out["eng_curve"], cal.target_range(mat)) < 1e9

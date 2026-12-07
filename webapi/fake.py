@@ -82,6 +82,19 @@ class FakeSolve:
         out, _ = self._t._outputs(p, list(zip(dl.tolist(), f.tolist())))
         return out
 
+    def _tail_curve(self, e, s, k):
+        """Post-peak test points × (tail stress at εp_u + 0.3) / (Ling w = 0.6 there): a search settles at 0.6."""
+        from simlink import calibrate as cal
+        m = self._t.material
+        eu, su = cal.uts_point(m)
+        ep = eu - su / m.E + 0.3
+        have = float(np.interp(ep, m.table[COLS[0]], m.table[COLS[1]]))
+        ref = cal.ling_table(m, 0.6)
+        r = have / float(np.interp(ep, ref[COLS[0]], ref[COLS[1]]))
+        s = np.r_[s[:k], s[k:] * (1 + 3 * (r - 1))]
+        end = 1.1 * self._t.run_to
+        return np.r_[e, end], np.r_[s, s[-1]]
+
     def _tensile(self, p, stiff=1.0):
         m = self._t.material
         if m.eng_strain is not None:
@@ -92,7 +105,10 @@ class FakeSolve:
             s = st / (1 + e)
             e, s = np.r_[0.0, e], np.r_[0.0, s]
         k = int(np.argmax(s)) + 1
-        e, s = np.r_[e[:k], e[k - 1] * 1.3], np.r_[s[:k], s[k - 1] * 0.9]  # neck: force drops
+        if self._t.run_to is not None:  # past the neck: the test's own curve, scaled by how far the tail is off
+            e, s = self._tail_curve(e, s, k)
+        else:
+            e, s = np.r_[e[:k], e[k - 1] * 1.3], np.r_[s[:k], s[k - 1] * 0.9]  # neck: force drops
         a0 = self._t._a0(p)
         curve = [(float(x * p["L0"]), float(y * a0 * stiff)) for x, y in zip(e, s)]
         out, _ = self._t._outputs(p, curve)
