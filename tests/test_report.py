@@ -1,0 +1,79 @@
+"""Raporu kaydet: the report is built from a run folder alone (fake ANSYS makes real folders)."""
+import io
+import json
+from pathlib import Path
+
+import pytest
+
+from simlink import report as rp
+from test_api import PLATE_BASE, _notched_run, _tensile_run, fake_client, wait_done  # noqa: F401 — fixture
+from test_calib_api import calib_done
+
+
+def _headings(rep):
+    return [b.text for b in rep.blocks if isinstance(b, rp.Heading)]
+
+
+def _plate_run(c, sweep=None):
+    c.post("/api/run", json={"template": "plate", "base": PLATE_BASE, "sweep": sweep or {"d": [5, 25, 3]}})
+    return wait_done(c)
+
+
+def test_report_plate_sections(fake_client):
+    folder = Path(_plate_run(fake_client)["folder"])
+    rep = rp.build(folder)
+    assert rep.title == "SimLink raporu — Delikli plaka (çekme)"
+    assert folder.name in rep.subtitle
+    assert _headings(rep) == ["1. Numune ve girdiler", "2. Ağ yakınsaması", "3. Sonuçlar", "4. Resimler"]
+    tables = [b for b in rep.blocks if isinstance(b, rp.Table)]
+    results = tables[-1]
+    assert len(results.rows) == 3 and "kt_net" in results.header
+    girdiler = tables[0]
+    assert ["Delik çapı d", "değişken: 5 … 25", "mm"] in girdiler.rows
+    assert sum(isinstance(b, rp.Image) for b in rep.blocks) >= 2  # mesh chart + Kt chart
+    assert all(b.png[:4] == b"\x89PNG" for b in rep.blocks if isinstance(b, rp.Image))
+
+
+def test_report_tensile_with_test_and_inverse(fake_client):
+    s = _tensile_run(fake_client)
+    assert fake_client.post("/api/calibrate").status_code == 200
+    calib_done(fake_client)
+    rep = rp.build(Path(s["folder"]))
+    h = _headings(rep)
+    assert h[:5] == ["1. Numune ve girdiler", "2. Malzeme", "3. Ağ yakınsaması", "4. Sonuçlar", "5. Testle karşılaştırma"]
+    assert h[-1].endswith("Ters çözüm")
+    paras = [b.text for b in rep.blocks if isinstance(b, rp.Para)]
+    assert any(t.startswith("Test eğrisinden en büyük fark (UTS'ye kadar):") for t in paras)
+    assert any(t.startswith("Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı.") for t in paras)
+    mat = [b for b in rep.blocks if isinstance(b, rp.Table)][1]
+    assert mat.rows[0][0] == "Kaynak" and "ornek_celik" in mat.rows[0][1]
+
+
+def test_report_notched_two_tests_and_pictures(fake_client):
+    rep = rp.build(Path(_notched_run(fake_client)["folder"]))
+    h = _headings(rep)
+    assert "5. Testle karşılaştırma" in h and "6. Resimler" in h
+    caps = [b.caption for b in rep.blocks if isinstance(b, rp.Image)]
+    assert "Durum 1 · von Mises gerilmesi" in caps
+    assert any(b.text.startswith("ANSYS tepe kuvveti") for b in rep.blocks if isinstance(b, rp.Para))
+
+
+def test_report_invalid_row_keeps_status_and_message(fake_client):
+    folder = Path(_plate_run(fake_client, {"d": [5, 60, 3]})["folder"])
+    rep = rp.build(folder)
+    rows = [b for b in rep.blocks if isinstance(b, rp.Table)][-1].rows
+    assert rows[-1][1] == "geçersiz"
+    assert any("Durum 3:" in b.text for b in rep.blocks if isinstance(b, rp.Para))
+
+
+def test_report_old_folder_without_test_curve(fake_client):
+    folder = Path(_tensile_run(fake_client)["folder"])
+    inp = json.loads((folder / "inputs.json").read_text(encoding="utf-8"))
+    del inp["test_curve"]
+    (folder / "inputs.json").write_text(json.dumps(inp), encoding="utf-8")
+    assert "4. Sonuçlar" in _headings(rp.build(folder))
+
+
+def test_file_stem():
+    assert rp.file_stem(Path("C:/x/20261207-230002_tensile")) == "simlink_rapor_cekme_20261207-230002"
+    assert rp.file_stem(Path("C:/x/20261207-230002-2_notched")) == "simlink_rapor_centikli_20261207-230002-2"
