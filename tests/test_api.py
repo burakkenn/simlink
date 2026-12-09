@@ -323,8 +323,14 @@ def _ap50_material(c):
 
 def test_templates_lists_three(client):
     data = client.get("/api/templates").json()
-    assert [t["key"] for t in data] == ["plate", "tensile", "notched"]
+    assert [t["key"] for t in data][:3] == ["plate", "tensile", "notched"]
     assert data[2]["title"] == "Çentikli çekme" and [p["name"] for p in data[2]["params"]][:4] == ["D", "d", "r", "Le"]
+
+
+def test_templates_lists_flat_last(client):
+    data = client.get("/api/templates").json()
+    assert [t["key"] for t in data] == ["plate", "tensile", "notched", "flat"]
+    assert data[3]["title"] == "Yassı çekme numunesi" and data[3]["params"][0]["name"] == "W"
 
 
 def test_compare_reads_ap50(client):
@@ -416,6 +422,30 @@ def _tensile_run(c):
     base = {p["name"]: p["default"] for p in c.get("/api/templates").json()[1]["params"]}
     c.post("/api/run", json={"template": "tensile", "base": base, "sweep": {}})
     return wait_done(c)
+
+
+FLAT_SPEC = {**SAMPLE_SPEC, "shape": "flat", "D": None, "width": 12.5, "thickness": 6.28}  # A0 ≈ 78.5 like D 10
+
+
+def _flat_run(c):
+    info = _upload(c)
+    xi, yi = info["guess"]
+    body = {"source": "test", "file_id": info["file_id"], "mode": "force_extension", "x_col": info["columns"][xi],
+            "y_col": info["columns"][yi], "specimen": FLAT_SPEC, "nu": 0.3}
+    assert c.post("/api/material", json=body).status_code == 200
+    base = {p["name"]: p["default"] for p in c.get("/api/templates").json()[3]["params"]}
+    base.update({"W": 12.5, "t": 6.28})
+    c.post("/api/run", json={"template": "flat", "base": base, "sweep": {}})
+    return wait_done(c)
+
+
+def test_flat_run_keeps_test_curve(fake_client):
+    import json
+    s = _flat_run(fake_client)
+    assert s["state"] == "bitti" and s["folder"].endswith("_flat"), s
+    inp = json.loads((Path(s["folder"]) / "inputs.json").read_text(encoding="utf-8"))
+    assert len(inp["test_curve"]) > 10
+    assert s["rows"][0]["outputs"]["max_diff_pct"] is not None
 
 
 def _notched_run(c):

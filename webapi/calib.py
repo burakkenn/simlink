@@ -10,6 +10,7 @@ import pandas as pd
 from simlink import calibrate as cal
 from simlink.materials import COLS, Material
 from simlink.session import MapdlUnavailable
+from simlink.templates.flat import make_flat
 from simlink.templates.tensile import make_tensile
 
 from . import fake
@@ -18,9 +19,11 @@ from .jobs import BUSY_MSG, DONE, FAILED, IDLE, OPENING, SOLVING, STOPPED
 NONE_SOLVED = "Hiçbir deneme çözülemedi: ANSYS numuneyi testin sonuna kadar çekemedi."
 
 
-def _fd(eng, p) -> list:
-    """Engineering curve → force–elongation [mm, kN] of this specimen."""
-    a0 = np.pi * p["D"] ** 2 / 4
+MAKERS = {"tensile": make_tensile, "flat": make_flat}
+
+
+def _fd(eng, p, a0: float) -> list:
+    """Engineering curve → force–elongation [mm, kN] of a specimen with cross-section a0."""
     return [[float(e) * p["L0"], float(s) * a0 / 1000] for e, s in eng]
 
 
@@ -35,6 +38,7 @@ class CalibJob:
         self._thread: threading.Thread | None = None
         self.state = IDLE
         self._reset(None, {}, None)
+        self.key = "tensile"
 
     def _reset(self, material, p, folder):
         self.material: Material | None = material  # the material the search started from
@@ -50,12 +54,14 @@ class CalibJob:
     def busy(self) -> bool:
         return self.state in (OPENING, SOLVING)
 
-    def start(self, material: Material, p: dict, level: int, folder: Path, mapdl_factory) -> None:
+    def start(self, material: Material, p: dict, level: int, folder: Path, mapdl_factory,
+              key: str = "tensile") -> None:
         with self._lock:
             if self.busy:
                 raise RuntimeError(BUSY_MSG)
             self._stop.clear()
             self._reset(material, dict(p), Path(folder))
+            self.key = key
             self.state = OPENING
             self._thread = threading.Thread(target=self._run, args=(level, mapdl_factory), daemon=True)
             self._thread.start()
@@ -68,7 +74,7 @@ class CalibJob:
             mapdl = mapdl_factory()
 
             def solve(mat):
-                t = make_tensile(mat, run_to=run_to)
+                t = MAKERS[self.key](mat, run_to=run_to)
                 t = fake.FakeSolve(t) if fake.enabled() else t
                 return t.solve(mapdl, p, level)["eng_curve"]
 
@@ -163,11 +169,12 @@ class CalibJob:
             if m is None:
                 return out
             out["old_table"] = _table(m.table)
-            out["test_fd"] = _fd(zip(m.eng_strain, m.eng_stress), p)
-            out["old_fd"] = _fd(self.old_eng, p)
+            a0 = MAKERS[self.key](m)._a0(p)
+            out["test_fd"] = _fd(zip(m.eng_strain, m.eng_stress), p, a0)
+            out["old_fd"] = _fd(self.old_eng, p, a0)
             if best is not None:
                 out["best"] = {"w": best.w, "pct": best.pct, "settled": best.pct <= cal.FIT_LIMIT_PCT,
                                "edge": best.w <= 0.02 or best.w >= 0.98, "worse": self.is_worse()}
-                out["new_fd"] = _fd(best.eng_curve, p)
+                out["new_fd"] = _fd(best.eng_curve, p, a0)
                 out["new_table"] = _table(cal.tail_table(m, best.w))
             return out

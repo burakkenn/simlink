@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from simlink import report as rp
-from test_api import PLATE_BASE, _notched_run, _tensile_run, fake_client, wait_done  # noqa: F401 — fixture
+from test_api import PLATE_BASE, _flat_run, _notched_run, _tensile_run, fake_client, wait_done  # noqa: F401 — fixture
 from test_calib_api import calib_done
 
 
@@ -47,6 +47,17 @@ def test_report_tensile_with_test_and_inverse(fake_client):
     assert any(t.startswith("Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı.") for t in paras)
     mat = [b for b in rep.blocks if isinstance(b, rp.Table)][1]
     assert mat.rows[0][0] == "Kaynak" and "ornek_celik" in mat.rows[0][1]
+
+
+def test_report_flat(fake_client):
+    folder = Path(_flat_run(fake_client)["folder"])
+    assert rp.file_stem(folder) == f"simlink_rapor_yassi_{folder.name[:-len('_flat')]}"
+    rep = rp.build(folder)
+    assert "Yassı çekme numunesi" in rep.title
+    h = _headings(rep)
+    assert "2. Malzeme" in h and "5. Testle karşılaştırma" in h
+    rows = dict((r[0], r[1]) for r in [b for b in rep.blocks if isinstance(b, rp.Table)][0].rows)
+    assert any(k.startswith("Ölçü bölgesi genişliği W") for k in rows)
 
 
 def test_report_notched_two_tests_and_pictures(fake_client):

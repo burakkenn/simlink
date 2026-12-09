@@ -20,10 +20,12 @@ import pandas as pd
 from simlink.references import kt_net_heywood
 from simlink.templates.notched import NotchedTemplate
 from simlink.templates.plate import PlateTemplate
+from simlink.templates.flat import TENSILE_KEYS, FlatTensileTemplate
 from simlink.templates.tensile import TensileTemplate
 
-TEMPLATES = {"plate": PlateTemplate, "tensile": TensileTemplate, "notched": NotchedTemplate}
-TEMPLATE_SLUG = {"plate": "plaka", "tensile": "cekme", "notched": "centikli"}
+TEMPLATES = {"plate": PlateTemplate, "tensile": TensileTemplate, "notched": NotchedTemplate,
+             "flat": FlatTensileTemplate}
+TEMPLATE_SLUG = {"plate": "plaka", "tensile": "cekme", "notched": "centikli", "flat": "yassi"}
 PICTURE_LABELS = {"vonmises": "von Mises gerilmesi", "plastic": "Plastik şekil değiştirme", "deform": "Yer değiştirme"}
 MAX_PICTURE_CASES = 6
 UNVERIFIED_NOTE = ("Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı. Kullanmadan önce grafiklere bakıp "
@@ -247,8 +249,8 @@ def _main_chart(key, folder, inp, res, cases) -> Image | None:
     if c is None:
         return None
     p = cases[ok[0]]
-    if key == "tensile":
-        a0 = math.pi * p["D"] ** 2 / 4
+    if key in TENSILE_KEYS:
+        a0 = p["W"] * p["t"] if key == "flat" else math.pi * p["D"] ** 2 / 4
         series = []
         tc = inp.get("test_curve")
         if tc:
@@ -271,7 +273,7 @@ def _comparison(key, res) -> list[str]:
     if ok.empty:
         return []
     r = ok.iloc[0]
-    if key == "tensile" and not pd.isna(r.get("max_diff_pct", np.nan)):
+    if key in TENSILE_KEYS and not pd.isna(r.get("max_diff_pct", np.nan)):
         return [f"Test eğrisinden en büyük fark (UTS'ye kadar): %{fmt(r['max_diff_pct'])}, "
                 f"UTS farkı: %{fmt(r['uts_diff_pct'])}"]
     if key == "notched" and not pd.isna(r.get("peak_diff_pct", np.nan)):

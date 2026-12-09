@@ -22,6 +22,7 @@ from simlink.specimen import Notch, Specimen, prefill, prefill_notched
 from simlink.sweep import grid
 from simlink.templates.plate import PLATE
 from simlink.templates.notched import NotchedTemplate, make_notched, pull_from_tests
+from simlink.templates.flat import TENSILE_KEYS, FlatTensileTemplate, make_flat
 from simlink.templates.tensile import TensileTemplate, make_tensile
 
 from . import calib, fake, jobs
@@ -132,7 +133,7 @@ class CompareIn(BaseModel):
 
 
 class StudyIn(BaseModel):
-    template: Literal["plate", "tensile", "notched"]
+    template: Literal["plate", "tensile", "notched", "flat"]
     base: dict[str, float]
     sweep: dict[str, tuple[float, float, int]] = {}
     sources: dict[str, str] = {}  # param -> where its value came from (testten / elle / varsayılan …)
@@ -185,6 +186,8 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
             return None
         elif key == "notched":
             t = make_notched(app.state.material, app.state.compare)
+        elif key == "flat":
+            t = make_flat(app.state.material)
         else:
             t = make_tensile(app.state.material)
         return fake.FakeSolve(t) if fake.enabled() else t
@@ -234,7 +237,8 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
 
     @app.get("/api/templates")
     def templates():
-        return [template_json(PLATE), template_json(TensileTemplate), template_json(NotchedTemplate)]
+        return [template_json(PLATE), template_json(TensileTemplate), template_json(NotchedTemplate),
+                template_json(FlatTensileTemplate)]
 
     @app.post("/api/material/load")
     async def material_load(file: UploadFile = File(...)):
@@ -279,7 +283,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
             raise ApiError(jobs.BUSY_MSG, "run", 409)
         try:
             # the test curve of the material this run used, so a later material change can't mislabel the chart
-            m = app.state.material if body.template == "tensile" else None
+            m = app.state.material if body.template in TENSILE_KEYS else None
             extra = {"test_curve": material_json(m)["test_curve"] if m is not None else None}
             if body.template == "notched":
                 extra["test_curves"] = list(app.state.compare)
@@ -351,14 +355,14 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         js = app.state.job.status()
         if app.state.job.busy or app.state.calib.busy:
             raise ApiError(jobs.BUSY_MSG, "calibrate", 409)
-        if js["template"] != "tensile" or js["state"] != jobs.DONE or not js["rows"] or not js["folder"]:
+        if js["template"] not in TENSILE_KEYS or js["state"] != jobs.DONE or not js["rows"] or not js["folder"]:
             raise ApiError("Önce Çekme numunesini Çöz; ölçüler ve ağ oradan alınır.", "calibrate")
         row = js["rows"][0]
         if row["status"] != "tamam" or js.get("test_curve") != material_json(m)["test_curve"]:
             raise ApiError("Önce Çekme numunesini bu malzemeyle Çöz; ölçüler ve ağ oradan alınır.", "calibrate")
         level = row.get("mesh_level")
         app.state.calib.start(m, row["params"], 1 if level is None else int(level),
-                              Path(js["folder"]) / "ters_cozum", mapdl_factory)
+                              Path(js["folder"]) / "ters_cozum", mapdl_factory, key=js["template"])
         return app.state.calib.status(app.state.material)
 
     @app.get("/api/calibrate")
