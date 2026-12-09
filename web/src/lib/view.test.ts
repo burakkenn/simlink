@@ -160,6 +160,6 @@ describe('isTensile and flat texts', () => {
     const { isTensile, inverseTimeText } = await import('./view');
     expect(['plate', 'tensile', 'notched', 'flat'].map(isTensile)).toEqual([false, true, false, true]);
     expect(inverseTimeText('tensile')).toBe('Yaklaşık 10–20 dakika sürer.');
-    expect(inverseTimeText('flat')).toMatch(/^Yassı numunede /);
+    expect(inverseTimeText('flat')).toBe('Yassı numunede her deneme yaklaşık 5–10 dakika sürdüğü için yaklaşık 1–2 saat sürer.');
   });
 });

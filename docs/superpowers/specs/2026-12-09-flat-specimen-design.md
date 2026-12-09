@@ -85,6 +85,7 @@ okuldan bağımsız, genel kullanışlılık için istiyor. Elde gerçek bir yas
 - Al6061 `T_020_A_1` kabul çözümü (gerçek ölçüler, Wg 20): **Çöz'ün tamamı 8,8 dakika** (ağ 1 → 2, değişim
   %0,0001), elastik kontrol %0,3, testten en büyük fark (UTS'ye kadar) **%0,14**, UTS farkı **+%0,9**.
   Çelik varsayılan numunede ağ 2 tek başına ~16 dk → nottaki süre "10–20 dakika".
-- Ters çözüm süre yazısı: "her deneme 5–15 dakika … yaklaşık 2–4 saat".
+- Ters çözüm süre yazısı: "her deneme yaklaşık 5–10 dakika … yaklaşık 1–2 saat" (gerçek Al6061 denemesi: 11 deneme, 68 dk; ilk tahmin 2–4 saatti).
 - `/api/templates` yassıyı en sona koyar (plate, tensile, notched, flat): eski kod şablonları sırayla okuyor.
 - Yolda bulunan hata: Edge 158 PDF'i yazmadan dönüyordu; `to_pdf` dosyanın oturmasını bekliyor.
+- Gerçek ANSYS ters çözüm (Al6061 T_020_A_1, 2026-12-09): 11 deneme, 68 dk; boyun sonrası testten fark %6,16 → %3,92. %2 sınırının altına inmedi, "henüz doğrulanmadı" notu kalıyor (kullanıcı kararı).

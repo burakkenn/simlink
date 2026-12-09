@@ -36,7 +36,7 @@ export const FLAT_SOLVE_MIN = '10–20';
 
 export function inverseTimeText(key: string): string {
   return key === 'flat'
-    ? 'Yassı numunede her deneme 5–15 dakika sürdüğü için yaklaşık 2–4 saat sürer.'
+    ? 'Yassı numunede her deneme yaklaşık 5–10 dakika sürdüğü için yaklaşık 1–2 saat sürer.'
     : 'Yaklaşık 10–20 dakika sürer.';
 }
 
