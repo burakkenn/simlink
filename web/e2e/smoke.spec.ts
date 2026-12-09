@@ -171,3 +171,39 @@ test('Raporu kaydet: Save-as window, Word then PDF', async ({ page }) => {
   expect(((await pdf.jsonValue()) as { head: string }).head).toBe('%PDF');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
+
+test('flat: the test shape moves the model, flat boxes, solve, ters çözüm text', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Çekme numunesi' }).click();
+  await page.locator('input[type=file]').first().setInputFiles(MF_FILE);
+  const testShape = page.getByRole('group', { name: 'Numune şekli' });
+  const modelShape = page.getByRole('group', { name: 'Model şekli' });
+  await testShape.getByRole('button', { name: 'Yassı' }).click();
+  const spec = (label: string) => page.locator('.spec .field', { hasText: label }).locator('input');
+  await spec('Genişlik').fill('12.7');
+  await spec('Kalınlık').fill('3.175');
+  await spec('Ölçü boyu').fill('50.8');
+  await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
+  const box = (label: string) => page.locator('.grid .field', { hasText: label });
+  await expect(modelShape.getByRole('button', { name: 'Yassı' })).toHaveClass(/on/);
+  await expect(box('Ölçü bölgesi genişliği W').locator('input')).toHaveValue('12.7');
+  await expect(box('Ölçü bölgesi genişliği W')).toContainText('testten');
+  await expect(page.getByText(/yassı numunenin 3B sekizde biri/)).toBeVisible();
+  // the model alone goes round: the test stays flat, D cannot come from a flat test
+  await modelShape.getByRole('button', { name: 'Yuvarlak' }).click();
+  await expect(testShape.getByRole('button', { name: 'Yassı' })).toHaveClass(/on/);
+  await expect(box('Ölçü bölgesi çapı D')).toContainText('varsayılan — test yassı');
+  await expect(box('Ölçü boyu L0').locator('input')).toHaveValue('50.8');
+  await modelShape.getByRole('button', { name: 'Yassı' }).click();
+  // the tab button stays "on" and reopens flat after a visit elsewhere
+  await page.getByRole('button', { name: 'Delikli plaka' }).click();
+  await page.getByRole('button', { name: 'Çekme numunesi' }).click();
+  await expect(box('Kalınlık t').locator('input')).toHaveValue('3.175');
+  await page.getByRole('button', { name: 'Çöz' }).click();
+  await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Test eğrisinden en büyük fark/)).toBeVisible();
+  const pics = page.locator('section', { hasText: 'Görüntüler' });
+  await expect(pics.getByRole('button', { name: 'von Mises gerilmesi' })).toBeVisible();
+  await expect(page.getByText(/Yassı numunede/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Boyun sonrası eğriyi testten bul' })).toBeEnabled();
+});
