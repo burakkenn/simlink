@@ -65,3 +65,23 @@ def test_from_mapdl_refuses_nodes_without_results():
     nnum = np.asarray(g["ansys_node_num"])[[0, 1, 3, 4, 5]]  # node 3 has no result
     with pytest.raises(ValueError):
         pictures.from_mapdl(_Mapdl(g, nnum), "vonmises")
+
+
+def _brick():
+    import pyvista as pv
+    g = pv.ImageData(dimensions=(5, 9, 3), spacing=(1.5, 3.0, 0.75)).cast_to_unstructured_grid()
+    g["ansys_node_num"] = np.arange(1, g.n_points + 1)
+    return g
+
+
+def test_mirror_z_doubles_the_thickness():
+    b = pictures._mirrored(_brick(), ("z",)).bounds
+    assert b[4] == pytest.approx(-1.5) and b[5] == pytest.approx(1.5)
+
+
+def test_render_solid(tmp_path):
+    g = _brick()
+    out = tmp_path / "s.png"
+    pictures.render(g, g.points[:, 1].copy(), out, pictures.LABELS["vonmises"], mirror=("x", "y", "z"), solid=True)
+    assert _png_size(out) == (1400, 800)
+    assert out.stat().st_size > 10_000

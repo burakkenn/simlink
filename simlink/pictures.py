@@ -33,15 +33,16 @@ def synthetic_grid(nx: int = 20, ny: int = 10, w: float = 10.0, h: float = 5.0) 
 
 def _mirrored(grid: pv.DataSet, axes) -> pv.DataSet:
     for ax in axes:
-        normal = (1, 0, 0) if ax == "x" else (0, 1, 0)
+        normal = {"x": (1, 0, 0), "y": (0, 1, 0), "z": (0, 0, 1)}[ax]
         grid = grid.merge(grid.reflect(normal, point=(0, 0, 0)))
     return grid
 
 
 def render(grid: pv.UnstructuredGrid, values: np.ndarray, path: Path, label: str, *,
-           mirror: tuple[str, ...] = (), revolve: bool = False) -> None:
+           mirror: tuple[str, ...] = (), revolve: bool = False, solid: bool = False) -> None:
     """Write `path` (PNG, SIZE): `values` coloured on `grid`, mirrored about the origin planes in
-    `mirror`; `revolve` spins the (axisymmetric) section 270° about Y so the inside stays visible."""
+    `mirror`; `revolve` spins the (axisymmetric) section 270° about Y so the inside stays visible;
+    `solid` shows a 3D body laid down and tilted so its thickness shows."""
     values = np.asarray(values, float)
     if values.shape != (grid.n_points,):
         raise ValueError(f"{grid.n_points} düğüm için {values.shape} değer verildi")
@@ -53,10 +54,13 @@ def render(grid: pv.UnstructuredGrid, values: np.ndarray, path: Path, label: str
         body = body.extract_surface(algorithm=None).extrude_rotate(resolution=90, rotation_axis=(0, 1, 0),
                                                       angle=270.0, capping=True)
         body = body.rotate_z(-90.0)  # lay the specimen down: a long body fills a wide picture
+    elif solid:
+        body = body.extract_surface(algorithm=None).rotate_z(-90.0)
+    shaded = revolve or solid
     pl = pv.Plotter(off_screen=True, window_size=SIZE)
     pl.set_background("white")
     pl.add_mesh(body, scalars="v", cmap="jet", n_colors=BANDS, smooth_shading=revolve,
-                ambient=0.55 if revolve else 0.0, diffuse=0.5 if revolve else 1.0, specular=0.0,
+                ambient=0.55 if shaded else 0.0, diffuse=0.5 if shaded else 1.0, specular=0.0,
                 show_scalar_bar=True,
                 scalar_bar_args={"title": label, "color": "black", "fmt": "%.3g", "n_labels": BANDS + 1,
                                  "vertical": True, "position_x": 0.86, "position_y": 0.1,
@@ -64,7 +68,7 @@ def render(grid: pv.UnstructuredGrid, values: np.ndarray, path: Path, label: str
                                  "label_font_size": 15})
     _turkish_font(pl)
     _fit_flat(pl, body.bounds)
-    if revolve:
+    if shaded:
         pl.camera.elevation = TILT
     pl.screenshot(str(path))
     pl.close()
