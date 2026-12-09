@@ -5,13 +5,28 @@ round tensile template's; only the geometry, the mesh, the force on the full sec
 """
 from __future__ import annotations
 
+import math
+
 from simlink.materials import COLS, Material
 from simlink.sweep import ParamSpec
 from simlink.templates.tensile import TensileTemplate
 
 TENSILE_KEYS = ("tensile", "flat")  # templates that pull a smooth specimen: test comparison, ters çözüm
 LAYERS = 3  # elements through the half thickness on the coarsest mesh (the neck also thins the sheet)
+ACROSS = 12  # elements across the half width on the coarsest mesh
+ASPECT = 3.0  # longest brick edge / thickness layer, at most
 REFINE = 2 ** 0.5  # element size ratio between mesh steps: halving costs ~8× in 3D
+
+
+def mesh_plan(p: dict, level: int) -> tuple[float, int]:
+    """(in-plane element size, layers through the half thickness) for this mesh step.
+
+    The planform mesh follows the width, the layers follow the thickness, so a thin sheet does not get a
+    planform mesh many times finer (and an hour-long solve) and a thick bar still has bricks of sane shape."""
+    f = REFINE ** level
+    h = p["W"] / 2 / ACROSS / f
+    layers = max(round(LAYERS * f), math.ceil(p["t"] / 2 / (ASPECT * h) - 1e-9))
+    return h, layers
 
 EXPLANATION = """
 **Ne çözülüyor?** Yassı (levha) bir çekme numunesi, laboratuvardaki çekme testi gibi yavaş yavaş
@@ -71,7 +86,7 @@ class FlatTensileTemplate(TensileTemplate):
         W, t, L0, Lc, R, Wg, dfc = (float(p[k]) for k in ("W", "t", "L0", "Lc", "R", "Wg", "defect"))
         r, rg, r0 = W / 2, Wg / 2, W / 2 * (1 - dfc)
         hc, ytop = Lc / 2, Lc / 2 + max(R, rg - r) + Wg
-        h = t / 2 / LAYERS / REFINE ** level
+        h, layers = mesh_plan(p, level)
         mat = self.material
         m.clear()
         m.prep7()
@@ -108,7 +123,7 @@ class FlatTensileTemplate(TensileTemplate):
         # extrude the face mesh through the half thickness
         m.type(2)
         m.mat(1)
-        m.extopt("ESIZE", max(LAYERS, round(t / 2 / h)), 0)
+        m.extopt("ESIZE", layers, 0)
         m.extopt("ACLEAR", 1)  # drop the MESH200 faces once the solids exist
         m.vext("ALL", "", "", 0, 0, t / 2)
         m.allsel()

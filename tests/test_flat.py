@@ -104,3 +104,15 @@ def test_flat_al6061_real(tmp_path):
     assert r.status == "tamam", r.message
     assert abs(r.ref_error_pct) < 2.0
     assert set(r.pictures) == {"vonmises", "plastic", "deform"}
+
+
+def test_mesh_plan_follows_width_not_only_thickness():
+    from simlink.templates.flat import mesh_plan
+    h3, n3 = mesh_plan({"W": 12.7, "t": 3.175}, 0)  # the measured Al6061 case keeps its mesh
+    assert h3 == pytest.approx(12.7 / 2 / 12) and n3 == 3
+    h1, n1 = mesh_plan({"W": 12.7, "t": 1.0}, 0)  # thin sheet: same planform mesh, not 3× finer
+    assert h1 == h3 and n1 == 3
+    h20, n20 = mesh_plan({"W": 12.5, "t": 20.0}, 0)  # thick: layers keep the bricks ≤ 3:1
+    assert 10 / n20 <= 3 * h20
+    hb, nb = mesh_plan({"W": 12.7, "t": 3.175}, 2)
+    assert hb == pytest.approx(h3 / 2) and nb >= 6
