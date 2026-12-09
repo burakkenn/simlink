@@ -1,6 +1,6 @@
 import pytest
 
-from simlink.specimen import FLAT, MISSING, Specimen, prefill
+from simlink.specimen import FLAT, MISSING, ROUND, Specimen, prefill
 
 
 def test_area_round_and_flat():
@@ -22,10 +22,27 @@ def test_prefill_tensile_round():
     assert missing == {"Lc": MISSING, "R": MISSING, "Dg": MISSING}
 
 
-def test_prefill_tensile_flat():
-    fills, missing = prefill("tensile", Specimen(shape="flat", width=20, thickness=5, L0=80, R=12), E=None, nu=None)
+def test_prefill_tensile_flat():  # flat test, round model: D and Dg are shape-specific
+    fills, missing = prefill("tensile", Specimen(shape="flat", width=20, thickness=5, L0=80, R=12, Dg=30), E=None, nu=None)
     assert fills == {"L0": 80, "R": 12}
-    assert missing == {"D": FLAT, "Lc": MISSING, "Dg": MISSING}
+    assert missing == {"D": FLAT, "Lc": MISSING, "Dg": FLAT}
+
+
+def test_prefill_flat_flat():
+    fills, missing = prefill("flat", Specimen(shape="flat", width=12.7, thickness=3.175, L0=50.8, Lc=63.5, Dg=20),
+                             E=None, nu=None)
+    assert fills == {"W": 12.7, "t": 3.175, "L0": 50.8, "Lc": 63.5, "Wg": 20}
+    assert missing == {"R": MISSING}
+
+
+def test_prefill_flat_round_test():
+    fills, missing = prefill("flat", Specimen(D=10, L0=50, Dg=20), E=None, nu=None)
+    assert fills == {"L0": 50}
+    assert missing == {"W": ROUND, "t": ROUND, "Wg": ROUND, "Lc": MISSING, "R": MISSING}
+
+
+def test_prefill_flat_no_specimen():
+    assert prefill("flat", None, E=1.0, nu=0.3) == ({}, {})
 
 
 def test_prefill_plate_material():

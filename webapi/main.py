@@ -93,7 +93,7 @@ def material_answer(m, spec: Specimen | None) -> dict:
     """material_json plus, per template, the boxes this material fills and the sizes it lacks."""
     out = material_json(m)
     out["fills"], out["missing"] = {}, {}
-    for key in ("plate", "tensile"):
+    for key in ("plate", "tensile", "flat"):
         out["fills"][key], out["missing"][key] = prefill(key, spec, E=float(m.E), nu=float(m.nu))
     return out
 

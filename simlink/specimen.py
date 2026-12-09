@@ -11,8 +11,13 @@ from typing import Literal
 
 MISSING = "varsayılan — testte yok"
 FLAT = "varsayılan — test yassı"
+ROUND = "varsayılan — test yuvarlak"
 
-TENSILE_SPECIMEN = ("D", "L0", "Lc", "R", "Dg")  # `defect` is a model setting, not a specimen size
+# (template box, Specimen field, shape the box belongs to or None if both); `defect` is a model setting
+TENSILE_SPECIMEN = (("D", "D", "round"), ("L0", "L0", None), ("Lc", "Lc", None), ("R", "R", None),
+                    ("Dg", "Dg", "round"))
+FLAT_SPECIMEN = (("W", "width", "flat"), ("t", "thickness", "flat"), ("L0", "L0", None), ("Lc", "Lc", None),
+                 ("R", "R", None), ("Wg", "Dg", "flat"))  # Specimen.Dg holds the grip size of either shape
 
 
 @dataclass
@@ -83,12 +88,13 @@ def prefill(template_key: str, specimen: Specimen | None, E: float | None, nu: f
             fills["E"] = E
         if nu is not None:
             fills["nu"] = nu
-    elif template_key == "tensile" and specimen is not None:
-        for name in TENSILE_SPECIMEN:
-            if name == "D" and specimen.shape == "flat":
-                missing[name] = FLAT
+    elif template_key in ("tensile", "flat") and specimen is not None:
+        boxes, other = (TENSILE_SPECIMEN, FLAT) if template_key == "tensile" else (FLAT_SPECIMEN, ROUND)
+        for name, attr, shape in boxes:
+            if shape is not None and specimen.shape != shape:
+                missing[name] = other  # the test's size of the other shape says nothing about this box
                 continue
-            v = getattr(specimen, name)
+            v = getattr(specimen, attr)
             if v is None:
                 missing[name] = MISSING
             else:

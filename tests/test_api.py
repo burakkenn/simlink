@@ -267,6 +267,13 @@ def test_material_flat_specimen_area(client):
     assert abs(m["E"] - round_E) / round_E < 0.01  # A0 78.5 vs 78.54: same material
 
 
+def test_material_answer_has_flat(client):
+    body = _test_body(client, shape="flat", D=None, width=12.7, thickness=3.175, L0=50.8)
+    m = client.post("/api/material", json=body).json()
+    assert m["fills"]["flat"] == {"W": 12.7, "t": 3.175, "L0": 50.8}
+    assert m["missing"]["tensile"]["D"] == "varsayılan — test yassı"
+
+
 def test_material_bad_specimen_422(client):
     r = client.post("/api/material", json=_test_body(client, D=-1.0))
     assert r.status_code == 422 and r.json()["error"]["field"] == "material"
@@ -277,8 +284,8 @@ def test_csv_material_fills_only_E_nu(client):
     csv = "Plastic Strain [-],Stress [MPa]\n0,300\n0.05,400\n0.1,450\n".encode()
     up = client.post("/api/material/load", files={"file": ("t.csv", csv, "text/csv")}).json()
     m = client.post("/api/material", json={"source": "csv", "file_id": up["file_id"], "E": 200000, "nu": 0.3}).json()
-    assert m["fills"] == {"plate": {"E": 200000.0, "nu": 0.3}, "tensile": {}}
-    assert m["missing"] == {"plate": {}, "tensile": {}}
+    assert m["fills"] == {"plate": {"E": 200000.0, "nu": 0.3}, "tensile": {}, "flat": {}}
+    assert m["missing"] == {"plate": {}, "tensile": {}, "flat": {}}
 
 
 def test_run_writes_param_sources(fake_client):
