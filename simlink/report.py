@@ -9,6 +9,7 @@ import io
 import json
 import math
 import re
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -410,6 +411,10 @@ def find_edge() -> Path | None:
     return Path(w) if w else None
 
 
+PDF_TIMEOUT = 90  # s
+PDF_SLOW = "PDF 90 saniyede oluşturulamadı; Word olarak kaydetmeyi dene."
+
+
 def to_pdf(rep: Report, edge: Path | None = None) -> bytes:
     import subprocess
     import tempfile
@@ -420,12 +425,19 @@ def to_pdf(rep: Report, edge: Path | None = None) -> bytes:
     with tempfile.TemporaryDirectory(prefix="simlink_rapor_", ignore_cleanup_errors=True) as tmp:
         html, pdf = Path(tmp) / "rapor.html", Path(tmp) / "rapor.pdf"
         html.write_text(to_html(rep), encoding="utf-8")
+        deadline = time.monotonic() + PDF_TIMEOUT
         try:
             subprocess.run([str(edge), "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
                             f"--user-data-dir={Path(tmp) / 'profile'}", f"--print-to-pdf={pdf}", html.as_uri()],
-                           capture_output=True, timeout=90, check=False)
+                           capture_output=True, timeout=PDF_TIMEOUT, check=False)
         except subprocess.TimeoutExpired as exc:
-            raise RuntimeError("PDF 90 saniyede oluşturulamadı; Word olarak kaydetmeyi dene.") from exc
-        if not pdf.exists():
-            raise RuntimeError("PDF oluşturulamadı.")
-        return pdf.read_bytes()
+            raise RuntimeError(PDF_SLOW) from exc
+        # newer Edge may return before its helper process has written the file: wait for it to settle
+        last = -1
+        while time.monotonic() < deadline:
+            size = pdf.stat().st_size if pdf.exists() else -1
+            if size > 0 and size == last:
+                return pdf.read_bytes()
+            last = size
+            time.sleep(0.5)
+        raise RuntimeError(PDF_SLOW if pdf.exists() else "PDF oluşturulamadı.")
