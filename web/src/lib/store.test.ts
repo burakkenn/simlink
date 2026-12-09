@@ -325,3 +325,66 @@ describe('ters çözüm', () => {
     expect(s.error).toEqual({ message: 'Zaten bir çözüm sürüyor.', field: 'calibrate' });
   });
 });
+
+describe('model shape (Yuvarlak / Yassı)', () => {
+  const P = (name: string, d: number) => ({ name, label: name, unit: 'mm', default: d, min: 0, max: 100 });
+  function pair(): AppState {
+    const s = new AppState();
+    s.templates = [
+      { key: 'plate', title: 'Plaka', explanation_md: '', main_output: 'kt_net', params: [P('d', 10)] },
+      { key: 'tensile', title: 'Çekme', explanation_md: '', main_output: 'F_max', params: [P('D', 12.5)] },
+      { key: 'notched', title: 'Çentikli', explanation_md: '', main_output: 'F_max', params: [P('d', 6)] },
+      { key: 'flat', title: 'Yassı', explanation_md: '', main_output: 'F_max', params: [P('W', 12.5)] },
+    ];
+    s.selectTemplate('tensile');
+    return s;
+  }
+  beforeEach(() => { m(api.setMaterial).mockReset(); m(api.loadFile).mockReset(); });
+
+  it('switching the model shape keeps what was typed in each shape', () => {
+    const s = pair();
+    s.setParam('D', 9);
+    s.setModelShape('flat');
+    expect(s.templateKey).toBe('flat');
+    expect(s.modelShape).toBe('flat');
+    s.setParam('W', 10);
+    s.setModelShape('round');
+    expect(s.templateKey).toBe('tensile');
+    expect(s.base.D).toBe(9);
+    s.setModelShape('flat');
+    expect(s.base.W).toBe(10);
+  });
+
+  it("the test's shape moves the model; the model never moves the test", () => {
+    const s = pair();
+    s.setSpec('shape', 'flat');
+    expect(s.templateKey).toBe('flat');
+    s.setModelShape('round');
+    expect(s.spec.shape).toBe('flat');
+    expect(s.templateKey).toBe('tensile');
+  });
+
+  it('on another tab a test shape change is only remembered', () => {
+    const s = pair();
+    s.selectTemplate('notched');
+    s.setSpec('shape', 'flat');
+    expect(s.templateKey).toBe('notched');
+    expect(s.tensileKey).toBe('flat');
+  });
+
+  it('a new file puts the model back to round', async () => {
+    const s = pair();
+    s.setModelShape('flat');
+    m(api.loadFile).mockResolvedValue({ file_id: 'f', name: 'a.csv', columns: ['x', 'y'], guess: [0, 1] });
+    m(api.setMaterial).mockRejectedValue(new Error('x'));
+    await s.loadFile(new File(['x'], 'a.csv'));
+    expect(s.templateKey).toBe('tensile');
+  });
+
+  it('material fills reach the flat boxes too', () => {
+    const s = pair();
+    s.applyFills({ flat: { W: 12.7 } }, { flat: {} }, ['plate', 'tensile', 'flat']);
+    s.setModelShape('flat');
+    expect(s.base.W).toBe(12.7);
+  });
+});

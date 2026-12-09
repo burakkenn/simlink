@@ -36,6 +36,9 @@ describe('saveReport', () => {
 });
 
 describe('reportStem', () => {
+  it('flat runs are yassi', () => {
+    expect(reportStem('20261209-101010_flat')).toBe('simlink_rapor_yassi_20261209-101010');
+  });
   it('mirrors the server name', () => {
     expect(reportStem(String.raw`C:\Users\pc\Documents\SimLink\runs\20261207-230002_tensile`)).toBe('simlink_rapor_cekme_20261207-230002');
     expect(reportStem('C:/x/20261207-230002-2_notched')).toBe('simlink_rapor_centikli_20261207-230002-2');

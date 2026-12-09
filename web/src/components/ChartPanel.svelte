@@ -4,7 +4,7 @@
   import type { CaseRow } from '../lib/api';
   import { app } from '../lib/store.svelte';
   import { chartColors, baseLayout, axis, MONO } from '../charts/theme';
-  import { heywood, solved } from '../lib/view';
+  import { heywood, isTensile, solved } from '../lib/view';
   import { fmt } from '../lib/format';
 
   let { rows }: { rows: CaseRow[] } = $props();
@@ -15,7 +15,7 @@
   const ok = $derived(solved(rows));
   const plate = $derived(app.templateKey === 'plate');
   const notched = $derived(app.templateKey === 'notched');
-  const cmp = $derived(app.templateKey === 'tensile' && ok[0] && ok[0].outputs.max_diff_pct != null ? ok[0].outputs : null);
+  const cmp = $derived(isTensile(app.templateKey) && ok[0] && ok[0].outputs.max_diff_pct != null ? ok[0].outputs : null);
   const peak = $derived(notched && ok[0] && ok[0].outputs.peak_diff_pct != null ? ok[0].outputs : null);
 
   onMount(() => {

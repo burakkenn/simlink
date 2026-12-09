@@ -4,6 +4,7 @@
   import NumberBox from './NumberBox.svelte';
   import { app } from '../lib/store.svelte';
   import { fmt } from '../lib/format';
+  import { isTensile } from '../lib/view';
 
   let picker: HTMLInputElement;
   const test = $derived(app.mat.source === 'test');
@@ -39,7 +40,7 @@
   {#if test}
     <p class="hint">MaterialFit'in okuduğu ham çekme testi dosyası (CSV, TXT, Excel). Sertleşme tablosu, E ve test eğrisi buradan çıkar.</p>
   {:else}
-    <p class="hint">MaterialFit'in "Workbench CSV" çıktısı.{app.templateKey === 'tensile' ? ' Bu yolda test eğrisi olmadığı için karşılaştırma grafiği çizilmez.' : ' Sertleşme tablosu buradan gelir.'}</p>
+    <p class="hint">MaterialFit'in "Workbench CSV" çıktısı.{isTensile(app.templateKey) ? ' Bu yolda test eğrisi olmadığı için karşılaştırma grafiği çizilmez.' : ' Sertleşme tablosu buradan gelir.'}</p>
   {/if}
 
   {#if app.file}
@@ -92,7 +93,7 @@
         <div class="row inputs">
           <Field label="İnce bölge Lc (mm)"><NumberBox value={app.spec.Lc} onchange={(v) => app.setSpec('Lc', v)} /></Field>
           <Field label="Geçiş R (mm)"><NumberBox value={app.spec.R} onchange={(v) => app.setSpec('R', v)} /></Field>
-          <Field label="Tutucu çapı Dg (mm)"><NumberBox value={app.spec.Dg} onchange={(v) => app.setSpec('Dg', v)} /></Field>
+          <Field label={round ? 'Tutucu çapı Dg (mm)' : 'Tutucu genişliği (mm)'}><NumberBox value={app.spec.Dg} onchange={(v) => app.setSpec('Dg', v)} /></Field>
         </div>
       </details>
       <p class="hint">Buraya girdiklerin şablon kutularına kendiliğinden geçer{force ? '; A₀ ve L₀ kuvvet–uzamayı gerilme–gerinime çevirmek için de kullanılır' : ''}.</p>

@@ -61,7 +61,7 @@ describe('paramBadge', () => {
 describe('TEMPLATE_NAMES', () => {
   it('names the three tabs', async () => {
     const { TEMPLATE_NAMES } = await import('./view');
-    expect(TEMPLATE_NAMES).toEqual({ plate: 'Delikli plaka', tensile: 'Çekme numunesi', notched: 'Çentikli çekme' });
+    expect(TEMPLATE_NAMES).toEqual({ plate: 'Delikli plaka', tensile: 'Çekme numunesi', notched: 'Çentikli çekme', flat: 'Yassı çekme' });
   });
 });
 
@@ -152,5 +152,14 @@ describe('hasPostPeak', () => {
     expect(hasPostPeak([...rise, [0.21, 399], [0.22, 398]])).toBe(false); // 2 points after
     expect(hasPostPeak([...rise, [0.21, 399], [0.22, 398], [0.23, 396]])).toBe(true);
     expect(hasPostPeak([...rise, [0.21, 399], [0.22, 100], [0.23, 90], [0.24, 80]])).toBe(false); // fracture right after
+  });
+});
+
+describe('isTensile and flat texts', () => {
+  it('tensile and flat pull a smooth specimen', async () => {
+    const { isTensile, inverseTimeText } = await import('./view');
+    expect(['plate', 'tensile', 'notched', 'flat'].map(isTensile)).toEqual([false, true, false, true]);
+    expect(inverseTimeText('tensile')).toBe('Yaklaşık 10–20 dakika sürer.');
+    expect(inverseTimeText('flat')).toMatch(/^Yassı numunede /);
   });
 });

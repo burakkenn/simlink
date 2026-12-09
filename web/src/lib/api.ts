@@ -12,7 +12,7 @@ export class ApiError extends Error {
 }
 
 export interface ParamSpec { name: string; label: string; unit: string; default: number; min: number; max: number }
-export type TemplateKey = 'plate' | 'tensile' | 'notched';
+export type TemplateKey = 'plate' | 'tensile' | 'notched' | 'flat';
 export interface TemplateInfo { key: TemplateKey; title: string; explanation_md: string; main_output: string; params: ParamSpec[] }
 export type Mode = 'stress_strain' | 'force_extension';
 

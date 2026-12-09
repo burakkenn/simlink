@@ -1,7 +1,7 @@
 <script lang="ts">
   import ThemeToggle from './ThemeToggle.svelte';
   import { app } from '../lib/store.svelte';
-  import { jobText, TEMPLATE_NAMES } from '../lib/view';
+  import { isTensile, jobText, TEMPLATE_NAMES } from '../lib/view';
   import type { Theme } from '../lib/theme';
 
   let { theme = $bindable('light') }: { theme: Theme } = $props();
@@ -11,8 +11,10 @@
 <header class="strip card">
   <h1>SimLink</h1>
   <div class="seg" role="group" aria-label="Analiz">
-    {#each app.templates as t}
-      <button class:on={app.templateKey === t.key} onclick={() => app.selectTemplate(t.key)}>
+    {#each app.templates.filter((t) => t.key !== 'flat') as t}
+      {@const pull = t.key === 'tensile'}
+      <button class:on={pull ? isTensile(app.templateKey) : app.templateKey === t.key}
+              onclick={() => app.selectTemplate(pull ? app.tensileKey : t.key)}>
         {TEMPLATE_NAMES[t.key]}
       </button>
     {/each}

@@ -1,6 +1,6 @@
 import * as api from './api';
 import type { CaseCount, ErrorField, JobStatus, LoadInfo, MaterialInfo, Mode, Notch, PerTemplate, Specimen, Sweep, TemplateInfo, TemplateKey, TestCurve } from './api';
-import { paramBadge, type Origin } from './view';
+import { isTensile, paramBadge, type Origin } from './view';
 
 export const POLL_MS = 500;
 export const DEBOUNCE_MS = 250;
@@ -14,7 +14,7 @@ export interface MatInputs {
 export interface CmpInputs { files: LoadInfo[]; x_col: string; y_col: string; notch: Notch }
 export const EMPTY_NOTCH: Notch = { D: null, d: null, r: null, Le: null };
 /** template boxes filled by the material card; the comparison card fills the notched template */
-const MATERIAL_KEYS = ['plate', 'tensile'];
+const MATERIAL_KEYS = ['plate', 'tensile', 'flat'];
 const COMPARE_KEYS = ['notched'];
 
 export const EMPTY_SPEC: Specimen = { shape: 'round', D: null, width: null, thickness: null, L0: null, Lc: null, R: null, Dg: null };
@@ -27,6 +27,8 @@ function toError(e: unknown): ErrorField {
 export class AppState {
   templates = $state<TemplateInfo[]>([]);
   templateKey = $state<TemplateKey>('plate');
+  /** the shape the "Çekme numunesi" tab solves: follows the test's shape, can be changed on its own */
+  tensileKey = $state<'tensile' | 'flat'>('tensile');
   /** per template, so switching back keeps what was typed */
   bases = $state<Record<string, Record<string, number>>>({});
   /** per template too; only the plate template sweeps today */
@@ -61,6 +63,7 @@ export class AppState {
   #cmpSeq = 0;
 
   get template(): TemplateInfo | undefined { return this.templates.find((t) => t.key === this.templateKey); }
+  get modelShape(): 'round' | 'flat' { return this.tensileKey === 'flat' ? 'flat' : 'round'; }
   get base(): Record<string, number> { return this.bases[this.templateKey] ?? {}; }
   get sweep(): Sweep { return this.sweeps[this.templateKey] ?? {}; }
   set sweep(s: Sweep) { this.sweeps[this.templateKey] = s; }
@@ -85,6 +88,12 @@ export class AppState {
     if (t && !this.bases[key]) this.bases[key] = Object.fromEntries(t.params.map((p) => [p.name, p.default]));
     this.error = null;
     this.scheduleCount();
+  }
+
+  /** Model shape only: the test's shape (spec.shape) stays as it is, so the material is untouched. */
+  setModelShape(shape: 'round' | 'flat') {
+    this.tensileKey = shape === 'flat' ? 'flat' : 'tensile';
+    if (isTensile(this.templateKey) && this.templateKey !== this.tensileKey) this.selectTemplate(this.tensileKey);
   }
 
   setParam(name: string, v: number | null) {
@@ -187,6 +196,7 @@ export class AppState {
       this.mat = { ...this.mat, x_col: info.columns[xi] ?? '', y_col: info.columns[yi] ?? '' };
       // a new file is a new specimen: never carry the old sizes over under a "testten" label
       this.spec = { ...EMPTY_SPEC };
+      this.setModelShape(this.spec.shape);
       this.error = null;
       this.material = null;
       await this.applyMaterial();
@@ -203,6 +213,7 @@ export class AppState {
 
   setSpec<K extends keyof Specimen>(k: K, v: Specimen[K]) {
     this.spec = { ...this.spec, [k]: v };
+    if (k === 'shape') this.setModelShape(v as Specimen['shape']); // the model follows the test's shape
     this.#scheduleMaterial();
   }
 
