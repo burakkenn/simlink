@@ -192,3 +192,22 @@ def test_report_pdf_failure_message_reaches_user(fake_client, monkeypatch):
     monkeypatch.setattr(rp, "to_pdf", fails)
     r = fake_client.get("/api/run/report?fmt=pdf")
     assert r.status_code == 500 and r.json()["error"]["message"] == "PDF 90 saniyede oluşturulamadı; Word olarak kaydetmeyi dene."
+
+
+def test_pdf_waits_for_the_end_of_file(monkeypatch, tmp_path):
+    """A PDF whose size stopped changing but has no %%EOF yet is not handed out."""
+    import subprocess
+
+    def partial(args, **k):
+        Path(next(a for a in args if a.startswith("--print-to-pdf=")).split("=", 1)[1]).write_bytes(b"%PDF-1.7 half")
+    monkeypatch.setattr(subprocess, "run", partial)
+    monkeypatch.setattr(rp, "PDF_TIMEOUT", 2)
+    with pytest.raises(RuntimeError, match="^PDF 90 saniyede"):
+        rp.to_pdf(_sample_report(), edge=Path(__file__))
+
+
+def test_area_lives_in_the_templates():
+    from simlink.templates.flat import FlatTensileTemplate
+    from simlink.templates.tensile import TensileTemplate
+    assert FlatTensileTemplate.area({"W": 12.5, "t": 3}) == 37.5
+    assert TensileTemplate.area({"D": 10}) == pytest.approx(78.5398, rel=1e-5)

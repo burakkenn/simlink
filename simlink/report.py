@@ -250,7 +250,7 @@ def _main_chart(key, folder, inp, res, cases) -> Image | None:
         return None
     p = cases[ok[0]]
     if key in TENSILE_KEYS:
-        a0 = p["W"] * p["t"] if key == "flat" else math.pi * p["D"] ** 2 / 4
+        a0 = TEMPLATES[key].area(p)
         series = []
         tc = inp.get("test_curve")
         if tc:
@@ -439,7 +439,9 @@ def to_pdf(rep: Report, edge: Path | None = None) -> bytes:
         while time.monotonic() < deadline:
             size = pdf.stat().st_size if pdf.exists() else -1
             if size > 0 and size == last:
-                return pdf.read_bytes()
+                data = pdf.read_bytes()
+                if data.rstrip().endswith(b"%%EOF"):  # a PDF ends with %%EOF: a paused write is not done
+                    return data
             last = size
             time.sleep(0.5)
         raise RuntimeError(PDF_SLOW if pdf.exists() else "PDF oluşturulamadı.")

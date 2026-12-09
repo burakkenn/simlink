@@ -114,8 +114,13 @@ class TensileTemplate:
         return {"material": {"E": m.E, "nu": m.nu, "source": m.source,
                              "table": m.table[COLS].values.tolist()}}
 
+    @staticmethod
+    def area(p: dict) -> float:
+        """Cross-section of the gauge, mm²."""
+        return float(np.pi * p["D"] ** 2 / 4)
+
     def _a0(self, p):
-        return np.pi * p["D"] ** 2 / 4
+        return self.area(p)
 
     def _dl_ref(self, p):
         return 0.5 * self.rp / self.material.E * p["L0"]

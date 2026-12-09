@@ -74,12 +74,16 @@ class FlatTensileTemplate(TensileTemplate):
                     f"{p['W'] / 6:.1f} mm uzun olmalı; yoksa ölçü noktası geçiş bölgesine çok yakın kalır.")
         if p["Wg"] <= p["W"]:
             return "Geçersiz: tutucu genişliği Wg, ölçü genişliği W'den büyük olmalı."
+        if (p["Wg"] - p["W"]) / 2 > p["R"] + 1e-9:
+            return (f"Geçersiz: geçiş yarıçapı R={p['R']:g}, tutucuya ulaşmak için en az (Wg − W)/2 = "
+                    f"{(p['Wg'] - p['W']) / 2:g} mm olmalı; yoksa omuzda yay yerine çentik oluşur.")
         if not 0 <= p["defect"] <= 0.01:
             return "Geçersiz: kusur 0 ile 0.01 (%1) arasında olmalı."
         return None
 
-    def _a0(self, p):
-        return p["W"] * p["t"]
+    @staticmethod
+    def area(p: dict) -> float:
+        return float(p["W"] * p["t"])
 
     def _build(self, m, p, level):
         """x: half width, y: half length, z: half thickness; symmetry planes x=0, y=0, z=0."""

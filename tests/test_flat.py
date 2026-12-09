@@ -44,6 +44,8 @@ def test_validate():
     assert "Lc" in TPL.validate({**BASE, "Lc": 51})  # Lc − L0 < W/6
     assert TPL.validate({**BASE, "t": 0})
     assert TPL.validate({**BASE, "defect": 0.02})
+    assert "R" in TPL.validate({**BASE, "Wg": 40, "R": 5})  # (Wg−W)/2 > R: the fillet would not reach the grip
+    assert TPL.validate({**BASE, "Wg": 37.5, "R": 12.5}) is None  # exactly reaches it
 
 
 def test_explanation_says_3d():

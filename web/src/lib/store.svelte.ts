@@ -79,6 +79,8 @@ export class AppState {
       this.error = toError(e);
     }
     await this.refreshJob();
+    // after a reload the "Çekme numunesi" tab opens the shape whose results the server still has
+    if (this.job && isTensile(this.job.template)) this.tensileKey = this.job.template as 'tensile' | 'flat';
     await this.refreshCalib();
   }
 
@@ -196,7 +198,7 @@ export class AppState {
       this.mat = { ...this.mat, x_col: info.columns[xi] ?? '', y_col: info.columns[yi] ?? '' };
       // a new file is a new specimen: never carry the old sizes over under a "testten" label
       this.spec = { ...EMPTY_SPEC };
-      this.setModelShape(this.spec.shape);
+      if (this.mat.source === 'test') this.setModelShape(this.spec.shape); // a Workbench CSV has no test shape
       this.error = null;
       this.material = null;
       await this.applyMaterial();

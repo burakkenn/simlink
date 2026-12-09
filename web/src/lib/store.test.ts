@@ -388,3 +388,38 @@ describe('model shape (Yuvarlak / Yassı)', () => {
     expect(s.base.W).toBe(12.7);
   });
 });
+
+describe('model shape: deferred fixes', () => {
+  const P = (name: string, d: number) => ({ name, label: name, unit: 'mm', default: d, min: 0, max: 100 });
+  const TPL: api.TemplateInfo[] = [
+    { key: 'plate', title: 'Plaka', explanation_md: '', main_output: 'kt_net', params: [P('d', 10)] },
+    { key: 'tensile', title: 'Çekme', explanation_md: '', main_output: 'F_max', params: [P('D', 12.5)] },
+    { key: 'notched', title: 'Çentikli', explanation_md: '', main_output: 'F_max', params: [P('d', 6)] },
+    { key: 'flat', title: 'Yassı', explanation_md: '', main_output: 'F_max', params: [P('W', 12.5)] },
+  ];
+  beforeEach(() => { for (const f of [api.setMaterial, api.loadFile, api.templates, api.runStatus, api.calibStatus, api.setCompare]) m(f).mockReset(); });
+
+  it('a Workbench CSV file has no test shape: loading one keeps the model shape', async () => {
+    const s = new AppState();
+    s.templates = TPL;
+    s.selectTemplate('tensile');
+    s.setMat('source', 'csv');
+    s.setModelShape('flat');
+    m(api.loadFile).mockResolvedValue({ file_id: 'f', name: 'a.csv', columns: ['x', 'y'], guess: [0, 1] });
+    m(api.setMaterial).mockRejectedValue(new Error('x'));
+    await s.loadFile(new File(['x'], 'a.csv'));
+    expect(s.templateKey).toBe('flat');
+  });
+
+  it('after a reload the tensile tab opens the shape of the last run', async () => {
+    m(api.templates).mockResolvedValue(TPL);
+    m(api.setCompare).mockResolvedValue({ curves: [], pull: null, fills: {}, missing: {} });
+    m(api.runStatus).mockResolvedValue({ state: 'bitti', i: 1, n: 1, rows: [], folder: 'x', error: null,
+      template: 'flat', stopping: false });
+    m(api.calibStatus).mockRejectedValue(new Error('none'));
+    const s = new AppState();
+    await s.init();
+    expect(s.tensileKey).toBe('flat');
+    expect(s.templateKey).toBe('plate');
+  });
+});
