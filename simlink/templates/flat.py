@@ -1,0 +1,120 @@
+"""Flat (sheet, ASTM E8 type) tensile specimen: 3D, one eighth, large-strain plasticity, run past the force peak.
+
+Everything after the model is built — load steps, trimming the curve, `run_to`, the test comparison — is the
+round tensile template's; only the geometry, the mesh, the force on the full section and the pictures differ.
+"""
+from __future__ import annotations
+
+from simlink.materials import COLS, Material
+from simlink.sweep import ParamSpec
+from simlink.templates.tensile import TensileTemplate
+
+LAYERS = 3  # elements through the half thickness on the coarsest mesh (the neck also thins the sheet)
+REFINE = 2 ** 0.5  # element size ratio between mesh steps: halving costs ~8× in 3D
+
+EXPLANATION = """
+**Ne çözülüyor?** Yassı (levha) bir çekme numunesi, laboratuvardaki çekme testi gibi yavaş yavaş
+uzatılıyor. Çıktı kuvvet–uzama eğrisi; bunu MaterialFit'e verdiğin gerçek test eğrisiyle karşılaştırıyoruz.
+
+**Model nasıl kuruluyor?**
+- Yassı numune bir eksen etrafında dönen şekil değil: çekince genişliği ve kalınlığı farklı incelir, boyun
+  hem enden hem kalınlıktan oluşur. Bu yüzden model **3B**. Numune genişlikte, boyda ve kalınlıkta simetrik
+  olduğu için **sekizde biri** çiziliyor; üç simetri düzlemi gerisini tamamlıyor.
+- Elemanlar katı tuğla elemanlar (**SOLID186**); kalınlığın yarısında en az 3 katman var, boyun kalınlıkta da
+  görünebilsin diye.
+- Ortada genişliği %0.1 daha dar bir "kusur" var; boyun verme gerçek numunede olduğu gibi ortada başlasın diye.
+- Malzeme: MaterialFit'in çok-doğrulu sertleşme tablosu (MISO), **büyük şekil değiştirme** açık (NLGEOM).
+- Yükleme **deplasman kontrollü**: tutucu ucu adım adım çekiliyor; kuvvet tepe değerinden %2 düşünce eğri biter.
+- Uzama, laboratuvardaki ekstensometre gibi L0 ölçü boyu üzerinden ölçülüyor.
+
+**Kontroller:** Elastik bölgede kuvvet, el hesabı F = E·W·t·ΔL/L0 ile karşılaştırılır;
+eğri UTS'ye kadar test eğrisiyle karşılaştırılır.
+""".strip()
+
+
+class FlatTensileTemplate(TensileTemplate):
+    key = "flat"
+    title = "Yassı çekme numunesi"
+    explanation_md = EXPLANATION
+    params = [
+        ParamSpec("W", "Ölçü bölgesi genişliği W", "mm", 12.5, 3.0, 40.0),
+        ParamSpec("t", "Kalınlık t", "mm", 3, 0.5, 20.0),
+        ParamSpec("L0", "Ölçü boyu L0", "mm", 50, 10, 200),
+        ParamSpec("Lc", "İnce bölge boyu Lc", "mm", 57, 10, 250),
+        ParamSpec("R", "Geçiş yarıçapı R", "mm", 12.5, 1, 50),
+        ParamSpec("Wg", "Tutucu genişliği Wg", "mm", 20, 5, 80),
+        ParamSpec("defect", "Orta kusur (genişlik azalması)", "-", 0.001, 0.0, 0.01),
+    ]
+    FORCE_SCALE = 4.0  # a quarter of the cross-section is modelled
+    PICTURE_LAYOUT = {"mirror": ("x", "y", "z"), "solid": True}
+
+    def validate(self, p: dict) -> str | None:
+        if min(p["W"], p["t"], p["L0"], p["R"]) <= 0:
+            return "Geçersiz: W, t, L0 ve R sıfırdan büyük olmalı."
+        if p["Lc"] < p["L0"]:
+            return f"Geçersiz: ince bölge (Lc={p['Lc']:g}) ölçü boyundan (L0={p['L0']:g}) kısa olamaz."
+        if p["Lc"] - p["L0"] < p["W"] / 6:
+            return (f"Geçersiz: ince bölge (Lc={p['Lc']:g}) ölçü boyundan (L0={p['L0']:g}) en az "
+                    f"{p['W'] / 6:.1f} mm uzun olmalı; yoksa ölçü noktası geçiş bölgesine çok yakın kalır.")
+        if p["Wg"] <= p["W"]:
+            return "Geçersiz: tutucu genişliği Wg, ölçü genişliği W'den büyük olmalı."
+        if not 0 <= p["defect"] <= 0.01:
+            return "Geçersiz: kusur 0 ile 0.01 (%1) arasında olmalı."
+        return None
+
+    def _a0(self, p):
+        return p["W"] * p["t"]
+
+    def _build(self, m, p, level):
+        """x: half width, y: half length, z: half thickness; symmetry planes x=0, y=0, z=0."""
+        W, t, L0, Lc, R, Wg, dfc = (float(p[k]) for k in ("W", "t", "L0", "Lc", "R", "Wg", "defect"))
+        r, rg, r0 = W / 2, Wg / 2, W / 2 * (1 - dfc)
+        hc, ytop = Lc / 2, Lc / 2 + max(R, rg - r) + Wg
+        h = t / 2 / LAYERS / REFINE ** level
+        mat = self.material
+        m.clear()
+        m.prep7()
+        m.et(1, "MESH200")
+        m.keyopt(1, 1, 7)  # 8-node quads in 3D space: the face mesh that is extruded into SOLID186
+        m.et(2, "SOLID186")
+        m.mp("EX", 1, mat.E)
+        m.mp("PRXY", 1, mat.nu)
+        rows = list(mat.table[COLS].itertuples(index=False))
+        m.tb("PLAS", 1, 1, len(rows), "MISO")
+        for ep, sg in rows:
+            m.tbpt("DEFI", float(ep), float(sg))
+        # planform (z = 0), as the round model's half section: tapered gauge, fillet, grip
+        rm = r0 + (r - r0) * (L0 / 2) / hc
+        k = [m.k("", x, y) for x, y in [(0, 0), (r0, 0), (rm, L0 / 2), (0, L0 / 2), (r, hc), (0, hc)]]
+        a1 = m.a(k[0], k[1], k[2], k[3])
+        a2 = m.a(k[3], k[2], k[4], k[5])
+        a_box = m.rectng(0, rg, hc, ytop)
+        a_cut = m.cyl4(r + R, hc, R)
+        m.asba(a_box, a_cut)
+        m.aglue("ALL")
+        m.esize(h)
+        m.type(1)
+        m.mshape(0, "2D")
+        m.mshkey(1)  # regular quads in the gauge, where the neck forms
+        m.asel("S", "AREA", "", a1, a2, a2 - a1)
+        m.amesh("ALL")
+        m.mshkey(0)
+        m.asel("INVE")
+        m.amesh("ALL")
+        m.allsel()
+        # extrude the face mesh through the half thickness
+        m.type(2)
+        m.mat(1)
+        m.extopt("ESIZE", max(LAYERS, round(t / 2 / h)), 0)
+        m.extopt("ACLEAR", 1)  # drop the MESH200 faces once the solids exist
+        m.vext("ALL", "", "", 0, 0, t / 2)
+        m.allsel()
+        for axis, dof in (("Y", "UY"), ("X", "UX"), ("Z", "UZ")):
+            m.nsel("S", "LOC", axis, 0)
+            m.d("ALL", dof, 0)
+        m.allsel()
+        return hc, ytop
+
+
+def make_flat(material: Material, run_to: float | None = None) -> FlatTensileTemplate:
+    return FlatTensileTemplate(material, run_to)
