@@ -83,3 +83,24 @@ def test_flat_real_elastic_peak_and_pictures(tmp_path):
     F = np.array(out["curve"])[:, 1]
     assert F[-1] < 0.99 * F.max()  # ran past the force peak
     assert set(pics) == {"vonmises", "plastic", "deform"}
+
+
+@pytest.mark.mapdl
+def test_flat_al6061_real(tmp_path):
+    """Acceptance: the real flat ASTM E8 Al 6061-T651 test (MaterialFit validation data), the whole Çöz."""
+    from simlink.runner import run_study
+    from simlink.session import start_mapdl
+    mat = material_from_test(AL6061, "stress_strain", "Strain", "Stress_MPa", nu=0.33)
+    tpl = make_flat(mat)
+    p = {"W": 12.7, "t": 3.175, "L0": 50.8, "Lc": 63.5, "R": 19.05, "Wg": 20.0, "defect": 0.001}
+    assert tpl.validate(p) is None
+    t0 = time.monotonic()
+    results, folder = run_study(tpl, [p], mapdl_factory=start_mapdl, out_root=tmp_path)
+    minutes = (time.monotonic() - t0) / 60
+    r = results[0]
+    print(f"\nAl6061 flat: {minutes:.1f} min, status {r.status}, mesh {r.mesh}, "
+          f"max_diff {r.outputs.get('max_diff_pct')}, uts_diff {r.outputs.get('uts_diff_pct')}, "
+          f"ref_err {r.ref_error_pct}, pictures {sorted(r.pictures)}")
+    assert r.status == "tamam", r.message
+    assert abs(r.ref_error_pct) < 2.0
+    assert set(r.pictures) == {"vonmises", "plastic", "deform"}

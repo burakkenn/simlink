@@ -54,8 +54,14 @@ Aynı anda tek çözüm koşar. Çözüm sürerken öbür şablona geçip girdil
 |---|---|---|---|---|
 | Delikli plaka | Ortası delikli plakanın çekilmesi. Çeyrek simetri, PLANE183 düzlem gerilme | Kt_net | Heywood: 2 + (1 − d/W)³ | %3 |
 | Çekme numunesi | Yuvarlak numune, boyun verene kadar çekiliyor. Eksenel simetri, MISO plastisite, büyük şekil değiştirme | F_max, kuvvet–uzama eğrisi | Elastik bölgede F = E·A0·ΔL/L0; eğri MaterialFit test eğrisiyle | %2 |
+| Çekme numunesi — Yassı | Yassı (levha, ASTM E8) numune. 3B sekizde bir, SOLID185, aynı plastisite ve yükleme; bir Çöz 10–20 dakika | F_max, kuvvet–uzama eğrisi | Elastik bölgede F = E·W·t·ΔL/L0; eğri MaterialFit test eğrisiyle | %2 |
 
 Her şablonun "Model nasıl kuruldu?" kutusu, modeli adım adım anlatır.
+
+Çekme numunesinde "Geometri ve yük" kartının başındaki **Yuvarlak / Yassı** seçimi modelin şeklidir. Malzeme
+kartındaki seçim ise testin şekli (kuvveti gerilmeye çevirirken kesit oradan hesaplanır). Testin şekli değişince
+model de ona geçer; modeli ayrıca değiştirmek testi etkilemez. Şekiller farklıysa testin çap/genişlik/kalınlık
+ölçüleri modele geçmez ("varsayılan — test yassı / yuvarlak").
 
 **Çekme şablonunun malzemesi** iki yoldan gelir:
 

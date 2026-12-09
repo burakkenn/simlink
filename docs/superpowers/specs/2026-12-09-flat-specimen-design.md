@@ -77,3 +77,14 @@ okuldan bağımsız, genel kullanışlılık için istiyor. Elde gerçek bir yas
   şartını sağladığı ve ağ adımları yakınsamayı gösterdiği sürece.
 - Tutucu bölgesinin boyu ve kusurun biçimi (yuvarlaktaki gibi ortadan geçişe doğru incelen genişlik).
 - Ters çözüm deneme süresinin yassıda nasıl gösterileceği (sabit metin ya da ölçülen süreden).
+
+## Sonradan eklenenler (2026-12-09, uygulama sırasında)
+- Eleman: **SOLID185 artırılmış gerinim** (KEYOPT(2)=2), 4 düğümlü MESH200 yüzlerinden kalınlığa çekilerek.
+  Gerçek ANSYS'te varsayılan ölçülerle en kaba ağda SOLID186 576 s / F_max 13791,2 N; SOLID185 232 s / 13794,5 N
+  (%0,02). Ağ adımları arası eleman boyu oranı √2.
+- Al6061 `T_020_A_1` kabul çözümü (gerçek ölçüler, Wg 20): **Çöz'ün tamamı 8,8 dakika** (ağ 1 → 2, değişim
+  %0,0001), elastik kontrol %0,3, testten en büyük fark (UTS'ye kadar) **%0,14**, UTS farkı **+%0,9**.
+  Çelik varsayılan numunede ağ 2 tek başına ~16 dk → nottaki süre "10–20 dakika".
+- Ters çözüm süre yazısı: "her deneme 5–15 dakika … yaklaşık 2–4 saat".
+- `/api/templates` yassıyı en sona koyar (plate, tensile, notched, flat): eski kod şablonları sırayla okuyor.
+- Yolda bulunan hata: Edge 158 PDF'i yazmadan dönüyordu; `to_pdf` dosyanın oturmasını bekliyor.

@@ -31,12 +31,12 @@ export const TEMPLATE_NAMES: Record<string, string> = {
 /** Templates that pull a smooth specimen (round or flat): one "Çekme numunesi" tab, test comparison, ters çözüm. */
 export const isTensile = (key: string): boolean => key === 'tensile' || key === 'flat';
 
-/** Whole Çöz of the flat model, measured on real ANSYS. */
-export const FLAT_SOLVE_MIN = '10–15';
+/** Whole Çöz of the flat model on real ANSYS (2026-12-09): Al 6061 ASTM E8 8.8 min, steel defaults ~20 min. */
+export const FLAT_SOLVE_MIN = '10–20';
 
 export function inverseTimeText(key: string): string {
   return key === 'flat'
-    ? 'Yassı numunede her deneme uzun sürdüğü için yaklaşık 2–3 saat sürer.'
+    ? 'Yassı numunede her deneme 5–15 dakika sürdüğü için yaklaşık 2–4 saat sürer.'
     : 'Yaklaşık 10–20 dakika sürer.';
 }
 
