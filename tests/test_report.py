@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from simlink import report as rp
-from test_api import PLATE_BASE, _notched_run, _tensile_run, fake_client, wait_done  # noqa: F401 — fixture
+from test_api import PLATE_BASE, _flat_run, _notched_run, _tensile_run, fake_client, wait_done  # noqa: F401 — fixture
 from test_calib_api import calib_done
 
 
@@ -47,6 +47,17 @@ def test_report_tensile_with_test_and_inverse(fake_client):
     assert any(t.startswith("Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı.") for t in paras)
     mat = [b for b in rep.blocks if isinstance(b, rp.Table)][1]
     assert mat.rows[0][0] == "Kaynak" and "ornek_celik" in mat.rows[0][1]
+
+
+def test_report_flat(fake_client):
+    folder = Path(_flat_run(fake_client)["folder"])
+    assert rp.file_stem(folder) == f"simlink_rapor_yassi_{folder.name[:-len('_flat')]}"
+    rep = rp.build(folder)
+    assert "Yassı çekme numunesi" in rep.title
+    h = _headings(rep)
+    assert "2. Malzeme" in h and "5. Testle karşılaştırma" in h
+    rows = dict((r[0], r[1]) for r in [b for b in rep.blocks if isinstance(b, rp.Table)][0].rows)
+    assert any(k.startswith("Ölçü bölgesi genişliği W") for k in rows)
 
 
 def test_report_notched_two_tests_and_pictures(fake_client):
@@ -181,3 +192,22 @@ def test_report_pdf_failure_message_reaches_user(fake_client, monkeypatch):
     monkeypatch.setattr(rp, "to_pdf", fails)
     r = fake_client.get("/api/run/report?fmt=pdf")
     assert r.status_code == 500 and r.json()["error"]["message"] == "PDF 90 saniyede oluşturulamadı; Word olarak kaydetmeyi dene."
+
+
+def test_pdf_waits_for_the_end_of_file(monkeypatch, tmp_path):
+    """A PDF whose size stopped changing but has no %%EOF yet is not handed out."""
+    import subprocess
+
+    def partial(args, **k):
+        Path(next(a for a in args if a.startswith("--print-to-pdf=")).split("=", 1)[1]).write_bytes(b"%PDF-1.7 half")
+    monkeypatch.setattr(subprocess, "run", partial)
+    monkeypatch.setattr(rp, "PDF_TIMEOUT", 2)
+    with pytest.raises(RuntimeError, match="^PDF 90 saniyede"):
+        rp.to_pdf(_sample_report(), edge=Path(__file__))
+
+
+def test_area_lives_in_the_templates():
+    from simlink.templates.flat import FlatTensileTemplate
+    from simlink.templates.tensile import TensileTemplate
+    assert FlatTensileTemplate.area({"W": 12.5, "t": 3}) == 37.5
+    assert TensileTemplate.area({"D": 10}) == pytest.approx(78.5398, rel=1e-5)

@@ -5,7 +5,7 @@
   import { app } from '../lib/store.svelte';
   import { CALIB_CSV_URL } from '../lib/api';
   import { chartColors, baseLayout, axis, MONO } from '../charts/theme';
-  import { fitSummary, hasPostPeak, splitKnown } from '../lib/view';
+  import { fitSummary, hasPostPeak, inverseTimeText, isTensile, splitKnown } from '../lib/view';
 
   let left: HTMLDivElement | undefined = $state();
   let right: HTMLDivElement | undefined = $state();
@@ -16,7 +16,7 @@
   const job = $derived(app.job);
   const hasTest = $derived(!!app.material?.test_curve);
   const postPeak = $derived(hasPostPeak(app.material?.test_curve));
-  const solvedHere = $derived(!!job && job.template === 'tensile' && job.state === 'bitti' && job.rows[0]?.status === 'tamam');
+  const solvedHere = $derived(!!job && job.template === app.templateKey && isTensile(job.template) && job.state === 'bitti' && job.rows[0]?.status === 'tamam');
   const canStart = $derived(hasTest && postPeak && solvedHere && !app.busy && !app.calibBusy);
   const last = $derived(c && c.trials.length ? c.trials[c.trials.length - 1].pct : null);
   const pct = $derived(c ? Math.round((c.i / c.max) * 100) : 0);
@@ -62,7 +62,7 @@
 <section class="card pad">
   <h2>Boyun sonrası eğriyi testten bul (ters çözüm)</h2>
   <p class="hint">Boyun verdikten sonraki kısım testten doğrudan hesaplanamaz. SimLink bu kısmı değiştirip numuneyi
-    ANSYS'te tekrar tekrar çeker; kuvvet–uzama eğrisi teste oturunca durur. Yaklaşık 10–20 dakika sürer.</p>
+    ANSYS'te tekrar tekrar çeker; kuvvet–uzama eğrisi teste oturunca durur. {inverseTimeText(app.templateKey)}</p>
 
   {#if app.calibBusy && c}
     <div class="run">

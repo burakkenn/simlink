@@ -9,6 +9,7 @@ import io
 import json
 import math
 import re
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -19,10 +20,12 @@ import pandas as pd
 from simlink.references import kt_net_heywood
 from simlink.templates.notched import NotchedTemplate
 from simlink.templates.plate import PlateTemplate
+from simlink.templates.flat import TENSILE_KEYS, FlatTensileTemplate
 from simlink.templates.tensile import TensileTemplate
 
-TEMPLATES = {"plate": PlateTemplate, "tensile": TensileTemplate, "notched": NotchedTemplate}
-TEMPLATE_SLUG = {"plate": "plaka", "tensile": "cekme", "notched": "centikli"}
+TEMPLATES = {"plate": PlateTemplate, "tensile": TensileTemplate, "notched": NotchedTemplate,
+             "flat": FlatTensileTemplate}
+TEMPLATE_SLUG = {"plate": "plaka", "tensile": "cekme", "notched": "centikli", "flat": "yassi"}
 PICTURE_LABELS = {"vonmises": "von Mises gerilmesi", "plastic": "Plastik şekil değiştirme", "deform": "Yer değiştirme"}
 MAX_PICTURE_CASES = 6
 UNVERIFIED_NOTE = ("Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı. Kullanmadan önce grafiklere bakıp "
@@ -246,8 +249,8 @@ def _main_chart(key, folder, inp, res, cases) -> Image | None:
     if c is None:
         return None
     p = cases[ok[0]]
-    if key == "tensile":
-        a0 = math.pi * p["D"] ** 2 / 4
+    if key in TENSILE_KEYS:
+        a0 = TEMPLATES[key].area(p)
         series = []
         tc = inp.get("test_curve")
         if tc:
@@ -270,7 +273,7 @@ def _comparison(key, res) -> list[str]:
     if ok.empty:
         return []
     r = ok.iloc[0]
-    if key == "tensile" and not pd.isna(r.get("max_diff_pct", np.nan)):
+    if key in TENSILE_KEYS and not pd.isna(r.get("max_diff_pct", np.nan)):
         return [f"Test eğrisinden en büyük fark (UTS'ye kadar): %{fmt(r['max_diff_pct'])}, "
                 f"UTS farkı: %{fmt(r['uts_diff_pct'])}"]
     if key == "notched" and not pd.isna(r.get("peak_diff_pct", np.nan)):
@@ -410,6 +413,10 @@ def find_edge() -> Path | None:
     return Path(w) if w else None
 
 
+PDF_TIMEOUT = 90  # s
+PDF_SLOW = "PDF 90 saniyede oluşturulamadı; Word olarak kaydetmeyi dene."
+
+
 def to_pdf(rep: Report, edge: Path | None = None) -> bytes:
     import subprocess
     import tempfile
@@ -420,12 +427,21 @@ def to_pdf(rep: Report, edge: Path | None = None) -> bytes:
     with tempfile.TemporaryDirectory(prefix="simlink_rapor_", ignore_cleanup_errors=True) as tmp:
         html, pdf = Path(tmp) / "rapor.html", Path(tmp) / "rapor.pdf"
         html.write_text(to_html(rep), encoding="utf-8")
+        deadline = time.monotonic() + PDF_TIMEOUT
         try:
             subprocess.run([str(edge), "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
                             f"--user-data-dir={Path(tmp) / 'profile'}", f"--print-to-pdf={pdf}", html.as_uri()],
-                           capture_output=True, timeout=90, check=False)
+                           capture_output=True, timeout=PDF_TIMEOUT, check=False)
         except subprocess.TimeoutExpired as exc:
-            raise RuntimeError("PDF 90 saniyede oluşturulamadı; Word olarak kaydetmeyi dene.") from exc
-        if not pdf.exists():
-            raise RuntimeError("PDF oluşturulamadı.")
-        return pdf.read_bytes()
+            raise RuntimeError(PDF_SLOW) from exc
+        # newer Edge may return before its helper process has written the file: wait for it to settle
+        last = -1
+        while time.monotonic() < deadline:
+            size = pdf.stat().st_size if pdf.exists() else -1
+            if size > 0 and size == last:
+                data = pdf.read_bytes()
+                if data.rstrip().endswith(b"%%EOF"):  # a PDF ends with %%EOF: a paused write is not done
+                    return data
+            last = size
+            time.sleep(0.5)
+        raise RuntimeError(PDF_SLOW if pdf.exists() else "PDF oluşturulamadı.")

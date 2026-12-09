@@ -84,6 +84,8 @@ class TensileTemplate:
     main_output = "F_max"
     reference_output = "F_elastic"
     tolerance = 0.02
+    FORCE_SCALE = 1.0  # modelled share of the cross-section → whole specimen (axisymmetric: full 360°)
+    PICTURE_LAYOUT = {"mirror": ("y",), "revolve": True}
 
     def __init__(self, material: Material, run_to: float | None = None):
         self.material = material
@@ -112,8 +114,13 @@ class TensileTemplate:
         return {"material": {"E": m.E, "nu": m.nu, "source": m.source,
                              "table": m.table[COLS].values.tolist()}}
 
+    @staticmethod
+    def area(p: dict) -> float:
+        """Cross-section of the gauge, mm²."""
+        return float(np.pi * p["D"] ** 2 / 4)
+
     def _a0(self, p):
-        return np.pi * p["D"] ** 2 / 4
+        return self.area(p)
 
     def _dl_ref(self, p):
         return 0.5 * self.rp / self.material.E * p["L0"]
@@ -176,7 +183,7 @@ class TensileTemplate:
             if int(m.get_value("ACTIVE", 0, "SET", "SBST")) == 999999:  # unconverged debug substep
                 continue
             dl = 2 * float(m.get_value("NODE", n_ext, "U", "Y"))
-            f = sum(float(m.get_value("NODE", n, "RF", "FY")) for n in top)  # axisymmetric: full 360°
+            f = self.FORCE_SCALE * sum(float(m.get_value("NODE", n, "RF", "FY")) for n in top)
             curve.append((dl, abs(f)))
             self._sets.append(i)
         m.finish()
@@ -284,7 +291,7 @@ class TensileTemplate:
         else:
             mapdl.set("LAST")
         try:
-            return pictures.save_all(mapdl, self.picture_kinds, folder, index, mirror=("y",), revolve=True)
+            return pictures.save_all(mapdl, self.picture_kinds, folder, index, **self.PICTURE_LAYOUT)
         finally:
             mapdl.finish()
 

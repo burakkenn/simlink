@@ -64,7 +64,7 @@ class FakeSolve:
     def save_pictures(self, mapdl, p, folder, index):
         """Real renderer on a made-up mesh, so the UI gets real PNGs without ANSYS."""
         grid = pictures.synthetic_grid()
-        layout = {"mirror": ("x", "y")} if self._t.key == "plate" else {"mirror": ("y",), "revolve": True}
+        layout = {"mirror": ("x", "y")} if self._t.key == "plate" else self._t.PICTURE_LAYOUT
         done = {}
         for kind in self._t.picture_kinds:
             name = f"case_{index:03d}_{kind}.png"

@@ -25,8 +25,20 @@ export function runCardError(e: { message: string; field: string } | null): stri
 }
 
 export const TEMPLATE_NAMES: Record<string, string> = {
-  plate: 'Delikli plaka', tensile: 'Çekme numunesi', notched: 'Çentikli çekme',
+  plate: 'Delikli plaka', tensile: 'Çekme numunesi', notched: 'Çentikli çekme', flat: 'Yassı çekme',
 };
+
+/** Templates that pull a smooth specimen (round or flat): one "Çekme numunesi" tab, test comparison, ters çözüm. */
+export const isTensile = (key: string): boolean => key === 'tensile' || key === 'flat';
+
+/** Whole Çöz of the flat model on real ANSYS (2026-12-09): Al 6061 ASTM E8 8.8 min, steel defaults ~20 min. */
+export const FLAT_SOLVE_MIN = '10–20';
+
+export function inverseTimeText(key: string): string {
+  return key === 'flat'
+    ? 'Yassı numunede her deneme yaklaşık 5–10 dakika sürdüğü için yaklaşık 1–2 saat sürer.'
+    : 'Yaklaşık 10–20 dakika sürer.';
+}
 
 export const solved = (rows: CaseRow[]) => rows.filter((r) => (r.status === 'tamam' || r.status === 'yakınsamadı') && Object.keys(r.outputs).length > 0);
 

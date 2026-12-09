@@ -162,3 +162,15 @@ def test_locked_csv_does_not_end_the_search(fake_client, monkeypatch):
     s = calib_done(fake_client)
     assert s["state"] == "bitti", s
     assert s["best"]["settled"]
+
+
+def test_calibrate_after_flat_run_uses_flat_area(fake_client):
+    from test_api import _flat_run
+    s = _flat_run(fake_client)
+    p = s["rows"][0]["params"]
+    uts = max(stress for _, stress in s["test_curve"])
+    assert fake_client.post("/api/calibrate").status_code == 200
+    c = calib_done(fake_client)
+    assert c["state"] == "bitti", c
+    f_max = max(f for _, f in c["test_fd"])  # kN
+    assert f_max == pytest.approx(uts * p["W"] * p["t"] / 1000, rel=1e-6)  # W·t, not πD²/4
