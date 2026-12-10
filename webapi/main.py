@@ -158,6 +158,7 @@ def error_response(status: int, message: str, field: str) -> JSONResponse:
 def template_json(t) -> dict:
     return {"key": t.key, "title": t.title, "explanation_md": t.explanation_md,
             "main_output": t.main_output,
+            "local_outputs": [list(x) for x in getattr(t, "local_outputs", [])], "mesh_dim": getattr(t, "mesh_dim", 2),
             "params": [{"name": p.name, "label": p.label, "unit": p.unit, "default": p.default,
                         "min": p.min, "max": p.max} for p in t.params]}
 
@@ -291,6 +292,16 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
                                 meta={"param_sources": dict(body.sources), **extra})  # folder keeps its tests
         except RuntimeError as exc:
             raise ApiError(str(exc), "run", 409) from exc
+        return app.state.job.status()
+
+    @app.post("/api/run/refine")
+    def run_refine():
+        if app.state.calib.busy:
+            raise ApiError(jobs.BUSY_MSG, "run", 409)
+        try:
+            app.state.job.refine(mapdl_factory)
+        except RuntimeError as exc:
+            raise ApiError(str(exc), "run", 409 if str(exc) == jobs.BUSY_MSG else 400) from exc
         return app.state.job.status()
 
     @app.get("/api/run")

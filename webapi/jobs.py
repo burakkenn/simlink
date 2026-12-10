@@ -12,6 +12,7 @@ from .serialize import case_json
 IDLE, OPENING, SOLVING = "boşta", "ANSYS açılıyor", "çözülüyor"
 DONE, STOPPED, FAILED = "bitti", "durduruldu", "hata"
 BUSY_MSG = "Zaten bir çözüm sürüyor."
+NOTHING_MSG = "Sıklaştırılacak bir durum yok."
 
 
 class StopRequested(Exception):
@@ -25,12 +26,14 @@ class Job:
         self._thread: threading.Thread | None = None
         self._set(IDLE, n=0, template=None)
         self.extra: dict = {"test_curve": None}
+        self._last: dict | None = None  # the finished study a refine continues: template, cases, results, folder, meta
 
     def _set(self, state, n=None, template=None):
         self.state = state
         if n is not None:
             self.n, self.i, self.rows, self.folder, self.error = n, 0, [], None, None
             self.template = template
+            self.mode = "solve"
 
     @property
     def busy(self) -> bool:
@@ -43,6 +46,7 @@ class Job:
                 raise RuntimeError(BUSY_MSG)
             self._stop.clear()
             self._set(OPENING, n=len(cases), template=template.key)
+            self._last = None
             self.extra = {"test_curve": None, **(extra or {})}
             self._thread = threading.Thread(target=self._run, args=(template, cases, mapdl_factory, out_root, meta),
                                             daemon=True)
@@ -57,8 +61,11 @@ class Job:
                 raise StopRequested()
 
         try:
-            runner.run_study(template, cases, mapdl_factory=mapdl_factory, out_root=out_root,
-                             on_update=on_update, meta=meta)
+            results, folder = runner.run_study(template, cases, mapdl_factory=mapdl_factory, out_root=out_root,
+                                               on_update=on_update, meta=meta)
+            with self._lock:
+                self._last = {"template": template, "cases": cases, "results": results, "folder": folder,
+                              "meta": meta}
             final = DONE
         except StopRequested:
             with self._lock:
@@ -70,6 +77,55 @@ class Job:
         except Exception as exc:  # noqa: BLE001 — shown to the user, never crashes the server
             self.error, final = f"Beklenmeyen hata: {type(exc).__name__}: {exc}", FAILED
         with self._lock:
+            self.state = final
+
+    def refine(self, mapdl_factory) -> None:
+        """One more mesh for the last study's cases that offer it (runner.refine_study), in the background."""
+        with self._lock:
+            if self.busy:
+                raise RuntimeError(BUSY_MSG)
+            last = self._last
+            n = sum(r.can_refine for r in last["results"]) if last else 0
+            if n == 0:
+                raise RuntimeError(NOTHING_MSG)
+            self._stop.clear()
+            self.state, self.mode, self.n, self.i, self.error = OPENING, "refine", n, 0, None
+            self._thread = threading.Thread(target=self._refine, args=(last, mapdl_factory), daemon=True)
+            self._thread.start()
+
+    def _refine(self, last, mapdl_factory):
+        def factory():
+            m = mapdl_factory()
+            if self._stop.is_set():  # stopped while ANSYS was opening: nothing changed yet
+                try:
+                    m.exit()
+                finally:
+                    raise StopRequested()
+            with self._lock:
+                self.state = SOLVING
+            return m
+
+        def on_update(results, folder):
+            with self._lock:
+                self.rows = [case_json(r) for r in results]
+                self.i += 1
+                more = self.i < self.n
+            if self._stop.is_set() and more:
+                raise StopRequested()
+
+        results = last["results"]
+        try:
+            runner.refine_study(last["template"], last["cases"], results, last["folder"], mapdl_factory=factory,
+                                meta=last["meta"], on_update=on_update)
+            final = DONE
+        except StopRequested:
+            final = STOPPED
+        except MapdlUnavailable as exc:
+            self.error, final = str(exc), FAILED
+        except Exception as exc:  # noqa: BLE001 — shown to the user, never crashes the server
+            self.error, final = f"Beklenmeyen hata: {type(exc).__name__}: {exc}", FAILED
+        with self._lock:
+            self.rows = [case_json(r) for r in results]  # every case, refined or kept on its previous mesh
             self.state = final
 
     def stop(self) -> None:
@@ -84,4 +140,4 @@ class Job:
         with self._lock:
             return {"state": self.state, "i": self.i, "n": self.n, "rows": list(self.rows),
                     "folder": self.folder, "error": self.error, "template": self.template,
-                    "stopping": self._stop.is_set() and self.busy, **self.extra}
+                    "stopping": self._stop.is_set() and self.busy, "mode": self.mode, **self.extra}

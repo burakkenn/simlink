@@ -471,3 +471,57 @@ def test_fake_tensile_gives_local_outputs(fake_client):
     s = _tensile_run(fake_client)
     out = s["rows"][0]["outputs"]
     assert out["seqv_max"] > out["uts_sim"] and 0 < out["epeq_max"] < 1
+
+
+# ---------------------------------------------------------------- refine (Ağı bir adım daha sıklaştır)
+
+def test_templates_list_local_outputs(fake_client):
+    t = {x["key"]: x for x in fake_client.get("/api/templates").json()}
+    assert t["plate"]["local_outputs"] == [] and t["plate"]["mesh_dim"] == 2
+    assert [k for k, _, _ in t["tensile"]["local_outputs"]] == ["seqv_max", "epeq_max"]
+    assert t["flat"]["mesh_dim"] == 3
+
+
+def test_refine_via_api_adds_a_mesh(fake_client):
+    s = _tensile_run(fake_client)
+    row = s["rows"][0]
+    assert "yerel değer oturmadı" in row["flags"] and row["can_refine"] and row["next_seconds"] is not None
+    assert row["unsettled"] == ["epeq_max"] and row["mesh"][-1]["local"]["epeq_max"] > 0
+    r = fake_client.post("/api/run/refine")
+    assert r.status_code == 200 and r.json()["mode"] == "refine" and r.json()["n"] == 1
+    s2 = wait_done(fake_client)
+    assert s2["state"] == "bitti" and s2["mode"] == "refine" and s2["error"] is None
+    assert s2["rows"][0]["mesh_level"] == row["mesh_level"] + 1 and len(s2["rows"][0]["mesh"]) == len(row["mesh"]) + 1
+    assert s2["test_curve"] == s["test_curve"]  # the run's extras stay
+
+
+def test_refine_nothing_to_do_is_400(fake_client):
+    fake_client.post("/api/run", json={"template": "plate", "base": PLATE_BASE, "sweep": {}})
+    wait_done(fake_client)
+    r = fake_client.post("/api/run/refine")
+    assert r.status_code == 400 and r.json()["error"]["message"] == "Sıklaştırılacak bir durum yok."
+
+
+def test_refine_before_any_run_is_400(fake_client):
+    assert fake_client.post("/api/run/refine").status_code == 400
+
+
+def test_refine_while_calibrating_is_409(fake_client, monkeypatch):
+    _tensile_run(fake_client)
+    monkeypatch.setenv("SIMLINK_FAKE_DELAY", "0.05")
+    assert fake_client.post("/api/calibrate").status_code == 200
+    r = fake_client.post("/api/run/refine")
+    assert r.status_code == 409 and r.json()["error"]["message"] == "Zaten bir çözüm sürüyor."
+    fake_client.post("/api/calibrate/stop")
+    from test_calib_api import calib_done
+    calib_done(fake_client)
+
+
+def test_refine_stop_via_api(fake_client, monkeypatch):
+    row = _tensile_run(fake_client)["rows"][0]
+    monkeypatch.setenv("SIMLINK_FAKE_DELAY", "0.2")
+    assert fake_client.post("/api/run/refine").status_code == 200
+    fake_client.post("/api/run/stop")
+    s = wait_done(fake_client)
+    assert s["state"] == "durduruldu" and s["rows"][0]["status"] == "tamam"
+    assert s["rows"][0]["mesh_level"] == row["mesh_level"] and s["rows"][0]["outputs"]["F_max"] == row["outputs"]["F_max"]
