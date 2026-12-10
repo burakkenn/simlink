@@ -280,24 +280,33 @@ class TensileTemplate:
         return self._finish(out, reached, failed)
 
     def _local_at_peak(self, m, curve) -> dict:
-        """Largest von Mises stress and equivalent plastic strain over the model at the force peak."""
+        """Largest von Mises stress and equivalent plastic strain over the model at the force peak.
+
+        Each value is read on its own: one that fails (say, no plastic strain) never costs the other,
+        and a missing local value never costs the results."""
         try:
             k = int(np.argmax(np.asarray(curve, float)[:, 1]))
-            nset = self._sets[k] if 0 <= k < len(self._sets) else None
-            if nset is None:
-                nset = picture_set_for(self._sets, k + 1)
+            nset = self._sets[k] if 0 <= k < len(self._sets) else picture_set_for(self._sets, k + 1)
             m.post1()
             m.set(nset=nset)
             m.allsel()
-            m.nsort("S", "EQV")
-            seqv = float(m.get_value("SORT", 0, "MAX"))
-            m.nsort("EPPL", "EQV")
-            epeq = float(m.get_value("SORT", 0, "MAX"))
-            m.nusort()
-            m.finish()
-            return {"seqv_max": seqv, "epeq_max": epeq}
-        except Exception:  # noqa: BLE001 — a missing local value must never cost the results
+        except Exception:  # noqa: BLE001
             return {}
+        out = {}
+        try:
+            for key, item in (("seqv_max", "S"), ("epeq_max", "EPPL")):
+                try:
+                    m.nsort(item, "EQV")
+                    out[key] = float(m.get_value("SORT", 0, "MAX"))
+                except Exception:  # noqa: BLE001
+                    pass
+        finally:
+            for tidy in (m.nusort, m.finish):
+                try:
+                    tidy()
+                except Exception:  # noqa: BLE001
+                    pass
+        return out
 
     def _finish(self, out, reached, failed):
         """The case result, or ConvergenceError carrying the partial curve."""

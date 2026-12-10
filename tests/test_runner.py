@@ -382,7 +382,7 @@ def test_mesh_history_saved_to_disk(tmp_path):
 
 # ---------------------------------------------------------------- local values + refine
 
-from simlink.runner import MAX_REFINE_LEVEL, REFINE_STOPPED_MSG, refine_study  # noqa: E402
+from simlink.runner import MAX_REFINE_LEVEL, REFINE_DIED_MSG, REFINE_STOPPED_MSG, refine_study  # noqa: E402
 
 
 class Local(FakeTemplate):
@@ -477,7 +477,7 @@ def test_refine_ansys_death_keeps_previous_results(tmp_path):
     t.die_at_level = 2
     res = refine_study(t, [{"x": 1.0}, {"x": 2.0}], res, folder, mapdl_factory=lambda: m)
     assert [r.status for r in res] == ["tamam", "tamam"] and [r.mesh_level for r in res] == [1, 1]
-    assert all(r.message == REFINE_STOPPED_MSG for r in res) and m.exited
+    assert all(r.message == REFINE_DIED_MSG for r in res) and m.exited  # says ANSYS closed, not just 'stopped'
 
 
 def test_main_unsettled_again_keeps_button(tmp_path):
@@ -515,3 +515,26 @@ def test_successful_refine_clears_old_stop_message(tmp_path):
     res = refine_study(t, cases, res, folder, mapdl_factory=lambda: m)
     assert res[1].mesh_level == 2 and res[1].message == ""
     assert _results_csv(folder)[1]["mesaj"] == ""
+
+
+class LocalPics(Local):
+    """Pictures work on the first meshes and fail from level 2 on."""
+    def save_pictures(self, mapdl, p, folder, index):
+        if self.calls[-1][1] >= 2:
+            raise RuntimeError("çizilemedi")
+        name = f"case_{index:03d}_vonmises.png"
+        (folder / name).write_bytes(b"png")
+        return {"vonmises": name}
+
+
+def test_refine_without_new_pictures_drops_the_old_ones(tmp_path):
+    t = LocalPics({1.0: ([100, 101, 101.1], [0.10, 0.11, 0.111])})
+    res, folder, m = _run(t, [1.0], tmp_path)
+    assert res[0].pictures == {"vonmises": "case_001_vonmises.png"}
+    res = refine_study(t, [{"x": 1.0}], res, folder, mapdl_factory=lambda: m)
+    assert res[0].mesh_level == 2 and res[0].pictures == {} and not res[0].pictures_ok
+
+
+def test_template_without_local_values_is_never_refinable(tmp_path):
+    res, _, _ = _run(Scripted([10.0, 9.0, 8.0, 7.0]), [1.0], tmp_path)  # plate-like: "ağ yetersiz" at level 3
+    assert "ağ yetersiz" in res[0].flags and res[0].unsettled == ["y"] and not res[0].can_refine

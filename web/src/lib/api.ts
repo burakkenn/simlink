@@ -68,6 +68,8 @@ export interface CaseRow {
   /** "Ağı bir adım daha sıklaştır" may solve one more mesh for this case */
   can_refine?: boolean;
   refine_failed?: boolean;
+  /** the finest mesh the button can reach is solved */
+  at_limit?: boolean;
 }
 export interface MeshStep {
   level: number; n_elem: number | null; value: number | null;

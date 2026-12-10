@@ -110,7 +110,7 @@
   {#if row}
     {#if flags.includes('ağ yakınsamadı')}
       <p class="msg warn">{pick + 2}. ağ çözülemedi; sonuçlar ve resimler {pick + 1}. ağdan.{#if flags.includes('ağ yetersiz') && change(last) != null} Son fark %{fmt(change(last))}, sınırın (%2) üstünde: sonuç ağa bağlı olabilir.{/if}</p>
-    {:else if flags.includes('ağ yetersiz')}
+    {:else if flags.includes('ağ yetersiz') && !note}
       <p class="msg warn">{pick + 1} ağda da sonuç %2'den fazla değişti; sonuç ağa bağlı olabilir. Sonuçlar en sık ağdan.</p>
     {/if}
     {#if row.refine_failed}
@@ -124,7 +124,7 @@
         <span class="hint">{pick + 2}. ağ{row.next_seconds != null ? ` · tahmini ${timeRange(row.next_seconds)}` : ''}</span>
       </div>
       {#if nRefine > 1}<p class="hint">{nRefine} durum sıklaştırılacak</p>{/if}
-    {:else if locals.length && note && !row.refine_failed && (row.mesh_level ?? 0) >= 5}
+    {:else if locals.length && note && !row.refine_failed && row.at_limit}
       <p class="hint">En ince ağa ({pick + 1}. ağ) ulaşıldı.</p>
     {/if}
     {#if settledAll && mesh.length > 1}

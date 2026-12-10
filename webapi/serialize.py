@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 
 from simlink.materials import Material
-from simlink.runner import CaseResult
+from simlink.runner import MAX_REFINE_LEVEL, CaseResult
 
 
 def _clean(v):
@@ -27,7 +27,8 @@ def case_json(r: CaseResult) -> dict:
             "pictures": dict(r.pictures), "mesh": _clean([dict(h) for h in r.mesh]) if r.mesh else [],
             "mesh_level": r.mesh_level, "unsettled": list(r.unsettled),
             "richardson": {k: _clean(v) for k, v in r.richardson.items()}, "next_seconds": _clean(r.next_seconds),
-            "can_refine": r.can_refine, "refine_failed": r.refine_failed}
+            "can_refine": r.can_refine, "refine_failed": r.refine_failed,
+            "at_limit": r.mesh_level is not None and r.mesh_level >= MAX_REFINE_LEVEL}
 
 
 def material_json(m: Material) -> dict:

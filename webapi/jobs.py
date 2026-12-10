@@ -97,10 +97,8 @@ class Job:
         def factory():
             m = mapdl_factory()
             if self._stop.is_set():  # stopped while ANSYS was opening: nothing changed yet
-                try:
-                    m.exit()
-                finally:
-                    raise StopRequested()
+                runner._close(m)
+                raise StopRequested()
             with self._lock:
                 self.state = SOLVING
             return m
@@ -124,6 +122,9 @@ class Job:
             self.error, final = str(exc), FAILED
         except Exception as exc:  # noqa: BLE001 — shown to the user, never crashes the server
             self.error, final = f"Beklenmeyen hata: {type(exc).__name__}: {exc}", FAILED
+        if final == DONE and any(r.message == runner.REFINE_DIED_MSG for r in results):
+            self.error = "ANSYS kapandı; sıklaştırılamayan durumlar önceki ağdaki sonuçlarıyla kaldı."
+            final = FAILED
         with self._lock:
             self.rows = [case_json(r) for r in results]  # every case, refined or kept on its previous mesh
             self.state = final

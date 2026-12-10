@@ -19,6 +19,7 @@ MAX_LEVEL = 3  # four meshes; each halves the element size
 MAX_REFINE_LEVEL = 5  # "Ağı bir adım daha sıklaştır" goes up to six meshes
 LOCAL_FLAG = "yerel değer oturmadı"
 REFINE_STOPPED_MSG = "Ağ sıklaştırma yarıda kesildi; bu durum önceki ağda kaldı."
+REFINE_DIED_MSG = "Ağ sıklaştırma yarıda kesildi: ANSYS kapandı; bu durum önceki ağda kaldı."
 DIED_MSG = "ANSYS beklenmedik şekilde kapandı"
 STOPPED_MSG = "Çalışma yarıda kesildi; bu durum çözülmedi."
 
@@ -109,7 +110,7 @@ def _settle(template, res: CaseResult) -> None:
         for k in keys:
             res.richardson[k] = meshstats.richardson([m["local"].get(k) for m in ok], n, dim)
     res.next_seconds = meshstats.next_seconds(ok)
-    res.can_refine = (res.status == "tamam" and not res.refine_failed and "ağ yakınsamadı" not in res.flags
+    res.can_refine = (bool(keys) and res.status == "tamam" and not res.refine_failed and "ağ yakınsamadı" not in res.flags
                       and res.mesh_level is not None and res.mesh_level < MAX_REFINE_LEVEL and bool(res.unsettled))
 
 
@@ -180,7 +181,9 @@ def _refine_case(template, mapdl, p: dict, res: CaseResult, folder: Path, index:
         res.flags.append("ağ yetersiz")
     res.pictures_ok = True
     _judge_reference(template, p, res)
-    res.pictures = _pictures(template, mapdl, p, folder, index) or res.pictures
+    res.pictures = _pictures(template, mapdl, p, folder, index)  # the old mesh's pictures would mislead
+    if not res.pictures and getattr(template, "save_pictures", None) is not None:
+        res.pictures_ok = False
     _settle(template, res)
 
 
@@ -319,9 +322,9 @@ def refine_study(template, cases: list[dict], results: list[CaseResult], folder:
     folder = Path(folder)
     mapdl = mapdl_factory()
 
-    def halt():
+    def halt(msg=REFINE_STOPPED_MSG):
         for j in pending:
-            results[j].message = REFINE_STOPPED_MSG
+            results[j].message = msg
         _write(folder, template, cases, results, meta)
 
     try:
@@ -331,7 +334,7 @@ def refine_study(template, cases: list[dict], results: list[CaseResult], folder:
                 _refine_case(template, mapdl, cases[i], results[i], folder, i + 1)
             except Exception as exc:  # noqa: BLE001
                 if _died(exc):
-                    halt()
+                    halt(REFINE_DIED_MSG)
                     pending = []
                     break
                 results[i].message = f"Ağ sıklaştırma hatası: {type(exc).__name__}: {exc}"

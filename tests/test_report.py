@@ -243,3 +243,12 @@ def test_report_old_folder_without_locals(fake_client):
     mh[["durum", "ag", "eleman_sayisi", "deger"]].to_csv(folder / "ag_gecmisi.csv", index=False, encoding="utf-8-sig")
     rep = rp.build(folder)
     assert not any("en büyük plastik gerinim" in t.header for t in rep.blocks if isinstance(t, rp.Table))
+
+
+def test_report_marks_a_failed_mesh(fake_client):
+    folder = Path(_tensile_run(fake_client)["folder"])
+    mh = pd.read_csv(folder / "ag_gecmisi.csv", encoding="utf-8-sig")
+    extra = {c: None for c in mh.columns} | {"durum": 1, "ag": int(mh["ag"].max()) + 1}
+    pd.concat([mh, pd.DataFrame([extra])]).to_csv(folder / "ag_gecmisi.csv", index=False, encoding="utf-8-sig")
+    steps = next(t for t in rp.build(folder).blocks if isinstance(t, rp.Table) and "en büyük plastik gerinim" in t.header)
+    assert steps.rows[-1][0].endswith("çözülemedi")

@@ -542,3 +542,53 @@ def test_case_json_cleans_nan_inside_mesh_rows():
     j = case_json(r)
     json.dumps(j, allow_nan=False)
     assert j["mesh"][0]["local"]["epeq_max"] is None and j["mesh"][0]["value"] is None
+
+
+def test_case_json_says_when_the_finest_mesh_is_reached():
+    from simlink.runner import MAX_REFINE_LEVEL, CaseResult
+    from webapi.serialize import case_json
+    assert case_json(CaseResult({}, "tamam", mesh_level=MAX_REFINE_LEVEL))["at_limit"] is True
+    assert case_json(CaseResult({}, "tamam", mesh_level=2))["at_limit"] is False
+
+
+def _refine_job(monkeypatch, refine):
+    from simlink.runner import CaseResult
+    from webapi import jobs
+    job = jobs.Job()
+    r = CaseResult({}, "tamam", mesh_level=1)
+    r.can_refine = True
+    job._last = {"template": None, "cases": [{}], "results": [r], "folder": "x", "meta": None}
+    job.state, job.mode, job.rows, job.folder, job.template = jobs.DONE, "solve", [], "x", "tensile"
+    monkeypatch.setattr(jobs.runner, "refine_study", refine)
+    return job, r
+
+
+def test_refine_job_reports_ansys_death(monkeypatch):
+    from simlink.runner import REFINE_DIED_MSG
+
+    def died(template, cases, results, folder, mapdl_factory, meta, on_update):
+        results[0].message = REFINE_DIED_MSG
+        return results
+    job, _ = _refine_job(monkeypatch, died)
+    job.refine(lambda: None)
+    job._thread.join(5)
+    s = job.status()
+    assert s["state"] == "hata" and "ANSYS kapandı" in s["error"] and s["rows"][0]["status"] == "tamam"
+
+
+def test_refine_stop_while_opening_closes_ansys_cleanly(monkeypatch):
+    from webapi import jobs
+    closed = []
+    monkeypatch.setattr(jobs.runner, "_close", lambda m: closed.append(m))
+
+    def refine(template, cases, results, folder, mapdl_factory, meta, on_update):
+        mapdl_factory()
+    job, _ = _refine_job(monkeypatch, refine)
+    m = object()
+
+    def factory():
+        job._stop.set()
+        return m
+    job.refine(factory)
+    job._thread.join(5)
+    assert closed == [m] and job.status()["state"] == "durduruldu"

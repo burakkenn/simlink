@@ -136,7 +136,8 @@ def _mesh_steps(tpl, mh: pd.DataFrame) -> list:
         cols = ["deger"] + [k for k, _ in locals_]
         rows = []
         for i, r in g.iterrows():
-            row = [f"{int(r['ag'])}. ağ", _value(r["eleman_sayisi"])]
+            failed = pd.isna(r["eleman_sayisi"]) and pd.isna(r["deger"])
+            row = [f"{int(r['ag'])}. ağ" + (" — çözülemedi" if failed else ""), _value(r["eleman_sayisi"])]
             for c in cols:
                 prev = None if i == 0 else g.loc[i - 1, c]
                 ch = None if prev is None or pd.isna(prev) or pd.isna(r[c]) else change_pct(float(prev), float(r[c]))
