@@ -500,3 +500,18 @@ def test_limit_level_has_no_button(tmp_path):
     n_calls = len(t.calls)
     refine_study(t, [{"x": 1.0}], res, folder, mapdl_factory=lambda: m)
     assert len(t.calls) == n_calls  # nothing to refine: ANSYS not asked
+
+
+def test_successful_refine_clears_old_stop_message(tmp_path):
+    t = Local({1.0: ([100, 101, 101.1], [0.10, 0.11, 0.111]), 2.0: ([100, 101, 101.1], [0.10, 0.11, 0.111])})
+    cases = [{"x": 1.0}, {"x": 2.0}]
+    res, folder, m = _run(t, [1.0, 2.0], tmp_path)
+
+    def stop(results, folder):
+        raise Stop()
+    with pytest.raises(Stop):
+        refine_study(t, cases, res, folder, mapdl_factory=lambda: m, on_update=stop)
+    assert res[1].message == REFINE_STOPPED_MSG
+    res = refine_study(t, cases, res, folder, mapdl_factory=lambda: m)
+    assert res[1].mesh_level == 2 and res[1].message == ""
+    assert _results_csv(folder)[1]["mesaj"] == ""

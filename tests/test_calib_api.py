@@ -175,3 +175,14 @@ def test_calibrate_after_flat_run_uses_flat_area(fake_client):
     f_max = max(f for _, f in c["test_fd"])  # kN
     assert f_max == pytest.approx(uts * p["W"] * p["t"] / 1000, rel=1e-6)  # W·t, not πD²/4
     assert c["template"] == "flat"  # the card picks its note from the solve's own shape
+
+
+def test_calibrate_after_a_stopped_refine(fake_client, monkeypatch):
+    _solved(fake_client)
+    monkeypatch.setenv("SIMLINK_FAKE_DELAY", "0.2")
+    assert fake_client.post("/api/run/refine").status_code == 200
+    fake_client.post("/api/run/stop")
+    assert wait_done(fake_client)["state"] == "durduruldu"
+    monkeypatch.setenv("SIMLINK_FAKE_DELAY", "0")
+    assert fake_client.post("/api/calibrate").status_code == 200  # the run's results are still good
+    calib_done(fake_client)

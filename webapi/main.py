@@ -354,7 +354,8 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         path = Path(folder) / name if ok else None
         if path is None or not path.is_file():
             raise ApiError("Bu görüntü yok.", "run", 404)
-        return FileResponse(path, media_type="image/png")
+        # a refine rewrites the same file name: never let the browser keep the old mesh's picture
+        return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-store"})
 
     @app.post("/api/calibrate")
     def calibrate_start():
@@ -366,7 +367,9 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         js = app.state.job.status()
         if app.state.job.busy or app.state.calib.busy:
             raise ApiError(jobs.BUSY_MSG, "calibrate", 409)
-        if js["template"] not in TENSILE_KEYS or js["state"] != jobs.DONE or not js["rows"] or not js["folder"]:
+        # a stopped or failed refine leaves the run's results as they were: still a good start
+        finished = js["state"] == jobs.DONE or (js.get("mode") == "refine" and js["state"] in (jobs.STOPPED, jobs.FAILED))
+        if js["template"] not in TENSILE_KEYS or not finished or not js["rows"] or not js["folder"]:
             raise ApiError("Önce Çekme numunesini Çöz; ölçüler ve ağ oradan alınır.", "calibrate")
         row = js["rows"][0]
         if row["status"] != "tamam" or js.get("test_curve") != material_json(m)["test_curve"]:

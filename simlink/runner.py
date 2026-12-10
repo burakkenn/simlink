@@ -170,6 +170,7 @@ def _refine_case(template, mapdl, p: dict, res: CaseResult, folder: Path, index:
         _settle(template, res)
         return
     before = res.outputs.get(template.main_output)
+    res.message = ""  # an earlier "yarıda kesildi" no longer holds: the results are from the new mesh
     res.mesh.append(_record(template, out, level, seconds))
     res.outputs, res.mesh_level = out, level
     res.mesh_change_pct = None if before in (None, 0) or out.get(template.main_output) is None \

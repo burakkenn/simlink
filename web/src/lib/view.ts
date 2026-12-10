@@ -61,8 +61,9 @@ export const PICTURE_LABELS: Record<string, string> = {
 };
 
 /** The run folder rides along so the browser never shows the previous run's image. */
-export function pictureUrl(folder: string, name: string): string {
-  return `/api/run/picture/${name}?run=${encodeURIComponent(folder)}`;
+export function pictureUrl(folder: string, name: string, version?: number | null): string {
+  const v = version == null ? '' : `&v=${version}`; // a refine rewrites the same file: new mesh, new URL
+  return `/api/run/picture/${name}?run=${encodeURIComponent(folder)}${v}`;
 }
 
 /** "Durum 2 — d=15": only the parameters that differ between the rows. */

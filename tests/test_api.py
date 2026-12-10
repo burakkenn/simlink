@@ -525,3 +525,20 @@ def test_refine_stop_via_api(fake_client, monkeypatch):
     s = wait_done(fake_client)
     assert s["state"] == "durduruldu" and s["rows"][0]["status"] == "tamam"
     assert s["rows"][0]["mesh_level"] == row["mesh_level"] and s["rows"][0]["outputs"]["F_max"] == row["outputs"]["F_max"]
+
+
+def test_pictures_are_not_cached(fake_client):
+    s = _tensile_run(fake_client)
+    name = s["rows"][0]["pictures"]["vonmises"]
+    assert fake_client.get(f"/api/run/picture/{name}").headers.get("cache-control") == "no-store"
+
+
+def test_case_json_cleans_nan_inside_mesh_rows():
+    import json
+    from simlink.runner import CaseResult
+    from webapi.serialize import case_json
+    r = CaseResult({}, "tamam", mesh=[{"level": 0, "n_elem": 10, "value": float("nan"),
+                                       "local": {"epeq_max": float("nan")}, "seconds": 1.0}])
+    j = case_json(r)
+    json.dumps(j, allow_nan=False)
+    assert j["mesh"][0]["local"]["epeq_max"] is None and j["mesh"][0]["value"] is None

@@ -45,3 +45,8 @@ def test_next_seconds():
 
 def test_richardson_none_when_change_grows():
     assert richardson([10, 10.1, 10.5], [100, 400, 1600], 2) is None
+
+
+def test_richardson_uneven_ratios_never_raise():
+    # r21 far bigger than r32: the fixed-point iteration diverges; must give None, not OverflowError
+    assert richardson([100, 110, 111], [100, 1600, 2600], 2) is None

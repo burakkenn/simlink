@@ -36,6 +36,8 @@ const row = (params: Record<string, number>, pictures?: Record<string, string>) 
 describe('pictures', () => {
   it('url names the run so a new run never shows an old image', () => {
     expect(pictureUrl('C:/runs/a b', 'case_001_vonmises.png')).toBe('/api/run/picture/case_001_vonmises.png?run=C%3A%2Fruns%2Fa%20b');
+    // a refine rewrites the same file name: the mesh level makes the browser fetch it again
+    expect(pictureUrl('C:/r', 'case_001_vonmises.png', 3)).toBe('/api/run/picture/case_001_vonmises.png?run=C%3A%2Fr&v=3');
   });
   it('case label lists only the parameters that change', () => {
     const rows = [row({ d: 5, W: 50 }), row({ d: 15, W: 50 })];

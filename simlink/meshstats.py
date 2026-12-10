@@ -34,17 +34,20 @@ def richardson(values: list, n_elem: list, dim: int) -> float | None:
     if ratio <= 1:
         return None  # the change grows: not converging, nothing to extrapolate to
     # Celik's "fine" pair is our (f2, f3): order p from r32, corrected for the uneven r21
-    p = math.log(ratio) / math.log(r32)
-    for _ in range(50):
-        q = math.log((r32 ** p - 1) / (r21 ** p - 1))
-        new = abs(math.log(ratio) + q) / math.log(r32)
-        if abs(new - p) < 1e-12:
+    try:  # very uneven ratios make the iteration run away: no estimate, never an error
+        p = math.log(ratio) / math.log(r32)
+        for _ in range(50):
+            q = math.log((r32 ** p - 1) / (r21 ** p - 1))
+            new = abs(math.log(ratio) + q) / math.log(r32)
+            if abs(new - p) < 1e-12:
+                p = new
+                break
             p = new
-            break
-        p = new
-    if not math.isfinite(p) or p <= 0:
+        if not math.isfinite(p) or p <= 0 or p > 20:
+            return None
+        return f3 + (f3 - f2) / (r32 ** p - 1)
+    except (ArithmeticError, ValueError):
         return None
-    return f3 + (f3 - f2) / (r32 ** p - 1)
 
 
 def next_seconds(mesh: list) -> float | None:
