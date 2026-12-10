@@ -12,7 +12,7 @@
   const mine = $derived(!!job && job.template === app.templateKey);
   const otherBusy = $derived(app.busy && !mine);
   const needMaterial = $derived(app.templateKey !== 'plate' && !app.material);
-  const n = $derived(app.templateKey === 'plate' ? app.count?.n ?? 1 : 1);
+  const n = $derived(app.count?.n ?? 1);
   const pct = $derived(job && job.n ? Math.round((job.i / job.n) * 100) : 0);
   const nOk = $derived(rows.filter((r) => r.status === 'tamam').length);
   const nWarn = $derived(rows.filter((r) => r.flags.length > 0).length);

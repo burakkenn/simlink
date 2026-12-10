@@ -220,3 +220,30 @@ describe('hasSavedResults', () => {
     expect(hasSavedResults(null, [row])).toBe(false);
   });
 });
+
+describe('tensile sweep', () => {
+  const r = (params: Record<string, number>, outputs: Record<string, unknown> = {}) =>
+    ({ params, status: 'tamam', outputs, flags: [], reference: null, ref_error_pct: null, mesh_change_pct: null, message: '' }) as any;
+
+  it('sweepTime: a rough total from the per-case time of the template', async () => {
+    const { sweepTime } = await import('./view');
+    expect(sweepTime('notched', 4)).toBe('tahmini süre 4–8 dk');
+    expect(sweepTime('tensile', 1)).toBe('tahmini süre 1–2 dk');
+    expect(sweepTime('flat', 6)).toBe('tahmini süre 1–2 sa');
+    expect(sweepTime('plate', 9)).toBe('');
+  });
+
+  it('sweptKeys: the parameters that change between the cases', async () => {
+    const { sweptKeys } = await import('./view');
+    expect(sweptKeys([r({ D: 12.7, d: 5.5, r: 3 }), r({ D: 12.7, d: 6, r: 3 })])).toEqual(['d']);
+    expect(sweptKeys([r({ d: 5 })])).toEqual([]);
+  });
+
+  it('testRow: the case compared to the tests, with its label in a sweep', async () => {
+    const { testRow } = await import('./view');
+    const rows = [r({ d: 5.5 }), r({ d: 6.35 }, { peak_diff_pct: 0.3 }), r({ d: 7 })];
+    expect(testRow(rows, 'peak_diff_pct')).toEqual({ row: rows[1], prefix: 'Durum 2 (testle aynı ölçü): ' });
+    expect(testRow([rows[1]], 'peak_diff_pct')).toEqual({ row: rows[1], prefix: '' });
+    expect(testRow([rows[0], rows[2]], 'peak_diff_pct')).toBeNull();
+  });
+});

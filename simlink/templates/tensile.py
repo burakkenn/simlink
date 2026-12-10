@@ -83,6 +83,7 @@ class TensileTemplate:
     ]
     main_output = "F_max"
     reference_output = "F_elastic"
+    test_outputs = ("max_diff_pct", "uts_diff_pct")  # from the material's test curve: only at the test's size
     tolerance = 0.02
     # watched on every mesh next to F_max: (key, label, unit), read at the force peak
     local_outputs = [("seqv_max", "en yüksek gerilme", "MPa"), ("epeq_max", "en büyük plastik gerinim", "")]

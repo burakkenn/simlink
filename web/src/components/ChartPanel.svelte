@@ -4,19 +4,29 @@
   import type { CaseRow } from '../lib/api';
   import { app } from '../lib/store.svelte';
   import { chartColors, baseLayout, axis, MONO } from '../charts/theme';
-  import { heywood, isTensile, solved } from '../lib/view';
+  import { caseLabel, heywood, isTensile, solved, sweptKeys, testRow } from '../lib/view';
   import { fmt } from '../lib/format';
 
   let { rows }: { rows: CaseRow[] } = $props();
   let plot: HTMLDivElement;
+  let plot2: HTMLDivElement | undefined = $state();
   let themeTick = $state(0);
   const CONFIG = { displayModeBar: false, responsive: true, displaylogo: false };
 
   const ok = $derived(solved(rows));
   const plate = $derived(app.templateKey === 'plate');
   const notched = $derived(app.templateKey === 'notched');
-  const cmp = $derived(isTensile(app.templateKey) && ok[0] && ok[0].outputs.max_diff_pct != null ? ok[0].outputs : null);
-  const peak = $derived(notched && ok[0] && ok[0].outputs.peak_diff_pct != null ? ok[0].outputs : null);
+  const cmpHit = $derived(isTensile(app.templateKey) ? testRow(rows, 'max_diff_pct') : null);
+  const peakHit = $derived(notched ? testRow(rows, 'peak_diff_pct') : null);
+  const cmp = $derived(cmpHit?.row.outputs ?? null);
+  const peak = $derived(peakHit?.row.outputs ?? null);
+  const swept = $derived(plate ? [] : sweptKeys(rows));
+  /** a sweep compared no case to the tests: their size was not in the range */
+  const noTestSize = $derived(swept.length > 0 && !cmp && !peak && (notched ? (app.job?.test_curves ?? []).length > 0 : !!app.job?.test_curve));
+  const PALETTE = ['#11a08a', '#2f6fd0', '#8e5bd0', '#d08a2f', '#c0392b', '#5a6b7d'];
+  const labelOf = (k: string) => app.template?.params.find((p) => p.name === k)?.label ?? k;
+  const name = (r: CaseRow) => (rows.length > 1 ? `ANSYS ${caseLabel(rows, rows.indexOf(r)).replace(/^Durum \d+ — /, '')}` : 'ANSYS (SimLink)');
+  const color = (i: number, c: { s1: string }) => (rows.length > 1 ? PALETTE[i % PALETTE.length] : c.s1);
 
   onMount(() => {
     const mo = new MutationObserver(() => themeTick++);
@@ -46,33 +56,62 @@
       tests.forEach((t, i) => data.push({ x: t.points.map((p) => p[0]), y: t.points.map((p) => p[1] / 1000), mode: 'lines',
         name: t.name.replace(/\.[^.]+$/, ''), line: { color: colors[i] ?? c.muted, dash: 'dash', width: 1.8 },
         hovertemplate: 'ΔL %{x:.3f} mm<br>F %{y:.2f} kN<extra></extra>' }));
-      const e = ok[0].outputs.curve as [number, number][];
-      data.push({ x: e.map((p) => p[0]), y: e.map((p) => p[1] / 1000), mode: 'lines', name: 'ANSYS (SimLink)',
-        line: { color: c.s1, width: 3 }, hovertemplate: 'ΔL %{x:.3f} mm<br>F %{y:.2f} kN<extra></extra>' });
+      ok.forEach((r, i) => {
+        const e = r.outputs.curve as [number, number][];
+        data.push({ x: e.map((p) => p[0]), y: e.map((p) => p[1] / 1000), mode: 'lines', name: name(r),
+          line: { color: color(i, c), width: rows.length > 1 ? 2.4 : 3 }, hovertemplate: 'ΔL %{x:.3f} mm<br>F %{y:.2f} kN<extra></extra>' });
+      });
       xt = 'Uzama (ölçüm boyu) [mm]'; yt = 'Kuvvet [kN]';
     } else if (ok[0]) {
-      const e = ok[0].outputs.eng_curve as [number, number][];
       const tc = app.job?.test_curve;
       if (tc) data.push({ x: tc.map((p) => p[0]), y: tc.map((p) => p[1]), mode: 'lines', name: 'Test', line: ref, hoverinfo: 'skip' });
-      data.push({ x: e.map((p) => p[0]), y: e.map((p) => p[1]), mode: 'lines', name: 'ANSYS (SimLink)',
-        line: { color: c.s1, width: 2.2 }, hovertemplate: 'ε %{x:.4f}<br>σ %{y:.1f} MPa<extra></extra>' });
+      ok.forEach((r, i) => {
+        const e = r.outputs.eng_curve as [number, number][];
+        data.push({ x: e.map((p) => p[0]), y: e.map((p) => p[1]), mode: 'lines', name: name(r),
+          line: { color: color(i, c), width: 2.2 }, hovertemplate: 'ε %{x:.4f}<br>σ %{y:.1f} MPa<extra></extra>' });
+      });
       xt = 'Mühendislik gerinimi [-]'; yt = 'Mühendislik gerilmesi [MPa]';
     }
     const layout = { ...baseLayout(c), height: 400, xaxis: axis(c, xt, false), yaxis: axis(c, yt, true),
       hoverlabel: { font: { family: MONO } } };
     void Plotly.react(plot, data, layout, CONFIG);
+    if (plot2 && swept.length) {
+      // peak force against the first swept size; a second swept size draws one line per value
+      const [k1, k2] = swept;
+      const groups = new Map<string, CaseRow[]>();
+      for (const r of ok) {
+        const g = k2 ? `${k2}=${fmt(r.params[k2])}` : 'tepe kuvveti';
+        groups.set(g, [...(groups.get(g) ?? []), r]);
+      }
+      const lines = [...groups.entries()].map(([g, rs], i) => {
+        const s = [...rs].sort((a, b) => a.params[k1] - b.params[k1]);
+        return { x: s.map((r) => r.params[k1]), y: s.map((r) => (r.outputs.F_max as number) / 1000), mode: 'markers+lines',
+          name: g, line: { color: k2 ? PALETTE[i % PALETTE.length] : c.s1, width: 2.2 },
+          marker: { size: 9, color: k2 ? PALETTE[i % PALETTE.length] : c.s1, line: { width: 2, color: c.card } },
+          hovertemplate: `${k1} %{x}<br>F_max %{y:.2f} kN<extra></extra>` };
+      });
+      void Plotly.react(plot2, lines, { ...baseLayout(c), height: 280, showlegend: !!k2,
+        xaxis: axis(c, labelOf(k1), false), yaxis: axis(c, 'Tepe kuvveti [kN]', true), hoverlabel: { font: { family: MONO } } }, CONFIG);
+    }
   });
 </script>
 
 <section class="card">
   <h2>{plate ? 'Kt_net – d/W' : notched ? 'Kuvvet–uzama' : 'Gerilme–gerinim (mühendislik)'}</h2>
   <div class="plot" bind:this={plot}></div>
+  {#if swept.length}
+    <h2 class="sub">Tepe kuvveti – {labelOf(swept[0])}</h2>
+    <div class="plot2" bind:this={plot2}></div>
+  {/if}
+  {#if noTestSize}
+    <p class="cmp">Taranan ölçülerin hiçbiri testin ölçüsüyle aynı değil; testle karşılaştırma yapılmadı.</p>
+  {/if}
   {#if peak}
-    <p class="cmp">ANSYS tepe kuvveti <b class="mono">{fmt(peak.F_max / 1000)}</b> kN, test ortalamasından
+    <p class="cmp">{peakHit?.prefix}ANSYS tepe kuvveti <b class="mono">{fmt(peak.F_max / 1000)}</b> kN, test ortalamasından
       <b class="mono">%{fmt(peak.peak_diff_pct)}</b> farklı (testler: <span class="mono">{fmt(peak.test_peak_min / 1000)}–{fmt(peak.test_peak_max / 1000)}</span> kN)</p>
   {/if}
   {#if cmp}
-    <p class="cmp">Test eğrisinden en büyük fark (UTS'ye kadar): <b class="mono">%{fmt(cmp.max_diff_pct)}</b>,
+    <p class="cmp">{cmpHit?.prefix}Test eğrisinden en büyük fark (UTS'ye kadar): <b class="mono">%{fmt(cmp.max_diff_pct)}</b>,
       UTS farkı: <b class="mono">%{fmt(cmp.uts_diff_pct)}</b></p>
   {/if}
 </section>
@@ -80,6 +119,8 @@
 <style>
   h2 { margin: 0; padding: 16px 18px 0; font-size: 15px; }
   .plot { padding: 0 8px; min-height: 400px; }
+  h2.sub { font-size: 14px; padding-top: 4px; }
+  .plot2 { padding: 0 8px; min-height: 280px; }
   .cmp { margin: 0; padding: 0 18px 16px; font-size: 13px; color: var(--muted); }
   .cmp b { color: var(--ink); }
 </style>

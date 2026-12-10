@@ -3,6 +3,7 @@
   import NumberBox from './NumberBox.svelte';
   import Icon from './Icon.svelte';
   import { app, MAX_SWEPT } from '../lib/store.svelte';
+  import { sweepTime } from '../lib/view';
 
   const t = $derived(app.template);
   const picked = $derived(Object.keys(app.sweep));
@@ -32,7 +33,11 @@
     {#if err}
       <p class="msg bad" role="alert">{err}</p>
     {:else if app.count}
-      <p class="msg">Toplam <b class="mono">{app.count.n}</b> durum çözülecek (her biri ağ kontrolü için iki kez).</p>
+      {#if app.templateKey === 'plate'}
+        <p class="msg">Toplam <b class="mono">{app.count.n}</b> durum çözülecek (her biri ağ kontrolü için iki kez).</p>
+      {:else}
+        <p class="msg">Toplam <b class="mono">{app.count.n}</b> durum çözülecek · <b>{sweepTime(app.templateKey, app.count.n)}</b></p>
+      {/if}
       {#if app.count.n_invalid > 0}
         <p class="msg warn"><Icon name="warn" size={16} />{app.count.n_invalid} durum geçersiz, çözülmeyecek: {app.count.first_reason}</p>
       {/if}

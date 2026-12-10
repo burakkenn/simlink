@@ -269,3 +269,24 @@ def test_report_after_a_refine_that_lost_ansys(fake_client, monkeypatch):
     assert s["state"] == "hata" and s["rows"] and s["folder"]
     r = fake_client.get("/api/run/report", params={"fmt": "docx"})
     assert r.status_code == 200 and r.content[:2] == b"PK"
+
+
+def test_report_for_a_notched_sweep(fake_client):
+    from test_api import _ap50_material, _compare
+    _ap50_material(fake_client)
+    _compare(fake_client)
+    base = {p["name"]: p["default"] for p in fake_client.get("/api/templates").json()[2]["params"]}
+    base["d"] = 6.35
+    fake_client.post("/api/run", json={"template": "notched", "base": base, "sweep": {"d": [5.35, 7.35, 3]}})
+    folder = Path(wait_done(fake_client)["folder"])
+    rep = rp.build(folder)
+    r = fake_client.get("/api/run/report", params={"fmt": "docx"})
+    assert r.status_code == 200 and len([b for b in rep.blocks if isinstance(b, rp.Table)]) >= 2
+    import json
+    inp = json.loads((folder / "inputs.json").read_text(encoding="utf-8"))
+    res = pd.read_csv(folder / "results.csv")
+    cases = [{k: row[k] for k in base} for _, row in res.iterrows()]
+    series, *_ = rp._main_series("notched", folder, inp, res, cases)
+    assert [s["name"] for s in series][-3:] == ["ANSYS d=5.35", "ANSYS d=6.35", "ANSYS d=7.35"]
+    paras = [b.text for b in rep.blocks if isinstance(b, rp.Para)]
+    assert any(t.startswith("Durum 2 (testle aynı ölçü): ANSYS tepe kuvveti") for t in paras)
