@@ -49,6 +49,7 @@ eğri UTS'ye kadar test eğrisiyle karşılaştırılır.
 
 
 class FlatTensileTemplate(TensileTemplate):
+    mesh_dim = 3
     key = "flat"
     title = "Yassı çekme numunesi"
     explanation_md = EXPLANATION

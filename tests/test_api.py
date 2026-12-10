@@ -465,3 +465,130 @@ def test_run_folder_keeps_test_curve(fake_client):
     inp = json.loads((Path(s["folder"]) / "inputs.json").read_text(encoding="utf-8"))
     assert [t["name"] for t in inp["test_curves"]] == ["AP50_r3.18_test1.csv", "AP50_r3.18_test2.csv"]
     assert len(inp["test_curves"][0]["points"]) > 10
+
+
+def test_fake_tensile_gives_local_outputs(fake_client):
+    s = _tensile_run(fake_client)
+    out = s["rows"][0]["outputs"]
+    assert out["seqv_max"] > out["uts_sim"] and 0 < out["epeq_max"] < 1
+
+
+# ---------------------------------------------------------------- refine (Ağı bir adım daha sıklaştır)
+
+def test_templates_list_local_outputs(fake_client):
+    t = {x["key"]: x for x in fake_client.get("/api/templates").json()}
+    assert t["plate"]["local_outputs"] == [] and t["plate"]["mesh_dim"] == 2
+    assert [k for k, _, _ in t["tensile"]["local_outputs"]] == ["seqv_max", "epeq_max"]
+    assert t["flat"]["mesh_dim"] == 3
+
+
+def test_refine_via_api_adds_a_mesh(fake_client):
+    s = _tensile_run(fake_client)
+    row = s["rows"][0]
+    assert "yerel değer oturmadı" in row["flags"] and row["can_refine"] and row["next_seconds"] is not None
+    assert row["unsettled"] == ["epeq_max"] and row["mesh"][-1]["local"]["epeq_max"] > 0
+    r = fake_client.post("/api/run/refine")
+    assert r.status_code == 200 and r.json()["mode"] == "refine" and r.json()["n"] == 1
+    s2 = wait_done(fake_client)
+    assert s2["state"] == "bitti" and s2["mode"] == "refine" and s2["error"] is None
+    assert s2["rows"][0]["mesh_level"] == row["mesh_level"] + 1 and len(s2["rows"][0]["mesh"]) == len(row["mesh"]) + 1
+    assert s2["test_curve"] == s["test_curve"]  # the run's extras stay
+
+
+def test_refine_nothing_to_do_is_400(fake_client):
+    fake_client.post("/api/run", json={"template": "plate", "base": PLATE_BASE, "sweep": {}})
+    wait_done(fake_client)
+    r = fake_client.post("/api/run/refine")
+    assert r.status_code == 400 and r.json()["error"]["message"] == "Sıklaştırılacak bir durum yok."
+
+
+def test_refine_before_any_run_is_400(fake_client):
+    assert fake_client.post("/api/run/refine").status_code == 400
+
+
+def test_refine_while_calibrating_is_409(fake_client, monkeypatch):
+    _tensile_run(fake_client)
+    monkeypatch.setenv("SIMLINK_FAKE_DELAY", "0.05")
+    assert fake_client.post("/api/calibrate").status_code == 200
+    r = fake_client.post("/api/run/refine")
+    assert r.status_code == 409 and r.json()["error"]["message"] == "Zaten bir çözüm sürüyor."
+    fake_client.post("/api/calibrate/stop")
+    from test_calib_api import calib_done
+    calib_done(fake_client)
+
+
+def test_refine_stop_via_api(fake_client, monkeypatch):
+    row = _tensile_run(fake_client)["rows"][0]
+    monkeypatch.setenv("SIMLINK_FAKE_DELAY", "0.2")
+    assert fake_client.post("/api/run/refine").status_code == 200
+    fake_client.post("/api/run/stop")
+    s = wait_done(fake_client)
+    assert s["state"] == "durduruldu" and s["rows"][0]["status"] == "tamam"
+    assert s["rows"][0]["mesh_level"] == row["mesh_level"] and s["rows"][0]["outputs"]["F_max"] == row["outputs"]["F_max"]
+
+
+def test_pictures_are_not_cached(fake_client):
+    s = _tensile_run(fake_client)
+    name = s["rows"][0]["pictures"]["vonmises"]
+    assert fake_client.get(f"/api/run/picture/{name}").headers.get("cache-control") == "no-store"
+
+
+def test_case_json_cleans_nan_inside_mesh_rows():
+    import json
+    from simlink.runner import CaseResult
+    from webapi.serialize import case_json
+    r = CaseResult({}, "tamam", mesh=[{"level": 0, "n_elem": 10, "value": float("nan"),
+                                       "local": {"epeq_max": float("nan")}, "seconds": 1.0}])
+    j = case_json(r)
+    json.dumps(j, allow_nan=False)
+    assert j["mesh"][0]["local"]["epeq_max"] is None and j["mesh"][0]["value"] is None
+
+
+def test_case_json_says_when_the_finest_mesh_is_reached():
+    from simlink.runner import MAX_REFINE_LEVEL, CaseResult
+    from webapi.serialize import case_json
+    assert case_json(CaseResult({}, "tamam", mesh_level=MAX_REFINE_LEVEL))["at_limit"] is True
+    assert case_json(CaseResult({}, "tamam", mesh_level=2))["at_limit"] is False
+
+
+def _refine_job(monkeypatch, refine):
+    from simlink.runner import CaseResult
+    from webapi import jobs
+    job = jobs.Job()
+    r = CaseResult({}, "tamam", mesh_level=1)
+    r.can_refine = True
+    job._last = {"template": None, "cases": [{}], "results": [r], "folder": "x", "meta": None}
+    job.state, job.mode, job.rows, job.folder, job.template = jobs.DONE, "solve", [], "x", "tensile"
+    monkeypatch.setattr(jobs.runner, "refine_study", refine)
+    return job, r
+
+
+def test_refine_job_reports_ansys_death(monkeypatch):
+    from simlink.runner import REFINE_DIED_MSG
+
+    def died(template, cases, results, folder, mapdl_factory, meta, on_update):
+        results[0].message = REFINE_DIED_MSG
+        return results
+    job, _ = _refine_job(monkeypatch, died)
+    job.refine(lambda: None)
+    job._thread.join(5)
+    s = job.status()
+    assert s["state"] == "hata" and "ANSYS kapandı" in s["error"] and s["rows"][0]["status"] == "tamam"
+
+
+def test_refine_stop_while_opening_closes_ansys_cleanly(monkeypatch):
+    from webapi import jobs
+    closed = []
+    monkeypatch.setattr(jobs.runner, "_close", lambda m: closed.append(m))
+
+    def refine(template, cases, results, folder, mapdl_factory, meta, on_update):
+        mapdl_factory()
+    job, _ = _refine_job(monkeypatch, refine)
+    m = object()
+
+    def factory():
+        job._stop.set()
+        return m
+    job.refine(factory)
+    job._thread.join(5)
+    assert closed == [m] and job.status()["state"] == "durduruldu"

@@ -16,7 +16,7 @@
   const pics = $derived(idx >= 0 ? rows[idx].pictures ?? {} : {});
   const kinds = $derived(Object.keys(PICTURE_LABELS).filter((k) => k in pics));
   const shown = $derived(kinds.includes(kind) ? kind : kinds[0]);
-  const src = $derived(shown ? pictureUrl(folder, pics[shown]) : '');
+  const src = $derived(shown ? pictureUrl(folder, pics[shown], rows[idx].mesh_level) : '');
   const alt = $derived(shown ? `${PICTURE_LABELS[shown]} — ${caseLabel(rows, idx)}` : '');
 
   $effect(() => {

@@ -13,7 +13,12 @@ export class ApiError extends Error {
 
 export interface ParamSpec { name: string; label: string; unit: string; default: number; min: number; max: number }
 export type TemplateKey = 'plate' | 'tensile' | 'notched' | 'flat';
-export interface TemplateInfo { key: TemplateKey; title: string; explanation_md: string; main_output: string; params: ParamSpec[] }
+export interface TemplateInfo {
+  key: TemplateKey; title: string; explanation_md: string; main_output: string; params: ParamSpec[];
+  /** values watched on every mesh next to the main output: [key, label, unit]; none for the plate */
+  local_outputs?: [string, string, string][];
+  mesh_dim?: number;
+}
 export type Mode = 'stress_strain' | 'force_extension';
 
 export interface LoadInfo {
@@ -55,13 +60,28 @@ export interface CaseRow {
   /** every mesh solved (coarse → fine) and the one the outputs come from; absent in older runs */
   mesh?: MeshStep[];
   mesh_level?: number | null;
+  /** watched values (main output or local) still moving more than 2 % between the last two meshes */
+  unsettled?: string[];
+  /** value on an infinitely fine mesh per watched key (3+ meshes) */
+  richardson?: Record<string, number | null>;
+  next_seconds?: number | null;
+  /** "Ağı bir adım daha sıklaştır" may solve one more mesh for this case */
+  can_refine?: boolean;
+  refine_failed?: boolean;
+  /** the finest mesh the button can reach is solved */
+  at_limit?: boolean;
 }
-export interface MeshStep { level: number; n_elem: number | null; value: number | null }
+export interface MeshStep {
+  level: number; n_elem: number | null; value: number | null;
+  local?: Record<string, number | null>; seconds?: number; failed?: boolean;
+}
 export type JobState = 'boşta' | 'ANSYS açılıyor' | 'çözülüyor' | 'bitti' | 'durduruldu' | 'hata';
 export const BUSY_STATES: JobState[] = ['ANSYS açılıyor', 'çözülüyor'];
 export interface JobStatus {
   state: JobState; i: number; n: number; rows: CaseRow[]; folder: string | null;
   error: string | null; template: string | null; stopping: boolean;
+  /** a normal solve or "Ağı bir adım daha sıklaştır" */
+  mode?: 'solve' | 'refine';
   /** test curve of the material this run used (tensile), not the one loaded now */
   test_curve?: [number, number][] | null;
   /** comparison tests of the run (notched) */
@@ -101,6 +121,7 @@ export const countCases = (req: StudyReq) => post<CaseCount>('/api/cases', req);
 export const startRun = (req: StudyReq) => post<JobStatus>('/api/run', req);
 export const runStatus = () => call<JobStatus>('/api/run');
 export const stopRun = () => post<{ ok: boolean }>('/api/run/stop');
+export const refineRun = () => post<JobStatus>('/api/run/refine');
 export const CSV_URL = '/api/run/csv';
 
 /** Which report formats this computer can make (PDF needs Edge). */

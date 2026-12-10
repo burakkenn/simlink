@@ -84,6 +84,9 @@ class TensileTemplate:
     main_output = "F_max"
     reference_output = "F_elastic"
     tolerance = 0.02
+    # watched on every mesh next to F_max: (key, label, unit), read at the force peak
+    local_outputs = [("seqv_max", "en yüksek gerilme", "MPa"), ("epeq_max", "en büyük plastik gerinim", "")]
+    mesh_dim = 2
     FORCE_SCALE = 1.0  # modelled share of the cross-section → whole specimen (axisymmetric: full 360°)
     PICTURE_LAYOUT = {"mirror": ("y",), "revolve": True}
 
@@ -271,9 +274,39 @@ class TensileTemplate:
         curve = self._post(m, p, ytop)
         out, reached = self._outputs(p, curve)
         out["n_elem"] = n_elem
+        out.update(self._local_at_peak(m, out["curve"]))
         if len(self._sets) > 1:
             self.picture_set = picture_set_for(self._sets, len(out["curve"]))
         return self._finish(out, reached, failed)
+
+    def _local_at_peak(self, m, curve) -> dict:
+        """Largest von Mises stress and equivalent plastic strain over the model at the force peak.
+
+        Each value is read on its own: one that fails (say, no plastic strain) never costs the other,
+        and a missing local value never costs the results."""
+        try:
+            k = int(np.argmax(np.asarray(curve, float)[:, 1]))
+            nset = self._sets[k] if 0 <= k < len(self._sets) else picture_set_for(self._sets, k + 1)
+            m.post1()
+            m.set(nset=nset)
+            m.allsel()
+        except Exception:  # noqa: BLE001
+            return {}
+        out = {}
+        try:
+            for key, item in (("seqv_max", "S"), ("epeq_max", "EPPL")):
+                try:
+                    m.nsort(item, "EQV")
+                    out[key] = float(m.get_value("SORT", 0, "MAX"))
+                except Exception:  # noqa: BLE001
+                    pass
+        finally:
+            for tidy in (m.nusort, m.finish):
+                try:
+                    tidy()
+                except Exception:  # noqa: BLE001
+                    pass
+        return out
 
     def _finish(self, out, reached, failed):
         """The case result, or ConvergenceError carrying the partial curve."""

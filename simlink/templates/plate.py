@@ -23,6 +23,8 @@ gerilme yığılır; bu yığılmanın ne kadar büyük olduğunu **Kt** (gerilm
 
 class PlateTemplate:
     key = "plate"
+    local_outputs: list = []  # Kt is already the local value (the stress at the hole's edge)
+    mesh_dim = 2
     title = "Delikli plaka (çekme)"
     explanation_md = EXPLANATION
     params = [

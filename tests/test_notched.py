@@ -126,6 +126,7 @@ def test_ap50_r318_matches_tests(tmp_path):
     assert abs(out["peak_diff_pct"]) < 5
     assert out["n_elem"] > 100
     assert set(pics) == {"vonmises", "plastic", "deform"}
+    assert 0 < out["epeq_max"] < 2 and out["seqv_max"] > 0  # the notch root, at the force peak
 
 
 @pytest.mark.mapdl

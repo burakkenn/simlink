@@ -59,6 +59,10 @@ class FakeSolve:
         stiff = 1 + 0.03 / 4 ** mesh_level
         out = self._notched(p, stiff) if self._t.key == "notched" else self._tensile(p, stiff)
         out["n_elem"] = 900 * 4 ** mesh_level
+        # local values settle slower than F_max: the plastic strain still moves after Çöz stops
+        peak = out.get("uts_sim") or out["F_max"] / self._t._a0(p)
+        out["seqv_max"] = 1.1 * peak * (1 + 0.05 / 2 ** mesh_level)
+        out["epeq_max"] = 0.08 * (1 + 0.5 / 3 ** mesh_level)
         return out
 
     def save_pictures(self, mapdl, p, folder, index):

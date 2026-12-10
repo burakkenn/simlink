@@ -1,4 +1,4 @@
-import type { CalibStatus, CaseRow, JobStatus } from './api';
+import type { CalibStatus, CaseRow, JobStatus, MeshStep } from './api';
 import { fmt } from './format';
 
 /** Top-strip text for the job state. No "ready": ANSYS is only tried when Çöz is pressed. */
@@ -8,7 +8,7 @@ export function jobText(j: JobStatus | null, templateKey?: string): string {
   if (!j || j.state === 'boşta' || (!busy && templateKey && j.template !== templateKey)) return 'Boşta · çözümde İTÜ VPN gerekir';
   if (j.stopping) return stopText(j);
   if (j.state === 'ANSYS açılıyor') return 'ANSYS açılıyor…';
-  if (j.state === 'çözülüyor') return `Çözülüyor · ${j.i}/${j.n}`;
+  if (j.state === 'çözülüyor') return j.mode === 'refine' ? `Ağ sıklaştırılıyor · ${j.i}/${j.n}` : `Çözülüyor · ${j.i}/${j.n}`;
   if (j.state === 'bitti') return 'Bitti';
   if (j.state === 'durduruldu') return 'Durduruldu';
   return 'Hata';
@@ -61,8 +61,9 @@ export const PICTURE_LABELS: Record<string, string> = {
 };
 
 /** The run folder rides along so the browser never shows the previous run's image. */
-export function pictureUrl(folder: string, name: string): string {
-  return `/api/run/picture/${name}?run=${encodeURIComponent(folder)}`;
+export function pictureUrl(folder: string, name: string, version?: number | null): string {
+  const v = version == null ? '' : `&v=${version}`; // a refine rewrites the same file: new mesh, new URL
+  return `/api/run/picture/${name}?run=${encodeURIComponent(folder)}${v}`;
 }
 
 /** "Durum 2 — d=15": only the parameters that differ between the rows. */
@@ -160,3 +161,44 @@ export function hasPostPeak(curve: [number, number][] | null | undefined): boole
   }
   return end - i >= 3;
 }
+
+/** A rough solve time as a range: "1 dk'dan az", "2–4 dk", "2–4 sa". */
+export function timeRange(seconds: number | null | undefined): string {
+  if (seconds == null || !Number.isFinite(seconds)) return '';
+  if (seconds < 60) return "1 dk'dan az";
+  const m = Math.ceil(seconds / 60);
+  if (m < 60) return `${m}–${2 * m} dk`;
+  const h = Math.ceil(seconds / 3600);
+  return `${h}–${2 * h} sa`;
+}
+
+const pct1 = (v: number | null) => (v == null ? '—' : v.toFixed(1));
+
+export const LOCAL_LABELS: Record<string, string> = { seqv_max: 'en yüksek gerilme', epeq_max: 'en büyük plastik gerinim' };
+
+/** % change of a watched value between the last two meshes that solved. */
+export function lastChange(mesh: MeshStep[] | undefined, key: string | null): number | null {
+  const ok = (mesh ?? []).filter((m) => !m.failed);
+  if (ok.length < 2) return null;
+  const v = (m: MeshStep) => (key === null ? m.value : m.local?.[key] ?? null);
+  const a = v(ok[ok.length - 2]), b = v(ok[ok.length - 1]);
+  return a == null || b == null || a === 0 ? null : (Math.abs(b - a) / Math.abs(a)) * 100;
+}
+
+/** The warning under the mesh table: which watched values still move. place: "boyundaki" / "çentik dibindeki". */
+export function refineNote(row: CaseRow, place: string): string {
+  const un = row.unsettled ?? [];
+  if (!un.length) return '';
+  const n = (row.mesh_level ?? 0) + 1;
+  const locals = un.filter((k) => k in LOCAL_LABELS)
+    .map((k) => `${LOCAL_LABELS[k]} (%${pct1(lastChange(row.mesh, k))})`);
+  const mainMoves = un.some((k) => !(k in LOCAL_LABELS));
+  const what = locals.length ? `${place} ${locals.join(' ve ')}` : '';
+  const tail = `hâlâ değişiyor (sınır %2). Bu ${un.length > 1 ? 'sayılara' : 'sayıya'} henüz güvenme.`;
+  if (mainMoves) {
+    const main = `kuvvet (%${pct1(lastChange(row.mesh, null))})`;
+    return `⚠ ${n}. ağda ${what ? `${main} ve ${what}` : main} ${tail}`;
+  }
+  return `⚠ Kuvvet ${n}. ağda oturdu, ama ${what} ${tail}`;
+}
+
