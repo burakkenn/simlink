@@ -31,7 +31,7 @@ export class AppState {
   tensileKey = $state<'tensile' | 'flat'>('tensile');
   /** per template, so switching back keeps what was typed */
   bases = $state<Record<string, Record<string, number>>>({});
-  /** per template too; only the plate template sweeps today */
+  /** per template too */
   sweeps = $state<Record<string, Sweep>>({});
   count = $state<CaseCount | null>(null);
 
@@ -166,11 +166,11 @@ export class AppState {
   }
 
   sentSweep(): Sweep {
-    return this.templateKey === 'plate' ? this.sweep : {};
+    return this.sweep;
   }
 
   req(): api.StudyReq {
-    return { template: this.templateKey, base: { ...this.base }, sweep: this.templateKey === 'plate' ? { ...this.sweep } : {},
+    return { template: this.templateKey, base: { ...this.base }, sweep: { ...this.sweep },
       sources: this.sources() };
   }
 

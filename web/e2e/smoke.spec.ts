@@ -238,3 +238,58 @@ test('mesh: a local value not settled, refine one more mesh', async ({ page }) =
   await expect(refine).toHaveCount(0);
   await expect(page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody tr').first()).toContainText('5');
 });
+
+test('notched sweep: notch root sizes, one curve each, peak force chart, no inverse', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Çentikli çekme' }).click();
+  await page.getByRole('button', { name: 'Workbench CSV tablosu' }).click();
+  const files = page.locator('input[type=file]');
+  await files.nth(0).setInputFiles(AP50('AP50_malzeme.csv'));
+  await page.locator('.field', { hasText: 'E (MPa)' }).locator('input').fill('200000');
+  await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
+  await files.nth(1).setInputFiles([AP50('AP50_r3.18_test1.csv'), AP50('AP50_r3.18_test2.csv')]);
+  const card = page.locator('section', { hasText: 'Karşılaştırma testi' });
+  const size = (label: string) => card.locator('.field', { hasText: label }).locator('input');
+  await size('Dış çap D').fill('12.7');
+  await size('Çentik dibi çapı d').fill('6.35');
+  await size('Çentik yarıçapı r').fill('3.18');
+  await size('Ölçüm boyu').fill('25.4');
+  await expect(card.getByText(/2 test eğrisi okundu/)).toBeVisible();
+  const sweep = page.locator('section', { hasText: 'Parametre taraması' });
+  await sweep.getByRole('button', { name: 'Çentik dibi çapı d' }).click();
+  const boxes = sweep.locator('.row').locator('input');
+  await boxes.nth(0).fill('5.35');
+  await boxes.nth(1).fill('7.35');
+  await boxes.nth(2).fill('3');
+  await expect(sweep.getByText('tahmini süre 3–6 dk')).toBeVisible();
+  await page.getByRole('button', { name: 'Çöz (3 durum)' }).click();
+  await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
+  await expect(page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody tr')).toHaveCount(3);
+  const chart = page.locator('section', { hasText: 'Kuvvet–uzama' });
+  await expect(chart.locator('.plot').first().locator('.scatterlayer .trace')).toHaveCount(5); // 2 tests + 3 cases
+  await expect(chart.getByText('Tepe kuvveti – Çentik dibi çapı d')).toBeVisible();
+  await expect(chart.getByText(/^Durum 2 \(testle aynı ölçü\): ANSYS tepe kuvveti/)).toBeVisible();
+  await expect(page.getByText('Ters çözüm için tarama olmadan tek durum çöz.')).toHaveCount(0); // a Workbench table has no inverse card
+});
+
+test('round tensile sweep: every case drawn, inverse asks for a single case', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Çekme numunesi' }).click();
+  await page.locator('input[type=file]').first().setInputFiles(MF_FILE);
+  const spec = (label: string) => page.locator('.spec .field', { hasText: label }).locator('input');
+  await spec('Çap D').fill('10');
+  await spec('Ölçü boyu').fill('50');
+  await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
+  const sweep = page.locator('section', { hasText: 'Parametre taraması' });
+  await sweep.getByRole('button', { name: 'Geçiş yarıçapı R' }).click();
+  const boxes = sweep.locator('.row').locator('input');
+  await boxes.nth(0).fill('5');
+  await boxes.nth(1).fill('15');
+  await boxes.nth(2).fill('2');
+  await page.getByRole('button', { name: 'Çöz (2 durum)' }).click();
+  await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
+  const chart = page.locator('section', { hasText: 'Gerilme–gerinim' });
+  await expect(chart.locator('.plot').first().locator('.scatterlayer .trace')).toHaveCount(3); // test + 2 cases
+  await expect(page.getByText('Ters çözüm için tarama olmadan tek durum çöz.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Boyun sonrası eğriyi testten bul' })).toBeDisabled();
+});

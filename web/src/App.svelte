@@ -29,7 +29,7 @@
       {#if app.templateKey !== 'plate'}<MaterialCard />{/if}
       {#if app.templateKey === 'notched'}<CompareCard />{/if}
       <ParamsCard />
-      {#if app.templateKey === 'plate'}<SweepCard />{/if}
+      <SweepCard />
       {#if solved(rows).length}<ChartPanel {rows} />{/if}
       {#if isTensile(app.templateKey) && app.material}<InverseCard />{/if}
       {#if rows.some((r) => (r.mesh?.length ?? 0) > 0)}<MeshCard {rows} />{/if}

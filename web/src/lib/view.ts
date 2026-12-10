@@ -209,3 +209,27 @@ export function hasSavedResults(j: JobStatus | null, rows: CaseRow[]): boolean {
   if (j.state === 'bitti' || j.state === 'durduruldu') return true;
   return j.state === 'hata' && rows.length > 0;
 }
+
+/** Minutes one case takes on real ANSYS (with its mesh steps): round and notched 1–2, flat 10–20. */
+const CASE_MIN: Record<string, [number, number]> = { tensile: [1, 2], notched: [1, 2], flat: [10, 20] };
+
+/** "tahmini süre 4–8 dk" for n cases; '' for the plate (seconds per case). */
+export function sweepTime(key: string, n: number): string {
+  const m = CASE_MIN[key];
+  if (!m || n < 1) return '';
+  const lo = m[0] * n, hi = m[1] * n;
+  return lo >= 60 ? `tahmini süre ${Math.round(lo / 60)}–${Math.round(hi / 60)} sa` : `tahmini süre ${lo}–${hi} dk`;
+}
+
+/** The parameters that change between the cases of a sweep, in the template's order. */
+export function sweptKeys(rows: CaseRow[]): string[] {
+  if (rows.length < 2) return [];
+  return Object.keys(rows[0].params).filter((k) => rows.some((r) => r.params[k] !== rows[0].params[k]));
+}
+
+/** The case compared to the tests (a sweep compares only the test's own size), or null. */
+export function testRow(rows: CaseRow[], key: string): { row: CaseRow; prefix: string } | null {
+  const i = rows.findIndex((r) => r.outputs[key] != null);
+  if (i < 0) return null;
+  return { row: rows[i], prefix: rows.length > 1 ? `Durum ${i + 1} (testle aynı ölçü): ` : '' };
+}
