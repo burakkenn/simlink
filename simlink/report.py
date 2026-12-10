@@ -272,6 +272,47 @@ def _curve(folder: Path, i: int) -> np.ndarray | None:
     return pd.read_csv(f).to_numpy(float) if f.exists() else None
 
 
+SWEEP_COLORS = ["#11a08a", "#2f6fd0", "#8e5bd0", "#d08a2f", "#c0392b", "#5a6b7d"]
+
+
+def _case_label(cases: list[dict], i: int) -> str:
+    """'d=5.35': only the parameters that differ between the cases (a sweep), '' for a single case."""
+    if len(cases) < 2:
+        return ""
+    keys = [k for k in cases[0] if len({round(float(c.get(k, 0)), 9) for c in cases}) > 1]
+    return " ".join(f"{k}={fmt(cases[i][k])}" for k in keys)
+
+
+def _main_series(key, folder, inp, res, cases):
+    """Curves of every solved case (a sweep draws one per case) with the tests: (series, xlabel, ylabel, title)."""
+    ok = [i for i, r in res.iterrows() if r["durum"] in ("tamam", "yakınsamadı")]
+    series: list[dict] = []
+    if key in TENSILE_KEYS:
+        tc = inp.get("test_curve")
+        if tc:
+            t = np.asarray(tc, float)
+            series.append({"x": t[:, 0], "y": t[:, 1], "name": "Test", "color": TEST, "ls": "--", "lw": 1.6})
+    else:
+        for j, t in enumerate(inp.get("test_curves") or []):
+            pts = np.asarray(t["points"], float)
+            series.append({"x": pts[:, 0], "y": pts[:, 1] / 1000, "name": re.sub(r"\.[^.]+$", "", t["name"]),
+                           "color": ["#c8741f", OTHER][j % 2], "ls": "--", "lw": 1.6})
+    for n, i in enumerate(ok):
+        c = _curve(folder, i + 1)
+        if c is None:
+            continue
+        p, label = cases[i], _case_label(cases, i)
+        name = f"ANSYS {label}" if label else "ANSYS (SimLink)"
+        style = {"color": SWEEP_COLORS[n % len(SWEEP_COLORS)]} if label else {}
+        if key in TENSILE_KEYS:
+            series.append({"x": c[:, 0] / p["L0"], "y": c[:, 1] / TEMPLATES[key].area(p), "name": name, **style})
+        else:
+            series.append({"x": c[:, 0], "y": c[:, 1] / 1000, "name": name, "lw": 2.6, **style})
+    if key in TENSILE_KEYS:
+        return series, "Mühendislik gerinimi [-]", "Mühendislik gerilmesi [MPa]", "Gerilme–gerinim (mühendislik)"
+    return series, "Uzama (ölçüm boyu) [mm]", "Kuvvet [kN]", "Kuvvet–uzama"
+
+
 def _main_chart(key, folder, inp, res, cases) -> Image | None:
     ok = [i for i, r in res.iterrows() if r["durum"] in ("tamam", "yakınsamadı")]
     if key == "plate":
@@ -284,43 +325,28 @@ def _main_chart(key, folder, inp, res, cases) -> Image | None:
                               "color": TEST, "ls": "--", "lw": 1.6},
                              {"x": [p[0] for p in pts], "y": [p[1] for p in pts], "name": "ANSYS (SimLink)",
                               "marker": "o"}], "d/W", "Kt_net"), "Kt_net – d/W")
-    if not ok:
+    series, xl, yl, title = _main_series(key, folder, inp, res, cases)
+    if not any(s["name"].startswith("ANSYS") for s in series):
         return None
-    c = _curve(folder, ok[0] + 1)
-    if c is None:
-        return None
-    p = cases[ok[0]]
-    if key in TENSILE_KEYS:
-        a0 = TEMPLATES[key].area(p)
-        series = []
-        tc = inp.get("test_curve")
-        if tc:
-            t = np.asarray(tc, float)
-            series.append({"x": t[:, 0], "y": t[:, 1], "name": "Test", "color": TEST, "ls": "--", "lw": 1.6})
-        series.append({"x": c[:, 0] / p["L0"], "y": c[:, 1] / a0, "name": "ANSYS (SimLink)"})
-        return Image(_chart(series, "Mühendislik gerinimi [-]", "Mühendislik gerilmesi [MPa]"),
-                     "Gerilme–gerinim (mühendislik)")
-    series = []
-    for j, t in enumerate(inp.get("test_curves") or []):
-        pts = np.asarray(t["points"], float)
-        series.append({"x": pts[:, 0], "y": pts[:, 1] / 1000, "name": re.sub(r"\.[^.]+$", "", t["name"]),
-                       "color": ["#c8741f", OTHER][j % 2], "ls": "--", "lw": 1.6})
-    series.append({"x": c[:, 0], "y": c[:, 1] / 1000, "name": "ANSYS (SimLink)", "lw": 2.6})
-    return Image(_chart(series, "Uzama (ölçüm boyu) [mm]", "Kuvvet [kN]"), "Kuvvet–uzama")
+    return Image(_chart(series, xl, yl), title)
 
 
 def _comparison(key, res) -> list[str]:
+    """The test comparison of the case at the test's own size (a sweep compares only that one)."""
     ok = res[res["durum"].isin(["tamam", "yakınsamadı"])]
-    if ok.empty:
+    col = "max_diff_pct" if key in TENSILE_KEYS else "peak_diff_pct" if key == "notched" else None
+    if ok.empty or col is None or col not in ok.columns:
         return []
-    r = ok.iloc[0]
-    if key in TENSILE_KEYS and not pd.isna(r.get("max_diff_pct", np.nan)):
-        return [f"Test eğrisinden en büyük fark (UTS'ye kadar): %{fmt(r['max_diff_pct'])}, "
+    hit = ok.dropna(subset=[col])
+    if hit.empty:
+        return ["Taranan ölçülerin hiçbiri testin ölçüsüyle aynı değil; testle karşılaştırma yapılmadı."]             if len(res) > 1 else []
+    r = hit.iloc[0]
+    pre = f"Durum {int(r.name) + 1} (testle aynı ölçü): " if len(res) > 1 else ""
+    if key in TENSILE_KEYS:
+        return [f"{pre}Test eğrisinden en büyük fark (UTS'ye kadar): %{fmt(r['max_diff_pct'])}, "
                 f"UTS farkı: %{fmt(r['uts_diff_pct'])}"]
-    if key == "notched" and not pd.isna(r.get("peak_diff_pct", np.nan)):
-        return [f"ANSYS tepe kuvveti {fmt(r['F_max'] / 1000)} kN, test ortalamasından %{fmt(r['peak_diff_pct'])} "
-                f"farklı (testler: {fmt(r['test_peak_min'] / 1000)}–{fmt(r['test_peak_max'] / 1000)} kN)"]
-    return []
+    return [f"{pre}ANSYS tepe kuvveti {fmt(r['F_max'] / 1000)} kN, test ortalamasından %{fmt(r['peak_diff_pct'])} "
+            f"farklı (testler: {fmt(r['test_peak_min'] / 1000)}–{fmt(r['test_peak_max'] / 1000)} kN)"]
 
 
 def _inverse(inv: Path, mat: dict | None, key: str) -> list:

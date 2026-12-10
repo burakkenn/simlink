@@ -363,11 +363,11 @@ def test_run_notched_fake(fake_client):
     _ap50_material(fake_client)
     _compare(fake_client)
     base = {p["name"]: p["default"] for p in fake_client.get("/api/templates").json()[2]["params"]}
-    r = fake_client.post("/api/run", json={"template": "notched", "base": base, "sweep": {"r": [1, 5, 3]}})
+    r = fake_client.post("/api/run", json={"template": "notched", "base": base, "sweep": {}})
     assert r.status_code == 200, r.text
     s = wait_done(fake_client)
     assert s["state"] == "bitti", s
-    assert len(s["rows"]) == 1  # one case: notched does not sweep
+    assert len(s["rows"]) == 1
     out = s["rows"][0]["outputs"]
     assert "peak_diff_pct" in out and out["curve"][-1][0] == pytest.approx(base["pull"])
     assert [t["name"] for t in s["test_curves"]] == ["AP50_r3.18_test1.csv", "AP50_r3.18_test2.csv"]
@@ -592,3 +592,40 @@ def test_refine_stop_while_opening_closes_ansys_cleanly(monkeypatch):
     job.refine(factory)
     job._thread.join(5)
     assert closed == [m] and job.status()["state"] == "durduruldu"
+
+
+# ---------------------------------------------------------------- sweep in the tensile templates
+
+def test_notched_sweep_compares_only_the_test_size(fake_client):
+    _ap50_material(fake_client)
+    _compare(fake_client)
+    base = {p["name"]: p["default"] for p in fake_client.get("/api/templates").json()[2]["params"]}
+    base["d"] = 6.35
+    body = {"template": "notched", "base": base, "sweep": {"d": [5.35, 7.35, 3]}}
+    assert fake_client.post("/api/cases", json=body).json()["n"] == 3
+    fake_client.post("/api/run", json=body)
+    s = wait_done(fake_client)
+    rows = s["rows"]
+    assert [r["params"]["d"] for r in rows] == [5.35, 6.35, 7.35]
+    assert ["peak_diff_pct" in r["outputs"] for r in rows] == [False, True, False]
+    assert [r["reference"] is not None for r in rows] == [False, True, False]
+
+
+def test_tensile_sweep_runs_every_case(fake_client):
+    s = _tensile_run(fake_client)
+    base = {k: v for k, v in s["rows"][0]["params"].items()}
+    fake_client.post("/api/run", json={"template": "tensile", "base": base, "sweep": {"R": [5, 15, 3]}})
+    rows = wait_done(fake_client)["rows"]
+    assert len(rows) == 3 and all(r["status"] == "tamam" for r in rows)
+    assert ["max_diff_pct" in r["outputs"] for r in rows] == [False, True, False]
+    assert all(r["reference"] is not None for r in rows)  # the elastic hand formula fits every size
+
+
+def test_calibrate_refuses_a_sweep(fake_client):
+    from test_calib_api import _material
+    _material(fake_client)
+    base = {p["name"]: p["default"] for p in fake_client.get("/api/templates").json()[1]["params"]}
+    fake_client.post("/api/run", json={"template": "tensile", "base": base, "sweep": {"R": [5, 15, 2]}})
+    wait_done(fake_client)
+    r = fake_client.post("/api/calibrate")
+    assert r.status_code == 422 and r.json()["error"]["message"] == "Ters çözüm için tarama olmadan tek durum çöz."

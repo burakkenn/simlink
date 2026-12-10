@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import shutil
 import time
 from dataclasses import dataclass, field
@@ -44,6 +45,7 @@ class CaseResult:
     next_seconds: float | None = None  # rough time of one more mesh
     can_refine: bool = False  # "Ağı bir adım daha sıklaştır" may solve one more mesh
     refine_failed: bool = False  # a refine's finer mesh did not solve: no more refining
+    compared: bool = True  # False: a swept size the uploaded tests are not of — no test comparison
 
 
 def default_out_root() -> Path:
@@ -74,9 +76,23 @@ def _timed_solve(template, mapdl, p: dict, level: int) -> tuple[dict, float]:
     return out, time.monotonic() - t0
 
 
+def _matches_test(p: dict, test_params: dict | None) -> bool:
+    """A swept case is compared to the uploaded tests only at the tests' own size (the values before the sweep)."""
+    return not test_params or all(math.isclose(float(p[k]), float(v), rel_tol=1e-9, abs_tol=1e-12)
+                                  for k, v in test_params.items())
+
+
+def _scope_outputs(template, res: CaseResult) -> None:
+    if not res.compared:
+        for k in getattr(template, "test_outputs", ()):
+            res.outputs.pop(k, None)
+
+
 def _judge_reference(template, p: dict, res: CaseResult) -> None:
     res.reference = res.ref_error_pct = None
     res.flags = [f for f in res.flags if f != "referanstan sapma"]
+    if not res.compared and getattr(template, "reference_from_tests", False):
+        return
     ref = template.reference(p)
     rkey = getattr(template, "reference_output", template.main_output)
     if ref is not None and ref != 0 and res.outputs.get(rkey) is not None:
@@ -114,7 +130,7 @@ def _settle(template, res: CaseResult) -> None:
                       and res.mesh_level is not None and res.mesh_level < MAX_REFINE_LEVEL and bool(res.unsettled))
 
 
-def _solve_case(template, mapdl, p: dict) -> CaseResult:
+def _solve_case(template, mapdl, p: dict, compared: bool = True) -> CaseResult:
     key = template.main_output
     solved: list[dict] = []
     history: list[dict] = []
@@ -126,7 +142,9 @@ def _solve_case(template, mapdl, p: dict) -> CaseResult:
             if not solved:
                 outputs = dict(exc.outputs)
                 outputs.pop("n_elem", None)
-                return CaseResult(p, "yakınsamadı", outputs=outputs, message=str(exc))
+                res = CaseResult(p, "yakınsamadı", outputs=outputs, message=str(exc), compared=compared)
+                _scope_outputs(template, res)
+                return res
             flag = "ağ yakınsamadı"
             break
         history.append(_record(template, out, level, seconds))
@@ -153,6 +171,8 @@ def _solve_case(template, mapdl, p: dict) -> CaseResult:
             template.solve(mapdl, p, res.mesh_level)
         except ConvergenceError:
             res.pictures_ok = False  # results stand; the model in memory is not the chosen mesh
+    res.compared = compared
+    _scope_outputs(template, res)
     _judge_reference(template, p, res)
     _settle(template, res)
     return res
@@ -174,6 +194,7 @@ def _refine_case(template, mapdl, p: dict, res: CaseResult, folder: Path, index:
     res.message = ""  # an earlier "yarıda kesildi" no longer holds: the results are from the new mesh
     res.mesh.append(_record(template, out, level, seconds))
     res.outputs, res.mesh_level = out, level
+    _scope_outputs(template, res)
     res.mesh_change_pct = None if before in (None, 0) or out.get(template.main_output) is None \
         else _pct(out[template.main_output], before)
     res.flags = [f for f in res.flags if f not in ("ağ yetersiz", "ağ yakınsamadı")]
@@ -259,7 +280,7 @@ def _close(mapdl) -> None:
 
 def run_study(template, cases: list[dict], mapdl_factory=start_mapdl,
               progress=lambda i, n: None, out_root: Path | None = None,
-              on_update=lambda results, folder: None, meta: dict | None = None):
+              on_update=lambda results, folder: None, meta: dict | None = None, test_params: dict | None = None):
     """on_update(results, folder): called once the folder exists and after every case; anything
     it raises interrupts the study like a stop (finished cases kept, the rest marked).
     meta: extra keys for inputs.json (e.g. param_sources: where each box's value came from)."""
@@ -279,7 +300,7 @@ def run_study(template, cases: list[dict], mapdl_factory=start_mapdl,
                 results.append(CaseResult(p, "hata", message=DIED_MSG))
             else:
                 try:
-                    res = _solve_case(template, mapdl, p)
+                    res = _solve_case(template, mapdl, p, _matches_test(p, test_params))
                     if res.status == "tamam" and res.pictures_ok:
                         res.pictures = _pictures(template, mapdl, p, folder, i)
                     results.append(res)

@@ -65,6 +65,8 @@ class NotchedTemplate(TensileTemplate):
     ]
     main_output = "F_max"
     reference_output = "F_max"  # the reference is the tests' mean peak force
+    reference_from_tests = True  # so a swept size the tests are not of gets no reference
+    test_outputs = ("peak_diff_pct", "test_peak_min", "test_peak_max")
     tolerance = 0.05
 
     def __init__(self, material, tests: list[dict] | None = None):

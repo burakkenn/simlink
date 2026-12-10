@@ -194,8 +194,6 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         return fake.FakeSolve(t) if fake.enabled() else t
 
     def cases_for(body: StudyIn) -> list[dict]:
-        if body.template != "plate":
-            return [dict(body.base)]
         if any(int(n) > MAX_STEPS for _, _, n in body.sweep.values()):
             # checked before grid(): 5000 x 5000 steps would build 25 million cases
             raise ApiError(f"Adım sayısı en fazla {MAX_STEPS} olabilir.", "sweep")
@@ -289,7 +287,9 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
             if body.template == "notched":
                 extra["test_curves"] = list(app.state.compare)
             app.state.job.start(t, cs, mapdl_factory, app.state.out_root, extra=extra,
-                                meta={"param_sources": dict(body.sources), **extra})  # folder keeps its tests
+                                meta={"param_sources": dict(body.sources), **extra},  # folder keeps its tests
+                                # a swept case is compared to the tests only at the size before the sweep
+                                test_params={k: body.base[k] for k in body.sweep if k in body.base} or None)
         except RuntimeError as exc:
             raise ApiError(str(exc), "run", 409) from exc
         return app.state.job.status()
@@ -371,6 +371,8 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         finished = js["state"] == jobs.DONE or (js.get("mode") == "refine" and js["state"] in (jobs.STOPPED, jobs.FAILED))
         if js["template"] not in TENSILE_KEYS or not finished or not js["rows"] or not js["folder"]:
             raise ApiError("Önce Çekme numunesini Çöz; ölçüler ve ağ oradan alınır.", "calibrate")
+        if len(js["rows"]) > 1:
+            raise ApiError("Ters çözüm için tarama olmadan tek durum çöz.", "calibrate")
         row = js["rows"][0]
         if row["status"] != "tamam" or js.get("test_curve") != material_json(m)["test_curve"]:
             raise ApiError("Önce Çekme numunesini bu malzemeyle Çöz; ölçüler ve ağ oradan alınır.", "calibrate")

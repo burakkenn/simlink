@@ -538,3 +538,50 @@ def test_refine_without_new_pictures_drops_the_old_ones(tmp_path):
 def test_template_without_local_values_is_never_refinable(tmp_path):
     res, _, _ = _run(Scripted([10.0, 9.0, 8.0, 7.0]), [1.0], tmp_path)  # plate-like: "ağ yetersiz" at level 3
     assert "ağ yetersiz" in res[0].flags and res[0].unsettled == ["y"] and not res[0].can_refine
+
+
+# ---------------------------------------------------------------- sweep vs tests: compare only the test's own size
+
+class FromTests(FakeTemplate):
+    """Like the notched template: the reference and a 'diff' output come from the uploaded tests."""
+    test_outputs = ("diff",)
+    reference_from_tests = True
+
+    def __init__(self):
+        super().__init__(ref=5.0)
+
+    def solve(self, mapdl, p, mesh_level):
+        out = super().solve(mapdl, p, mesh_level)
+        return {**out, "diff": 1.0}
+
+
+def test_sweep_compares_to_tests_only_at_the_test_size(tmp_path):
+    res, folder, _ = _run(FromTests(), [1.0, 2.0, 3.0], tmp_path, test_params={"x": 2.0})
+    assert ["diff" in r.outputs for r in res] == [False, True, False]
+    assert [r.reference for r in res] == [None, 5.0, None]
+    assert ["referanstan sapma" in r.flags for r in res] == [False, True, False]
+    assert pd.read_csv(folder / "results.csv")["diff"].isna().tolist() == [True, False, True]
+
+
+def test_hand_formula_reference_stays_for_every_size(tmp_path):
+    t = FakeTemplate(ref=10.0)  # a hand formula, not the tests
+    res, _, _ = _run(t, [1.0, 2.0], tmp_path, test_params={"x": 2.0})
+    assert [r.reference for r in res] == [10.0, 10.0]
+
+
+def test_refine_keeps_the_test_scope(tmp_path):
+    class TestedLocal(Local):
+        test_outputs = ("diff",)
+        reference_from_tests = True
+
+        def solve(self, mapdl, p, mesh_level):
+            return {**super().solve(mapdl, p, mesh_level), "diff": 1.0}
+
+        def reference(self, p):
+            return 100.0
+    t = TestedLocal({1.0: ([100, 101, 101.1], [0.10, 0.11, 0.111]), 2.0: ([100, 101, 101.1], [0.10, 0.11, 0.111])})
+    cases = [{"x": 1.0}, {"x": 2.0}]
+    res, folder, m = _run(t, [1.0, 2.0], tmp_path, test_params={"x": 2.0})
+    res = refine_study(t, cases, res, folder, mapdl_factory=lambda: m)
+    assert [r.mesh_level for r in res] == [2, 2]
+    assert ["diff" in r.outputs for r in res] == [False, True] and [r.reference for r in res] == [None, 100.0]
