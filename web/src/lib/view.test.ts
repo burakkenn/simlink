@@ -162,4 +162,9 @@ describe('isTensile and flat texts', () => {
     expect(inverseTimeText('tensile')).toBe('Yaklaşık 10–20 dakika sürer.');
     expect(inverseTimeText('flat')).toBe('Yassı numunede her deneme yaklaşık 5–10 dakika sürdüğü için yaklaşık 1–2 saat sürer.');
   });
+  it('the inverse note: flat was tried on a real test, round not yet', async () => {
+    const { inverseNote } = await import('./view');
+    expect(inverseNote('flat')).toBe('Not: Yassı numunede gerçek bir Al6061 testiyle denendi: boyun sonrası kısım testten %0,9 farkla oturdu. Yine de grafiklere bakıp sonucu kendin kontrol et.');
+    expect(inverseNote('tensile')).toBe('Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı. Kullanmadan önce grafiklere bakıp sonucu kendin kontrol et.');
+  });
 });

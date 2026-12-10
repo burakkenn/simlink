@@ -5,7 +5,7 @@
   import { app } from '../lib/store.svelte';
   import { CALIB_CSV_URL } from '../lib/api';
   import { chartColors, baseLayout, axis, MONO } from '../charts/theme';
-  import { fitSummary, hasPostPeak, inverseTimeText, isTensile, splitKnown } from '../lib/view';
+  import { fitSummary, hasPostPeak, inverseNote, inverseTimeText, isTensile, splitKnown } from '../lib/view';
 
   let left: HTMLDivElement | undefined = $state();
   let right: HTMLDivElement | undefined = $state();
@@ -103,7 +103,7 @@
       <div><h3>Kuvvet – uzama: test ile karşılaştırma</h3><div class="plot" bind:this={right}></div></div>
     </div>
     {#if fitSummary(c)}<p class="msg" class:ok={c.best?.settled} class:warn={!c.best?.settled}>{fitSummary(c)}</p>
-      <p class="small">Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı. Kullanmadan önce grafiklere bakıp sonucu kendin kontrol et.</p>
+      <p class="small">{inverseNote(c.template)}</p>
     {/if}
     {#if c.best}
       <div class="row">

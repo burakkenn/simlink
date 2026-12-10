@@ -34,6 +34,13 @@ export const isTensile = (key: string): boolean => key === 'tensile' || key === 
 /** Whole Çöz of the flat model on real ANSYS (2026-12-09): Al 6061 ASTM E8 8.8 min, steel defaults ~20 min. */
 export const FLAT_SOLVE_MIN = '10–20';
 
+// flat: tried on real Al6061 T_020_E_2 (2026-12-10, 4.8 % -> 0.9 %); round: no real test yet
+export function inverseNote(key: string): string {
+  return key === 'flat'
+    ? 'Not: Yassı numunede gerçek bir Al6061 testiyle denendi: boyun sonrası kısım testten %0,9 farkla oturdu. Yine de grafiklere bakıp sonucu kendin kontrol et.'
+    : 'Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı. Kullanmadan önce grafiklere bakıp sonucu kendin kontrol et.';
+}
+
 export function inverseTimeText(key: string): string {
   return key === 'flat'
     ? 'Yassı numunede her deneme yaklaşık 5–10 dakika sürdüğü için yaklaşık 1–2 saat sürer.'

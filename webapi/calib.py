@@ -165,7 +165,7 @@ class CalibJob:
                    "trials": [{"w": t.w, "pct": None if t.pct >= cal.FAIL else t.pct} for t in self.trials],
                    "best": None, "old_pct": self.old_pct, "old_fd": [], "new_fd": [], "test_fd": [],
                    "old_table": [], "new_table": [], "folder": str(self.folder) if self.folder else None,
-                   "stale": self.is_stale(current), "stopping": self._stop.is_set() and self.busy}
+                   "stale": self.is_stale(current), "stopping": self._stop.is_set() and self.busy, "template": self.key}
             if m is None:
                 return out
             out["old_table"] = _table(m.table)

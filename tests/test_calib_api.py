@@ -174,3 +174,4 @@ def test_calibrate_after_flat_run_uses_flat_area(fake_client):
     assert c["state"] == "bitti", c
     f_max = max(f for _, f in c["test_fd"])  # kN
     assert f_max == pytest.approx(uts * p["W"] * p["t"] / 1000, rel=1e-6)  # W·t, not πD²/4
+    assert c["template"] == "flat"  # the card picks its note from the solve's own shape

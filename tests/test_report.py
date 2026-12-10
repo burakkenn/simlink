@@ -211,3 +211,13 @@ def test_area_lives_in_the_templates():
     from simlink.templates.tensile import TensileTemplate
     assert FlatTensileTemplate.area({"W": 12.5, "t": 3}) == 37.5
     assert TensileTemplate.area({"D": 10}) == pytest.approx(78.5398, rel=1e-5)
+
+
+def test_report_flat_inverse_says_it_was_tried_on_a_real_test(fake_client):
+    folder = Path(_flat_run(fake_client)["folder"])
+    assert fake_client.post("/api/calibrate").status_code == 200
+    calib_done(fake_client)
+    paras = [b.text for b in rp.build(folder).blocks if isinstance(b, rp.Para)]
+    assert rp.FLAT_TRIED_NOTE in paras
+    assert not any(t.startswith("Not: Bu özellik henüz") for t in paras)
+    assert rp.FLAT_TRIED_NOTE.startswith("Not: Yassı numunede gerçek bir Al6061 testiyle denendi")

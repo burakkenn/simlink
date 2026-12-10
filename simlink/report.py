@@ -30,6 +30,8 @@ PICTURE_LABELS = {"vonmises": "von Mises gerilmesi", "plastic": "Plastik şekil 
 MAX_PICTURE_CASES = 6
 UNVERIFIED_NOTE = ("Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı. Kullanmadan önce grafiklere bakıp "
                    "sonucu kendin kontrol et.")
+FLAT_TRIED_NOTE = ("Not: Yassı numunede gerçek bir Al6061 testiyle denendi: boyun sonrası kısım testten %0,9 farkla "
+                   "oturdu. Yine de grafiklere bakıp sonucu kendin kontrol et.")
 MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım",
           "Aralık"]
 META_COLS = {"durum", "referans", "referans_sapma_yuzde", "ag_degisim_yuzde", "ag_adimi", "uyarilar", "mesaj"}
@@ -222,7 +224,7 @@ def build(folder: Path) -> Report:
     inv = folder / "ters_cozum"
     if (inv / "denemeler.csv").exists() and (inv / "egri.csv").exists():
         head("Ters çözüm")
-        rep.blocks += _inverse(inv, mat)
+        rep.blocks += _inverse(inv, mat, key)
     return rep
 
 
@@ -282,7 +284,7 @@ def _comparison(key, res) -> list[str]:
     return []
 
 
-def _inverse(inv: Path, mat: dict | None) -> list:
+def _inverse(inv: Path, mat: dict | None, key: str) -> list:
     tr = pd.read_csv(inv / "denemeler.csv", encoding="utf-8-sig")
     good = tr.dropna(subset=["fark_yuzde"])
     out: list = []
@@ -300,7 +302,7 @@ def _inverse(inv: Path, mat: dict | None) -> list:
         series.append({"x": old[:, 0], "y": old[:, 1], "name": "Eski tahmin", "color": TEST, "ls": "--", "lw": 1.6})
     series.append({"x": found[:, 0], "y": found[:, 1], "name": "Bulunan", "color": OTHER})
     out.append(Image(_chart(series, "Plastik gerinim [-]", "Gerçek gerilme [MPa]"), "Malzeme eğrisi: eski ve bulunan"))
-    out.append(Para(UNVERIFIED_NOTE, muted=True))
+    out.append(Para(FLAT_TRIED_NOTE if key == "flat" else UNVERIFIED_NOTE, muted=True))
     return out
 
 
