@@ -29,7 +29,8 @@ export const TEMPLATE_NAMES: Record<string, string> = {
 };
 
 /** Templates that pull a smooth specimen (round or flat): one "Çekme numunesi" tab, test comparison, ters çözüm. */
-export const isTensile = (key: string): boolean => key === 'tensile' || key === 'flat';
+/** a smooth specimen pulled in tension; a job before its first solve has no template (null) */
+export const isTensile = (key: string | null | undefined): key is 'tensile' | 'flat' => key === 'tensile' || key === 'flat';
 
 /** Whole Çöz of the flat model on real ANSYS (2026-12-09): Al 6061 ASTM E8 8.8 min, steel defaults ~20 min. */
 export const FLAT_SOLVE_MIN = '10–20';

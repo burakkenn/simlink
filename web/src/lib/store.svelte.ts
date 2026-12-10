@@ -80,7 +80,7 @@ export class AppState {
     }
     await this.refreshJob();
     // after a reload the "Çekme numunesi" tab opens the shape whose results the server still has
-    if (this.job && isTensile(this.job.template)) this.tensileKey = this.job.template as 'tensile' | 'flat';
+    if (this.job && isTensile(this.job.template)) this.tensileKey = this.job.template;
     await this.refreshCalib();
   }
 
