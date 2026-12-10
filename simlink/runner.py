@@ -3,18 +3,22 @@ from __future__ import annotations
 
 import json
 import shutil
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
 
-from simlink import cleanup
+from simlink import cleanup, meshstats
 from simlink.session import start_mapdl
 from simlink.templates.base import ConvergenceError
 
 MESH_LIMIT_PCT = 2.0
 MAX_LEVEL = 3  # four meshes; each halves the element size
+MAX_REFINE_LEVEL = 5  # "Ağı bir adım daha sıklaştır" goes up to six meshes
+LOCAL_FLAG = "yerel değer oturmadı"
+REFINE_STOPPED_MSG = "Ağ sıklaştırma yarıda kesildi; bu durum önceki ağda kaldı."
 DIED_MSG = "ANSYS beklenmedik şekilde kapandı"
 STOPPED_MSG = "Çalışma yarıda kesildi; bu durum çözülmedi."
 
@@ -30,9 +34,15 @@ class CaseResult:
     flags: list[str] = field(default_factory=list)
     message: str = ""
     pictures: dict = field(default_factory=dict)  # kind -> PNG file name in the run folder
-    mesh: list = field(default_factory=list)  # every mesh solved: {"level", "n_elem", "value"}
+    # every mesh solved: {"level", "n_elem", "value", "local": {key: value}, "seconds"} (+ "failed": True)
+    mesh: list = field(default_factory=list)
     mesh_level: int | None = None  # the mesh the outputs come from
     pictures_ok: bool = True  # False when the model in memory is not the mesh the outputs come from
+    unsettled: list[str] = field(default_factory=list)  # watched values (main or local) still moving > 2 %
+    richardson: dict = field(default_factory=dict)  # key -> value on an infinitely fine mesh (3+ meshes)
+    next_seconds: float | None = None  # rough time of one more mesh
+    can_refine: bool = False  # "Ağı bir adım daha sıklaştır" may solve one more mesh
+    refine_failed: bool = False  # a refine's finer mesh did not solve: no more refining
 
 
 def default_out_root() -> Path:
@@ -47,6 +57,62 @@ def _died(exc: BaseException) -> bool:
     return "MapdlExitedError" in type(exc).__name__
 
 
+def _locals(template) -> list[str]:
+    return [k for k, _, _ in getattr(template, "local_outputs", [])]
+
+
+def _record(template, out: dict, level: int, seconds: float) -> dict:
+    """One mesh-history row; takes n_elem out of the outputs."""
+    return {"level": level, "n_elem": out.pop("n_elem", None), "value": out.get(template.main_output),
+            "local": {k: out.get(k) for k in _locals(template)}, "seconds": seconds}
+
+
+def _timed_solve(template, mapdl, p: dict, level: int) -> tuple[dict, float]:
+    t0 = time.monotonic()
+    out = dict(template.solve(mapdl, p, level))
+    return out, time.monotonic() - t0
+
+
+def _judge_reference(template, p: dict, res: CaseResult) -> None:
+    res.reference = res.ref_error_pct = None
+    res.flags = [f for f in res.flags if f != "referanstan sapma"]
+    ref = template.reference(p)
+    rkey = getattr(template, "reference_output", template.main_output)
+    if ref is not None and ref != 0 and res.outputs.get(rkey) is not None:
+        res.reference = ref
+        res.ref_error_pct = _pct(res.outputs[rkey], ref)
+        if res.ref_error_pct > template.tolerance * 100.0:
+            res.flags.append("referanstan sapma")
+
+
+def _settle(template, res: CaseResult) -> None:
+    """Which watched values still move between the last two meshes, Richardson, and whether to offer a refine."""
+    ok = [m for m in res.mesh if not m.get("failed")]
+    key, keys = template.main_output, _locals(template)
+    res.unsettled = []
+    if len(ok) >= 2:
+        c = meshstats.change_pct(ok[-2]["value"], ok[-1]["value"])
+        if c is not None and c > MESH_LIMIT_PCT:
+            res.unsettled.append(key)
+        for k in keys:
+            c = meshstats.change_pct(ok[-2]["local"].get(k), ok[-1]["local"].get(k))
+            if c is not None and c > MESH_LIMIT_PCT:
+                res.unsettled.append(k)
+    res.flags = [f for f in res.flags if f != LOCAL_FLAG]
+    if any(k in keys for k in res.unsettled):
+        res.flags.append(LOCAL_FLAG)
+    res.richardson = {}
+    if len(ok) >= 3:
+        n = [m["n_elem"] for m in ok]
+        dim = getattr(template, "mesh_dim", 2)
+        res.richardson[key] = meshstats.richardson([m["value"] for m in ok], n, dim)
+        for k in keys:
+            res.richardson[k] = meshstats.richardson([m["local"].get(k) for m in ok], n, dim)
+    res.next_seconds = meshstats.next_seconds(ok)
+    res.can_refine = (res.status == "tamam" and not res.refine_failed and "ağ yakınsamadı" not in res.flags
+                      and res.mesh_level is not None and res.mesh_level < MAX_REFINE_LEVEL and bool(res.unsettled))
+
+
 def _solve_case(template, mapdl, p: dict) -> CaseResult:
     key = template.main_output
     solved: list[dict] = []
@@ -54,7 +120,7 @@ def _solve_case(template, mapdl, p: dict) -> CaseResult:
     flag = None
     for level in range(MAX_LEVEL + 1):
         try:
-            out = dict(template.solve(mapdl, p, level))
+            out, seconds = _timed_solve(template, mapdl, p, level)
         except ConvergenceError as exc:
             if not solved:
                 outputs = dict(exc.outputs)
@@ -62,9 +128,8 @@ def _solve_case(template, mapdl, p: dict) -> CaseResult:
                 return CaseResult(p, "yakınsamadı", outputs=outputs, message=str(exc))
             flag = "ağ yakınsamadı"
             break
-        n_elem = out.pop("n_elem", None)
+        history.append(_record(template, out, level, seconds))
         solved.append(out)
-        history.append({"level": level, "n_elem": n_elem, "value": out.get(key)})
         if level == 0:
             continue
         before, now = solved[-2].get(key), out.get(key)
@@ -87,14 +152,35 @@ def _solve_case(template, mapdl, p: dict) -> CaseResult:
             template.solve(mapdl, p, res.mesh_level)
         except ConvergenceError:
             res.pictures_ok = False  # results stand; the model in memory is not the chosen mesh
-    ref = template.reference(p)
-    rkey = getattr(template, "reference_output", key)
-    if ref is not None and ref != 0 and fine.get(rkey) is not None:
-        res.reference = ref
-        res.ref_error_pct = _pct(fine[rkey], ref)
-        if res.ref_error_pct > template.tolerance * 100.0:
-            res.flags.append("referanstan sapma")
+    _judge_reference(template, p, res)
+    _settle(template, res)
     return res
+
+
+def _refine_case(template, mapdl, p: dict, res: CaseResult, folder: Path, index: int) -> None:
+    """Solve the next finer mesh of a finished case; on failure the previous results stay."""
+    level = res.mesh_level + 1
+    t0 = time.monotonic()
+    try:
+        out, seconds = _timed_solve(template, mapdl, p, level)
+    except ConvergenceError:
+        res.mesh.append({"level": level, "n_elem": None, "value": None, "local": {}, "failed": True,
+                         "seconds": time.monotonic() - t0})
+        res.refine_failed = True
+        _settle(template, res)
+        return
+    before = res.outputs.get(template.main_output)
+    res.mesh.append(_record(template, out, level, seconds))
+    res.outputs, res.mesh_level = out, level
+    res.mesh_change_pct = None if before in (None, 0) or out.get(template.main_output) is None \
+        else _pct(out[template.main_output], before)
+    res.flags = [f for f in res.flags if f not in ("ağ yetersiz", "ağ yakınsamadı")]
+    if res.mesh_change_pct is not None and res.mesh_change_pct > MESH_LIMIT_PCT:
+        res.flags.append("ağ yetersiz")
+    res.pictures_ok = True
+    _judge_reference(template, p, res)
+    res.pictures = _pictures(template, mapdl, p, folder, index) or res.pictures
+    _settle(template, res)
 
 
 def _pictures(template, mapdl, p: dict, folder: Path, index: int) -> dict:
@@ -139,7 +225,9 @@ def _write(folder: Path, template, cases: list[dict], results: list[CaseResult],
             pd.DataFrame(list(curve), columns=["x", "y"]).to_csv(
                 folder / f"case_{i:03d}_curve.csv", index=False)
     pd.DataFrame(rows).to_csv(folder / "results.csv", index=False, encoding="utf-8-sig")
-    mesh = [{"durum": i, "ag": m["level"] + 1, "eleman_sayisi": m["n_elem"], "deger": m["value"]}
+    keys = _locals(template)
+    mesh = [{"durum": i, "ag": m["level"] + 1, "eleman_sayisi": m["n_elem"], "deger": m["value"],
+             **{k: m.get("local", {}).get(k) for k in keys}}
             for i, r in enumerate(results, start=1) for m in r.mesh]
     if mesh:  # every mesh solved, so a finished run folder can redraw the convergence chart
         pd.DataFrame(mesh).to_csv(folder / "ag_gecmisi.csv", index=False, encoding="utf-8-sig")
@@ -216,3 +304,45 @@ def run_study(template, cases: list[dict], mapdl_factory=start_mapdl,
                 _save_log(mapdl, folder)
             _close(mapdl)
     return results, folder
+
+
+def refine_study(template, cases: list[dict], results: list[CaseResult], folder: Path, mapdl_factory=start_mapdl,
+                 meta: dict | None = None, on_update=lambda results, folder: None) -> list[CaseResult]:
+    """One more mesh for every case that offers it (can_refine), each one step finer.
+
+    Results that were already good are never lost: a stop (on_update raising) or an ANSYS death leaves the
+    cases not refined yet on their previous mesh with REFINE_STOPPED_MSG; the folder is rewritten each time."""
+    pending = [i for i, r in enumerate(results) if r.can_refine]
+    if not pending:
+        return results
+    folder = Path(folder)
+    mapdl = mapdl_factory()
+
+    def halt():
+        for j in pending:
+            results[j].message = REFINE_STOPPED_MSG
+        _write(folder, template, cases, results, meta)
+
+    try:
+        while pending:
+            i = pending[0]
+            try:
+                _refine_case(template, mapdl, cases[i], results[i], folder, i + 1)
+            except Exception as exc:  # noqa: BLE001
+                if _died(exc):
+                    halt()
+                    pending = []
+                    break
+                results[i].message = f"Ağ sıklaştırma hatası: {type(exc).__name__}: {exc}"
+                results[i].refine_failed = True
+                _settle(template, results[i])
+            pending.pop(0)
+            _write(folder, template, cases, results, meta)
+            on_update(results, folder)
+    except BaseException:
+        halt()  # stopped from outside: the rest keep their previous mesh
+        raise
+    finally:
+        _save_log(mapdl, folder)
+        _close(mapdl)
+    return results

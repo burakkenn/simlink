@@ -303,7 +303,8 @@ def test_stops_when_change_small(tmp_path):
     res, _, _ = _run(t, [1.0], tmp_path)
     r = res[0]
     assert r.status == "tamam" and r.mesh_level == 2 and r.outputs["y"] == 8.9 and r.flags == []
-    assert r.mesh == [{"level": 0, "n_elem": 100, "value": 10.0}, {"level": 1, "n_elem": 400, "value": 9.0},
+    assert [{k: m[k] for k in ("level", "n_elem", "value")} for m in r.mesh] == [
+                     {"level": 0, "n_elem": 100, "value": 10.0}, {"level": 1, "n_elem": 400, "value": 9.0},
                       {"level": 2, "n_elem": 1600, "value": 8.9}]
     assert "n_elem" not in r.outputs
     assert r.mesh_change_pct == pytest.approx(100 * 0.1 / 9.0)  # change relative to the previous mesh
@@ -377,3 +378,125 @@ def test_mesh_history_saved_to_disk(tmp_path):
     assert list(df.columns) == ["durum", "ag", "eleman_sayisi", "deger"]
     assert df["durum"].tolist() == [1, 1, 1, 2, 2, 2] and df["ag"].tolist() == [1, 2, 3, 1, 2, 3]
     assert df["eleman_sayisi"].tolist()[:3] == [100, 400, 1600] and df["deger"].tolist()[2] == 8.9
+
+
+# ---------------------------------------------------------------- local values + refine
+
+from simlink.runner import MAX_REFINE_LEVEL, REFINE_STOPPED_MSG, refine_study  # noqa: E402
+
+
+class Local(FakeTemplate):
+    """Per x: main output and epeq per mesh level (None main = ConvergenceError at that level)."""
+    local_outputs = [("epeq_max", "en büyük plastik gerinim", "")]
+    mesh_dim = 2
+
+    def __init__(self, scripts, die_at_level=None):
+        super().__init__()
+        self.scripts, self.die_at_level = scripts, die_at_level
+
+    def solve(self, mapdl, p, mesh_level):
+        self.calls.append((p["x"], mesh_level))
+        if self.die_at_level == mesh_level:
+            raise MapdlExitedError("gone")
+        main, epeq = self.scripts[p["x"]]
+        if main[mesh_level] is None:
+            raise ConvergenceError("yakınsamadı", {"y": 0.0, "curve": [(0, 0)]})
+        return {"y": main[mesh_level], "epeq_max": epeq[mesh_level], "n_elem": 100 * 4 ** mesh_level,
+                "curve": [(0, 0), (1, main[mesh_level])]}
+
+
+def _results_csv(folder):
+    return pd.read_csv(folder / "results.csv").astype(object).fillna("").to_dict("records")
+
+
+def test_history_has_local_values_and_flag(tmp_path):
+    res, _, _ = _run(Local({1.0: ([100, 101], [0.10, 0.11])}), [1.0], tmp_path)
+    r = res[0]
+    assert r.mesh_level == 1 and r.mesh[1]["local"]["epeq_max"] == pytest.approx(0.11) and "seconds" in r.mesh[1]
+    assert "yerel değer oturmadı" in r.flags and r.unsettled == ["epeq_max"] and r.can_refine
+    assert r.next_seconds is not None and r.richardson == {}
+
+
+def test_settled_case_has_no_button(tmp_path):
+    res, _, _ = _run(Local({1.0: ([100, 101], [0.10, 0.101])}), [1.0], tmp_path)
+    assert res[0].unsettled == [] and not res[0].can_refine and "yerel değer oturmadı" not in res[0].flags
+
+
+def test_refine_adds_one_level_and_clears_flag(tmp_path):
+    t = Local({1.0: ([100, 101, 101.1], [0.10, 0.11, 0.111])})
+    res, folder, m = _run(t, [1.0], tmp_path)
+    res = refine_study(t, [{"x": 1.0}], res, folder, mapdl_factory=lambda: m)
+    r = res[0]
+    assert t.calls[-1] == (1.0, 2) and r.mesh_level == 2 and len(r.mesh) == 3
+    assert r.outputs["y"] == 101.1 and r.unsettled == [] and not r.can_refine
+    assert "yerel değer oturmadı" not in r.flags and r.richardson["epeq_max"] is not None
+    assert r.richardson["y"] is not None
+    mh = pd.read_csv(folder / "ag_gecmisi.csv", encoding="utf-8-sig")
+    assert mh["ag"].tolist() == [1, 2, 3] and mh["epeq_max"].tolist()[2] == pytest.approx(0.111)
+    assert _results_csv(folder)[0]["ag_adimi"] == 3
+
+
+def test_refine_only_touches_eligible_cases(tmp_path):
+    t = Local({1.0: ([100, 101, 999], [0.10, 0.101, 9]), 2.0: ([100, 101, 101.1], [0.10, 0.11, 0.111])})
+    cases = [{"x": -1.0}, {"x": 1.0}, {"x": 2.0}]
+    res, folder, m = _run(t, [-1.0, 1.0, 2.0], tmp_path)
+    before = _results_csv(folder)
+    res = refine_study(t, cases, res, folder, mapdl_factory=lambda: m)
+    after = _results_csv(folder)
+    assert (1.0, 2) not in t.calls and (2.0, 2) in t.calls
+    assert after[0] == before[0] and after[1] == before[1] and after[2]["ag_adimi"] == 3
+
+
+def test_refine_convergence_error_keeps_previous(tmp_path):
+    t = Local({1.0: ([100, 101, None], [0.10, 0.11, 0.2])})
+    res, folder, m = _run(t, [1.0], tmp_path)
+    res = refine_study(t, [{"x": 1.0}], res, folder, mapdl_factory=lambda: m)
+    r = res[0]
+    assert r.status == "tamam" and r.mesh_level == 1 and r.outputs["y"] == 101
+    assert r.refine_failed and not r.can_refine and r.mesh[-1]["failed"] is True
+
+
+def test_refine_stop_keeps_previous_results(tmp_path):
+    t = Local({1.0: ([100, 101, 101.1], [0.10, 0.11, 0.111]), 2.0: ([100, 101, 101.1], [0.10, 0.11, 0.111])})
+    cases = [{"x": 1.0}, {"x": 2.0}]
+    res, folder, m = _run(t, [1.0, 2.0], tmp_path)
+
+    def stop_after_first(results, folder):
+        raise Stop()
+    with pytest.raises(Stop):
+        refine_study(t, cases, res, folder, mapdl_factory=lambda: m, on_update=stop_after_first)
+    assert res[0].mesh_level == 2 and res[1].mesh_level == 1 and res[1].outputs["y"] == 101
+    assert res[1].status == "tamam" and res[1].message == REFINE_STOPPED_MSG
+    rows = _results_csv(folder)
+    assert rows[1]["durum"] == "tamam" and rows[1]["mesaj"] == REFINE_STOPPED_MSG
+
+
+def test_refine_ansys_death_keeps_previous_results(tmp_path):
+    t = Local({1.0: ([100, 101, 101.1], [0.10, 0.11, 0.111]), 2.0: ([100, 101, 101.1], [0.10, 0.11, 0.111])})
+    res, folder, m = _run(t, [1.0, 2.0], tmp_path)
+    t.die_at_level = 2
+    res = refine_study(t, [{"x": 1.0}, {"x": 2.0}], res, folder, mapdl_factory=lambda: m)
+    assert [r.status for r in res] == ["tamam", "tamam"] and [r.mesh_level for r in res] == [1, 1]
+    assert all(r.message == REFINE_STOPPED_MSG for r in res) and m.exited
+
+
+def test_main_unsettled_again_keeps_button(tmp_path):
+    t = Local({1.0: ([100, 101, 104], [0.10, 0.11, 0.111])})
+    res, folder, m = _run(t, [1.0], tmp_path)
+    res = refine_study(t, [{"x": 1.0}], res, folder, mapdl_factory=lambda: m)
+    r = res[0]
+    assert r.unsettled == ["y"] and r.can_refine and "yerel değer oturmadı" not in r.flags
+    assert "ağ yetersiz" in r.flags
+
+
+def test_limit_level_has_no_button(tmp_path):
+    epeq = [0.1 * 2 ** k for k in range(MAX_REFINE_LEVEL + 1)]
+    t = Local({1.0: ([100, 101] + [101.0] * (MAX_REFINE_LEVEL - 1), epeq)})
+    res, folder, m = _run(t, [1.0], tmp_path)
+    for _ in range(MAX_REFINE_LEVEL - 1):
+        res = refine_study(t, [{"x": 1.0}], res, folder, mapdl_factory=lambda: m)
+    r = res[0]
+    assert r.mesh_level == MAX_REFINE_LEVEL and r.unsettled == ["epeq_max"] and not r.can_refine
+    n_calls = len(t.calls)
+    refine_study(t, [{"x": 1.0}], res, folder, mapdl_factory=lambda: m)
+    assert len(t.calls) == n_calls  # nothing to refine: ANSYS not asked
