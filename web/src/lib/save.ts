@@ -48,22 +48,31 @@ function defaultEnv(): SaveEnv {
   return { picker: w?.showSaveFilePicker?.bind(w), download: browserDownload };
 }
 
+export interface SaveResult { result: 'saved' | 'downloaded' | 'cancelled'; name: string }
+
+/** The line under the button after a save: where the report went ('' when the user cancelled). */
+export function savedText(r: SaveResult): string {
+  if (r.result === 'saved') return `✔ Rapor kaydedildi: ${r.name}`;
+  if (r.result === 'downloaded') return `✔ Rapor İndirilenler klasörüne indirildi: ${r.name}`;
+  return '';
+}
+
 /**
- * 'saved' (where the user chose), 'downloaded' (PDF to Downloads) or 'cancelled'.
+ * 'saved' (where the user chose), 'downloaded' (PDF to Downloads) or 'cancelled', with the file name.
  * can.pdf false (no Edge on this computer): the window offers Word only.
  * The window may already have made the file when the user pressed Kaydet; if the report then fails, an empty file
  * is removed so nothing is left behind, and a file with content (never written yet) is left as it was.
  */
 export async function saveReport(stem: string, fetchBlob: (fmt: ReportFmt) => Promise<Blob>,
-    env: SaveEnv = defaultEnv(), can: { pdf: boolean } = { pdf: true }): Promise<'saved' | 'downloaded' | 'cancelled'> {
+    env: SaveEnv = defaultEnv(), can: { pdf: boolean } = { pdf: true }): Promise<SaveResult> {
   if (env.picker) {
     const types = can.pdf ? TYPES : TYPES.slice(1);
     let handle: Handle;
+    const suggested = `${stem}.${can.pdf ? 'pdf' : 'docx'}`;
     try {
-      handle = await env.picker({ suggestedName: `${stem}.${can.pdf ? 'pdf' : 'docx'}`, types,
-        excludeAcceptAllOption: true });
+      handle = await env.picker({ suggestedName: suggested, types, excludeAcceptAllOption: true });
     } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled';
+      if (e instanceof DOMException && e.name === 'AbortError') return { result: 'cancelled', name: '' };
       throw e;
     }
     const fmt: ReportFmt = !can.pdf || (handle.name ?? '').toLowerCase().endsWith('.docx') ? 'docx' : 'pdf';
@@ -79,8 +88,9 @@ export async function saveReport(stem: string, fetchBlob: (fmt: ReportFmt) => Pr
     const out = await handle.createWritable();
     await out.write(blob);
     await out.close();
-    return 'saved';
+    return { result: 'saved', name: handle.name || suggested };
   }
-  (env.download ?? browserDownload)(await fetchBlob(can.pdf ? 'pdf' : 'docx'), `${stem}.${can.pdf ? 'pdf' : 'docx'}`);
-  return 'downloaded';
+  const name = `${stem}.${can.pdf ? 'pdf' : 'docx'}`;
+  (env.download ?? browserDownload)(await fetchBlob(can.pdf ? 'pdf' : 'docx'), name);
+  return { result: 'downloaded', name };
 }

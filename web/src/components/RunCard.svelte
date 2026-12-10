@@ -2,9 +2,9 @@
   import Icon from './Icon.svelte';
   import { app } from '../lib/store.svelte';
   import { CSV_URL, reportBlob, reportReady } from '../lib/api';
-  import { reportStem, saveReport } from '../lib/save';
+  import { reportStem, saveReport, savedText } from '../lib/save';
   import { fmt } from '../lib/format';
-  import { meshSummary, runCardError, stopText, TEMPLATE_NAMES } from '../lib/view';
+  import { hasSavedResults, meshSummary, runCardError, stopText, TEMPLATE_NAMES } from '../lib/view';
 
   let { rows }: { rows: import('../lib/api').CaseRow[] } = $props();
 
@@ -19,20 +19,26 @@
   const single = $derived(rows.length === 1 && rows[0].status !== 'hata' && rows[0].status !== 'geçersiz' ? rows[0] : null);
   const main = $derived(app.template?.main_output ?? '');
   const runErr = $derived(runCardError(app.error));
-  const final = $derived(mine && job && ['bitti', 'durduruldu'].includes(job.state));
+  const final = $derived(mine && hasSavedResults(job, rows));
   let saving = $state(false);
   let reportErr: string | null = $state(null);
+  let savedMsg = $state('');
   let can = $state({ pdf: true });
   $effect(() => {
     if (final && job?.folder) reportReady().then((r) => { can = r; }).catch(() => {});
+  });
+  $effect(() => {
+    void job?.folder;
+    savedMsg = ''; // a new run: the confirmation was about the old report
   });
 
   async function saveRep() {
     if (!job?.folder) return;
     saving = true;
     reportErr = null;
+    savedMsg = '';
     try {
-      await saveReport(reportStem(job.folder), reportBlob, undefined, can);
+      savedMsg = savedText(await saveReport(reportStem(job.folder), reportBlob, undefined, can));
     } catch (e) {
       reportErr = e instanceof Error ? e.message : String(e);
     } finally {
@@ -81,6 +87,7 @@
       <button class="primary" disabled={saving} onclick={saveRep}><Icon name="file" size={16} /> {saving ? 'Rapor hazırlanıyor…' : 'Raporu kaydet'}</button>
       <p class="small">{can.pdf ? 'PDF ya da Word' : 'Word (PDF için Edge gerekli)'}: girdiler, malzeme, ağ, sonuçlar, grafikler ve resimler tek belgede.</p>
       {#if reportErr}<p class="err" role="alert">{reportErr}</p>{/if}
+      {#if savedMsg}<p class="saved" role="status">{savedMsg}</p>{/if}
     </div>
   {/if}
 </section>
@@ -97,6 +104,7 @@
   .small { margin: 0; font-size: 12px; color: var(--muted); }
   .small b { color: var(--ink); }
   .err { margin: 0; font-size: 13px; color: var(--bad); }
+  .saved { margin: 0; font-size: 13px; color: var(--accent-ink); }
   .sum { display: flex; gap: 22px; border-top: 1px solid var(--line); padding-top: 10px; }
   .sum div { display: flex; flex-direction: column; }
   .big { font-size: 22px; font-weight: 500; }

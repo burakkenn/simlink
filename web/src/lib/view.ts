@@ -202,3 +202,10 @@ export function refineNote(row: CaseRow, place: string): string {
   return `⚠ Kuvvet ${n}. ağda oturdu, ama ${what} ${tail}`;
 }
 
+/** The folder, CSV and Raporu kaydet show once a run is over and some case was written,
+ *  also when it ended in "hata" (ANSYS closed midway): what was solved is still worth a report. */
+export function hasSavedResults(j: JobStatus | null, rows: CaseRow[]): boolean {
+  if (!j || !j.folder) return false;
+  if (j.state === 'bitti' || j.state === 'durduruldu') return true;
+  return j.state === 'hata' && rows.length > 0;
+}
