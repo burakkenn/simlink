@@ -13,6 +13,7 @@ IDLE, OPENING, SOLVING = "boşta", "ANSYS açılıyor", "çözülüyor"
 DONE, STOPPED, FAILED = "bitti", "durduruldu", "hata"
 BUSY_MSG = "Zaten bir çözüm sürüyor."
 NOTHING_MSG = "Sıklaştırılacak bir durum yok."
+NO_OLD_MSG = "Açık eski bir çalışma yok."
 
 
 class StopRequested(Exception):
@@ -27,6 +28,8 @@ class Job:
         self._set(IDLE, n=0, template=None)
         self.extra: dict = {"test_curve": None}
         self._last: dict | None = None  # the finished study a refine continues: template, cases, results, folder, meta
+        self.old: str | None = None  # label of an old run shown from its folder (Geçmiş → Aç)
+        self._saved: dict | None = None  # the latest run, kept while an old one is shown ("Son çözüme dön")
 
     def _set(self, state, n=None, template=None):
         self.state = state
@@ -34,6 +37,7 @@ class Job:
             self.n, self.i, self.rows, self.folder, self.error = n, 0, [], None, None
             self.template = template
             self.mode = "solve"
+            self.old, self._saved = None, None  # a new solve closes the old-run view
 
     @property
     def busy(self) -> bool:
@@ -137,8 +141,35 @@ class Job:
         if self._thread is not None:
             self._thread.join(timeout)
 
+    _VIEW = ("state", "mode", "n", "i", "rows", "folder", "error", "template", "extra", "_last")
+
+    def show_old(self, st: dict, label: str) -> None:
+        """Show a finished run rebuilt from its folder (history.load_run); the latest run is kept for back()."""
+        with self._lock:
+            if self.busy:
+                raise RuntimeError(BUSY_MSG)
+            if self.old is None:
+                self._saved = {k: getattr(self, k) for k in self._VIEW}
+            self.state, self.mode, self.error = DONE, "solve", None
+            self.n = self.i = len(st["rows"])
+            self.rows, self.folder, self.template = list(st["rows"]), st["folder"], st["template"]
+            self.extra = {k: st[k] for k in ("test_curve", "test_curves") if k in st}
+            self._last, self.old = None, label
+
+    def back(self) -> None:
+        """Son çözüme dön: the run that was shown before the old one."""
+        with self._lock:
+            if self.busy:
+                raise RuntimeError(BUSY_MSG)
+            if self.old is None or self._saved is None:
+                raise RuntimeError(NO_OLD_MSG)
+            for k, v in self._saved.items():
+                setattr(self, k, v)
+            self.old, self._saved = None, None
+
     def status(self) -> dict:
         with self._lock:
             return {"state": self.state, "i": self.i, "n": self.n, "rows": list(self.rows),
                     "folder": self.folder, "error": self.error, "template": self.template,
-                    "stopping": self._stop.is_set() and self.busy, "mode": self.mode, **self.extra}
+                    "stopping": self._stop.is_set() and self.busy, "mode": self.mode, "old": self.old,
+                    **self.extra}
