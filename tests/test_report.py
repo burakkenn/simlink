@@ -3,6 +3,7 @@ import io
 import json
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from simlink import report as rp
@@ -221,3 +222,24 @@ def test_report_flat_inverse_says_it_was_tried_on_a_real_test(fake_client):
     assert rp.FLAT_TRIED_NOTE in paras
     assert not any(t.startswith("Not: Bu özellik henüz") for t in paras)
     assert rp.FLAT_TRIED_NOTE.startswith("Not: Yassı numunede gerçek bir Al6061 testiyle denendi")
+
+
+def test_report_mesh_table_has_local_columns(fake_client):
+    folder = Path(_tensile_run(fake_client)["folder"])
+    for _ in range(2):  # fake numbers: the plastic strain settles on the fifth mesh
+        assert fake_client.post("/api/run/refine").status_code == 200
+        wait_done(fake_client)
+    rep = rp.build(folder)
+    tables = [b for b in rep.blocks if isinstance(b, rp.Table)]
+    steps = next(t for t in tables if "en büyük plastik gerinim" in t.header)
+    assert steps.header[:4] == ["Ağ", "Eleman", "F_max", "Değişim %"] and len(steps.rows) == 5
+    paras = [b.text for b in rep.blocks if isinstance(b, rp.Para)]
+    assert any(t.startswith("Sonsuz ince ağda tahmini değer (Richardson):") for t in paras)
+
+
+def test_report_old_folder_without_locals(fake_client):
+    folder = Path(_tensile_run(fake_client)["folder"])
+    mh = pd.read_csv(folder / "ag_gecmisi.csv", encoding="utf-8-sig")
+    mh[["durum", "ag", "eleman_sayisi", "deger"]].to_csv(folder / "ag_gecmisi.csv", index=False, encoding="utf-8-sig")
+    rep = rp.build(folder)
+    assert not any("en büyük plastik gerinim" in t.header for t in rep.blocks if isinstance(t, rp.Table))

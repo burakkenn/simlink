@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from simlink.meshstats import change_pct, richardson
 from simlink.references import kt_net_heywood
 from simlink.templates.notched import NotchedTemplate
 from simlink.templates.plate import PlateTemplate
@@ -123,6 +124,41 @@ def _chart(series: list[dict], xlabel: str, ylabel: str, logx: bool = False) -> 
     return buf.getvalue()
 
 
+def _mesh_steps(tpl, mh: pd.DataFrame) -> list:
+    """Per case: every mesh with the watched local values, and the Richardson estimate on 3+ meshes."""
+    locals_ = [(k, label) for k, label, _ in getattr(tpl, "local_outputs", []) if k in mh.columns]
+    if not locals_:
+        return []  # plate, or a run folder from before the local values
+    key = tpl.main_output
+    out: list = []
+    for case, g in mh.groupby("durum", sort=True):
+        g = g.reset_index(drop=True)
+        cols = ["deger"] + [k for k, _ in locals_]
+        rows = []
+        for i, r in g.iterrows():
+            row = [f"{int(r['ag'])}. ağ", _value(r["eleman_sayisi"])]
+            for c in cols:
+                prev = None if i == 0 else g.loc[i - 1, c]
+                ch = None if prev is None or pd.isna(prev) or pd.isna(r[c]) else change_pct(float(prev), float(r[c]))
+                row += [_value(r[c]), _value(ch)]
+            rows.append(row)
+        header = ["Ağ", "Eleman", key, "Değişim %"]
+        for _, label in locals_:
+            header += [label, "Değişim %"]
+        out.append(Para(f"Durum {int(case)}: ağ adımları"))
+        out.append(Table(header, rows))
+        ok = g.dropna(subset=["deger", "eleman_sayisi"])
+        if len(ok) >= 3:
+            n = ok["eleman_sayisi"].astype(float).tolist()
+            dim = getattr(tpl, "mesh_dim", 2)
+            parts = []
+            for c, label in [("deger", key)] + locals_:
+                v = richardson(ok[c].astype(float).tolist(), n, dim)
+                parts.append(f"{label} {_value(v) if v is not None else '—'}")
+            out.append(Para("Sonsuz ince ağda tahmini değer (Richardson): " + " · ".join(parts)))
+    return out
+
+
 def _value(v) -> str:
     return "" if v is None or (isinstance(v, float) and math.isnan(v)) else fmt(v)
 
@@ -175,7 +211,8 @@ def build(folder: Path) -> Report:
         for i, r in res.iterrows():
             if pd.isna(r.get("ag_adimi")):
                 continue
-            flags = [f for f in str(r.get("uyarilar") or "").split("; ") if f.startswith("ağ")] if not pd.isna(
+            flags = [f for f in str(r.get("uyarilar") or "").split("; ")
+                     if f.startswith("ağ") or f == "yerel değer oturmadı"] if not pd.isna(
                 r.get("uyarilar")) else []
             mrows.append([str(i + 1), f"{int(r['ag_adimi'])}. ağ", _value(r.get("ag_degisim_yuzde")),
                           ", ".join(flags) or "oturdu"])
@@ -186,6 +223,7 @@ def build(folder: Path) -> Report:
             rep.blocks.append(Image(_chart([{"x": first["eleman_sayisi"], "y": first["deger"], "name": tpl.main_output,
                                              "marker": "o"}], "Eleman sayısı", tpl.main_output, logx=True),
                                     f"Durum {int(first['durum'].iloc[0])}: ağ inceldikçe {tpl.main_output}"))
+        rep.blocks += _mesh_steps(tpl, mh)
 
     head("Sonuçlar")
     outs = [c for c in res.columns if c not in specs and c not in META_COLS]
