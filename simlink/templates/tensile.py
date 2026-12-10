@@ -84,6 +84,9 @@ class TensileTemplate:
     main_output = "F_max"
     reference_output = "F_elastic"
     tolerance = 0.02
+    # watched on every mesh next to F_max: (key, label, unit), read at the force peak
+    local_outputs = [("seqv_max", "en yüksek gerilme", "MPa"), ("epeq_max", "en büyük plastik gerinim", "")]
+    mesh_dim = 2
     FORCE_SCALE = 1.0  # modelled share of the cross-section → whole specimen (axisymmetric: full 360°)
     PICTURE_LAYOUT = {"mirror": ("y",), "revolve": True}
 
@@ -271,9 +274,30 @@ class TensileTemplate:
         curve = self._post(m, p, ytop)
         out, reached = self._outputs(p, curve)
         out["n_elem"] = n_elem
+        out.update(self._local_at_peak(m, out["curve"]))
         if len(self._sets) > 1:
             self.picture_set = picture_set_for(self._sets, len(out["curve"]))
         return self._finish(out, reached, failed)
+
+    def _local_at_peak(self, m, curve) -> dict:
+        """Largest von Mises stress and equivalent plastic strain over the model at the force peak."""
+        try:
+            k = int(np.argmax(np.asarray(curve, float)[:, 1]))
+            nset = self._sets[k] if 0 <= k < len(self._sets) else None
+            if nset is None:
+                nset = picture_set_for(self._sets, k + 1)
+            m.post1()
+            m.set(nset=nset)
+            m.allsel()
+            m.nsort("S", "EQV")
+            seqv = float(m.get_value("SORT", 0, "MAX"))
+            m.nsort("EPPL", "EQV")
+            epeq = float(m.get_value("SORT", 0, "MAX"))
+            m.nusort()
+            m.finish()
+            return {"seqv_max": seqv, "epeq_max": epeq}
+        except Exception:  # noqa: BLE001 — a missing local value must never cost the results
+            return {}
 
     def _finish(self, out, reached, failed):
         """The case result, or ConvergenceError carrying the partial curve."""

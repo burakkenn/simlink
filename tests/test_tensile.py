@@ -178,3 +178,31 @@ def test_run_to_real():
         m.exit()
     assert out["eng_curve"][-1][0] >= te[-1]
     assert cal.mismatch_pct(out["eng_curve"], cal.target_range(mat)) < 1e9
+
+
+def test_local_outputs_declared():
+    from simlink.templates.flat import FlatTensileTemplate
+    from simlink.templates.notched import NotchedTemplate
+    from simlink.templates.plate import PlateTemplate
+    from simlink.templates.tensile import TensileTemplate
+    assert PlateTemplate.local_outputs == [] and PlateTemplate.mesh_dim == 2
+    assert [k for k, _, _ in TensileTemplate.local_outputs] == ["seqv_max", "epeq_max"]
+    assert TensileTemplate.mesh_dim == 2
+    assert NotchedTemplate.local_outputs == TensileTemplate.local_outputs and NotchedTemplate.mesh_dim == 2
+    assert FlatTensileTemplate.mesh_dim == 3
+
+
+@pytest.mark.mapdl
+def test_tensile_real_local_outputs():
+    from simlink.session import start_mapdl
+    mat = material_from_test(SAMPLE, "force_extension", "Uzama (mm)", "Kuvvet (N)", nu=0.3, A0=78.5, L0=50)
+    tpl = make_tensile(mat)
+    p = {**{q.name: q.default for q in tpl.params}, "D": 10.0}
+    m = start_mapdl()
+    try:
+        out = tpl.solve(m, p, 0)
+    finally:
+        m.exit()
+    print({k: out[k] for k in ("F_max", "uts_sim", "seqv_max", "epeq_max")})
+    assert 0 < out["epeq_max"] < 2
+    assert 0.8 * out["uts_sim"] < out["seqv_max"] < 3 * out["uts_sim"]

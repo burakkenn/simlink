@@ -465,3 +465,9 @@ def test_run_folder_keeps_test_curve(fake_client):
     inp = json.loads((Path(s["folder"]) / "inputs.json").read_text(encoding="utf-8"))
     assert [t["name"] for t in inp["test_curves"]] == ["AP50_r3.18_test1.csv", "AP50_r3.18_test2.csv"]
     assert len(inp["test_curves"][0]["points"]) > 10
+
+
+def test_fake_tensile_gives_local_outputs(fake_client):
+    s = _tensile_run(fake_client)
+    out = s["rows"][0]["outputs"]
+    assert out["seqv_max"] > out["uts_sim"] and 0 < out["epeq_max"] < 1
