@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { reportStem, saveReport } from './save';
+import { reportStem, saveReport, savedText } from './save';
 
 const handle = (name: string, sink: { data?: Blob }) => ({
   name,
@@ -12,7 +12,7 @@ describe('saveReport', () => {
       const sink: { data?: Blob } = {};
       const fetchBlob = vi.fn(async (f: string) => new Blob([f]));
       const picker = vi.fn(async () => handle(name, sink));
-      expect(await saveReport('simlink_rapor_cekme_1', fetchBlob, { picker })).toBe('saved');
+      expect(await saveReport('simlink_rapor_cekme_1', fetchBlob, { picker })).toEqual({ result: 'saved', name });
       expect(fetchBlob).toHaveBeenCalledWith(fmt);
       expect(await sink.data!.text()).toBe(fmt);
       const opts = (picker.mock.calls[0] as unknown as [any])[0];
@@ -24,13 +24,13 @@ describe('saveReport', () => {
   it('cancel fetches nothing', async () => {
     const fetchBlob = vi.fn();
     const picker = vi.fn(async () => { throw new DOMException('x', 'AbortError'); });
-    expect(await saveReport('s', fetchBlob, { picker })).toBe('cancelled');
+    expect(await saveReport('s', fetchBlob, { picker })).toEqual({ result: 'cancelled', name: '' });
     expect(fetchBlob).not.toHaveBeenCalled();
   });
 
   it('without the Save-as window downloads the PDF', async () => {
     const download = vi.fn();
-    expect(await saveReport('s', async () => new Blob(['p']), { download })).toBe('downloaded');
+    expect(await saveReport('s', async () => new Blob(['p']), { download })).toEqual({ result: 'downloaded', name: 's.pdf' });
     expect(download.mock.calls[0][1]).toBe('s.pdf');
   });
 });
@@ -71,5 +71,13 @@ describe('saveReport safety', () => {
     const h = { name: 'r.pdf', remove, getFile: async () => new File(['eski'], 'r.pdf'), createWritable: vi.fn() };
     await expect(saveReport('s', async () => { throw new Error('x'); }, { picker: async () => h })).rejects.toThrow('x');
     expect(remove).not.toHaveBeenCalled();
+  });
+});
+
+describe('savedText', () => {
+  it('says where the report went', () => {
+    expect(savedText({ result: 'saved', name: 'r.pdf' })).toBe('✔ Rapor kaydedildi: r.pdf');
+    expect(savedText({ result: 'downloaded', name: 's.pdf' })).toBe('✔ Rapor İndirilenler klasörüne indirildi: s.pdf');
+    expect(savedText({ result: 'cancelled', name: '' })).toBe('');
   });
 });

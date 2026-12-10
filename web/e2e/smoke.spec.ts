@@ -167,6 +167,7 @@ test('Raporu kaydet: Save-as window, Word then PDF', async ({ page }) => {
   const word = (await saved.jsonValue()) as { suggested: string; head: string };
   expect(word.suggested).toMatch(/^simlink_rapor_cekme_\d{8}-\d{6}(-\d+)?\.pdf$/);
   expect(word.head.slice(0, 2)).toBe('PK');
+  await expect(page.getByText('✔ Rapor kaydedildi: rapor.docx')).toBeVisible();
   await page.evaluate(() => { const w = window as any; w.__saved = null; w.__next = 'rapor.pdf'; });
   await save.click();
   const pdf = await page.waitForFunction(() => (window as any).__saved, null, { timeout: 60_000 });

@@ -252,3 +252,20 @@ def test_report_marks_a_failed_mesh(fake_client):
     pd.concat([mh, pd.DataFrame([extra])]).to_csv(folder / "ag_gecmisi.csv", index=False, encoding="utf-8-sig")
     steps = next(t for t in rp.build(folder).blocks if isinstance(t, rp.Table) and "en büyük plastik gerinim" in t.header)
     assert steps.rows[-1][0].endswith("çözülemedi")
+
+
+def test_report_after_a_refine_that_lost_ansys(fake_client, monkeypatch):
+    from simlink.runner import REFINE_DIED_MSG
+    from webapi import jobs
+    _tensile_run(fake_client)
+
+    def died(template, cases, results, folder, mapdl_factory, meta, on_update):
+        for r in results:
+            r.message = REFINE_DIED_MSG
+        return results
+    monkeypatch.setattr(jobs.runner, "refine_study", died)
+    assert fake_client.post("/api/run/refine").status_code == 200
+    s = wait_done(fake_client)
+    assert s["state"] == "hata" and s["rows"] and s["folder"]
+    r = fake_client.get("/api/run/report", params={"fmt": "docx"})
+    assert r.status_code == 200 and r.content[:2] == b"PK"

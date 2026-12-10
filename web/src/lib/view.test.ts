@@ -205,3 +205,18 @@ describe('mesh refine texts', () => {
     expect(refineNote(row({ unsettled: [] }), 'boyundaki')).toBe('');
   });
 });
+
+describe('hasSavedResults', () => {
+  const j = (state: string, folder: string | null = 'C:/r') => ({ state, folder } as any);
+  const row = { status: 'tamam' } as any;
+  it('a finished, stopped or failed run with saved cases offers the folder and the report', async () => {
+    const { hasSavedResults } = await import('./view');
+    expect(hasSavedResults(j('bitti'), [row])).toBe(true);
+    expect(hasSavedResults(j('durduruldu'), [row])).toBe(true);
+    expect(hasSavedResults(j('hata'), [row])).toBe(true);
+    expect(hasSavedResults(j('hata'), [])).toBe(false); // ANSYS never opened: nothing to report
+    expect(hasSavedResults(j('hata', null), [row])).toBe(false);
+    expect(hasSavedResults(j('çözülüyor'), [row])).toBe(false);
+    expect(hasSavedResults(null, [row])).toBe(false);
+  });
+});
