@@ -37,3 +37,42 @@ def test_real_mapdl_roundtrip():
         assert mapdl.version >= 26.1
     finally:
         mapdl.exit()
+
+
+def _install(root, *versions):
+    for v in versions:
+        exe = root / f"v{v}" / "ANSYS" / "bin" / "winx64" / f"ANSYS{v}.exe"
+        exe.parent.mkdir(parents=True)
+        exe.write_bytes(b"")
+    return root
+
+
+def test_find_exec_takes_the_newest_installed_version(tmp_path):
+    from simlink.session import find_exec
+    root = _install(tmp_path, 251, 261, 242)
+    assert find_exec(env={}, root=root) == str(root / "v261" / "ANSYS" / "bin" / "winx64" / "ANSYS261.exe")
+
+
+def test_find_exec_env_wins(tmp_path):
+    from simlink.session import find_exec
+    exe = tmp_path / "baska" / "ANSYS999.exe"
+    exe.parent.mkdir()
+    exe.write_bytes(b"")
+    assert find_exec(env={"SIMLINK_ANSYS_EXE": str(exe)}, root=_install(tmp_path / "r", 261)) == str(exe)
+
+
+def test_find_exec_missing_gives_turkish_message(tmp_path):
+    from simlink.session import find_exec
+    with pytest.raises(MapdlUnavailable, match="ANSYS bulunamadı.*SIMLINK_ANSYS_EXE"):
+        find_exec(env={}, root=tmp_path)
+    with pytest.raises(MapdlUnavailable, match="SIMLINK_ANSYS_EXE"):
+        find_exec(env={"SIMLINK_ANSYS_EXE": str(tmp_path / "yok.exe")}, root=_install(tmp_path / "r", 261))
+
+
+def test_missing_ansys_fails_before_the_launcher(monkeypatch):
+    import simlink.session as s
+    monkeypatch.setattr(s, "find_exec", lambda: (_ for _ in ()).throw(MapdlUnavailable("ANSYS bulunamadı.")))
+    called = []
+    with pytest.raises(MapdlUnavailable, match="bulunamadı"):
+        start_mapdl(timeout=1, launcher=lambda **kw: called.append(kw))
+    assert called == []

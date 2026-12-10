@@ -56,3 +56,11 @@ def test_corrupt_xlsx_gives_turkish_valueerror(tmp_path):
     from simlink.materials import read_columns
     with pytest.raises(ValueError, match="okunamadı"):
         read_columns(f)
+
+
+@pytest.mark.parametrize("bad", ["inf", "", "nan"])
+def test_from_csv_rejects_infinite_or_empty_values(tmp_path, bad):
+    f = tmp_path / "wb.csv"
+    f.write_text(f"Plastic Strain [-],Stress [MPa]\n0,300\n0.01,350\n0.05,{bad}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="boş ya da sonsuz"):
+        material_from_csv(f, E=200000, nu=0.3)

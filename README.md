@@ -5,13 +5,18 @@ taramak istediğin parametreleri işaretlersin. SimLink modeli **kodla kurar** (
 durumu ANSYS'te çözer ve sonucu iki şeyle karşılaştırır:
 
 - **El hesabı:** sonuç bilinen bir formülden ne kadar sapıyor?
-- **Ağ kontrolü:** ağı bir kademe sıklaştırınca sonuç değişiyor mu?
+- **Ağ kontrolü:** ağı adım adım sıklaştırır (en çok 4 ağ); ana çıktı %2'den az değişince durur.
+
+Çekme numunelerinde sonucu ayrıca **gerçek test eğrisiyle** karşılaştırır, istersen boyun sonrası
+eğriyi testten geri bulur (ters çözüm) ve her çözümün **raporunu** PDF/Word olarak kaydeder.
 
 ![Delikli plaka taraması](docs/img/plaka-tarama.jpg)
 
 ## Gerekenler
 
-- ANSYS 2026 R1 (`C:\Program Files\ANSYS Inc\v261`)
+- ANSYS (2026 R1 ile denendi). SimLink `C:\Program Files\ANSYS Inc` altındaki en yeni sürümü kendisi
+  bulur. Başka bir yere kuruluysa `SIMLINK_ANSYS_EXE` ortam değişkenine `ANSYSnnn.exe` dosyasının tam
+  yolunu yaz.
 - **İTÜ VPN açık olmalı.** Lisans İTÜ sunucusundan geliyor; VPN kapalıyken SimLink
   "ANSYS başlatılamadı. İTÜ VPN açık mı?" der ve hiçbir şey çözmez.
 - MaterialFit bu klasörün yanında olmalı (`..\materialfit`): çekme şablonu malzemeyi oradan alıyor.
@@ -55,6 +60,7 @@ Aynı anda tek çözüm koşar. Çözüm sürerken öbür şablona geçip girdil
 | Delikli plaka | Ortası delikli plakanın çekilmesi. Çeyrek simetri, PLANE183 düzlem gerilme | Kt_net | Heywood: 2 + (1 − d/W)³ | %3 |
 | Çekme numunesi | Yuvarlak numune, boyun verene kadar çekiliyor. Eksenel simetri, MISO plastisite, büyük şekil değiştirme | F_max, kuvvet–uzama eğrisi | Elastik bölgede F = E·A0·ΔL/L0; eğri MaterialFit test eğrisiyle | %2 |
 | Çekme numunesi — Yassı | Yassı (levha, ASTM E8) numune. 3B sekizde bir, SOLID185, aynı plastisite ve yükleme; bir Çöz 10–20 dakika | F_max, kuvvet–uzama eğrisi | Elastik bölgede F = E·W·t·ΔL/L0; eğri MaterialFit test eğrisiyle | %2 |
+| Çentikli çekme | Ortasında çepeçevre çentik olan yuvarlak numune. Eksenel simetri, PLANE183, aynı plastisite; ölçüler taranabilir (ör. çentik yarıçapı r) | Kuvvet–uzama eğrisi, tepe kuvveti | Yüklediğin çentikli test eğrilerinin tepe kuvveti ortalaması ("Karşılaştırma testi" kartı) | %5 |
 
 Her şablonun "Model nasıl kuruldu?" kutusu, modeli adım adım anlatır.
 
@@ -68,6 +74,34 @@ model de ona geçer; modeli ayrıca değiştirmek testi etkilemez. Şekiller far
 - **Ham çekme testi dosyası:** MaterialFit analiz eder; sertleşme tablosu, E ve test eğrisi çıkar.
 - **MaterialFit'in Workbench CSV tablosu:** E ve ν'yu sen girersin. Bu yolda test eğrisi
   olmadığı için karşılaştırma grafiği çizilmez.
+
+## Ağ yakınsaması
+
+Her durum önce kaba ağla çözülür, sonra ağ bir adım sıklaştırılıp yeniden çözülür. Ana çıktı (Kt, F_max ya
+da tepe kuvveti) iki ağ arasında %2'den az değişince durur; en çok 4 ağ denenir. "Ağ yakınsaması" kartı her
+adımın eleman sayısını ve değerini gösterir. Not: kontrol yalnızca ana çıktıya bakar; çentik dibindeki en
+yüksek gerilme gibi yerel değerler bundan daha geç oturabilir.
+
+## Ters çözüm (boyun sonrası eğri)
+
+Çekme testi boyun verdikten sonra malzemenin sertleşmesi testten doğrudan hesaplanamaz; MaterialFit o
+kısmı tahmin eder. "Boyun sonrası eğriyi testten bul" kartı bu tahmini tek bir ayarla (w) eğip numuneyi
+ANSYS'te tekrar tekrar çeker ve kuvvet–uzama eğrisi testin tepeden sonraki kısmına oturunca durur
+(ortalama fark %2 altı; en çok 40 deneme). Önce MaterialFit'in kendi eğrisi çözülür; ondan daha kötü bir
+eğri asla önerilmez. Bulunan eğriyi "Bu eğriyi kullan" ile Çekme ve Çentikli sekmelerinde kullanabilir ya
+da CSV olarak indirebilirsin.
+
+- Önce bir kez **Çöz** gerekir (ölçüler ve ağ oradan alınır) ve test eğrisinde tepeden sonra veri olmalı.
+- Süre: yuvarlak numunede ~10–20 dakika, yassıda ~1–2 saat.
+- Gerçek testle denendi: Al6061 yassı numune (Mendeley rd6jm9tyb6, T_020_E_2) %4,8 → %0,9. Aynı
+  veri setinden A_1 numunesi %6,2 → %3,9'da kaldı (testin sonu muhtemelen çatlak başlangıcı). Yuvarlak
+  numunede henüz gerçek testle denenmedi; kart bunu yazar.
+
+## Rapor
+
+Bir çözüm bitince "Raporu kaydet" girdileri, malzemeyi, ağ yakınsamasını, sonuçları, grafikleri,
+görüntüleri ve (varsa) ters çözümü tek bir **PDF** ya da **Word** dosyasında toplar. PDF için bilgisayardaki
+Microsoft Edge kullanılır.
 
 ## Sonuç tablosunu okumak
 
@@ -88,6 +122,9 @@ Her çalışma `Belgeler\SimLink\runs\<tarih-saat>_<şablon>` klasörüne yazıl
 - `inputs.json`: girdiler
 - `results.csv`: her durum bir satır
 - `case_XXX_curve.csv`: eğriler
+- `ag_gecmisi.csv`: her ağ adımının eleman sayısı ve değeri
+- `case_XXX_<tür>.png`: görüntüler (von Mises, plastik şekil değiştirme, yer değiştirme)
+- `ters_cozum/`: ters çözüm yapıldıysa denemeler (`denemeler.csv`) ve bulunan eğri (`egri.csv`)
 
 ## Elle doğrulama
 
@@ -135,22 +172,29 @@ Arayüz değişince `npm --prefix web run build` ile `web/dist/` yeniden üretil
 
 ```
 simlink/
-  session.py      ANSYS'i başlatır, lisans/VPN hatasını Türkçe söyler
-  runner.py       durumları sırayla çözer, ağ + referans kontrolü, klasöre yazar
+  session.py      ANSYS'i bulur ve başlatır, lisans/VPN hatasını Türkçe söyler
+  runner.py       durumları sırayla çözer, ağ yakınsaması + referans kontrolü, klasöre yazar
+  calibrate.py    ters çözüm: boyun sonrası eğriyi testten arar
+  compare.py      çentikli test eğrilerini okur
+  specimen.py     test numunesinin ölçülerini model kutularına doldurur
+  pictures.py     sonuç görüntüleri (PyVista)
+  report.py       PDF/Word raporu
   sweep.py        parametre ızgarası (en fazla 2 parametre)
   references.py   el formülleri
   materials.py    MaterialFit köprüsü
   cleanup.py      yarım kalan ANSYS süreçlerini kapatır
-  templates/      plate.py, tensile.py
+  templates/      plate.py, tensile.py, flat.py, notched.py
 webapi/           sunucu (FastAPI): şablonlar, malzeme, arka plan çözüm işi
   jobs.py         tek çözüm işi: ilerleme, durdurma
+  calib.py        ters çözüm işi (arka planda)
   fake.py         testler için sahte ANSYS
 web/              arayüz (Svelte 5, MaterialFit tasarımı); dist/ derlenmiş hali
 launcher.pyw      masaüstü penceresi
 ```
 
-## Sınırlar (v1)
+## Sınırlar
 
-- Sadece iki şablon. Çekme şablonunda tarama yok, tek durum çözülür.
+- Dört şablon. Yuvarlak ve yassı çekmede tarama yok, tek durum çözülür.
 - Geometri koddan kurulur; CAD dosyası içe aktarılmaz.
-- ANSYS 2026 R1 yolu `simlink/session.py` içinde sabit.
+- Kopma ve hasar modellenmiyor: çekme, boyun verme ya da istenen uzamada biter.
+- Ağ kontrolü yalnızca ana çıktıya bakar.

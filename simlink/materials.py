@@ -65,6 +65,8 @@ def material_from_csv(path, E: float, nu: float) -> Material:
         raise ValueError(f"CSV başlıkları eksik: {', '.join(missing)}. Beklenen başlıklar: "
                          f"'{COLS[0]}' ve '{COLS[1]}' (MaterialFit'in Workbench CSV çıktısı).")
     table = df[COLS].astype(float).reset_index(drop=True)
+    if not np.isfinite(table.to_numpy()).all():
+        raise ValueError("Tabloda boş ya da sonsuz (inf/nan) bir hücre var; her satırda iki sayı olmalı.")
     if len(table) == 0 or (np.diff(table.to_numpy(), axis=0) <= 0).any():
         raise ValueError("Tablodaki gerinim ve gerilme değerleri satır satır kesin artan olmalı.")
     if not 0 <= nu < 0.5 or E <= 0:
