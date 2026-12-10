@@ -49,6 +49,13 @@
 
 <section class="card pad">
   <h2>Çözüm</h2>
+  {#if job?.old && !app.busy}
+    <div class="old" role="status">
+      <b>Eski çalışma açık: {job.old}</b>
+      <span>{TEMPLATE_NAMES[job.template ?? ''] ?? ''} · {job.n} durum. Ağı sıklaştırmak ya da ters çözüm için önce yeniden Çöz.</span>
+      <button onclick={() => app.backToLatest()}>Son çözüme dön</button>
+    </div>
+  {/if}
   {#if app.busy}
     <button class="stop" disabled={job?.stopping} onclick={() => app.stop()}><Icon name="stop" size={16} /> Durdur</button>
     <div class="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
@@ -102,6 +109,9 @@
   .bar span { display: block; height: 100%; background: var(--accent); transition: width 300ms; }
   .mesh { margin: 0; font-size: 13px; font-weight: 600; }
   .small { margin: 0; font-size: 12px; color: var(--muted); }
+  .old { background: var(--tint); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+  .old span { font-size: 12px; color: var(--muted); }
+  .old button { align-self: flex-start; padding: 5px 12px; font-size: 12px; }
   .small b { color: var(--ink); }
   .err { margin: 0; font-size: 13px; color: var(--bad); }
   .saved { margin: 0; font-size: 13px; color: var(--accent-ink); }

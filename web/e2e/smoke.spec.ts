@@ -293,3 +293,35 @@ test('round tensile sweep: every case drawn, inverse asks for a single case', as
   await expect(page.getByText('Ters çözüm için tarama olmadan tek durum çöz.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Boyun sonrası eğriyi testten bul' })).toBeDisabled();
 });
+
+test('history: open an older run, go back, compare a run as a grey curve', async ({ page }) => {
+  await page.goto('/');
+  const solve = async (d: string) => {
+    await page.locator('.field', { hasText: 'Delik çapı d' }).first().locator('input').fill(d);
+    await page.getByRole('button', { name: /^Çöz/ }).click();
+    await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
+  };
+  await solve('7');
+  await solve('9');
+  await page.getByRole('button', { name: 'Geçmiş' }).click();
+  const hist = page.locator('section', { hasText: 'Geçmiş çalışmalar' });
+  const rows = hist.locator('tbody tr');
+  await expect(rows.first()).toContainText('şu an açık');
+  await expect(rows.first()).toContainText('Delikli plaka');
+  await expect(rows.first()).toContainText(/Kt \d/);
+  await rows.nth(1).getByRole('button', { name: 'Aç' }).click();
+  await expect(page.getByText(/^Eski çalışma açık: /)).toBeVisible();
+  await expect(rows.nth(1)).toContainText('şu an açık');
+  await expect(page.locator('.field', { hasText: 'Delik çapı d' }).first().locator('input')).toHaveValue('7');
+  await page.getByRole('button', { name: 'Son çözüme dön' }).click();
+  await expect(page.getByText(/^Eski çalışma açık: /)).toHaveCount(0);
+  await expect(rows.first()).toContainText('şu an açık');
+  await rows.nth(1).getByRole('button', { name: 'Karşılaştır' }).click();
+  const chart = page.locator('section', { hasText: 'Kt_net – d/W' });
+  await expect(chart.getByText(/Gri noktalı çizgi: karşılaştırılan çalışma/)).toBeVisible();
+  await expect(chart.locator('.plot').first().locator('.scatterlayer .trace')).toHaveCount(3); // grey + Heywood + ANSYS
+  await chart.getByRole('button', { name: 'Kaldır' }).click();
+  await expect(chart.locator('.plot').first().locator('.scatterlayer .trace')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Çekme numunesi' }).click();
+  await expect(rows.nth(1).getByRole('button', { name: 'Karşılaştır' })).toHaveCount(0); // only same template
+});

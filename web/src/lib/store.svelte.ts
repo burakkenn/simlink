@@ -49,6 +49,11 @@ export class AppState {
   cmpCurves = $state<TestCurve[]>([]);
 
   job = $state<JobStatus | null>(null);
+  /** Geçmiş çalışmalar card */
+  historyOpen = $state(false);
+  runs = $state<api.RunInfo[]>([]);
+  /** another run's curves drawn grey on the chart (Karşılaştır) */
+  overlay = $state<(api.RunCurves & { folder: string }) | null>(null);
   /** ters çözüm (tensile tab) */
   calib = $state<api.CalibStatus | null>(null);
   calibApplied = $state(false);
@@ -320,6 +325,57 @@ export class AppState {
     }
   }
 
+  // ---------------------------------------------------------------- Geçmiş
+  async toggleHistory() {
+    this.historyOpen = !this.historyOpen;
+    if (this.historyOpen) await this.loadRuns();
+  }
+
+  async loadRuns() {
+    try {
+      this.runs = await api.listRuns();
+    } catch (e) {
+      this.error = toError(e);
+    }
+  }
+
+  /** Aç: the old run's results come on screen; its sizes fill the boxes. The material stays. */
+  async openRun(run: api.RunInfo) {
+    this.error = null;
+    try {
+      this.job = await api.openRun(run.folder);
+    } catch (e) {
+      this.error = toError(e);
+      return;
+    }
+    const key = run.template;
+    if (isTensile(key)) this.tensileKey = key;
+    this.selectTemplate(key);
+    const first = this.job.rows[0]?.params;
+    if (first) this.bases[key] = { ...this.base, ...first };
+    this.sweeps[key] = {};
+    if (this.overlay && this.overlay.template !== key) this.overlay = null;
+    this.scheduleCount();
+  }
+
+  /** Son çözüme dön */
+  async backToLatest() {
+    try {
+      this.job = await api.backRun();
+    } catch (e) {
+      this.error = toError(e);
+    }
+  }
+
+  /** Karşılaştır: that run's curves go grey onto the chart (one run at a time). */
+  async compareRun(run: api.RunInfo) {
+    try {
+      this.overlay = { ...(await api.runCurves(run.folder)), folder: run.folder };
+    } catch (e) {
+      this.error = toError(e);
+    }
+  }
+
   async stop() {
     try {
       await api.stopRun();
@@ -330,6 +386,7 @@ export class AppState {
   }
 
   async refreshJob() {
+    const was = this.busy;
     try {
       this.job = await api.runStatus();
     } catch (e) {
@@ -337,6 +394,7 @@ export class AppState {
       return;
     }
     if (this.busy) this.#schedulePoll();
+    else if (was && this.historyOpen) void this.loadRuns(); // the run just finished: it joins the list
   }
 
   // ---------------------------------------------------------------- ters çözüm
