@@ -137,3 +137,15 @@ fonksiyonu zaten istenen seviyeyi kurup çözüyor; sıklaştırma sadece `mesh_
 - Taramada birden çok durum varken kart hangi durumu gösteriyorsa butonun o durumu mu yoksa
   oturmayanların hepsini mi sıklaştıracağı: tasarım "hepsi" diyor; arayüz bunu metinde belirtmeli
   ("2 durum sıklaştırılacak").
+
+## Gerçek ANSYS ölçümleri (2026-12-10)
+
+| Numune | Çöz | Ağ | en yüksek gerilme (MPa) | en büyük plastik gerinim | son değişim |
+|---|---|---|---|---|---|
+| Yuvarlak, ornek_celik D10 L0 50 | 64 sn | 2 (595 → 2368 eleman) | 622,2 → 622,3 | 0,2032 → 0,2033 | %0,003 / %0,02 |
+| Çentikli AP50 r3.18 | 49 sn | 2 (647 → 2544 eleman) | 685,3 → 686,5 | 0,1667 → 0,1688 | %0,2 / %1,2 |
+| Çentikli, zorla bir sıklaştırma | 127 sn (3. ağ 110 sn; tahmin 154 sn) | 3 (9476 eleman) | 686,6 | 0,1690 | %0,02 / %0,2 |
+
+Sonuç: bu iki gerçek modelde kuvvet anındaki yerel değerler Çöz ile zaten oturuyor; buton çıkmıyor.
+Zorla sıklaştırma gerçek ANSYS'te klasörü (ag_gecmisi.csv, results.csv, resimler) doğru yeniden yazdı.
+Richardson F_max için "—" (fark salınımlı), yerel değerler için 686,7 MPa ve 0,1691 verdi.

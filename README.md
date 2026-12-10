@@ -79,8 +79,15 @@ model de ona geçer; modeli ayrıca değiştirmek testi etkilemez. Şekiller far
 
 Her durum önce kaba ağla çözülür, sonra ağ bir adım sıklaştırılıp yeniden çözülür. Ana çıktı (Kt, F_max ya
 da tepe kuvveti) iki ağ arasında %2'den az değişince durur; en çok 4 ağ denenir. "Ağ yakınsaması" kartı her
-adımın eleman sayısını ve değerini gösterir. Not: kontrol yalnızca ana çıktıya bakar; çentik dibindeki en
-yüksek gerilme gibi yerel değerler bundan daha geç oturabilir.
+adımın eleman sayısını ve değerini gösterir.
+
+Çekme şablonlarında (yuvarlak, yassı, çentikli) iki yerel değer de izlenir: kuvvetin en yüksek olduğu anda
+modeldeki en yüksek von Mises gerilmesi ve en büyük plastik gerinim (boyunda ya da çentik dibinde). Bunlar
+kuvvetten daha geç oturur. Çöz yine kuvvete göre durur; yerel değerlerden biri son iki ağ arasında %2'den
+fazla değiştiyse kart bunu söyler ve "Ağı bir adım daha sıklaştır" butonu çıkar (yanında tahmini süre).
+Butona her basışta oturmamış durumlar bir ağ daha incelir; önceki sonuçlar silinmez, durdurulursa ya da ANSYS
+kapanırsa durum önceki ağda kalır. En ince ağ 6. ağdır. 3 ya da daha çok ağ olunca kart, sonsuz ince ağda
+tahmini değeri (Richardson) de yazar. Delikli plakada yerel değer yok: Kt zaten delik kenarındaki gerilmedir.
 
 ## Ters çözüm (boyun sonrası eğri)
 
@@ -115,6 +122,7 @@ Microsoft Edge kullanılır.
 | Uyarı | Anlamı | Ne yapmalı |
 |---|---|---|
 | ağ yetersiz | Ağı sıklaştırınca ana çıktı %2'den fazla değişti. | Sonuca güvenme. Bu durum ağ boyutuna duyarlı (ör. çok küçük delik). |
+| yerel değer oturmadı | Kuvvet oturdu ama en yüksek gerilme ya da plastik gerinim hâlâ %2'den fazla değişiyor. | Bu yerel sayılara güvenmeden önce "Ağı bir adım daha sıklaştır". |
 | referanstan sapma | Sonuç el formülünden toleranstan fazla farklı. | Önce formülün o bölgede geçerli olup olmadığına bak (Heywood büyük d/W'de zayıflar), sonra modele. |
 
 Her çalışma `Belgeler\SimLink\runs\<tarih-saat>_<şablon>` klasörüne yazılır:
@@ -122,7 +130,7 @@ Her çalışma `Belgeler\SimLink\runs\<tarih-saat>_<şablon>` klasörüne yazıl
 - `inputs.json`: girdiler
 - `results.csv`: her durum bir satır
 - `case_XXX_curve.csv`: eğriler
-- `ag_gecmisi.csv`: her ağ adımının eleman sayısı ve değeri
+- `ag_gecmisi.csv`: her ağ adımının eleman sayısı, ana değeri ve (çekmede) yerel değerleri (`seqv_max`, `epeq_max`)
 - `case_XXX_<tür>.png`: görüntüler (von Mises, plastik şekil değiştirme, yer değiştirme)
 - `ters_cozum/`: ters çözüm yapıldıysa denemeler (`denemeler.csv`) ve bulunan eğri (`egri.csv`)
 
@@ -173,7 +181,8 @@ Arayüz değişince `npm --prefix web run build` ile `web/dist/` yeniden üretil
 ```
 simlink/
   session.py      ANSYS'i bulur ve başlatır, lisans/VPN hatasını Türkçe söyler
-  runner.py       durumları sırayla çözer, ağ yakınsaması + referans kontrolü, klasöre yazar
+  runner.py       durumları sırayla çözer, ağ yakınsaması + referans kontrolü, klasöre yazar; ağı bir adım sıklaştırır
+  meshstats.py    ağ hesapları: değişim, Richardson, sonraki ağın süre tahmini
   calibrate.py    ters çözüm: boyun sonrası eğriyi testten arar
   compare.py      çentikli test eğrilerini okur
   specimen.py     test numunesinin ölçülerini model kutularına doldurur
@@ -197,4 +206,4 @@ launcher.pyw      masaüstü penceresi
 - Dört şablon. Yuvarlak ve yassı çekmede tarama yok, tek durum çözülür.
 - Geometri koddan kurulur; CAD dosyası içe aktarılmaz.
 - Kopma ve hasar modellenmiyor: çekme, boyun verme ya da istenen uzamada biter.
-- Ağ kontrolü yalnızca ana çıktıya bakar.
+- Çöz yalnızca ana çıktıya göre durur; yerel değerler için ağı elle (butonla) sıklaştırırsın, en çok 6. ağa kadar.
