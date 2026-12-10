@@ -10,7 +10,8 @@
   } = $props();
 
   // The box keeps exactly what the user typed; only parseable numbers reach the store.
-  let text = $state(value === null ? '' : String(value));
+  // starts from the first value; the effect below keeps it in step with later ones
+  let text = $state(untrack(() => (value === null ? '' : String(value))));
 
   $effect(() => {
     const v = value;
