@@ -4,8 +4,9 @@
   import type { CaseRow } from '../lib/api';
   import { app } from '../lib/store.svelte';
   import { chartColors, baseLayout, axis, MONO } from '../charts/theme';
-  import { caseLabel, meshRange } from '../lib/view';
+  import { caseLabel, meshRange, refineNote, timeRange } from '../lib/view';
   import { fmt } from '../lib/format';
+  import Icon from './Icon.svelte';
 
   let { rows }: { rows: CaseRow[] } = $props();
   let plot: HTMLDivElement;
@@ -28,6 +29,23 @@
   const last = $derived(mesh.length - 1);
   const pick = $derived(row?.mesh_level ?? last);
   const flags = $derived(row?.flags ?? []);
+  const locals = $derived(app.template?.local_outputs ?? []);
+  const place = $derived(app.templateKey === 'notched' ? 'çentik dibindeki' : 'boyundaki');
+  const localChange = (i: number, k: string) => {
+    const a = mesh[i - 1]?.local?.[k], b = mesh[i]?.local?.[k];
+    return i > 0 && a && b != null && !mesh[i - 1]?.failed ? (Math.abs(b - a) / Math.abs(a)) * 100 : null;
+  };
+  const note = $derived(row && locals.length ? refineNote(row, place) : '');
+  const settledAll = $derived(!!row && locals.length > 0 && (row.unsettled ?? []).length === 0 && !flags.includes('ağ yakınsamadı'));
+  const nRefine = $derived(rows.filter((r) => r.can_refine).length);
+  const busy = $derived(app.busy);
+  const richText = $derived.by(() => {
+    const r = row?.richardson ?? {};
+    const parts: string[] = [];
+    if (main in r) parts.push(`${main} ${r[main] == null ? '—' : fmt(show(r[main] as number))}${kN ? ' kN' : ''}`);
+    for (const [k, label, u] of locals) if (k in r) parts.push(`${label} ${r[k] == null ? '—' : fmt(r[k])}${u ? ' ' + u : ''}`);
+    return parts.join(' · ');
+  });
 
   $effect(() => {
     void app.job?.folder;
@@ -70,17 +88,21 @@
       </select>
     {/if}
   </div>
-  <p class="hint">SimLink ağı adım adım sıklaştırdı; sonuç artık değişmeyince durdu. Yatay eksen: eleman sayısı, dikey: {main}.</p>
+  <p class="hint">SimLink ağı adım adım sıklaştırdı; sonuç artık değişmeyince durdu.{#if locals.length}{' '}{place[0].toUpperCase() + place.slice(1)} en yüksek gerilme ve plastik gerinim de izlenir.{/if} Yatay eksen: eleman sayısı, dikey: {main}.</p>
   <div class="plot" bind:this={plot}></div>
   <table>
-    <thead><tr><th>ağ</th><th class="num">eleman sayısı</th><th class="num">{unit}</th><th class="num">bir öncekine göre değişim</th></tr></thead>
+    <thead><tr><th>ağ</th><th class="num">eleman sayısı</th><th class="num">{unit}</th><th class="num">bir öncekine göre değişim</th>{#each locals as [, label, u] (label)}<th class="num">{label}{u ? ` (${u})` : ''}</th><th class="num">değişim</th>{/each}</tr></thead>
     <tbody>
       {#each mesh as m, i (m.level)}
         <tr class:sel={m.level === pick}>
-          <td>{m.level + 1}. ağ{m.level === pick ? ' ✓' : ''}</td>
+          <td>{m.level + 1}. ağ{m.level === pick ? ' ✓' : ''}{m.failed ? ' — çözülemedi' : ''}</td>
           <td class="num mono">{m.n_elem ?? '—'}</td>
-          <td class="num mono">{fmt(show(m.value))}</td>
-          <td class="num mono">{change(i) == null ? '—' : `%${fmt(change(i))}`}</td>
+          <td class="num mono">{m.failed ? '—' : fmt(show(m.value))}</td>
+          <td class="num mono">{change(i) == null || m.failed ? '—' : `%${fmt(change(i))}`}</td>
+          {#each locals as [k] (k)}
+            <td class="num mono">{m.local?.[k] == null ? '—' : fmt(m.local[k])}</td>
+            <td class="num mono" class:moving={(localChange(i, k) ?? 0) > 2}>{localChange(i, k) == null ? '—' : `%${fmt(localChange(i, k))}`}</td>
+          {/each}
         </tr>
       {/each}
     </tbody>
@@ -90,8 +112,28 @@
       <p class="msg warn">{pick + 2}. ağ çözülemedi; sonuçlar ve resimler {pick + 1}. ağdan.{#if flags.includes('ağ yetersiz') && change(last) != null} Son fark %{fmt(change(last))}, sınırın (%2) üstünde: sonuç ağa bağlı olabilir.{/if}</p>
     {:else if flags.includes('ağ yetersiz')}
       <p class="msg warn">{pick + 1} ağda da sonuç %2'den fazla değişti; sonuç ağa bağlı olabilir. Sonuçlar en sık ağdan.</p>
-    {:else if mesh.length > 1 && change(last) != null}
+    {/if}
+    {#if row.refine_failed}
+      <p class="msg warn">{pick + 2}. ağ çözülemedi; sonuçlar {pick + 1}. ağdan.</p>
+    {:else if note}
+      <p class="msg warn">{note}</p>
+    {/if}
+    {#if locals.length && row.can_refine}
+      <div class="refine">
+        <button class="primary" disabled={busy} onclick={() => app.refineMesh()}><Icon name="play" size={16} /> Ağı bir adım daha sıklaştır</button>
+        <span class="hint">{pick + 2}. ağ{row.next_seconds != null ? ` · tahmini ${timeRange(row.next_seconds)}` : ''}</span>
+      </div>
+      {#if nRefine > 1}<p class="hint">{nRefine} durum sıklaştırılacak</p>{/if}
+    {:else if locals.length && note && !row.refine_failed && (row.mesh_level ?? 0) >= 5}
+      <p class="hint">En ince ağa ({pick + 1}. ağ) ulaşıldı.</p>
+    {/if}
+    {#if settledAll && mesh.length > 1}
+      <p class="msg ok">✔ {pick + 1}. ağda hepsi oturdu (sınır %2). Grafik, tablo ve resimler bu ağdan.</p>
+    {:else if !locals.length && !flags.includes('ağ yakınsamadı') && !flags.includes('ağ yetersiz') && mesh.length > 1 && change(last) != null}
       <p class="msg ok">✔ Ağ {pick + 1}. adımda oturdu: son iki ağ arasındaki fark %{fmt(change(last))} (sınır %2). Grafik, tablo ve resimler bu ağdan.</p>
+    {/if}
+    {#if richText}
+      <p class="hint">Sonsuz ince ağda tahmini değer (Richardson): {richText}</p>
     {/if}
   {/if}
 </section>
@@ -110,4 +152,6 @@
   .msg { margin: 0; font-size: 13px; }
   .ok { color: var(--ink); }
   .warn { color: var(--warn); }
+  .moving { color: var(--warn); font-weight: 700; }
+  .refine { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 </style>

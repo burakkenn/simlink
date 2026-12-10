@@ -309,6 +309,17 @@ export class AppState {
     }
   }
 
+  /** "Ağı bir adım daha sıklaştır": one finer mesh for the last run's unsettled cases. */
+  async refineMesh() {
+    this.error = null;
+    try {
+      this.job = await api.refineRun();
+      this.#schedulePoll();
+    } catch (e) {
+      this.error = toError(e);
+    }
+  }
+
   async stop() {
     try {
       await api.stopRun();

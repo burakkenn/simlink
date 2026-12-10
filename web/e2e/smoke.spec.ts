@@ -22,6 +22,8 @@ test('plate sweep solves and draws Kt against Heywood', async ({ page }) => {
   const mesh = page.locator('section', { hasText: 'Ağ yakınsaması' });
   await mesh.getByRole('combobox', { name: 'Durum (ağ)' }).selectOption({ label: 'Durum 3 — d=25' });
   await expect(mesh.locator('tbody tr')).toHaveCount(2);
+  await expect(mesh.locator('th', { hasText: 'plastik gerinim' })).toHaveCount(0);
+  await expect(mesh.getByRole('button', { name: 'Ağı bir adım daha sıklaştır' })).toHaveCount(0);
   await expect(page.locator('.plot').first().locator('.scatterlayer .trace')).toHaveCount(2);
   const download = page.waitForEvent('download');
   await page.getByText('Sonuç tablosunu indir (CSV)').click();
@@ -100,7 +102,7 @@ test('notched: AP50 material, two notched tests, notch sizes, solve and compare'
   await expect(page.getByText(/test ortalamasından/)).toBeVisible();
   const mesh = page.locator('section', { hasText: 'Ağ yakınsaması' });
   await expect(mesh.locator('tbody tr')).toHaveCount(3);
-  await expect(mesh.getByText(/Ağ 3. adımda oturdu/)).toBeVisible();
+  await expect(mesh.getByText(/Kuvvet 3. ağda oturdu, ama çentik dibindeki/)).toBeVisible();
   await expect(page.getByText('Ağ: 3. adımda oturdu')).toBeVisible();
   await expect(page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody tr')).toContainText('3 ✓');
   await page.getByRole('button', { name: 'Çekme numunesi' }).click();
@@ -206,4 +208,32 @@ test('flat: the test shape moves the model, flat boxes, solve, ters çözüm tex
   await expect(pics.getByRole('button', { name: 'von Mises gerilmesi' })).toBeVisible();
   await expect(page.getByText(/Yassı numunede/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Boyun sonrası eğriyi testten bul' })).toBeEnabled();
+});
+
+test('mesh: a local value not settled, refine one more mesh', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Çekme numunesi' }).click();
+  await page.locator('input[type=file]').first().setInputFiles(MF_FILE);
+  const spec = (label: string) => page.locator('.spec .field', { hasText: label }).locator('input');
+  await spec('Çap D').fill('10');
+  await spec('Ölçü boyu').fill('50');
+  await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
+  await page.getByRole('button', { name: 'Çöz' }).click();
+  await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
+  const mesh = page.locator('section', { hasText: 'Ağ yakınsaması' });
+  const refine = mesh.getByRole('button', { name: 'Ağı bir adım daha sıklaştır' });
+  await expect(mesh.locator('th', { hasText: 'en büyük plastik gerinim' })).toBeVisible();
+  await expect(mesh.locator('tbody tr')).toHaveCount(3);
+  await expect(mesh.getByText(/hâlâ değişiyor \(sınır %2\)/)).toBeVisible();
+  await expect(mesh.getByText('4. ağ · tahmini', { exact: false })).toBeVisible();
+  await expect(mesh.getByText(/en fazla/)).toHaveCount(0);
+  await expect(mesh.getByText(/Richardson/)).toBeVisible();
+  await refine.click();
+  await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
+  await expect(mesh.locator('tbody tr')).toHaveCount(4);
+  await refine.click();
+  await expect(mesh.locator('tbody tr')).toHaveCount(5);
+  await expect(mesh.getByText('✔ 5. ağda hepsi oturdu (sınır %2). Grafik, tablo ve resimler bu ağdan.')).toBeVisible();
+  await expect(refine).toHaveCount(0);
+  await expect(page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody tr').first()).toContainText('5');
 });

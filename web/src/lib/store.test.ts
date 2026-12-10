@@ -4,7 +4,7 @@ vi.mock('./api', async (orig) => {
   const real = await orig<typeof import('./api')>();
   return { ...real, startRun: vi.fn(), runStatus: vi.fn(), stopRun: vi.fn(), countCases: vi.fn(),
     loadFile: vi.fn(), setMaterial: vi.fn(), setCompare: vi.fn(), templates: vi.fn(),
-    startCalib: vi.fn(), calibStatus: vi.fn(), stopCalib: vi.fn(), applyCalib: vi.fn() };
+    startCalib: vi.fn(), calibStatus: vi.fn(), stopCalib: vi.fn(), applyCalib: vi.fn(), refineRun: vi.fn() };
 });
 
 import * as api from './api';
@@ -57,6 +57,19 @@ describe('AppState', () => {
     expect(s.busy).toBe(false);
     await vi.advanceTimersByTimeAsync(POLL_MS * 3);
     expect(m(api.runStatus)).toHaveBeenCalledTimes(2);
+  });
+
+  it('refineMesh starts a refine and polls it like a run', async () => {
+    const s = plate();
+    m(api.refineRun).mockResolvedValue({ ...st('ANSYS açılıyor'), mode: 'refine' });
+    m(api.runStatus).mockResolvedValueOnce({ ...st('bitti', 1), mode: 'refine' });
+    await s.refineMesh();
+    expect(s.busy).toBe(true);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(s.job?.state).toBe('bitti');
+    m(api.refineRun).mockRejectedValue(new api.ApiError('Sıklaştırılacak bir durum yok.', 'run', 400));
+    await s.refineMesh();
+    expect(s.error).toEqual({ message: 'Sıklaştırılacak bir durum yok.', field: 'run' });
   });
 
   it('a refused start shows the error and does not poll', async () => {

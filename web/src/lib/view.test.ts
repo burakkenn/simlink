@@ -169,3 +169,37 @@ describe('isTensile and flat texts', () => {
     expect(inverseNote('tensile')).toBe('Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı. Kullanmadan önce grafiklere bakıp sonucu kendin kontrol et.');
   });
 });
+
+describe('mesh refine texts', () => {
+  const row = (extra = {}) => ({
+    params: {}, status: 'tamam', outputs: {}, reference: null, ref_error_pct: null, mesh_change_pct: null,
+    flags: ['yerel değer oturmadı'], message: '', mesh_level: 1, can_refine: true,
+    mesh: [{ level: 0, n_elem: 412, value: 31850, local: { seqv_max: 612, epeq_max: 0.071 } },
+           { level: 1, n_elem: 1160, value: 31920, local: { seqv_max: 631, epeq_max: 0.083 } }],
+    unsettled: ['seqv_max', 'epeq_max'], ...extra }) as any;
+
+  it('timeRange rounds a solve time into a friendly range', async () => {
+    const { timeRange } = await import('./view');
+    expect(timeRange(30)).toBe("1 dk'dan az");
+    expect(timeRange(90)).toBe('2–4 dk');
+    expect(timeRange(4000)).toBe('2–4 sa');
+    expect(timeRange(null)).toBe('');
+  });
+
+  it('jobText says the mesh is being refined', async () => {
+    const { jobText } = await import('./view');
+    expect(jobText({ state: 'çözülüyor', i: 1, n: 2, rows: [], folder: null, error: null, template: 'tensile',
+      stopping: false, mode: 'refine' } as any)).toBe('Ağ sıklaştırılıyor · 1/2');
+  });
+
+  it('refineNote names the values still moving, like the preview', async () => {
+    const { refineNote } = await import('./view');
+    expect(refineNote(row(), 'boyundaki')).toBe(
+      '⚠ Kuvvet 2. ağda oturdu, ama boyundaki en yüksek gerilme (%3.1) ve en büyük plastik gerinim (%16.9) hâlâ değişiyor (sınır %2). Bu sayılara henüz güvenme.');
+    expect(refineNote(row({ unsettled: ['F_max', 'epeq_max'] }), 'çentik dibindeki')).toBe(
+      '⚠ 2. ağda kuvvet (%0.2) ve çentik dibindeki en büyük plastik gerinim (%16.9) hâlâ değişiyor (sınır %2). Bu sayılara henüz güvenme.');
+    expect(refineNote(row({ unsettled: ['epeq_max'] }), 'boyundaki')).toBe(
+      '⚠ Kuvvet 2. ağda oturdu, ama boyundaki en büyük plastik gerinim (%16.9) hâlâ değişiyor (sınır %2). Bu sayıya henüz güvenme.');
+    expect(refineNote(row({ unsettled: [] }), 'boyundaki')).toBe('');
+  });
+});
