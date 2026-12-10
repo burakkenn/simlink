@@ -149,7 +149,12 @@ def run_curves(folder: Path) -> dict:
     inp = json.loads((Path(folder) / "inputs.json").read_text(encoding="utf-8"))
     cases = inp.get("cases") or []
     curves = []
-    for i, r in enumerate(st["rows"]):
+    if key == "plate":  # one Kt_net – d/W line, as the live chart draws it
+        pts = sorted([r["params"]["d"] / r["params"]["W"], r["outputs"]["kt_net"]] for r in st["rows"]
+                     if r["status"] == "tamam" and r["outputs"].get("kt_net") is not None)
+        if pts:
+            curves.append({"name": "Kt_net", "points": pts})
+    for i, r in enumerate([] if key == "plate" else st["rows"]):
         pts = r["outputs"].get("eng_curve" if key in TENSILE_KEYS else "curve")
         if r["status"] in ("tamam", "yakınsamadı") and pts:
             curves.append({"name": _case_label(cases, i), "points": [list(p) for p in pts]})

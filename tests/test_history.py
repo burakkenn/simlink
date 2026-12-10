@@ -107,6 +107,16 @@ def test_api_open_refuses_folders_outside_runs(fake_client, tmp_path):
     assert r.status_code == 404
 
 
+def test_plate_run_curve_is_kt_against_dw(fake_client):
+    live = _plate_sweep(fake_client)
+    r = history.run_curves(Path(live["folder"]))
+    assert [c["name"] for c in r["curves"]] == ["Kt_net"]
+    pts = r["curves"][0]["points"]
+    assert len(pts) == 3 and pts == sorted(pts)
+    row = live["rows"][0]
+    assert pts[0] == pytest.approx([row["params"]["d"] / row["params"]["W"], row["outputs"]["kt_net"]])
+
+
 def test_api_curves_of_a_run_for_comparing(fake_client):
     live = _notched_sweep(fake_client)
     r = fake_client.get("/api/runs/curves", params={"folder": live["folder"]}).json()
