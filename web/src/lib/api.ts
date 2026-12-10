@@ -132,6 +132,8 @@ export interface CalibStatus {
   /** hardening tables [plastic strain, true stress MPa] */
   old_table: [number, number][]; new_table: [number, number][];
   folder: string | null; stale: boolean; stopping: boolean;
+  /** the shape this inverse solve ran on */
+  template: TemplateKey;
 }
 export type MaterialBasics = Omit<MaterialInfo, 'fills' | 'missing'>;
 export const startCalib = () => post<CalibStatus>('/api/calibrate');
