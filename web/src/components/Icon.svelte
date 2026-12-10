@@ -1,7 +1,7 @@
 <script lang="ts">
   type Name =
     | 'upload' | 'file' | 'flask' | 'chart' | 'download' | 'copy' | 'table' | 'warn'
-    | 'info' | 'check' | 'undo' | 'redo' | 'moon' | 'sun' | 'reset' | 'expand' | 'layers' | 'play' | 'stop' | 'folder';
+    | 'info' | 'check' | 'undo' | 'redo' | 'moon' | 'sun' | 'reset' | 'expand' | 'layers' | 'play' | 'stop' | 'folder' | 'clock';
 
   const paths: Record<Name, string[]> = {
     upload: ['M12 15V4', 'm7 9 5-5 5 5', 'M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3'],
@@ -24,6 +24,7 @@
     play: ['M7 5v14l11-7z'],
     stop: ['M7 7h10v10H7z'],
     folder: ['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
+    clock: ['M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z', 'M12 7v5l3 2'],
     expand: ['M14 4h6v6', 'M10 20H4v-6', 'M20 4l-7 7', 'M4 20l7-7'],
   };
 

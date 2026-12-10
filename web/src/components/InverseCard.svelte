@@ -17,7 +17,8 @@
   const hasTest = $derived(!!app.material?.test_curve);
   const postPeak = $derived(hasPostPeak(app.material?.test_curve));
   const swept = $derived(!!job && job.template === app.templateKey && job.rows.length > 1);
-  const solvedHere = $derived(!swept && !!job && job.template === app.templateKey && isTensile(job.template) && job.state === 'bitti' && job.rows[0]?.status === 'tamam');
+  const old = $derived(!!job?.old && job.template === app.templateKey);
+  const solvedHere = $derived(!swept && !old && !!job && job.template === app.templateKey && isTensile(job.template) && job.state === 'bitti' && job.rows[0]?.status === 'tamam');
   const canStart = $derived(hasTest && postPeak && solvedHere && !app.busy && !app.calibBusy);
   const last = $derived(c && c.trials.length ? c.trials[c.trials.length - 1].pct : null);
   const pct = $derived(c ? Math.round((c.i / c.max) * 100) : 0);
@@ -85,6 +86,8 @@
         <span class="small">Malzeme bir çekme testinden yüklenmeli (Workbench tablosunda test eğrisi yok).</span>
       {:else if !postPeak}
         <span class="small">Testte boyun sonrası veri yok: test eğrisi en yüksek kuvvette bitiyor.</span>
+      {:else if old}
+        <span class="small">Ters çözüm için önce bu çalışmayı yeniden Çöz.</span>
       {:else if swept}
         <span class="small">Ters çözüm için tarama olmadan tek durum çöz.</span>
       {:else if !solvedHere}

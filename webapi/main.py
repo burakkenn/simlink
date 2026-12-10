@@ -14,7 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from simlink import calibrate, materials, session
+from simlink import calibrate, materials, runner, session
+from simlink import history
 from simlink import report as report_mod
 from simlink.materials import COLS
 from simlink.compare import read_test_curve
@@ -130,6 +131,10 @@ class CompareIn(BaseModel):
     x_col: str = ""
     y_col: str = ""
     notch: NotchIn | None = None
+
+
+class RunRef(BaseModel):
+    folder: str
 
 
 class StudyIn(BaseModel):
@@ -357,6 +362,44 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         # a refine rewrites the same file name: never let the browser keep the old mesh's picture
         return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-store"})
 
+    def runs_root() -> Path:
+        return Path(app.state.out_root) if app.state.out_root else runner.default_out_root()
+
+    def run_folder(folder: str) -> Path:
+        """A run folder inside the output folder; anything else is 'not found'."""
+        root = runs_root().resolve()
+        p = Path(folder).resolve()
+        if p.parent != root or not (p / "results.csv").is_file() or not (p / "inputs.json").is_file():
+            raise ApiError("Bu çalışma bulunamadı.", "history", 404)
+        return p
+
+    @app.get("/api/runs")
+    def runs_list():
+        return history.list_runs(runs_root())
+
+    @app.post("/api/runs/open")
+    def runs_open(body: RunRef):
+        p = run_folder(body.folder)
+        if app.state.calib.busy:
+            raise ApiError(jobs.BUSY_MSG, "history", 409)
+        try:
+            app.state.job.show_old(history.load_run(p), history.run_label(p.name))
+        except RuntimeError as exc:
+            raise ApiError(str(exc), "history", 409) from exc
+        return app.state.job.status()
+
+    @app.post("/api/runs/back")
+    def runs_back():
+        try:
+            app.state.job.back()
+        except RuntimeError as exc:
+            raise ApiError(str(exc), "history", 409 if str(exc) == jobs.BUSY_MSG else 400) from exc
+        return app.state.job.status()
+
+    @app.get("/api/runs/curves")
+    def runs_curves(folder: str):
+        return history.run_curves(run_folder(folder))
+
     @app.post("/api/calibrate")
     def calibrate_start():
         m = app.state.material
@@ -371,6 +414,8 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         finished = js["state"] == jobs.DONE or (js.get("mode") == "refine" and js["state"] in (jobs.STOPPED, jobs.FAILED))
         if js["template"] not in TENSILE_KEYS or not finished or not js["rows"] or not js["folder"]:
             raise ApiError("Önce Çekme numunesini Çöz; ölçüler ve ağ oradan alınır.", "calibrate")
+        if js.get("old"):
+            raise ApiError("Ters çözüm için önce bu çalışmayı yeniden Çöz.", "calibrate")
         if len(js["rows"]) > 1:
             raise ApiError("Ters çözüm için tarama olmadan tek durum çöz.", "calibrate")
         row = js["rows"][0]

@@ -10,6 +10,7 @@
   import CompareCard from './components/CompareCard.svelte';
   import MeshCard from './components/MeshCard.svelte';
   import InverseCard from './components/InverseCard.svelte';
+  import HistoryCard from './components/HistoryCard.svelte';
   import { app } from './lib/store.svelte';
   import { loadTheme, type Theme } from './lib/theme';
   import { isTensile, solved } from './lib/view';
@@ -19,6 +20,7 @@
   void app.init();
 
   const rows = $derived(app.job && app.job.template === app.templateKey ? app.job.rows : []);
+  const overlay = $derived(app.overlay?.template === app.templateKey && (app.overlay?.curves.length ?? 0) > 0);
   const general = $derived(app.error?.field === 'genel' && !app.busy ? app.error.message : null);
 </script>
 
@@ -26,11 +28,12 @@
   <TopStrip bind:theme />
   <div class="body">
     <div class="left">
+      {#if app.historyOpen}<HistoryCard />{/if}
       {#if app.templateKey !== 'plate'}<MaterialCard />{/if}
       {#if app.templateKey === 'notched'}<CompareCard />{/if}
       <ParamsCard />
       <SweepCard />
-      {#if solved(rows).length}<ChartPanel {rows} />{/if}
+      {#if solved(rows).length || overlay}<ChartPanel {rows} />{/if}
       {#if isTensile(app.templateKey) && app.material}<InverseCard />{/if}
       {#if rows.some((r) => (r.mesh?.length ?? 0) > 0)}<MeshCard {rows} />{/if}
       {#if rows.some((r) => Object.keys(r.pictures ?? {}).length)}<PicturesCard {rows} />{/if}

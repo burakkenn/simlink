@@ -86,7 +86,17 @@ export interface JobStatus {
   test_curve?: [number, number][] | null;
   /** comparison tests of the run (notched) */
   test_curves?: TestCurve[];
+  /** label of an old run opened from Geçmiş ("10 Ara 15:06"); null for the latest run */
+  old?: string | null;
 }
+
+/** one run folder in the Geçmiş list */
+export interface RunInfo {
+  folder: string; name: string; label: string; template: TemplateKey;
+  n: number; n_ok: number; summary: string; note: string;
+}
+/** the curves of a run drawn grey on the chart (Karşılaştır) */
+export interface RunCurves { template: TemplateKey; label: string; curves: TestCurve[] }
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   let r: Response;
@@ -123,6 +133,10 @@ export const runStatus = () => call<JobStatus>('/api/run');
 export const stopRun = () => post<{ ok: boolean }>('/api/run/stop');
 export const refineRun = () => post<JobStatus>('/api/run/refine');
 export const CSV_URL = '/api/run/csv';
+export const listRuns = () => call<RunInfo[]>('/api/runs');
+export const openRun = (folder: string) => post<JobStatus>('/api/runs/open', { folder });
+export const backRun = () => post<JobStatus>('/api/runs/back');
+export const runCurves = (folder: string) => call<RunCurves>(`/api/runs/curves?folder=${encodeURIComponent(folder)}`);
 
 /** Which report formats this computer can make (PDF needs Edge). */
 export const reportReady = () => call<{ pdf: boolean }>('/api/run/report/ready');

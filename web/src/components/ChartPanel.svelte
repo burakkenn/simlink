@@ -21,6 +21,7 @@
   const cmp = $derived(cmpHit?.row.outputs ?? null);
   const peak = $derived(peakHit?.row.outputs ?? null);
   const swept = $derived(plate ? [] : sweptKeys(rows));
+  const ov = $derived(app.overlay?.template === app.templateKey && app.overlay.curves.length ? app.overlay : null);
   /** a sweep compared no case to the tests: their size was not in the range */
   const noTestSize = $derived(swept.length > 0 && !cmp && !peak && (notched ? (app.job?.test_curves ?? []).length > 0 : !!app.job?.test_curve));
   const PALETTE = ['#11a08a', '#2f6fd0', '#8e5bd0', '#d08a2f', '#c0392b', '#5a6b7d'];
@@ -50,6 +51,7 @@
           hovertemplate: 'd/W %{x:.3f}<br>Kt %{y:.3f}<extra></extra>' },
       ];
       xt = 'd/W'; yt = 'Kt_net';
+      if (!ok.length) data = data.slice(0, 1);
     } else if (notched && ok[0]) {
       const tests = app.job?.test_curves ?? [];
       const colors = [c.s2, c.s3];
@@ -71,6 +73,16 @@
           line: { color: color(i, c), width: 2.2 }, hovertemplate: 'ε %{x:.4f}<br>σ %{y:.1f} MPa<extra></extra>' });
       });
       xt = 'Mühendislik gerinimi [-]'; yt = 'Mühendislik gerilmesi [MPa]';
+    }
+    if (ov) {
+      // Karşılaştır: another run of this template, grey and dotted under the current curves
+      const kn = notched ? 1000 : 1;
+      const grey = ov.curves.map((t, i) => ({ x: t.points.map((p) => p[0]), y: t.points.map((p) => p[1] / kn),
+        mode: plate ? 'markers+lines' : 'lines', name: `karşılaştırılan: ${ov.label}${ov.curves.length > 1 ? ` · ${t.name}` : ''}`,
+        line: { color: c.muted, dash: 'dot', width: 2.2 }, marker: { size: 6, color: c.muted }, opacity: i ? 0.75 : 1, hoverinfo: 'skip' }));
+      data = [...grey, ...data];
+      if (!xt) [xt, yt] = plate ? ['d/W', 'Kt_net'] : notched ? ['Uzama (ölçüm boyu) [mm]', 'Kuvvet [kN]']
+        : ['Mühendislik gerinimi [-]', 'Mühendislik gerilmesi [MPa]'];
     }
     const layout = { ...baseLayout(c), height: 400, xaxis: axis(c, xt, false), yaxis: axis(c, yt, true),
       hoverlabel: { font: { family: MONO } } };
@@ -103,6 +115,10 @@
     <h2 class="sub">Tepe kuvveti – {labelOf(swept[0])}</h2>
     <div class="plot2" bind:this={plot2}></div>
   {/if}
+  {#if ov}
+    <p class="cmp">Gri noktalı çizgi: karşılaştırılan çalışma ({ov.label})
+      <button class="rm" onclick={() => (app.overlay = null)}>Kaldır</button></p>
+  {/if}
   {#if noTestSize}
     <p class="cmp">Taranan ölçülerin hiçbiri testin ölçüsüyle aynı değil; testle karşılaştırma yapılmadı.</p>
   {/if}
@@ -118,6 +134,7 @@
 
 <style>
   h2 { margin: 0; padding: 16px 18px 0; font-size: 15px; }
+  .rm { padding: 2px 10px; font-size: 12px; margin-left: 8px; }
   .plot { padding: 0 8px; min-height: 400px; }
   h2.sub { font-size: 14px; padding-top: 4px; }
   .plot2 { padding: 0 8px; min-height: 280px; }
