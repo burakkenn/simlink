@@ -1,0 +1,87 @@
+<script lang="ts">
+  import type { CaseRow } from '../lib/api';
+  import { app } from '../lib/store.svelte';
+  import { fmt } from '../lib/format';
+  import { caseLabel, isTensile, solved } from '../lib/view';
+  import Field from './Field.svelte';
+  import NumberBox from './NumberBox.svelte';
+
+  let { rows }: { rows: CaseRow[] } = $props();
+
+  const MODES = [['off', 'Kapalı'], ['test', 'Testten bul'], ['manual', 'Elle gir']] as const;
+  const mode = $derived(app.frac.mode);
+  const done = $derived(app.job?.template === app.templateKey ? app.job?.fracture ?? null : null);
+  const ok = $derived(done ? solved(rows) : []);
+  const found = $derived(done?.mode === 'test' ? ok.find((r) => r.outputs.eps_f != null) ?? null : null);
+  const L0 = $derived(isTensile(app.templateKey) ? ok[0]?.params.L0 ?? 1 : 1); // smooth tests are in strain
+  const testDl = $derived((done?.tests ?? []).map((t) => t[0] * L0));
+  const range = $derived(testDl.length ? [Math.min(...testDl), Math.max(...testDl)] : null);
+  const pre = (r: CaseRow) => (rows.length > 1 ? `${caseLabel(rows, rows.indexOf(r))}: ` : '');
+
+  function use() {
+    app.frac = { mode: 'manual', eps: Number((found!.outputs.eps_f as number).toPrecision(4)) };
+  }
+</script>
+
+<section class="card pad">
+  <h2>Hasar ve kopma</h2>
+  <p class="small">Her malzemenin bir dayanma sınırı var: şekil değiştirme onu geçince çatlak başlar. SimLink çatlağın
+    <b>nerede</b> ve <b>hangi uzamada</b> başladığını bulur.</p>
+  <div class="seg" role="group" aria-label="Hasar ve kopma">
+    {#each MODES as [k, label]}
+      <button class:on={mode === k} aria-pressed={mode === k} disabled={app.busy} onclick={() => (app.frac = { ...app.frac, mode: k })}>{label}</button>
+    {/each}
+  </div>
+  {#if mode === 'test'}
+    <p class="small">Çöz deyince numune testteki kopma uzamasına kadar çekilir ve sınır (ε_f) oradan okunur. Testin kopmaya
+      kadar gitmesi gerekir.{#if isTensile(app.templateKey)} Önce ters çözümle boyun sonrası eğriyi bulup uygularsan daha doğru olur.{/if}</p>
+  {:else if mode === 'manual'}
+    <Field label="Kopma şekil değiştirmesi ε_f [-]" wide>
+      <NumberBox value={app.frac.eps} onchange={(v) => (app.frac = { ...app.frac, eps: v })} />
+    </Field>
+    <p class="small">Çöz deyince numune bu sınıra ulaşana kadar çekilir. Sınır her yerde aynı tek sayıdır; testten çok farklı bir
+      çentikte tahmin kabadır.</p>
+  {/if}
+
+  {#if done && ok.length}
+    <div class="res">
+      {#if found}
+        <p>Testten bulunan sınır: <b class="mono">ε_f = {fmt(found.outputs.eps_f)}</b>
+          {#if found.outputs.eps_f_min != null && found.outputs.eps_f_max != null}<span class="muted">(testlere göre
+            {fmt(found.outputs.eps_f_min)}–{fmt(found.outputs.eps_f_max)})</span>{/if}
+          {#if found.outputs.crack_place}· yer: <b>{found.outputs.crack_place}</b>{/if}</p>
+        <button class="use" onclick={use}>Bu değeri kullan</button>
+        <p class="small">Sonra ölçüleri değiştirip Çöz: testi olmayan numunenin nerede çatlayacağını görürsün.</p>
+      {:else if done.mode === 'test'}
+        <p>Çözüm testteki kopma uzamasına ulaşamadı; sınır bulunamadı.</p>
+      {:else}
+        {#each ok as r}
+          {#if r.outputs.crack_dl != null}
+            <p>{pre(r)}<span class="x">✕</span> <b>Çatlak başlangıcı:</b> uzama <b class="mono">{fmt(r.outputs.crack_dl)}</b> mm,
+              kuvvet <b class="mono">{fmt(r.outputs.crack_F / 1000)}</b> kN{#if r.outputs.crack_place}{' '}· yer: <b>{r.outputs.crack_place}</b>{/if}
+              {#if r.outputs.crack_diff_pct != null}<span class="muted">· testlerin ortalamasından %{fmt(r.outputs.crack_diff_pct)} farklı</span>{/if}</p>
+          {:else}
+            <p>{pre(r)}Sınıra (ε_f = {fmt(done.eps_f)}) ulaşılamadı; ulaşılan en büyük değer <b class="mono">{fmt(r.outputs.eps_max)}</b>.</p>
+          {/if}
+        {/each}
+      {/if}
+      {#if range}<p>○ <b>Testlerde kopma:</b> <span class="mono">{range[0] === range[1] ? fmt(range[0]) : `${fmt(range[0])}–${fmt(range[1])}`}</span> mm
+        <span class="muted">(yalnızca testin ölçüsü bununla aynıysa karşılaştır)</span></p>{/if}
+    </div>
+  {/if}
+</section>
+
+<style>
+  .pad { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+  h2 { margin: 0; font-size: 15px; }
+  p { margin: 0; font-size: 13px; }
+  .small { font-size: 12px; color: var(--muted); }
+  .small b { color: var(--ink); }
+  .muted { color: var(--muted); }
+  .seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--field); align-self: flex-start; }
+  .seg button { background: transparent; padding: 5px 14px; }
+  .seg button.on { background: var(--tab-active); color: var(--tab-active-ink); }
+  .res { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .use { align-self: flex-start; background: var(--tint); color: var(--accent-ink); }
+  .x { color: #c0392b; font-weight: 700; }
+</style>

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from simlink import pictures
+from simlink import fracture, pictures
 from simlink.materials import COLS, Material
 from simlink.references import elastic_force
 from simlink.sweep import ParamSpec
@@ -11,6 +11,9 @@ from simlink.templates.base import ConvergenceError
 
 DROP = 0.98  # curve ends once F falls below 98 % of the peak
 RUN_TO_MARGIN = 1.05  # run_to mode: curve ends 5 % past the target strain
+CRACK_STEP = 0.35  # each extra load step towards ε_f, as a share of the grip travel so far planned
+MAX_CRACK_STEPS = 10
+CRACK_MARGIN = 1.01  # stop pulling a little past ε_f, so the crack lies inside the curve
 
 EXPLANATION = """
 **Ne çözülüyor?** Yuvarlak bir çekme numunesi, laboratuvardaki çekme testi gibi
@@ -83,7 +86,7 @@ class TensileTemplate:
     ]
     main_output = "F_max"
     reference_output = "F_elastic"
-    test_outputs = ("max_diff_pct", "uts_diff_pct")  # from the material's test curve: only at the test's size
+    test_outputs = ("max_diff_pct", "uts_diff_pct", "crack_diff_pct")  # from the material's test curve: only at the test's size
     tolerance = 0.02
     # watched on every mesh next to F_max: (key, label, unit), read at the force peak
     local_outputs = [("seqv_max", "en yüksek gerilme", "MPa"), ("epeq_max", "en büyük plastik gerinim", "")]
@@ -97,6 +100,8 @@ class TensileTemplate:
         self.rp = float(material.table[COLS[1]].iloc[0])
         self.ag = _uniform_elongation(material)
         self.picture_set: int | None = None  # set shown by save_pictures (last solve)
+        self.fracture: fracture.Fracture | None = None  # Hasar ve kopma card; None: off, nothing changes
+        self._at_crack = False  # the curve given to _outputs was cut where the crack starts
 
     def validate(self, p: dict) -> str | None:
         if p["D"] <= 0 or p["L0"] <= 0 or p["R"] <= 0:
@@ -182,6 +187,7 @@ class TensileTemplate:
         m.allsel()
         curve = [(0.0, 0.0)]
         self._sets = [None]  # result set of every curve point
+        self._strains, self._spots = [0.0], [None]  # with the fracture card: largest plastic strain and where
         for i in range(1, m.post_processing.nsets + 1):
             m.set(nset=i)
             if int(m.get_value("ACTIVE", 0, "SET", "SBST")) == 999999:  # unconverged debug substep
@@ -190,13 +196,94 @@ class TensileTemplate:
             f = self.FORCE_SCALE * sum(float(m.get_value("NODE", n, "RF", "FY")) for n in top)
             curve.append((dl, abs(f)))
             self._sets.append(i)
+            if self.fracture:
+                e, node = self._max_strain(m)
+                self._strains.append(max(e, self._strains[-1]))
+                self._spots.append(None if node is None else tuple(
+                    float(m.get_value("NODE", node, "LOC", ax)) for ax in "XYZ"))
         m.finish()
         return curve
+
+    @staticmethod
+    def _max_strain(m) -> tuple[float, int | None]:
+        """Largest equivalent plastic strain of the set in memory and its node; (0, None) while all is elastic."""
+        try:
+            m.nsort("EPPL", "EQV")
+            e, node = float(m.get_value("SORT", 0, "MAX")), int(m.get_value("SORT", 0, "IMAX"))
+            return (e, node) if e > 0 and node > 0 else (0.0, None)
+        except Exception:  # noqa: BLE001 — no plastic strain in this set yet
+            return 0.0, None
+        finally:
+            m.nusort()
+
+    # ---------------------------------------------------------------- çatlak başlangıcı
+    def _test_dl(self, p, x: float) -> float:
+        """Elongation of a test point given in the test's own unit (here engineering strain)."""
+        return x * p["L0"]
+
+    def _section_radius(self, p, y: float) -> float:
+        return p["D"] / 2
+
+    def _place(self, p, spot) -> str:
+        """Where the crack starts, in words, from the node's place on the undeformed model."""
+        x, y, _ = spot
+        r = self._section_radius(p, y)
+        if x < 0.15 * r:
+            where = "merkezi (içeride)"
+        elif x > 0.9 * r:
+            where = "yüzeyi"
+        else:
+            where = f"içi (merkezden {x:.1f} mm)"
+        return f"{self._section_name(y, r)} {where}"
+
+    def _section_name(self, y: float, r: float) -> str:
+        return "boyun kesitinin" if y < 0.2 * r else f"ortadan {y:.1f} mm uzaktaki kesitin"
+
+    def _results(self, p, curve) -> tuple[dict, bool]:
+        """_outputs, plus the crack when the fracture card is on."""
+        f, self._at_crack = self.fracture, False
+        if not f:
+            return self._outputs(p, curve)
+        dls = [self._test_dl(p, x) for x, _ in f.tests]
+        mean = float(np.mean(dls)) if dls else None
+        crack: dict = {}
+        if f.find:
+            eps = fracture.strain_at(curve, self._strains, mean)
+            if eps:
+                c = np.asarray(curve, float)
+                crack = {"eps_f": eps, "crack_dl": mean, "crack_F": float(np.interp(mean, c[:, 0], c[:, 1]))}
+                if len(dls) > 1:
+                    for k, dl in (("eps_f_min", min(dls)), ("eps_f_max", max(dls))):
+                        v = fracture.strain_at(curve, self._strains, dl)
+                        if v is not None:
+                            crack[k] = v
+                i = int(np.searchsorted(c[:, 0], mean))
+        else:
+            hit = fracture.first_reach(curve, self._strains, f.eps_f)
+            if hit:
+                i, (dl, force) = hit
+                curve = list(curve[:i]) + [(dl, force)]  # the model cannot go on past a crack
+                self._at_crack = True
+                crack = {"crack_dl": dl, "crack_F": force}
+                if mean:
+                    crack["crack_diff_pct"] = (dl - mean) / mean * 100.0
+            else:
+                crack = {"eps_max": float(max(self._strains))}
+        out, reached = self._outputs(p, curve)
+        if "crack_dl" in crack:
+            spot = self._spots[min(i, len(self._spots) - 1)]
+            if spot:
+                crack["crack_place"] = self._place(p, spot)
+            reached = True
+        out.update(crack)
+        return out, reached
 
     def _outputs(self, p, curve):
         c = np.asarray(curve, float)
         F = c[:, 1]
-        if self.run_to is not None:  # pull to a strain, not to a force drop
+        if self._at_crack:
+            reached = True
+        elif self.run_to is not None:  # pull to a strain, not to a force drop
             after = np.nonzero(c[:, 0] / p["L0"] >= RUN_TO_MARGIN * self.run_to)[0]
             reached = len(after) > 0
             if reached:
@@ -268,17 +355,43 @@ class TensileTemplate:
                 m.time(step)
                 m.solve()
                 converged = self._converged(m)
+            if converged and self.fracture and not self.fracture.find:
+                converged = self._pull_to_crack(m, ytop, u2)
         finally:
             m.ignore_errors = False
         m.finish()
         failed = not converged
         curve = self._post(m, p, ytop)
-        out, reached = self._outputs(p, curve)
+        out, reached = self._results(p, curve)
         out["n_elem"] = n_elem
         out.update(self._local_at_peak(m, out["curve"]))
         if len(self._sets) > 1:
             self.picture_set = picture_set_for(self._sets, len(out["curve"]))
         return self._finish(out, reached, failed)
+
+    def _pull_to_crack(self, m, ytop, u) -> bool:
+        """Extra load steps (restarts) until the largest plastic strain passes ε_f; False if one did not converge."""
+        du = CRACK_STEP * u
+        for step in range(4, 4 + MAX_CRACK_STEPS):
+            m.finish()
+            m.post1()
+            m.set("LAST")
+            e, _ = self._max_strain(m)
+            m.finish()
+            if e >= CRACK_MARGIN * self.fracture.eps_f:
+                return True
+            m.slashsolu()
+            m.antype("", "REST")
+            u += du
+            m.nsel("S", "LOC", "Y", ytop)
+            m.d("ALL", "UY", u)
+            m.allsel()
+            m.nsubst(40, 1000, 20)
+            m.time(step)
+            m.solve()
+            if not self._converged(m):
+                return False
+        return True
 
     def _local_at_peak(self, m, curve) -> dict:
         """Largest von Mises stress and equivalent plastic strain over the model at the force peak.

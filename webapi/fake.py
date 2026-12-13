@@ -84,10 +84,17 @@ class FakeSolve:
         s = np.r_[0.0, st / (1 + e[1:])]
         a = np.pi * p["d"] ** 2 / 4 * 1.3
         dl = e * p["Le"] * 0.25
-        dl = np.r_[dl[dl < p["pull"]], 1.2 * p["pull"]]
+        far = 3 if self._t.fracture and not self._t.fracture.find else 1.2
+        dl = np.r_[dl[dl < p["pull"]], far * p["pull"]]
         f = np.interp(dl, e * p["Le"] * 0.25, s * a) * stiff
-        out, _ = self._t._outputs(p, list(zip(dl.tolist(), f.tolist())))
+        out, _ = self._results(p, list(zip(dl.tolist(), f.tolist())), 0.6)
         return out
+
+    def _results(self, p, curve, per_mm):
+        """The real template's results on the fake curve; plastic strain grows with the elongation."""
+        self._t._strains = [per_mm * dl for dl, _ in curve]
+        self._t._spots = [(0.0, 0.0, 0.0)] * len(curve)
+        return self._t._results(p, curve)
 
     def _tail_curve(self, e, s, k):
         """Post-peak test points × (tail stress at εp_u + 0.3) / (1.2 σ_u): the fake's 'true' tail passes 1.2 σ_u there."""
@@ -117,5 +124,5 @@ class FakeSolve:
             e, s = np.r_[e[:k], e[k - 1] * 1.3], np.r_[s[:k], s[k - 1] * 0.9]  # neck: force drops
         a0 = self._t._a0(p)
         curve = [(float(x * p["L0"]), float(y * a0 * stiff)) for x, y in zip(e, s)]
-        out, _ = self._t._outputs(p, curve)
+        out, _ = self._results(p, curve, 3 / p["L0"])
         return out

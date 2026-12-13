@@ -325,3 +325,30 @@ test('history: open an older run, go back, compare a run as a grey curve', async
   await page.getByRole('button', { name: 'Çekme numunesi' }).click();
   await expect(rows.nth(1).getByRole('button', { name: 'Karşılaştır' })).toHaveCount(0); // only same template
 });
+
+test('fracture: find the limit from the tests, use it on another notch', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Çentikli çekme' }).click();
+  const card = page.locator('section', { has: page.getByRole('heading', { name: 'Hasar ve kopma', exact: true }) });
+  await expect(card.getByRole('button', { name: 'Kapalı' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Workbench CSV tablosu' }).click();
+  const files = page.locator('input[type=file]');
+  await files.nth(0).setInputFiles(AP50('AP50_malzeme.csv'));
+  await page.locator('.field', { hasText: 'E (MPa)' }).locator('input').fill('200000');
+  await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
+  await card.getByRole('button', { name: 'Testten bul' }).click();
+  await page.getByRole('button', { name: /^Çöz/ }).click();
+  await expect(page.getByText(/kopmaya kadar giden bir test eğrisi gerekli/)).toBeVisible();
+  await files.nth(1).setInputFiles([AP50('AP50_r3.18_test1.csv'), AP50('AP50_r3.18_test2.csv')]);
+  await expect(page.getByText(/2 test eğrisi okundu/)).toBeVisible();
+  await page.getByRole('button', { name: /^Çöz/ }).click();
+  await expect(card.getByText(/Testten bulunan sınır/)).toBeVisible();
+  await card.getByRole('button', { name: 'Bu değeri kullan' }).click();
+  const d = page.locator('section', { has: page.getByRole('heading', { name: 'Geometri ve yük' }) }).locator('.field', { hasText: 'Çentik yarıçapı r' }).locator('input');
+  await d.fill('2');
+  await page.getByRole('button', { name: /^Çöz/ }).click();
+  await expect(card.getByText(/Çatlak başlangıcı:/)).toBeVisible();
+  const chart = page.locator('section', { has: page.getByRole('heading', { name: 'Kuvvet–uzama', exact: true }) });
+  await expect(chart.getByText('ANSYS çatlak başlangıcı')).toBeVisible();
+  await expect(chart.getByText('testte kopma')).toBeVisible();
+});

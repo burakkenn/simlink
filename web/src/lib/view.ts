@@ -21,7 +21,7 @@ export function stopText(j: JobStatus): string {
 
 /** The run card shows run errors; "genel" ones get their own line under it (App). */
 export function runCardError(e: { message: string; field: string } | null): string | null {
-  return e && e.field === 'run' ? e.message : null;
+  return e && (e.field === 'run' || e.field === 'fracture') ? e.message : null;
 }
 
 export const TEMPLATE_NAMES: Record<string, string> = {

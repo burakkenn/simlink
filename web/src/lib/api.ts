@@ -47,7 +47,9 @@ export interface CompareReq { files: string[]; x_col: string; y_col: string; not
 export interface CompareInfo { curves: TestCurve[]; pull: number | null; fills: PerTemplate<number>; missing: PerTemplate<string> }
 
 export type Sweep = Record<string, [number, number, number]>;
-export interface StudyReq { template: string; base: Record<string, number>; sweep: Sweep; sources?: Record<string, string> }
+export interface StudyReq { template: string; base: Record<string, number>; sweep: Sweep; sources?: Record<string, string>; fracture?: FractureReq | null }
+/** Hasar ve kopma card: find ε_f from the tests, or pull until the given ε_f */
+export interface FractureReq { mode: 'test' | 'manual'; eps_f?: number | null }
 export interface CaseCount { n: number; n_invalid: number; first_reason: string | null }
 
 export type Status = 'tamam' | 'geçersiz' | 'hata' | 'yakınsamadı';
@@ -86,6 +88,8 @@ export interface JobStatus {
   test_curve?: [number, number][] | null;
   /** comparison tests of the run (notched) */
   test_curves?: TestCurve[];
+  /** Hasar ve kopma setting of this run; tests: where each test broke (strain, MPa) or (mm, N) */
+  fracture?: { mode: 'test' | 'manual'; eps_f: number | null; tests: [number, number][] } | null;
   /** label of an old run opened from Geçmiş ("10 Ara 15:06"); null for the latest run */
   old?: string | null;
 }

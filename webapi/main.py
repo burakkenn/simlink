@@ -15,14 +15,14 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from simlink import calibrate, materials, runner, session
-from simlink import history
+from simlink import fracture, history
 from simlink import report as report_mod
 from simlink.materials import COLS
 from simlink.compare import read_test_curve
 from simlink.specimen import Notch, Specimen, prefill, prefill_notched
 from simlink.sweep import grid
 from simlink.templates.plate import PLATE
-from simlink.templates.notched import NotchedTemplate, make_notched, pull_from_tests
+from simlink.templates.notched import KEEP, NotchedTemplate, make_notched, pull_from_tests
 from simlink.templates.flat import TENSILE_KEYS, FlatTensileTemplate, make_flat
 from simlink.templates.tensile import TensileTemplate, make_tensile
 
@@ -137,10 +137,16 @@ class RunRef(BaseModel):
     folder: str
 
 
+class FractureIn(BaseModel):
+    mode: Literal["test", "manual"]
+    eps_f: float | None = None
+
+
 class StudyIn(BaseModel):
     template: Literal["plate", "tensile", "notched", "flat"]
     base: dict[str, float]
     sweep: dict[str, tuple[float, float, int]] = {}
+    fracture: FractureIn | None = None  # Hasar ve kopma card; None: off
     sources: dict[str, str] = {}  # param -> where its value came from (testten / elle / varsayılan …)
 
 
@@ -183,7 +189,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
     if mapdl_factory is None:
         mapdl_factory = fake.fake_factory if fake.enabled() else session.start_mapdl
 
-    def template_for(key: str, need_material: bool):
+    def template_for(key: str, need_material: bool, frac=None):
         if key == "plate":
             t = PLATE
         elif app.state.material is None:
@@ -196,7 +202,33 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
             t = make_flat(app.state.material)
         else:
             t = make_tensile(app.state.material)
+        if frac is not None:
+            t.fracture = frac
+            if frac.find and key in TENSILE_KEYS:
+                t.run_to = max(x for x, _ in frac.tests)  # a smooth test breaks far past the force peak
         return fake.FakeSolve(t) if fake.enabled() else t
+
+    def fracture_for(body: StudyIn) -> fracture.Fracture | None:
+        if body.fracture is None or body.template == "plate":
+            return None
+        if body.template == "notched":
+            points = fracture.notched_test_points(app.state.compare, KEEP)
+        else:
+            pt = fracture.smooth_test_point(app.state.material) if app.state.material else None
+            points = [pt] if pt else []
+        if body.fracture.mode == "manual":
+            e = body.fracture.eps_f
+            if e is None or not fracture.EPS_MIN <= e <= fracture.EPS_MAX:
+                raise ApiError(f"Kopma şekil değiştirmesi {fracture.EPS_MIN:g} ile {fracture.EPS_MAX:g} arasında olmalı.",
+                               "fracture")
+            return fracture.Fracture(e, points)
+        if body.sweep:
+            raise ApiError("Testten bulmak için tarama olmadan tek durum çöz.", "fracture")
+        if not points:
+            raise ApiError("Testten bulmak için kopmaya kadar giden bir test eğrisi gerekli: " +
+                           ("Karşılaştırma testi kartından yükle." if body.template == "notched" else
+                            "malzemeyi çekme testi dosyasından yükle."), "fracture")
+        return fracture.Fracture(None, points)
 
     def cases_for(body: StudyIn) -> list[dict]:
         if any(int(n) > MAX_STEPS for _, _, n in body.sweep.values()):
@@ -281,7 +313,9 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
 
     @app.post("/api/run")
     def run(body: StudyIn):
-        t = template_for(body.template, need_material=True)
+        template_for(body.template, need_material=True)  # a missing material is the first thing to say
+        frac = fracture_for(body)
+        t = template_for(body.template, need_material=True, frac=frac)
         cs = cases_for(body)
         if app.state.calib.busy:
             raise ApiError(jobs.BUSY_MSG, "run", 409)
@@ -291,6 +325,8 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
             extra = {"test_curve": material_json(m)["test_curve"] if m is not None else None}
             if body.template == "notched":
                 extra["test_curves"] = list(app.state.compare)
+            if frac is not None:
+                extra["fracture"] = frac.to_json()
             app.state.job.start(t, cs, mapdl_factory, app.state.out_root, extra=extra,
                                 meta={"param_sources": dict(body.sources), **extra},  # folder keeps its tests
                                 # a swept case is compared to the tests only at the size before the sweep
