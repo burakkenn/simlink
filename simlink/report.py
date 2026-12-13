@@ -295,6 +295,9 @@ def _crack_lines(frac: dict | None, res, key, cases) -> list[str]:
                        f"ulaşılan en büyük plastik gerinim {_value(r.get('eps_max'))}.")
     if out:
         out.append("Sınır her yerde aynı tek sayıdır; testten çok farklı bir çentikte tahmin kabadır.")
+        if key == "notched":
+            out.append("Yer, şekil değiştirmenin en büyük olduğu noktadır; gerçek çatlak çentikli numunede çoğu zaman "
+                       "içeride başlar.")
     return out
 
 

@@ -18,3 +18,14 @@ Kullanıcı önizlemeyi ve "önce yalnız çatlak başlangıcı" önerisini onay
 ## Benim kararlarım
 - Testte kopma noktası mevcut kurallarla: düz numune = ters çözümün durduğu yer, çentikli = "Çekme miktarı" kuralı (%90).
 - Kart varsayılan olarak Kapalı; kapalıyken hiçbir çözüm değişmez.
+
+## Gerçek ANSYS denemesi (2026-12-13)
+AP50, ε_f = 0.337 yalnız r = 3.18 testlerinden bulundu; diğer çentikler bu sayıyla tahmin edildi:
+
+| r | tahmin | testler | fark | o testlerin kendi ε_f'si |
+|---|---|---|---|---|
+| 1.52 | 0.645 mm | 0.572–0.610 mm | %+9.3 | 0.307 |
+| 6.35 | 1.177 mm | 1.27 mm (ikisi de) | %−7.3 | 0.370 |
+
+Keskin çentik daha küçük ε_f ister (üç eksenlilik): beklenen yön. Çatlak yeri r = 1.52 ve 3.18'de yüzey çıkıyor;
+ölçüt yalnız gerinime baktığı için yer güvenilir değil. Yuvarlak çekme (ornek_celik): ε_f = 0.881, geri verince %0.05.

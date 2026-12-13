@@ -43,6 +43,11 @@
       çentikte tahmin kabadır.</p>
   {/if}
 
+  {#if app.templateKey === 'notched' && mode !== 'off'}
+    <p class="small">Yer, şekil değiştirmenin en büyük olduğu noktadır. Gerçek çatlak çentikli numunede çoğu zaman içeride başlar;
+      uzamaya güven, yere temkinli bak.</p>
+  {/if}
+
   {#if done && ok.length}
     <div class="res">
       {#if found}
