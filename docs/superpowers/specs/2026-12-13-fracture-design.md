@@ -29,3 +29,5 @@ AP50, ε_f = 0.337 yalnız r = 3.18 testlerinden bulundu; diğer çentikler bu s
 
 Keskin çentik daha küçük ε_f ister (üç eksenlilik): beklenen yön. Çatlak yeri r = 1.52 ve 3.18'de yüzey çıkıyor;
 ölçüt yalnız gerinime baktığı için yer güvenilir değil. Yuvarlak çekme (ornek_celik): ε_f = 0.881, geri verince %0.05.
+
+Yassı (varsayılan ölçüler, ornek_celik, ε_f = 0.5): çatlak 12.78 mm, merkezde; 19 dk, hatasız.
