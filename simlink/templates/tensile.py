@@ -266,7 +266,7 @@ class TensileTemplate:
                 self._at_crack = True
                 crack = {"crack_dl": dl, "crack_F": force}
                 if mean:
-                    crack["crack_diff_pct"] = (dl - mean) / mean * 100.0
+                    crack["crack_diff_pct"] = round((dl - mean) / mean * 100.0, 2) + 0.0  # no "1.2e-14 %", no -0
             else:
                 crack = {"eps_max": float(max(self._strains))}
         out, reached = self._outputs(p, curve)
