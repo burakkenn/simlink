@@ -10,6 +10,7 @@
   import CompareCard from './components/CompareCard.svelte';
   import MeshCard from './components/MeshCard.svelte';
   import InverseCard from './components/InverseCard.svelte';
+  import FractureCard from './components/FractureCard.svelte';
   import HistoryCard from './components/HistoryCard.svelte';
   import { app } from './lib/store.svelte';
   import { loadTheme, type Theme } from './lib/theme';
@@ -34,6 +35,7 @@
       <ParamsCard />
       <SweepCard />
       {#if solved(rows).length || overlay}<ChartPanel {rows} />{/if}
+      {#if app.templateKey !== 'plate'}<FractureCard {rows} />{/if}
       {#if isTensile(app.templateKey) && app.material}<InverseCard />{/if}
       {#if rows.some((r) => (r.mesh?.length ?? 0) > 0)}<MeshCard {rows} />{/if}
       {#if rows.some((r) => Object.keys(r.pictures ?? {}).length)}<PicturesCard {rows} />{/if}

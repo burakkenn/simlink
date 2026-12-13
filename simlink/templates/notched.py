@@ -23,7 +23,7 @@ uzatılıyor. Çıktı kuvvet–uzama eğrisi; bunu yüklediğin çentikli test 
   (yuvarlak dip + düz yanaklar).
 - Orta kusur yok: boyun verme zaten çentikte başlıyor.
 - Uzama, laboratuvardaki ekstensometre gibi çentiğin iki yanını kapsayan **ölçüm boyu** üzerinden.
-- Kopma modellenmiyor. Çekme, ölçüm boyundaki uzama "Çekme miktarı"na ulaşınca bitiyor; bu değer
+- "Hasar ve kopma" kapalıyken kopma modellenmiyor. Çekme, ölçüm boyundaki uzama "Çekme miktarı"na ulaşınca bitiyor; bu değer
   test eğrilerinden, numune kopmaya başlamadan önceki son uzama olarak alınıyor.
 
 **Kontroller:** Referans, yüklediğin test eğrilerinin tepe kuvvetlerinin ortalaması; ANSYS'in
@@ -66,7 +66,7 @@ class NotchedTemplate(TensileTemplate):
     main_output = "F_max"
     reference_output = "F_max"  # the reference is the tests' mean peak force
     reference_from_tests = True  # so a swept size the tests are not of gets no reference
-    test_outputs = ("peak_diff_pct", "test_peak_min", "test_peak_max")
+    test_outputs = ("peak_diff_pct", "test_peak_min", "test_peak_max", "crack_diff_pct")
     tolerance = 0.05
 
     def __init__(self, material, tests: list[dict] | None = None):
@@ -182,6 +182,15 @@ class NotchedTemplate(TensileTemplate):
         m.allsel()
         return hc, ytop
 
+    def _test_dl(self, p, x: float) -> float:
+        return x  # the tests are already in mm over the gauge length
+
+    def _section_radius(self, p, y: float) -> float:
+        return self.radius_at(y, p)
+
+    def _section_name(self, y: float, r: float) -> str:
+        return "çentik kesitinin" if y < 0.2 * r else f"çentik ortasından {y:.1f} mm uzaktaki kesitin"
+
     def _finish(self, out, reached, failed):
         if not reached and not failed:  # converged, but the grip ran out before the gauge got to `pull`
             raise ConvergenceError("Çekme miktarına ulaşılamadı (tutucu yeterince çekilmedi); eğrinin "
@@ -192,8 +201,8 @@ class NotchedTemplate(TensileTemplate):
     def _outputs(self, p, curve):
         c = np.asarray(curve, float)
         past = np.nonzero(c[:, 0] >= p["pull"])[0]
-        reached = len(past) > 0
-        if reached:
+        reached = self._at_crack or len(past) > 0
+        if reached and not self._at_crack:
             i = int(past[0])
             if i > 0 and c[i, 0] > p["pull"]:
                 f = float(np.interp(p["pull"], c[i - 1:i + 1, 0], c[i - 1:i + 1, 1]))

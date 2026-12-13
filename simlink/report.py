@@ -247,6 +247,11 @@ def build(folder: Path) -> Report:
         head("Testle karşılaştırma")
         rep.blocks += [Para(t) for t in lines]
 
+    lines = _crack_lines(inp.get("fracture"), res, key, cases)
+    if lines:
+        head("Hasar ve kopma")
+        rep.blocks += [Para(t) for t in lines]
+
     pics = []
     ok = [i for i, r in res.iterrows() if r["durum"] == "tamam"]
     for i in ok[:MAX_PICTURE_CASES]:
@@ -265,6 +270,35 @@ def build(folder: Path) -> Report:
         head("Ters çözüm")
         rep.blocks += _inverse(inv, mat, key)
     return rep
+
+
+def _crack_lines(frac: dict | None, res, key, cases) -> list[str]:
+    if not frac:
+        return []
+    out = []
+    for i, r in res.iterrows():
+        pre = f"Durum {i + 1}: " if len(res) > 1 else ""
+        dl, f = _value(r.get("crack_dl")), r.get("crack_F")
+        if dl:
+            place = r.get("crack_place")
+            at = f"uzama {dl} mm, kuvvet {fmt(float(f) / 1000)} kN" + (f", yer: {place}" if isinstance(place, str) else "")
+            if frac["mode"] == "test":
+                rng = [_value(r.get(k)) for k in ("eps_f_min", "eps_f_max")]
+                out.append(f"{pre}Testteki kopmadan bulunan kopma şekil değiştirmesi ε_f = {_value(r.get('eps_f'))}"
+                           + (f" (testlere göre {rng[0]}–{rng[1]})" if all(rng) else "") + f". Okunduğu an: {at}.")
+            else:
+                diff = _value(r.get("crack_diff_pct"))
+                out.append(f"{pre}ε_f = {fmt(frac['eps_f'])} ile çatlak başlangıcı: {at}."
+                           + (f" Testlerdeki ortalama kopma uzamasından farkı %{diff}." if diff else ""))
+        elif r["durum"] == "tamam" and frac["mode"] == "manual":
+            out.append(f"{pre}çatlak sınırına (ε_f = {fmt(frac['eps_f'])}) ulaşılamadı; "
+                       f"ulaşılan en büyük plastik gerinim {_value(r.get('eps_max'))}.")
+    if out:
+        out.append("Sınır her yerde aynı tek sayıdır; testten çok farklı bir çentikte tahmin kabadır.")
+        if key == "notched":
+            out.append("Yer, şekil değiştirmenin en büyük olduğu noktadır; gerçek çatlak çentikli numunede çoğu zaman "
+                       "içeride başlar.")
+    return out
 
 
 def _curve(folder: Path, i: int) -> np.ndarray | None:

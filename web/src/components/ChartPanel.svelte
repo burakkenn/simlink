@@ -74,6 +74,18 @@
       });
       xt = 'Mühendislik gerinimi [-]'; yt = 'Mühendislik gerilmesi [MPa]';
     }
+    const fr = app.job?.template === app.templateKey ? app.job?.fracture : null;
+    if (fr && ok[0]) {
+      const kn = notched ? 1000 : 1;
+      const unit = notched ? 'ΔL %{x:.3f} mm<br>F %{y:.2f} kN' : 'ε %{x:.4f}<br>σ %{y:.1f} MPa';
+      if (fr.tests.length) data.push({ x: fr.tests.map((p) => p[0]), y: fr.tests.map((p) => p[1] / kn), mode: 'markers',
+        name: 'testte kopma', marker: { size: 12, color: c.card, line: { width: 2.5, color: c.ink } }, hovertemplate: `${unit}<extra>testte kopma</extra>` });
+      const hits = fr.mode === 'manual' ? ok.filter((r) => r.outputs.crack_dl != null) : [];
+      // the solve stops where the crack starts: its curve's last point
+      const ends = hits.map((r) => (notched ? r.outputs.curve : r.outputs.eng_curve).at(-1) as [number, number]);
+      if (ends.length) data.push({ x: ends.map((p) => p[0]), y: ends.map((p) => p[1] / kn), mode: 'markers',
+        name: 'ANSYS çatlak başlangıcı', marker: { size: 14, symbol: 'x', color: '#c0392b' }, hovertemplate: `${unit}<extra>çatlak başlangıcı</extra>` });
+    }
     if (ov) {
       // Karşılaştır: another run of this template, grey and dotted under the current curves
       const kn = notched ? 1000 : 1;

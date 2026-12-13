@@ -49,6 +49,8 @@ export class AppState {
   cmpCurves = $state<TestCurve[]>([]);
 
   job = $state<JobStatus | null>(null);
+  /** Hasar ve kopma: shared by the templates, so a limit found on one specimen is used on another */
+  frac = $state<{ mode: 'off' | 'test' | 'manual'; eps: number | null }>({ mode: 'off', eps: null });
   /** Geçmiş çalışmalar card */
   historyOpen = $state(false);
   runs = $state<api.RunInfo[]>([]);
@@ -176,7 +178,8 @@ export class AppState {
 
   req(): api.StudyReq {
     return { template: this.templateKey, base: { ...this.base }, sweep: { ...this.sweep },
-      sources: this.sources() };
+      sources: this.sources(),
+      fracture: this.templateKey === 'plate' || this.frac.mode === 'off' ? null : { mode: this.frac.mode, eps_f: this.frac.eps } };
   }
 
   scheduleCount() {

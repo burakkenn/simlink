@@ -139,6 +139,8 @@ def load_run(folder: Path) -> dict:
               "template": key, "stopping": False, "mode": "solve", "test_curve": inp.get("test_curve")}
     if "test_curves" in inp:
         status["test_curves"] = inp["test_curves"]
+    if inp.get("fracture"):
+        status["fracture"] = inp["fracture"]
     return status
 
 

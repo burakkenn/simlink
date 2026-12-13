@@ -86,6 +86,13 @@ class FlatTensileTemplate(TensileTemplate):
     def area(p: dict) -> float:
         return float(p["W"] * p["t"])
 
+    def _place(self, p, spot) -> str:
+        x, y, z = spot[0] / (p["W"] / 2), spot[1], spot[2] / (p["t"] / 2)
+        section = self._section_name(y, p["W"] / 2)
+        if max(x, z) > 0.9:
+            return f"{section} " + ("köşesi" if min(x, z) > 0.9 else "kenarı (yan yüzey)" if x > 0.9 else "ön yüzeyi")
+        return f"{section} " + ("merkezi (içeride)" if max(x, z) < 0.15 else "içi")
+
     def _build(self, m, p, level):
         """x: half width, y: half length, z: half thickness; symmetry planes x=0, y=0, z=0."""
         W, t, L0, Lc, R, Wg, dfc = (float(p[k]) for k in ("W", "t", "L0", "Lc", "R", "Wg", "defect"))
