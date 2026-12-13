@@ -1,209 +1,334 @@
 # SimLink
 
-Python'dan ANSYS'e parametre çalışması. Bir analiz şablonu seçersin, ölçüleri girer ya da
-taramak istediğin parametreleri işaretlersin. SimLink modeli **kodla kurar** (PyMAPDL), her
-durumu ANSYS'te çözer ve sonucu iki şeyle karşılaştırır:
+**Automated ANSYS parameter studies from Python, with built-in mesh convergence, hand-calculation checks and
+calibration against tensile-test data.**
 
-- **El hesabı:** sonuç bilinen bir formülden ne kadar sapıyor?
-- **Ağ kontrolü:** ağı adım adım sıklaştırır (en çok 4 ağ); ana çıktı %2'den az değişince durur.
+A single finite element result says little on its own: is the mesh fine enough, does it agree with a known formula,
+does it match a test? Doing those checks by hand for every design variant is slow and easy to skip. SimLink builds the
+model in code (PyMAPDL), solves every case in ANSYS, and makes the checks part of every run:
 
-Çekme numunelerinde sonucu ayrıca **gerçek test eğrisiyle** karşılaştırır, istersen boyun sonrası
-eğriyi testten geri bulur (ters çözüm) ve her çözümün **raporunu** PDF/Word olarak kaydeder.
+- **Mesh convergence:** the mesh is refined step by step until the main result changes by less than 2 %.
+- **Analytical check:** each result is compared with a hand calculation where one exists.
+- **Test comparison:** simulated tensile curves are plotted against the measured curve.
+- **Inverse calibration:** the hardening curve after necking, which a tensile test does not give directly, is found by
+  simulating the test repeatedly until the curves match.
+- **Crack initiation** (critical plastic strain), parameter sweeps, contour plots, a run history and PDF/Word reports.
 
-![Delikli plaka taraması](docs/img/plaka-tarama.jpg)
+![Plate with a hole: hole diameter sweep against the Heywood formula](docs/img/plate-sweep.png)
 
-## Gerekenler
+*Plate with a central hole, five hole diameters solved in ANSYS. The user interface is in Turkish;
+[a short glossary](#interface-glossary) is below.*
 
-- ANSYS (2026 R1 ile denendi). SimLink `C:\Program Files\ANSYS Inc` altındaki en yeni sürümü kendisi
-  bulur. Başka bir yere kuruluysa `SIMLINK_ANSYS_EXE` ortam değişkenine `ANSYSnnn.exe` dosyasının tam
-  yolunu yaz.
-- **İTÜ VPN açık olmalı.** Lisans İTÜ sunucusundan geliyor; VPN kapalıyken SimLink
-  "ANSYS başlatılamadı. İTÜ VPN açık mı?" der ve hiçbir şey çözmez.
-- MaterialFit bu klasörün yanında olmalı (`..\materialfit`): çekme şablonu malzemeyi oradan alıyor.
+**Contents:** [Templates](#analysis-templates) · [Validation](#validation--verification) ·
+[Installation](#installation) · [Usage](#usage) · [Methods](#methods) · [Limitations](#limitations) ·
+[Development](#development)
 
-## Kurulum
+## Analysis templates
+
+| Template | Model | Main output | Reference | Tolerance |
+|---|---|---|---|---|
+| Plate with a hole | Quarter symmetry, PLANE183, plane stress, linear elastic | Kt_net | Heywood: 2 + (1 − d/W)³ | 3 % |
+| Tensile specimen, round | Axisymmetric PLANE183, multilinear isotropic hardening (MISO), large strain | F_max, force–elongation curve | Elastic range: F = E·A₀·ΔL/L₀; measured curve | 2 % |
+| Tensile specimen, flat (ASTM E8 type) | 3D one-eighth, SOLID185 enhanced strain, same plasticity and loading | F_max, force–elongation curve | Elastic range: F = E·W·t·ΔL/L₀; measured curve | 2 % |
+| Notched round tensile specimen | Axisymmetric PLANE183, same plasticity | Force–elongation curve, peak force | Mean peak force of the loaded notched tests | 5 % |
+
+The "Model nasıl kuruldu?" box of each template explains the model step by step (in Turkish).
+
+The material for the tensile templates comes from [MaterialFit](https://github.com/burakkenn/materialfit), either by
+analyzing a raw tensile-test file or from its Workbench CSV table. The CSV holds no test curve, so there is no curve
+comparison in that case.
+
+## Validation & Verification
+
+All results in this section are from real ANSYS 2026 R1 solves. The numbers, curves and scripts are in
+[validation/](validation/README.md).
+
+### Inverse material calibration: Al 6061-T651
+
+After necking, the stress state in a tensile specimen is no longer uniform, so the hardening curve cannot be computed
+directly from force and elongation. SimLink starts from MaterialFit's estimate and adjusts one parameter until the
+simulated test matches the measured one. This was tried on two measured flat specimens:
+
+![Error before and after calibration, and error of every trial](docs/img/al6061-calibration.png)
+
+| Specimen | Before | After | Trials | Time | Result |
+|---|---|---|---|---|---|
+| `T_020_E_2` | 4.8 % | **0.9 %** | 13 | 120 min | Accepted (below the 2 % limit) |
+| `T_020_A_1` | 6.2 % | **3.9 %** | 11 | 68 min | **Not accepted**: better, but above the 2 % limit |
+
+![Measured and simulated engineering curves before and after calibration](docs/img/al6061-curves.png)
+
+*Dotted line: force peak of the test. The comparison uses only the part after the peak, up to fracture.*
+
+- **Error measure:** mean absolute difference between simulated and measured engineering stress, from the force peak to
+  just before fracture, in percent of the measured stress.
+- **Test data:** Al 6061-T651 sheet at room temperature, ASTM E8 specimen (12.7 × 3.175 mm section, 50.8 mm gauge
+  length), [Mendeley Data rd6jm9tyb6](https://doi.org/10.17632/rd6jm9tyb6.2), CC BY 4.0.
+- **Model:** 3D one-eighth, large strain, 16 284 elements. The grip width is not given with the data; 20 mm was assumed.
+- **What this shows:** the search finds a hardening curve that reproduces the test it was fitted to. It is a
+  calibration, not a prediction of a different test. Both specimens gave nearly the same, almost flat curve after
+  necking (about 313–321 MPa).
+- **`T_020_A_1`:** the end of that test probably already includes the start of cracking, which the model does not
+  contain. This has not been confirmed.
+- **Round specimens:** the calibration has not been tried on a real round test yet.
+
+### Plate with a hole against the Heywood formula
+
+W = 50 mm, L = 200 mm, t = 5 mm:
+
+| d/W | Kt_net, ANSYS | Kt_net, Heywood | Difference |
+|---|---|---|---|
+| 0.1 | 2.716 | 2.729 | −0.5 % |
+| 0.2 | 2.516 | 2.512 | +0.2 % |
+| 0.3 | 2.357 | 2.343 | +0.6 % |
+| 0.4 | 2.245 | 2.216 | +1.3 % |
+| 0.5 | 2.172 | 2.125 | +2.2 % |
+
+The difference grows with d/W. Heywood's formula is itself an approximation that gets weaker for large holes.
+
+### Notched AP50 steel against tests
+
+Three notch radii, two tests each, from Kanvinde & Deierlein, Blume Center Technical Report 145, Stanford University
+(2004). The hardening table comes from the same report; nothing was fitted to the notched tests.
+
+![Force–elongation curves for three notch radii](docs/img/ap50-notched.png)
+
+| Notch radius | Peak force, ANSYS | Peak force, tests | Difference from the test mean |
+|---|---|---|---|
+| 1.52 mm | 27.49 kN | 27.58 / 27.67 kN | −0.5 % |
+| 3.18 mm | 24.13 kN | 23.22 / 24.69 kN | +0.8 % |
+| 6.35 mm | 21.87 kN | 19.93 / 22.20 kN | +3.9 % |
+
+The test curves were **read by eye from the printed figures** (about 2 % reading error). For r = 6.35 mm the two tests
+differ from each other by about 11 %.
+
+### Crack initiation
+
+The crack is assumed to start when the largest plastic strain in the model reaches a critical value ε_f. ε_f was found
+from the r = 3.18 mm tests (0.337) and then used to **predict** the other two notches:
+
+| Notch radius | Predicted elongation at cracking | Tests | Difference from the test mean |
+|---|---|---|---|
+| 1.52 mm | 0.645 mm | 0.572–0.610 mm | +9.3 % |
+| 6.35 mm | 1.177 mm | 1.27 mm (both) | −7.3 % |
+
+This is a rough criterion. It ignores stress triaxiality, and the predicted crack **location** is not reliable at
+notches.
+
+### Other checks
+
+| Check | Result |
+|---|---|
+| Flat Al 6061 specimen `T_020_A_1`, curve up to UTS | Largest difference from the test 0.14 %; UTS +0.9 %. The material comes from the same test, so this checks the model, not the material |
+| Elastic force against F = E·A·ΔL/L₀ (round and flat) | 0.3 % |
+| Mesh: main output between the last two meshes | Plate 0.4–1.3 %; tensile and notched below 0.1 % |
+| Inverse calibration on simulated "tests" with a known answer | Both known curves recovered; mean stress difference after necking below 0.1 % |
+
+![Mesh convergence and von Mises stress of the flat Al 6061 specimen](docs/img/flat-mesh-contour.png)
+
+*Mesh convergence and von Mises stress of the flat Al 6061 specimen, as shown in the app.*
+
+To repeat the plate analysis by hand in Workbench, see the [step-by-step guide](docs/elle-analiz-rehberi.md) (in
+Turkish).
+
+## Installation
+
+### Requirements
+
+| | |
+|---|---|
+| Operating system | Windows 10/11 (developed and tested on Windows only) |
+| ANSYS | A local installation with Mechanical APDL and **your own valid license**. Tested with 2026 R1 only |
+| Python | 3.14 |
+| MaterialFit | Cloned next to SimLink (free, see below) |
+| Browser | Microsoft Edge for the app window and for PDF reports; without Edge the app opens in the default browser |
+| Python packages | ansys-mapdl-core 0.74, numpy, scipy, pandas, openpyxl, matplotlib, pyvista, python-docx, FastAPI, uvicorn, psutil ([requirements.txt](requirements.txt)) |
+| Not needed | Node.js (the built interface is in the repository) |
+
+### ANSYS license
+
+SimLink contains no license, license server address or ANSYS file. It starts the ANSYS on your computer, and ANSYS gets
+its license the way it is already set up there: a license on the machine, a company license server or a university
+license server. **If Mechanical APDL starts on your computer, SimLink should be able to start it too.**
+
+- If your license server is only reachable over a VPN, connect the VPN first.
+- The app was developed with a license from Istanbul Technical University (İTÜ), so some messages in the interface say
+  "İTÜ VPN". With another license, read this as "the connection to your license server". Nothing in the program depends
+  on İTÜ.
+- The ANSYS Student version has not been tested.
+- You are responsible for using ANSYS within the terms of your license.
+
+### Setup
+
+Clone both repositories into the same folder. In PowerShell:
 
 ```powershell
+git clone https://github.com/burakkenn/materialfit.git
+git clone https://github.com/burakkenn/simlink.git
+cd simlink
 py -3.14 -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 .venv\Scripts\python setup_env.py
 ```
 
-`setup_env.py`, MaterialFit'i bu ortama tanıtır (MaterialFit'in koduna dokunmadan).
+`setup_env.py` makes the neighbouring `materialfit` folder importable in this environment; it does not change
+MaterialFit.
 
-## Açmak
-
-Masaüstündeki **SimLink** kısayolu kendi penceresinde açar. Arayüz MaterialFit'le aynı
-tasarım dilini kullanır (renkler, kartlar, açık/koyu tema). Pencereyi kapatınca arkadaki
-sunucu kapanır. Çözüm yarıdayken kapattıysan o pencerenin başlattığı ANSYS de kapatılır.
-Konsolla açmak istersen `SimLink.bat` dosyasını kullan.
-
-## Çözüm sırasında
-
-Çöz'e basınca çözüm sunucuda arka planda koşar; sayfada bir şeye dokunmak onu kesmez.
-Üst şerit ne olduğunu söyler:
-
-| Şerit | Anlamı |
-|---|---|
-| Boşta · çözümde İTÜ VPN gerekir | Çalışan bir çözüm yok. ANSYS'in açılıp açılmadığı ancak Çöz'e basınca anlaşılır. |
-| ANSYS açılıyor… | Lisans alınıyor (VPN kapalıysa burada hata verir). |
-| Çözülüyor · 3/10 | 3 durum bitti. Bitenler tabloda ve grafikte hemen görünür. |
-| Durduruluyor… (bu durum bitince) | Durdur'a bastın. O an çözülen durum biter, sonra durur. |
-| Bitti / Durduruldu / Hata | Sonuçlar klasöre yazıldı. Durdurulanda çözülmeyen durumlar "hata: Çalışma yarıda kesildi" olur. |
-
-Aynı anda tek çözüm koşar. Çözüm sürerken öbür şablona geçip girdilerine bakabilirsin.
-
-## Şablonlar
-
-| Şablon | Ne çözülüyor | Ana çıktı | Referans | Tolerans |
-|---|---|---|---|---|
-| Delikli plaka | Ortası delikli plakanın çekilmesi. Çeyrek simetri, PLANE183 düzlem gerilme | Kt_net | Heywood: 2 + (1 − d/W)³ | %3 |
-| Çekme numunesi | Yuvarlak numune, boyun verene kadar çekiliyor. Eksenel simetri, MISO plastisite, büyük şekil değiştirme | F_max, kuvvet–uzama eğrisi | Elastik bölgede F = E·A0·ΔL/L0; eğri MaterialFit test eğrisiyle | %2 |
-| Çekme numunesi — Yassı | Yassı (levha, ASTM E8) numune. 3B sekizde bir, SOLID185, aynı plastisite ve yükleme; bir Çöz 10–20 dakika | F_max, kuvvet–uzama eğrisi | Elastik bölgede F = E·W·t·ΔL/L0; eğri MaterialFit test eğrisiyle | %2 |
-| Çentikli çekme | Ortasında çepeçevre çentik olan yuvarlak numune. Eksenel simetri, PLANE183, aynı plastisite; ölçüler taranabilir (ör. çentik yarıçapı r) | Kuvvet–uzama eğrisi, tepe kuvveti | Yüklediğin çentikli test eğrilerinin tepe kuvveti ortalaması ("Karşılaştırma testi" kartı) | %5 |
-
-Her şablonun "Model nasıl kuruldu?" kutusu, modeli adım adım anlatır.
-
-Çekme numunesinde "Geometri ve yük" kartının başındaki **Yuvarlak / Yassı** seçimi modelin şeklidir. Malzeme
-kartındaki seçim ise testin şekli (kuvveti gerilmeye çevirirken kesit oradan hesaplanır). Testin şekli değişince
-model de ona geçer; modeli ayrıca değiştirmek testi etkilemez. Şekiller farklıysa testin çap/genişlik/kalınlık
-ölçüleri modele geçmez ("varsayılan — test yassı / yuvarlak").
-
-**Çekme şablonunun malzemesi** iki yoldan gelir:
-
-- **Ham çekme testi dosyası:** MaterialFit analiz eder; sertleşme tablosu, E ve test eğrisi çıkar.
-- **MaterialFit'in Workbench CSV tablosu:** E ve ν'yu sen girersin. Bu yolda test eğrisi
-  olmadığı için karşılaştırma grafiği çizilmez.
-
-## Ağ yakınsaması
-
-Her durum önce kaba ağla çözülür, sonra ağ bir adım sıklaştırılıp yeniden çözülür. Ana çıktı (Kt, F_max ya
-da tepe kuvveti) iki ağ arasında %2'den az değişince durur; en çok 4 ağ denenir. "Ağ yakınsaması" kartı her
-adımın eleman sayısını ve değerini gösterir.
-
-Çekme şablonlarında (yuvarlak, yassı, çentikli) iki yerel değer de izlenir: kuvvetin en yüksek olduğu anda
-modeldeki en yüksek von Mises gerilmesi ve en büyük plastik gerinim (boyunda ya da çentik dibinde). Bunlar
-kuvvetten daha geç oturur. Çöz yine kuvvete göre durur; yerel değerlerden biri son iki ağ arasında %2'den
-fazla değiştiyse kart bunu söyler ve "Ağı bir adım daha sıklaştır" butonu çıkar (yanında tahmini süre).
-Butona her basışta oturmamış durumlar bir ağ daha incelir; önceki sonuçlar silinmez, durdurulursa ya da ANSYS
-kapanırsa durum önceki ağda kalır. En ince ağ 6. ağdır. 3 ya da daha çok ağ olunca kart, sonsuz ince ağda
-tahmini değeri (Richardson) de yazar. Delikli plakada yerel değer yok: Kt zaten delik kenarındaki gerilmedir.
-
-## Ters çözüm (boyun sonrası eğri)
-
-Çekme testi boyun verdikten sonra malzemenin sertleşmesi testten doğrudan hesaplanamaz; MaterialFit o
-kısmı tahmin eder. "Boyun sonrası eğriyi testten bul" kartı bu tahmini tek bir ayarla (w) eğip numuneyi
-ANSYS'te tekrar tekrar çeker ve kuvvet–uzama eğrisi testin tepeden sonraki kısmına oturunca durur
-(ortalama fark %2 altı; en çok 40 deneme). Önce MaterialFit'in kendi eğrisi çözülür; ondan daha kötü bir
-eğri asla önerilmez. Bulunan eğriyi "Bu eğriyi kullan" ile Çekme ve Çentikli sekmelerinde kullanabilir ya
-da CSV olarak indirebilirsin.
-
-- Önce bir kez **Çöz** gerekir (ölçüler ve ağ oradan alınır) ve test eğrisinde tepeden sonra veri olmalı.
-- Süre: yuvarlak numunede ~10–20 dakika, yassıda ~1–2 saat.
-- Gerçek testle denendi: Al6061 yassı numune (Mendeley rd6jm9tyb6, T_020_E_2) %4,8 → %0,9. Aynı
-  veri setinden A_1 numunesi %6,2 → %3,9'da kaldı (testin sonu muhtemelen çatlak başlangıcı). Yuvarlak
-  numunede henüz gerçek testle denenmedi; kart bunu yazar.
-
-## Rapor
-
-Bir çözüm bitince "Raporu kaydet" girdileri, malzemeyi, ağ yakınsamasını, sonuçları, grafikleri,
-görüntüleri ve (varsa) ters çözümü tek bir **PDF** ya da **Word** dosyasında toplar. PDF için bilgisayardaki
-Microsoft Edge kullanılır.
-
-## Sonuç tablosunu okumak
-
-| Durum | Anlamı |
-|---|---|
-| tamam | Çözüldü. |
-| geçersiz | Girdi fiziksel olarak anlamsız (ör. delik plakadan geniş); ANSYS'e hiç gönderilmedi. |
-| hata | Bu durum çözülürken bir şey patladı; diğer durumlar etkilenmez. ANSYS tamamen kapandıysa kalan durumlar da "hata" olur. |
-| yakınsamadı | Çözücü sonuna kadar gidemedi; çözülebilen kısım (eğri) yine kaydedilir. |
-
-| Uyarı | Anlamı | Ne yapmalı |
-|---|---|---|
-| ağ yetersiz | Ağı sıklaştırınca ana çıktı %2'den fazla değişti. | Sonuca güvenme. Bu durum ağ boyutuna duyarlı (ör. çok küçük delik). |
-| yerel değer oturmadı | Kuvvet oturdu ama en yüksek gerilme ya da plastik gerinim hâlâ %2'den fazla değişiyor. | Bu yerel sayılara güvenmeden önce "Ağı bir adım daha sıklaştır". |
-| referanstan sapma | Sonuç el formülünden toleranstan fazla farklı. | Önce formülün o bölgede geçerli olup olmadığına bak (Heywood büyük d/W'de zayıflar), sonra modele. |
-
-Her çalışma `Belgeler\SimLink\runs\<tarih-saat>_<şablon>` klasörüne yazılır:
-
-- `inputs.json`: girdiler
-- `results.csv`: her durum bir satır
-- `case_XXX_curve.csv`: eğriler
-- `ag_gecmisi.csv`: her ağ adımının eleman sayısı, ana değeri ve (çekmede) yerel değerleri (`seqv_max`, `epeq_max`)
-- `case_XXX_<tür>.png`: görüntüler (von Mises, plastik şekil değiştirme, yer değiştirme)
-- `ters_cozum/`: ters çözüm yapıldıysa denemeler (`denemeler.csv`) ve bulunan eğri (`egri.csv`)
-
-## Elle doğrulama
-
-[docs/elle-analiz-rehberi.md](docs/elle-analiz-rehberi.md): delikli plakayı Workbench'te adım
-adım kendin çözüp SimLink'le karşılaştırman için.
-
-## Testler
+SimLink uses the newest ANSYS under `C:\Program Files\ANSYS Inc`. If yours is somewhere else, give the full path of the
+program (replace `nnn` with your version) and open a new terminal:
 
 ```powershell
-.venv\Scripts\pytest -q                # Python: çekirdek + sunucu
-npm --prefix web test                    # arayüz birim testleri
-npm --prefix web run build               # önce derle
-npm --prefix web run e2e                 # uçtan uca (Edge, sahte ANSYS: VPN gerekmez)
+setx SIMLINK_ANSYS_EXE "D:\ANSYS Inc\vnnn\ANSYS\bin\winx64\ANSYSnnn.exe"
 ```
 
-ANSYS gerektirmeyen testler her zaman çalışır; ANSYS testleri atlanır. Gerçek ANSYS
-testleri için VPN açıkken:
+### Start
+
+```powershell
+.venv\Scripts\pythonw launcher.pyw
+```
+
+The app opens in its own window. Closing the window stops the local server and any ANSYS process it started.
+Alternatively `.\SimLink.bat` starts it with a console and opens http://127.0.0.1:8602 in the browser.
+
+### Looking at the interface without ANSYS
+
+A test mode replaces ANSYS with a stand-in. **Its numbers are made up** and only good for seeing how the app works. Runs
+are still written to the run folder, so a separate one is set here:
+
+```powershell
+$env:SIMLINK_FAKE_MAPDL = "1"
+$env:SIMLINK_OUT_ROOT = "$env:TEMP\simlink-demo"
+.venv\Scripts\python -m uvicorn webapi.main:app --port 8651
+```
+
+Then open http://127.0.0.1:8651.
+
+## Usage
+
+1. **Choose a template** at the top: *Delikli plaka* (plate with a hole), *Çekme numunesi* (tensile specimen, round or
+   flat) or *Çentikli çekme* (notched).
+2. **Load the material** (tensile templates): a raw test file, or MaterialFit's Workbench CSV with E and ν. Specimen
+   sizes found in the test are filled in; values that are not in the test are marked.
+3. **Enter the dimensions.** To run a study, select up to two parameters to sweep.
+4. **Press *Çöz*.** Solving runs in the background; finished cases appear at once. *Durdur* stops after the current
+   case. A plate case takes seconds, a round specimen about a minute, a flat 3D specimen 10–20 minutes.
+5. **Check** the table, the curve, the mesh convergence and the contour plots.
+6. **Optional:** refine the mesh once more, calibrate the hardening curve after necking, find the crack initiation, or
+   save a PDF/Word report. *Geçmiş* reopens earlier runs and overlays their curves.
+
+For the flat/round choice: the setting in the material card is the shape of the **test** specimen, the one in the
+geometry card is the shape of the **model**. The model follows the test when the test changes, not the other way round.
+
+### Reading the results
+
+| Status | Meaning |
+|---|---|
+| tamam | Solved |
+| geçersiz | Invalid input (for example a hole wider than the plate); not sent to ANSYS |
+| hata | This case failed; other cases are not affected. If ANSYS itself closed, the remaining cases fail too |
+| yakınsamadı | The solver did not reach the end; the part of the curve that was solved is kept |
+
+| Warning | Meaning | What to do |
+|---|---|---|
+| ağ yetersiz | The main output still changed by more than 2 % on the last refinement | Do not trust this result |
+| yerel değer oturmadı | The force has settled, but the largest stress or plastic strain still changes by more than 2 % | Refine once more before using the local values |
+| referanstan sapma | The result differs from the reference by more than the tolerance | Check first whether the formula is valid there, then the model |
+
+Each run is saved in `Documents\SimLink\runs\<date-time>_<template>`:
+
+| File | Content |
+|---|---|
+| `inputs.json`, `results.csv` | Inputs; one row per case |
+| `case_XXX_curve.csv`, `case_XXX_<type>.png` | Curves; von Mises, plastic strain and displacement plots |
+| `ag_gecmisi.csv` | Mesh history: elements, main value and local values of every mesh |
+| `ters_cozum/` | Inverse calibration: all trials (`denemeler.csv`) and the curve found (`egri.csv`) |
+
+### Interface glossary
+
+| Turkish | English | Turkish | English |
+|---|---|---|---|
+| Çöz / Durdur | Solve / Stop | Ağ yakınsaması | Mesh convergence |
+| Malzeme | Material | Ağı bir adım daha sıklaştır | Refine the mesh once more |
+| Geometri ve yük | Geometry and load | Boyun sonrası eğriyi testten bul | Find the post-necking curve from the test |
+| Parametre taraması | Parameter sweep | Hasar ve kopma | Damage and fracture |
+| Yuvarlak / Yassı | Round / Flat | Raporu kaydet | Save report |
+| Karşılaştırma testi | Comparison test | Geçmiş | Run history |
+
+## Methods
+
+**Mesh convergence.** Each case is solved on a coarse mesh, then refined until the main output (Kt, F_max or peak force)
+changes by less than 2 %, with at most four meshes. The tensile templates also track the largest von Mises stress and
+plastic strain at peak force, which settle later than the force. If one of them still changes by more than 2 %, the app
+says so and offers further refinement, up to a sixth mesh, with a time estimate. Earlier results are kept. With three or
+more meshes the value for an infinitely fine mesh is estimated by Richardson extrapolation.
+
+**Inverse calibration.** The curve up to necking comes from the test and is not changed. One parameter tilts
+MaterialFit's estimate after necking up or down; a bounded search solves the specimen for each trial (at most 40) until
+the parameter is located. The fit is accepted when the mean difference is below 2 %. MaterialFit's own curve is solved
+first, and a curve that is worse than it is never offered. It needs a test with data after the force peak and takes
+about 10–20 minutes for round specimens and 1–2 hours for flat ones.
+
+**Crack initiation.** ε_f is either read from a solve pulled to the fracture elongation of the test, or entered by hand.
+
+## Limitations
+
+- Four fixed templates. The geometry is built in code; CAD files cannot be imported.
+- Only crack initiation is estimated. Crack growth and the force drop at fracture are not modelled.
+- One solve at a time.
+- The mesh is refined automatically for the main output only; local values may need manual refinement.
+- The inverse calibration has been tried on two real flat specimens of one alloy, and one of them did not reach the
+  acceptance limit.
+- Windows only, and the interface is in Turkish.
+
+## Development
+
+```
+simlink/          calculations and ANSYS models
+  session.py      finds and starts ANSYS
+  runner.py       solves the cases, mesh convergence, reference check, writes the run folder
+  meshstats.py    change between meshes, Richardson extrapolation, time estimate
+  calibrate.py    inverse calibration of the post-necking curve
+  fracture.py     crack initiation
+  compare.py      reads notched test curves
+  specimen.py     fills model dimensions from the test specimen
+  sweep.py        parameter grid (up to two parameters)
+  references.py   hand calculations
+  materials.py    link to MaterialFit
+  history.py      reopens earlier runs
+  pictures.py     contour plots (PyVista)
+  report.py       PDF/Word report
+  cleanup.py      closes leftover ANSYS processes
+  templates/      plate.py, tensile.py, flat.py, notched.py
+webapi/           FastAPI server and background jobs (fake.py: ANSYS stand-in for tests)
+web/              Svelte 5 interface; dist/ is the built version
+validation/       data and scripts behind the validation section
+launcher.pyw      desktop window
+```
+
+The server package is called `webapi` because MaterialFit, which is on the Python path, already has a `server` package.
+
+Tests (no ANSYS needed; the ANSYS tests are skipped). Build the interface before the end-to-end test; it uses Edge:
+
+```powershell
+.venv\Scripts\pytest -q
+npm --prefix web install
+npm --prefix web test
+npm --prefix web run build
+npm --prefix web run e2e
+```
+
+Tests against a real ANSYS:
 
 ```powershell
 $env:SIMLINK_MAPDL = "1"; .venv\Scripts\pytest -m mapdl
 ```
 
-## Geliştirici notu
-
-Arayüz: Svelte 5 (`web/`), sunucu: FastAPI (`webapi/`). Sunucu derlenmiş `web/dist/`
-klasörünü sunar; bu klasör repoda tutulur, kısayol için Node gerekmez. Paket adı `server`
-değil `webapi`: MaterialFit'in klasörü Python yolunda olduğu için onun `server` paketiyle
-çakışırdı.
-
-```powershell
-npm --prefix web install
-```
-
-Geliştirme (iki terminal; sahte ANSYS ile):
+Development server with the ANSYS stand-in (two terminals):
 
 ```powershell
 $env:SIMLINK_FAKE_MAPDL = "1"; .venv\Scripts\python -m uvicorn webapi.main:app --port 8651
 npm --prefix web run dev
 ```
 
-Arayüz değişince `npm --prefix web run build` ile `web/dist/` yeniden üretilip commit'lenir.
-`SIMLINK_FAKE_MAPDL=1` sadece test içindir: ANSYS yerine el formülüne yakın sayılar üretir.
-
-## Klasör yapısı
-
-```
-simlink/
-  session.py      ANSYS'i bulur ve başlatır, lisans/VPN hatasını Türkçe söyler
-  runner.py       durumları sırayla çözer, ağ yakınsaması + referans kontrolü, klasöre yazar; ağı bir adım sıklaştırır
-  meshstats.py    ağ hesapları: değişim, Richardson, sonraki ağın süre tahmini
-  calibrate.py    ters çözüm: boyun sonrası eğriyi testten arar
-  compare.py      çentikli test eğrilerini okur
-  specimen.py     test numunesinin ölçülerini model kutularına doldurur
-  pictures.py     sonuç görüntüleri (PyVista)
-  report.py       PDF/Word raporu
-  sweep.py        parametre ızgarası (en fazla 2 parametre)
-  references.py   el formülleri
-  materials.py    MaterialFit köprüsü
-  cleanup.py      yarım kalan ANSYS süreçlerini kapatır
-  templates/      plate.py, tensile.py, flat.py, notched.py
-webapi/           sunucu (FastAPI): şablonlar, malzeme, arka plan çözüm işi
-  jobs.py         tek çözüm işi: ilerleme, durdurma
-  calib.py        ters çözüm işi (arka planda)
-  fake.py         testler için sahte ANSYS
-web/              arayüz (Svelte 5, MaterialFit tasarımı); dist/ derlenmiş hali
-launcher.pyw      masaüstü penceresi
-```
-
-## Sınırlar
-
-- Dört şablon. Yuvarlak ve yassı çekmede tarama yok, tek durum çözülür.
-- Geometri koddan kurulur; CAD dosyası içe aktarılmaz.
-- Kopma ve hasar modellenmiyor: çekme, boyun verme ya da istenen uzamada biter.
-- Çöz yalnızca ana çıktıya göre durur; yerel değerler için ağı elle (butonla) sıklaştırırsın, en çok 6. ağa kadar.
+After a change in `web/`, run `npm --prefix web run build` and commit `web/dist/`. Design notes in `docs/` are in
+Turkish.

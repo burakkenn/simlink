@@ -1,0 +1,36 @@
+# Validation data
+
+Results of real ANSYS 2026 R1 solves behind the validation section of the [main README](../README.md).
+
+| Folder | Content | Solved |
+|---|---|---|
+| `al6061/` | Inverse calibration on two flat Al 6061-T651 specimens | 2026-12-09 and 2026-12-10; curves solved again 2026-12-13 |
+| `plate/` | Plate with a hole, five hole diameters, against Heywood | 2026-12-03 |
+| `ap50/` | Notched AP50 steel, three notch radii: simulated curves and peak forces | 2026-12-13 |
+| `recovery/` | Inverse calibration on simulated tests with a known answer | 2026-12-07 |
+
+**`al6061/`**
+
+- `*_trials.csv`: every trial of the search. Trial 0 is MaterialFit's own curve, before calibration. `tail_knob_w` is the
+  calibration parameter (0.4 leaves the curve unchanged).
+- `*_test.csv`: measured engineering curve as read by MaterialFit.
+- `*_before.csv`, `*_after.csv`: simulated engineering curves.
+- The search did not save the simulated curves, so the first and the best setting were solved again with
+  `rerun_al6061.py`. The errors are the same as in the search.
+
+The measured curves come from: *Stress-strain data for aluminum 6061-T651 from 9 lots at 6 temperatures under uniaxial
+and plain strain tension*, Mendeley Data, v2, [doi 10.17632/rd6jm9tyb6.2](https://doi.org/10.17632/rd6jm9tyb6.2),
+CC BY 4.0. Changes: two specimens selected, data after fracture removed, columns renamed.
+
+**`ap50/`**: the test curves and their source are in [docs/veri/AP50](../docs/veri/AP50/README.md). `eps_f` is the
+largest plastic strain in the model at the fracture elongation of that notch's own tests.
+
+**`recovery/`**: a tensile test was simulated in ANSYS with a known parameter, and the search was run on that curve as if
+it were a measurement (round specimen). `tail_stress_diff_pct` is the mean stress difference between the known and the
+recovered hardening curve after necking.
+
+Draw the figures again (no ANSYS needed):
+
+```powershell
+.venv\Scripts\python validation\plot.py
+```

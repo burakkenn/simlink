@@ -6,3 +6,24 @@ __pycache__/
 web/node_modules/
 web/test-results/
 web/playwright-report/
+
+# secrets, logs and editor files
+.env
+.env.*
+*.pem
+*.key
+*.log
+.vscode/
+.idea/
+
+# ANSYS working files and license settings
+*.db
+*.dbb
+*.rst
+*.rth
+*.esav
+*.emat
+*.full
+*.lock
+*.lic
+ansyslmd.ini
