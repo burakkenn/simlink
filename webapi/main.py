@@ -16,6 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from simlink import calibrate, materials, runner, session
 from simlink import fracture, history
+from simlink import pictures
 from simlink import report as report_mod
 from simlink.materials import COLS
 from simlink.compare import read_test_curve
@@ -45,7 +46,9 @@ class ApiError(Exception):
 
 
 class SettingsBody(BaseModel):
-    theme: Literal["light", "dark"]
+    """Only what is sent changes; the other setting stays as it was."""
+    theme: Literal["light", "dark"] | None = None
+    lang: Literal["tr", "en"] | None = None
 
 
 class SpecimenIn(BaseModel):
@@ -267,7 +270,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
 
     @app.put("/api/settings")
     def put_settings(body: SettingsBody):
-        data = {"theme": body.theme}
+        data = {**settings_mod.load(spath), **body.model_dump(exclude_none=True)}
         settings_mod.save(spath, data)
         return data
 
@@ -368,7 +371,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         return {"pdf": report_mod.find_edge() is not None}
 
     @app.get("/api/run/report")
-    def run_report(fmt: Literal["pdf", "docx"]):
+    def run_report(fmt: Literal["pdf", "docx"], lang: Literal["tr", "en"] = "tr"):
         job = app.state.job
         folder = job.status()["folder"]
         if not folder or not (Path(folder) / "results.csv").exists():
@@ -377,7 +380,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
             raise ApiError("Çözüm sürüyor; bitince raporu kaydet.", "report", 409)
         if app.state.calib.busy:  # ters_cozum/ is still being written
             raise ApiError("Ters çözüm sürüyor; bitince raporu kaydet.", "report", 409)
-        rep = report_mod.build(Path(folder))
+        rep = report_mod.build(Path(folder), lang)
         try:
             data = report_mod.to_pdf(rep) if fmt == "pdf" else report_mod.to_docx(rep)
         except report_mod.EdgeMissing as exc:
@@ -385,14 +388,14 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         except RuntimeError as exc:  # Edge timed out / wrote nothing: its own Turkish message
             raise ApiError(str(exc), "report", 500) from exc
         media = "application/pdf" if fmt == "pdf" else             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        name = f"{report_mod.file_stem(Path(folder))}.{fmt}"
+        name = f"{report_mod.file_stem(Path(folder), lang)}.{fmt}"
         return Response(data, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     @app.get("/api/run/picture/{name}")
-    def run_picture(name: str, run: str | None = None):
+    def run_picture(name: str, run: str | None = None, lang: Literal["tr", "en"] = "tr"):
         folder = app.state.job.status()["folder"]
         ok = folder and PICTURE_NAME.fullmatch(name) and (run is None or run == folder)  # older run's page: 404
-        path = Path(folder) / name if ok else None
+        path = pictures.in_language(Path(folder) / name, lang) if ok else None
         if path is None or not path.is_file():
             raise ApiError("Bu görüntü yok.", "run", 404)
         # a refine rewrites the same file name: never let the browser keep the old mesh's picture

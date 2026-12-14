@@ -13,16 +13,17 @@
   import FractureCard from './components/FractureCard.svelte';
   import HistoryCard from './components/HistoryCard.svelte';
   import { app } from './lib/store.svelte';
-  import { loadTheme, type Theme } from './lib/theme';
+  import { showLang, tr } from './lib/i18n.svelte';
+  import { loadSettings, type Theme } from './lib/theme';
   import { isTensile, solved } from './lib/view';
 
   let theme: Theme = $state('light');
-  loadTheme().then((t) => (theme = t));
+  loadSettings().then((s) => { theme = s.theme; showLang(s.lang); });
   void app.init();
 
   const rows = $derived(app.job && app.job.template === app.templateKey ? app.job.rows : []);
   const overlay = $derived(app.overlay?.template === app.templateKey && (app.overlay?.curves.length ?? 0) > 0);
-  const general = $derived(app.error?.field === 'genel' && !app.busy ? app.error.message : null);
+  const general = $derived(app.error?.field === 'genel' && !app.busy ? tr(app.error.message) : null);
 </script>
 
 <main>

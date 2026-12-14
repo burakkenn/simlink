@@ -10,6 +10,8 @@ from pathlib import Path
 import numpy as np
 import pyvista as pv
 
+from simlink import i18n
+
 LABELS = {
     "vonmises": "von Mises gerilmesi (MPa)",
     "plastic": "Eşdeğer plastik şekil değiştirme (-)",
@@ -38,11 +40,24 @@ def _mirrored(grid: pv.DataSet, axes) -> pv.DataSet:
     return grid
 
 
+def english_path(path: Path) -> Path:
+    return path.with_name(f"{path.stem}_en{path.suffix}")
+
+
+def in_language(path: Path, lang: str) -> Path:
+    """The picture with labels in `lang`; runs from before the language option only have the Turkish one."""
+    en = english_path(path)
+    return en if lang == "en" and en.is_file() else path
+
+
 def render(grid: pv.UnstructuredGrid, values: np.ndarray, path: Path, label: str, *,
            mirror: tuple[str, ...] = (), revolve: bool = False, solid: bool = False) -> None:
     """Write `path` (PNG, SIZE): `values` coloured on `grid`, mirrored about the origin planes in
     `mirror`; `revolve` spins the (axisymmetric) section 270° about Y so the inside stays visible;
-    `solid` shows a 3D body laid down and tilted so its thickness shows."""
+    `solid` shows a 3D body laid down and tilted so its thickness shows.
+    The same view is also written with the English label, next to it (case_001_vonmises_en.png)."""
+    path = Path(path)
+    english_path(path).unlink(missing_ok=True)  # never keep an older mesh's picture
     values = np.asarray(values, float)
     if values.shape != (grid.n_points,):
         raise ValueError(f"{grid.n_points} düğüm için {values.shape} değer verildi")
@@ -71,6 +86,10 @@ def render(grid: pv.UnstructuredGrid, values: np.ndarray, path: Path, label: str
     if shaded:
         pl.camera.elevation = TILT
     pl.screenshot(str(path))
+    for bar in pl.scalar_bars.values():
+        bar.SetTitle(i18n.tr("en", label))
+    pl.render()
+    pl.screenshot(str(english_path(path)))
     pl.close()
 
 

@@ -1,5 +1,7 @@
 /** Raporu kaydet: the system "Save as" window with PDF and Word types (like MaterialFit), else a PDF download. */
 
+import { t } from './i18n.svelte';
+
 export type ReportFmt = 'pdf' | 'docx';
 type Writable = { write(data: Blob): Promise<void> | void; close(): Promise<void> | void };
 type Handle = {
@@ -29,7 +31,7 @@ const SLUG: Record<string, string> = { plate: 'plaka', tensile: 'cekme', notched
 /** Same name as the server's report.file_stem: simlink_rapor_<şablon>_<klasör zamanı>. */
 export function reportStem(folder: string): string {
   const m = /(\d{8}-\d{6}(?:-\d+)?)_(\w+)$/.exec(folder.replace(/[\/]+$/, '').split(/[\/]/).pop() ?? '');
-  return m ? `simlink_rapor_${SLUG[m[2]] ?? m[2]}_${m[1]}` : 'simlink_rapor';
+  return m ? `${t('simlink_rapor')}_${t(SLUG[m[2]] ?? m[2])}_${m[1]}` : t('simlink_rapor');
 }
 
 function browserDownload(blob: Blob, name: string) {
@@ -66,7 +68,7 @@ export function savedText(r: SaveResult): string {
 export async function saveReport(stem: string, fetchBlob: (fmt: ReportFmt) => Promise<Blob>,
     env: SaveEnv = defaultEnv(), can: { pdf: boolean } = { pdf: true }): Promise<SaveResult> {
   if (env.picker) {
-    const types = can.pdf ? TYPES : TYPES.slice(1);
+    const types = (can.pdf ? TYPES : TYPES.slice(1)).map((x) => ({ ...x, description: t(x.description) }));
     let handle: Handle;
     const suggested = `${stem}.${can.pdf ? 'pdf' : 'docx'}`;
     try {

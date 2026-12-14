@@ -7,13 +7,14 @@ function inline(s: string): string {
     .replace(/`([^`]+)`/g, '<code>$1</code>');
 }
 
-export function mdToHtml(md: string): string {
+/** `translate` gets one whole paragraph or list item at a time. */
+export function mdToHtml(md: string, translate: (s: string) => string = (s) => s): string {
   const out: string[] = [];
   let para: string[] = [];
   let list: { tag: 'ul' | 'ol'; items: string[] } | null = null;
-  const flushPara = () => { if (para.length) out.push(`<p>${inline(para.join(' '))}</p>`); para = []; };
+  const flushPara = () => { if (para.length) out.push(`<p>${inline(translate(para.join(' ')))}</p>`); para = []; };
   const flushList = () => {
-    if (list) out.push(`<${list.tag}>${list.items.map((i) => `<li>${inline(i)}</li>`).join('')}</${list.tag}>`);
+    if (list) out.push(`<${list.tag}>${list.items.map((i) => `<li>${inline(translate(i))}</li>`).join('')}</${list.tag}>`);
     list = null;
   };
   for (const raw of md.split(/\r?\n/)) {

@@ -4,42 +4,43 @@
   import Icon from './Icon.svelte';
   import { app, MAX_SWEPT } from '../lib/store.svelte';
   import { sweepTime } from '../lib/view';
+  import { rich, t, tr } from '../lib/i18n.svelte';
 
-  const t = $derived(app.template);
+  const tpl = $derived(app.template);
   const picked = $derived(Object.keys(app.sweep));
-  const err = $derived(app.error?.field === 'sweep' ? app.error.message : null);
+  const err = $derived(app.error?.field === 'sweep' ? tr(app.error.message) : null);
 </script>
 
-{#if t}
+{#if tpl}
   <section class="card pad">
-    <h2>Parametre taraması</h2>
-    <p class="hint">En fazla {MAX_SWEPT} parametre seç; boş bırakırsan tek çözüm yapılır.</p>
+    <h2>{t('Parametre taraması')}</h2>
+    <p class="hint">{t('En fazla {n} parametre seç; boş bırakırsan tek çözüm yapılır.', { n: MAX_SWEPT })}</p>
     <div class="chips">
-      {#each t.params as p (p.name)}
+      {#each tpl.params as p (p.name)}
         <button class="pick" class:on={picked.includes(p.name)}
           disabled={!picked.includes(p.name) && picked.length >= MAX_SWEPT}
-          onclick={() => app.toggleSweep(p.name)}>{p.label}</button>
+          onclick={() => app.toggleSweep(p.name)}>{tr(p.label)}</button>
       {/each}
     </div>
     {#each picked as name (name)}
-      {@const p = t.params.find((x) => x.name === name)}
+      {@const p = tpl.params.find((x) => x.name === name)}
       <div class="row">
-        <span class="pname">{p?.label}</span>
-        <Field label="Başlangıç"><NumberBox value={app.sweep[name][0]} onchange={(v) => app.setSweep(name, 0, v)} /></Field>
-        <Field label="Bitiş"><NumberBox value={app.sweep[name][1]} onchange={(v) => app.setSweep(name, 1, v)} /></Field>
-        <Field label="Adım sayısı"><NumberBox value={app.sweep[name][2]} onchange={(v) => app.setSweep(name, 2, v)} /></Field>
+        <span class="pname">{tr(p?.label ?? '')}</span>
+        <Field label={t('Başlangıç')}><NumberBox value={app.sweep[name][0]} onchange={(v) => app.setSweep(name, 0, v)} /></Field>
+        <Field label={t('Bitiş')}><NumberBox value={app.sweep[name][1]} onchange={(v) => app.setSweep(name, 1, v)} /></Field>
+        <Field label={t('Adım sayısı')}><NumberBox value={app.sweep[name][2]} onchange={(v) => app.setSweep(name, 2, v)} /></Field>
       </div>
     {/each}
     {#if err}
       <p class="msg bad" role="alert">{err}</p>
     {:else if app.count}
       {#if app.templateKey === 'plate'}
-        <p class="msg">Toplam <b class="mono">{app.count.n}</b> durum çözülecek (her biri ağ kontrolü için iki kez).</p>
+        <p class="msg">{@html rich(t('Toplam **`{n}`** durum çözülecek (her biri ağ kontrolü için iki kez).', { n: app.count.n }))}</p>
       {:else}
-        <p class="msg">Toplam <b class="mono">{app.count.n}</b> durum çözülecek · <b>{sweepTime(app.templateKey, app.count.n)}</b></p>
+        <p class="msg">{@html rich(t('Toplam **`{n}`** durum çözülecek · **{süre}**', { n: app.count.n, süre: sweepTime(app.templateKey, app.count.n) }))}</p>
       {/if}
       {#if app.count.n_invalid > 0}
-        <p class="msg warn"><Icon name="warn" size={16} />{app.count.n_invalid} durum geçersiz, çözülmeyecek: {app.count.first_reason}</p>
+        <p class="msg warn"><Icon name="warn" size={16} />{t('{n} durum geçersiz, çözülmeyecek: {neden}', { n: app.count.n_invalid, neden: tr(app.count.first_reason ?? '') })}</p>
       {/if}
     {/if}
   </section>

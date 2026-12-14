@@ -1,4 +1,4 @@
-"""Persistent user settings (theme) stored as JSON."""
+"""Persistent user settings (theme, language) stored as JSON."""
 from __future__ import annotations
 
 import json
@@ -6,7 +6,8 @@ import os
 from pathlib import Path
 
 THEMES = ("light", "dark")
-DEFAULT = {"theme": "light"}
+LANGS = ("tr", "en")
+DEFAULT = {"theme": "light", "lang": "tr"}
 
 
 def default_path() -> Path:
@@ -15,13 +16,17 @@ def default_path() -> Path:
 
 
 def load(path: Path) -> dict:
+    """Every setting on its own: a missing or odd one (e.g. a file from before `lang`) takes its default."""
+    out = dict(DEFAULT)
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
-        if isinstance(data, dict) and data.get("theme") in THEMES:
-            return {"theme": data["theme"]}
     except (OSError, ValueError):
-        pass
-    return dict(DEFAULT)
+        return out
+    if isinstance(data, dict):
+        for key, allowed in (("theme", THEMES), ("lang", LANGS)):
+            if data.get(key) in allowed:
+                out[key] = data[key]
+    return out
 
 
 def save(path: Path, settings: dict) -> None:

@@ -1,5 +1,6 @@
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 const MF_FILE = path.resolve(process.cwd(), '../../materialfit/samples/ornek_celik.csv');
 const AP50 = (name: string) => path.resolve(process.cwd(), '../docs/veri/AP50', name);
@@ -351,4 +352,102 @@ test('fracture: find the limit from the tests, use it on another notch', async (
   const chart = page.locator('section', { has: page.getByRole('heading', { name: 'Kuvvet–uzama', exact: true }) });
   await expect(chart.getByText('ANSYS çatlak başlangıcı')).toBeVisible();
   await expect(chart.getByText('testte kopma')).toBeVisible();
+});
+
+/** Turkish still on screen: Turkish letters, or a text node that is a Turkish key of the catalogue. */
+async function turkish(page: Page): Promise<string[]> {
+  const keys = Object.values(JSON.parse(await readFile('../i18n/en.json', 'utf8')) as Record<string, Record<string, string>>)
+    .flatMap((s) => Object.entries(s)).filter(([tr, en]) => tr !== en).map(([tr]) => tr);
+  return page.evaluate((keys) => {
+    const known = new Set(keys), out: string[] = [];
+    const bad = (s: string) => known.has(s) || /[çğıöşüÇĞİÖŞÜ]/.test(s.replace('İTÜ VPN', ''));
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) {
+      const s = (n.textContent ?? '').trim();
+      const option = n.parentElement?.closest('option');
+      if (option && option.value === s) continue; // a column name of the user's own file
+      if (s && n.parentElement?.closest('script, style') === null && bad(s)) out.push(s);
+    }
+    for (const e of document.querySelectorAll('[title],[aria-label],[placeholder],[alt]')) {
+      if (e.closest('.lang')) continue; // "Türkçe" on the switch itself
+      for (const a of ['title', 'aria-label', 'placeholder', 'alt']) if (bad(e.getAttribute(a) ?? '')) out.push(`${a}: ${e.getAttribute(a)}`);
+    }
+    return out;
+  }, keys);
+}
+const language = (page: Page, name: 'TR' | 'EN') => page.getByRole('button', { name, exact: true }).click();
+const boxValues = (page: Page) => page.evaluate(() =>
+  [...document.querySelectorAll<HTMLInputElement>('input:not([type=file]), select')].map((e) => e.value));
+const cells = (page: Page, title: string) => page.locator('section', { has: page.getByRole('heading', { name: title, exact: true }) })
+  .locator('tbody td.mono, tbody .mono').allTextContents();
+
+test.describe('language', () => {
+  test.afterEach(async ({ request }) => { await request.put('/api/settings', { data: { lang: 'tr' } }); });
+
+  test('tensile: switching keeps inputs, results and the inverse solution; kept after a reload', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Çekme numunesi' }).click();
+    await page.locator('input[type=file]').first().setInputFiles(MF_FILE);
+    const spec = (label: string) => page.locator('.spec .field', { hasText: label }).locator('input');
+    await spec('Çap D').fill('10');
+    await spec('Ölçü boyu').fill('50');
+    await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
+    await page.getByRole('button', { name: 'Çöz' }).click();
+    await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Boyun sonrası eğriyi testten bul' }).click();
+    await expect(page.getByText(/denemede oturdu: tepeden sonra/)).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('button', { name: 'Geçmiş' }).click();
+    await expect(page.getByRole('heading', { name: 'Geçmiş çalışmalar' })).toBeVisible();
+    const solves: string[] = [];
+    page.on('request', (r) => { if (r.method() === 'POST') solves.push(r.url()); });
+    const before = { boxes: await boxValues(page), results: await cells(page, 'Sonuçlar'), traces: await page.locator('.scatterlayer .trace').count() };
+
+    await language(page, 'EN');
+    await expect(page.getByText('Finished', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Run history' })).toBeVisible();
+    await expect(page.locator('.plot').first()).toContainText('Engineering stress [MPa]');
+    await expect(page.getByRole('img', { name: /von Mises/ })).toHaveAttribute('src', /lang=en/);
+    expect(await turkish(page)).toEqual([]);
+    expect(await boxValues(page)).toEqual(before.boxes);
+    expect(await cells(page, 'Results')).toEqual(before.results);
+    expect(await page.locator('.scatterlayer .trace').count()).toBe(before.traces);
+    expect(solves).toEqual([]); // nothing was solved or calculated again
+
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Solve', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'EN', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await language(page, 'TR');
+    await expect(page.getByRole('button', { name: 'Çöz', exact: true })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('plate, flat and notched in English: no Turkish left, fracture limit found', async ({ page }) => {
+    await page.goto('/');
+    await language(page, 'EN');
+    await expect(page.getByRole('button', { name: 'Notched tensile specimen' })).toBeVisible();
+    expect(await turkish(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Tensile specimen', exact: true }).click();
+    await page.getByRole('group', { name: 'Model shape' }).getByRole('button', { name: 'Flat' }).click();
+    await expect(page.getByText(/eighth/).first()).toBeVisible();
+    expect(await turkish(page)).toEqual([]);
+
+    await page.getByRole('button', { name: 'Notched tensile specimen' }).click();
+    await page.getByRole('button', { name: 'Workbench CSV table' }).click();
+    const files = page.locator('input[type=file]');
+    await files.nth(0).setInputFiles(AP50('AP50_malzeme.csv'));
+    await page.locator('.field', { hasText: 'E (MPa)' }).locator('input').fill('200000');
+    await expect(page.getByText(/Material ready/)).toBeVisible();
+    await page.getByRole('button', { name: 'Determine from test' }).click();
+    await page.getByRole('button', { name: /^Solve/ }).click();
+    await expect(page.locator('.error, .msg.err, [role=alert]').first()).toBeVisible();
+    expect(await turkish(page)).toEqual([]);
+    await files.nth(1).setInputFiles([AP50('AP50_r3.18_test1.csv'), AP50('AP50_r3.18_test2.csv')]);
+    await expect(page.getByText(/2 test curve/)).toBeVisible();
+    await page.getByRole('button', { name: /^Solve/ }).click();
+    await expect(page.getByText(/ε_f = /).first()).toBeVisible();
+    await expect(page.getByText('Finished', { exact: true })).toBeVisible();
+    expect(await turkish(page)).toEqual([]);
+  });
 });

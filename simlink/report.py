@@ -10,13 +10,15 @@ import json
 import math
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from simlink import i18n, pictures
 from simlink.meshstats import change_pct, richardson
 from simlink.references import kt_net_heywood
 from simlink.templates.notched import NotchedTemplate
@@ -70,6 +72,7 @@ class Report:
     title: str
     subtitle: str
     blocks: list = field(default_factory=list)
+    lang: str = "tr"
 
 
 def fmt(v) -> str:
@@ -85,34 +88,33 @@ def fmt(v) -> str:
     return f"{float(f'{v:.4g}'):g}" if abs(v) >= 1e-4 or v == 0 else f"{v:.4g}"
 
 
-def file_stem(folder: Path) -> str:
+def file_stem(folder: Path, lang: str = "tr") -> str:
     m = STAMP.match(Path(folder).name)
-    if not m:
-        return "simlink_rapor"
-    return f"simlink_rapor_{TEMPLATE_SLUG.get(m.group(2), m.group(2))}_{m.group(1)}"
+    stem = i18n.t(lang, "simlink_rapor")
+    return f"{stem}_{i18n.t(lang, TEMPLATE_SLUG.get(m.group(2), m.group(2)))}_{m.group(1)}" if m else stem
 
 
-def _when(folder: Path) -> str:
+def _when(folder: Path, lang: str) -> str:
     m = STAMP.match(folder.name)
     if not m:
         return ""
     t = datetime.strptime(m.group(1)[:15], "%Y%m%d-%H%M%S")
-    return f"{t.day} {MONTHS[t.month - 1]} {t.year}, {t:%H:%M}"
+    return f"{t.day} {i18n.t(lang, MONTHS[t.month - 1])} {t.year}, {t:%H:%M}"
 
 
-def _chart(series: list[dict], xlabel: str, ylabel: str, logx: bool = False) -> bytes:
+def _chart(series: list[dict], xlabel: str, ylabel: str, logx: bool = False, lang: str = "tr") -> bytes:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     fig, ax = plt.subplots(figsize=(7.2, 3.6), dpi=200)
     for s in series:
-        ax.plot(s["x"], s["y"], label=s["name"], color=s.get("color", ANSYS), lw=s.get("lw", 2),
+        ax.plot(s["x"], s["y"], label=s["name"] if s.get("own") else i18n.tr(lang, s["name"]), color=s.get("color", ANSYS), lw=s.get("lw", 2),
                 ls=s.get("ls", "-"), marker=s.get("marker"), ms=5)
     if logx:
         ax.set_xscale("log")
     ax.ticklabel_format(axis="y", useOffset=False, style="plain")  # 39720, never "+3.97e4" over the axis
-    ax.set_xlabel(xlabel, color="#333")
-    ax.set_ylabel(ylabel, color="#333")
+    ax.set_xlabel(i18n.tr(lang, xlabel), color="#333")
+    ax.set_ylabel(i18n.tr(lang, ylabel), color="#333")
     ax.grid(alpha=0.3)
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
@@ -124,7 +126,7 @@ def _chart(series: list[dict], xlabel: str, ylabel: str, logx: bool = False) -> 
     return buf.getvalue()
 
 
-def _mesh_steps(tpl, mh: pd.DataFrame) -> list:
+def _mesh_steps(tpl, mh: pd.DataFrame, lang: str) -> list:
     """Per case: every mesh with the watched local values, and the Richardson estimate on 3+ meshes."""
     locals_ = [(k, label) for k, label, _ in getattr(tpl, "local_outputs", []) if k in mh.columns]
     if not locals_:
@@ -137,7 +139,7 @@ def _mesh_steps(tpl, mh: pd.DataFrame) -> list:
         rows = []
         for i, r in g.iterrows():
             failed = pd.isna(r["eleman_sayisi"]) and pd.isna(r["deger"])
-            row = [f"{int(r['ag'])}. ağ" + (" — çözülemedi" if failed else ""), _value(r["eleman_sayisi"])]
+            row = [i18n.t(lang, "{n}. ağ", n=int(r["ag"])) + (" " + i18n.t(lang, "— çözülemedi") if failed else ""), _value(r["eleman_sayisi"])]
             for c in cols:
                 prev = None if i == 0 else g.loc[i - 1, c]
                 ch = None if prev is None or pd.isna(prev) or pd.isna(r[c]) else change_pct(float(prev), float(r[c]))
@@ -155,7 +157,7 @@ def _mesh_steps(tpl, mh: pd.DataFrame) -> list:
             parts = []
             for c, label in [("deger", key)] + locals_:
                 v = richardson(ok[c].astype(float).tolist(), n, dim)
-                parts.append(f"{label} {_value(v) if v is not None else '—'}")
+                parts.append(f"{i18n.tr(lang, label)} {_value(v) if v is not None else '—'}")
             out.append(Para("Sonsuz ince ağda tahmini değer (Richardson): " + " · ".join(parts)))
     return out
 
@@ -164,19 +166,35 @@ def _value(v) -> str:
     return "" if v is None or (isinstance(v, float) and math.isnan(v)) else fmt(v)
 
 
-def build(folder: Path) -> Report:
+def _translated(b, lang: str):
+    """A block in the report's language; the text is written in Turkish and looked up in i18n/en.json."""
+    def tr(s):
+        return i18n.tr(lang, s)
+    if isinstance(b, Table):
+        return Table([tr(h) for h in b.header], [[tr(v) for v in r] for r in b.rows])
+    if isinstance(b, Image):
+        return Image(b.png, tr(b.caption), b.width_cm)
+    return replace(b, text=tr(b.text))
+
+
+def _flags(text, lang: str, sep: str = "; ") -> str:
+    return sep.join(i18n.tr(lang, f) for f in str(text).split("; "))
+
+
+def build(folder: Path, lang: str = "tr") -> Report:
     folder = Path(folder)
     inp = json.loads((folder / "inputs.json").read_text(encoding="utf-8"))
     key = inp["template"]
     tpl = TEMPLATES[key]
     res = pd.read_csv(folder / "results.csv", encoding="utf-8-sig")
-    rep = Report(f"SimLink raporu — {tpl.title}", " · ".join(x for x in (_when(folder), f"klasör: {folder.name}") if x))
+    rep = Report(i18n.t(lang, "SimLink raporu — {şablon}", şablon=i18n.t(lang, tpl.title)),
+                 " · ".join(x for x in (_when(folder, lang), i18n.t(lang, "klasör: {ad}", ad=folder.name)) if x), lang=lang)
     n = 0
 
     def head(text):
         nonlocal n
         n += 1
-        rep.blocks.append(Heading(f"{n}. {text}"))
+        rep.blocks.append(Heading(f"{n}. {i18n.t(lang, text)}"))
 
     cases = inp.get("cases") or []
     specs = {p.name: p for p in tpl.params}
@@ -203,7 +221,7 @@ def build(folder: Path) -> Report:
             ["Kaynak", mat.get("source", "")], ["E", f"{fmt(mat['E'])} MPa"], ["ν", fmt(mat["nu"])],
             ["Akma gerilmesi", f"{fmt(table[0, 1])} MPa"]]))
         rep.blocks.append(Image(_chart([{"x": table[:, 0], "y": table[:, 1], "name": "Malzeme eğrisi (ANSYS'e giden)"}],
-                                       "Plastik gerinim [-]", "Gerçek gerilme [MPa]"), "Malzeme eğrisi"))
+                                       "Plastik gerinim [-]", "Gerçek gerilme [MPa]", lang=lang), "Malzeme eğrisi"))
 
     mesh_csv = folder / "ag_gecmisi.csv"
     if mesh_csv.exists():
@@ -216,15 +234,15 @@ def build(folder: Path) -> Report:
                      if f.startswith("ağ") or f == "yerel değer oturmadı"] if not pd.isna(
                 r.get("uyarilar")) else []
             mrows.append([str(i + 1), f"{int(r['ag_adimi'])}. ağ", _value(r.get("ag_degisim_yuzde")),
-                          ", ".join(flags) or "oturdu"])
+                          _flags("; ".join(flags), lang, ", ") if flags else "oturdu"])
         rep.blocks.append(Table(["Durum", "Seçilen ağ", "Son değişim %", "Sonuç"], mrows))
         mh = pd.read_csv(mesh_csv, encoding="utf-8-sig")
         first = mh[mh["durum"] == mh["durum"].min()]
         if len(first) > 1:
             rep.blocks.append(Image(_chart([{"x": first["eleman_sayisi"], "y": first["deger"], "name": tpl.main_output,
-                                             "marker": "o"}], "Eleman sayısı", tpl.main_output, logx=True),
+                                             "marker": "o"}], "Eleman sayısı", tpl.main_output, logx=True, lang=lang),
                                     f"Durum {int(first['durum'].iloc[0])}: ağ inceldikçe {tpl.main_output}"))
-        rep.blocks += _mesh_steps(tpl, mh)
+        rep.blocks += _mesh_steps(tpl, mh, lang)
 
     head("Sonuçlar")
     outs = [c for c in res.columns if c not in specs and c not in META_COLS]
@@ -233,12 +251,12 @@ def build(folder: Path) -> Report:
     for i, r in res.iterrows():
         trows.append([str(i + 1), str(r["durum"])] + [_value(r.get(k)) for k in varying + outs]
                      + [_value(r.get("referans")), _value(r.get("referans_sapma_yuzde")),
-                        "" if pd.isna(r.get("uyarilar")) else str(r.get("uyarilar"))])
+                        "" if pd.isna(r.get("uyarilar")) else _flags(r.get("uyarilar"), lang)])
     rep.blocks.append(Table(header, trows))
     for i, r in res.iterrows():
         if not pd.isna(r.get("mesaj")) and str(r.get("mesaj")):
             rep.blocks.append(Para(f"Durum {i + 1}: {r['mesaj']}", muted=True))
-    chart = _main_chart(key, folder, inp, res, cases)
+    chart = _main_chart(key, folder, inp, res, cases, lang)
     if chart:
         rep.blocks.append(chart)
 
@@ -247,7 +265,7 @@ def build(folder: Path) -> Report:
         head("Testle karşılaştırma")
         rep.blocks += [Para(t) for t in lines]
 
-    lines = _crack_lines(inp.get("fracture"), res, key, cases)
+    lines = _crack_lines(inp.get("fracture"), res, key, cases, lang)
     if lines:
         head("Hasar ve kopma")
         rep.blocks += [Para(t) for t in lines]
@@ -258,7 +276,7 @@ def build(folder: Path) -> Report:
         for kind, label in PICTURE_LABELS.items():
             f = folder / f"case_{i + 1:03d}_{kind}.png"
             if f.exists():
-                pics.append(Image(f.read_bytes(), f"Durum {i + 1} · {label}", 7.5))
+                pics.append(Image(pictures.in_language(f, lang).read_bytes(), f"Durum {i + 1} · {label}", 7.5))
     if pics:
         head("Resimler")
         rep.blocks += pics
@@ -268,31 +286,36 @@ def build(folder: Path) -> Report:
     inv = folder / "ters_cozum"
     if (inv / "denemeler.csv").exists() and (inv / "egri.csv").exists():
         head("Ters çözüm")
-        rep.blocks += _inverse(inv, mat, key)
+        rep.blocks += _inverse(inv, mat, key, lang)
+    rep.blocks = [_translated(b, lang) for b in rep.blocks]
     return rep
 
 
-def _crack_lines(frac: dict | None, res, key, cases) -> list[str]:
+def _crack_lines(frac: dict | None, res, key, cases, lang: str) -> list[str]:
+    t = partial(i18n.t, lang)
     if not frac:
         return []
     out = []
     for i, r in res.iterrows():
-        pre = f"Durum {i + 1}: " if len(res) > 1 else ""
+        pre = t("Durum {n}", n=i + 1) + ": " if len(res) > 1 else ""
         dl, f = _value(r.get("crack_dl")), r.get("crack_F")
         if dl:
             place = r.get("crack_place")
-            at = f"uzama {dl} mm, kuvvet {fmt(float(f) / 1000)} kN" + (f", yer: {place}" if isinstance(place, str) else "")
+            kn = fmt(float(f) / 1000)
+            at = t("uzama {u} mm, kuvvet {F} kN, yer: {yer}", u=dl, F=kn, yer=i18n.tr(lang, place)) \
+                if isinstance(place, str) else t("uzama {u} mm, kuvvet {F} kN", u=dl, F=kn)
             if frac["mode"] == "test":
                 rng = [_value(r.get(k)) for k in ("eps_f_min", "eps_f_max")]
-                out.append(f"{pre}Testteki kopmadan bulunan kopma şekil değiştirmesi ε_f = {_value(r.get('eps_f'))}"
-                           + (f" (testlere göre {rng[0]}–{rng[1]})" if all(rng) else "") + f". Okunduğu an: {at}.")
+                spread = " " + t("(testlere göre {a}–{b})", a=rng[0], b=rng[1]) if all(rng) else ""
+                out.append(pre + t("Testteki kopmadan bulunan kopma şekil değiştirmesi ε_f = {e}{aralık}. Okunduğu an: {an}.",
+                                   e=_value(r.get("eps_f")), aralık=spread, an=at))
             else:
                 diff = _value(r.get("crack_diff_pct"))
-                out.append(f"{pre}ε_f = {fmt(frac['eps_f'])} ile çatlak başlangıcı: {at}."
-                           + (f" Testlerdeki ortalama kopma uzamasından farkı %{diff}." if diff else ""))
+                out.append(pre + t("ε_f = {e} ile çatlak başlangıcı: {an}.", e=fmt(frac["eps_f"]), an=at)
+                           + (" " + t("Testlerdeki ortalama kopma uzamasından farkı %{v}.", v=diff) if diff else ""))
         elif r["durum"] == "tamam" and frac["mode"] == "manual":
-            out.append(f"{pre}çatlak sınırına (ε_f = {fmt(frac['eps_f'])}) ulaşılamadı; "
-                       f"ulaşılan en büyük plastik gerinim {_value(r.get('eps_max'))}.")
+            out.append(pre + t("çatlak sınırına (ε_f = {e}) ulaşılamadı; ulaşılan en büyük plastik gerinim {m}.",
+                               e=fmt(frac["eps_f"]), m=_value(r.get("eps_max"))))
     if out:
         out.append("Sınır her yerde aynı tek sayıdır; testten çok farklı bir çentikte tahmin kabadır.")
         if key == "notched":
@@ -329,7 +352,7 @@ def _main_series(key, folder, inp, res, cases):
     else:
         for j, t in enumerate(inp.get("test_curves") or []):
             pts = np.asarray(t["points"], float)
-            series.append({"x": pts[:, 0], "y": pts[:, 1] / 1000, "name": re.sub(r"\.[^.]+$", "", t["name"]),
+            series.append({"x": pts[:, 0], "y": pts[:, 1] / 1000, "name": re.sub(r"\.[^.]+$", "", t["name"]), "own": True,
                            "color": ["#c8741f", OTHER][j % 2], "ls": "--", "lw": 1.6})
     for n, i in enumerate(ok):
         c = _curve(folder, i + 1)
@@ -347,7 +370,7 @@ def _main_series(key, folder, inp, res, cases):
     return series, "Uzama (ölçüm boyu) [mm]", "Kuvvet [kN]", "Kuvvet–uzama"
 
 
-def _main_chart(key, folder, inp, res, cases) -> Image | None:
+def _main_chart(key, folder, inp, res, cases, lang: str) -> Image | None:
     ok = [i for i, r in res.iterrows() if r["durum"] in ("tamam", "yakınsamadı")]
     if key == "plate":
         pts = sorted((cases[i]["d"] / cases[i]["W"], res.loc[i, "kt_net"]) for i in ok
@@ -358,11 +381,11 @@ def _main_chart(key, folder, inp, res, cases) -> Image | None:
         return Image(_chart([{"x": dw, "y": [kt_net_heywood(x, 1.0) for x in dw], "name": "Heywood (el hesabı)",
                               "color": TEST, "ls": "--", "lw": 1.6},
                              {"x": [p[0] for p in pts], "y": [p[1] for p in pts], "name": "ANSYS (SimLink)",
-                              "marker": "o"}], "d/W", "Kt_net"), "Kt_net – d/W")
+                              "marker": "o"}], "d/W", "Kt_net", lang=lang), "Kt_net – d/W")
     series, xl, yl, title = _main_series(key, folder, inp, res, cases)
     if not any(s["name"].startswith("ANSYS") for s in series):
         return None
-    return Image(_chart(series, xl, yl), title)
+    return Image(_chart(series, xl, yl, lang=lang), title)
 
 
 def _comparison(key, res) -> list[str]:
@@ -383,7 +406,7 @@ def _comparison(key, res) -> list[str]:
             f"farklı (testler: {fmt(r['test_peak_min'] / 1000)}–{fmt(r['test_peak_max'] / 1000)} kN)"]
 
 
-def _inverse(inv: Path, mat: dict | None, key: str) -> list:
+def _inverse(inv: Path, mat: dict | None, key: str, lang: str) -> list:
     tr = pd.read_csv(inv / "denemeler.csv", encoding="utf-8-sig")
     good = tr.dropna(subset=["fark_yuzde"])
     out: list = []
@@ -400,7 +423,8 @@ def _inverse(inv: Path, mat: dict | None, key: str) -> list:
         old = np.asarray(mat["table"], float)
         series.append({"x": old[:, 0], "y": old[:, 1], "name": "Eski tahmin", "color": TEST, "ls": "--", "lw": 1.6})
     series.append({"x": found[:, 0], "y": found[:, 1], "name": "Bulunan", "color": OTHER})
-    out.append(Image(_chart(series, "Plastik gerinim [-]", "Gerçek gerilme [MPa]"), "Malzeme eğrisi: eski ve bulunan"))
+    out.append(Image(_chart(series, "Plastik gerinim [-]", "Gerçek gerilme [MPa]", lang=lang),
+                     "Malzeme eğrisi: eski ve bulunan"))
     out.append(Para(FLAT_TRIED_NOTE if key == "flat" else UNVERIFIED_NOTE, muted=True))
     return out
 
@@ -481,7 +505,7 @@ def to_html(rep: Report) -> str:
     import base64
     from html import escape
 
-    parts = [f"<!doctype html><html lang='tr'><head><meta charset='utf-8'><title>{escape(rep.title)}</title>"
+    parts = [f"<!doctype html><html lang='{rep.lang}'><head><meta charset='utf-8'><title>{escape(rep.title)}</title>"
              f"<style>{CSS}</style></head><body><h1>{escape(rep.title)}</h1><p class='sub'>{escape(rep.subtitle)}</p>"]
     for b in rep.blocks:
         if isinstance(b, Heading):

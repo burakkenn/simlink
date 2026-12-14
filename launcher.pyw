@@ -70,7 +70,15 @@ def edge_args(edge: Path, url: str, profile: Path) -> list[str]:
 
 
 def message(text: str) -> None:
+    """A small window; in the language the user chose in the app."""
     import ctypes
+    try:
+        sys.path.insert(0, str(ROOT))
+        from simlink import i18n
+        from webapi import settings
+        text = i18n.tr(settings.load(DATA / "settings.json")["lang"], text)
+    except Exception:  # noqa: BLE001 — the message itself matters more than its language
+        pass
     ctypes.windll.user32.MessageBoxW(None, text, "SimLink", 0x10)
 
 

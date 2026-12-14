@@ -2,39 +2,39 @@
   import Field from './Field.svelte';
   import NumberBox from './NumberBox.svelte';
   import { app } from '../lib/store.svelte';
+  import { rich, t, tr } from '../lib/i18n.svelte';
   import { mdToHtml } from '../lib/markdown';
   import { FLAT_SOLVE_MIN, isTensile, paramBadge } from '../lib/view';
 
-  const t = $derived(app.template);
+  const tpl = $derived(app.template);
 </script>
 
-{#if t}
+{#if tpl}
   <section class="card pad">
     <div class="head">
-      <h2>Geometri ve yük</h2>
-      {#if isTensile(t.key)}
-        <div class="seg" role="group" aria-label="Model şekli">
-          <button class:on={app.modelShape === 'round'} onclick={() => app.setModelShape('round')}>Yuvarlak</button>
-          <button class:on={app.modelShape === 'flat'} onclick={() => app.setModelShape('flat')}>Yassı</button>
+      <h2>{t('Geometri ve yük')}</h2>
+      {#if isTensile(tpl.key)}
+        <div class="seg" role="group" aria-label={t('Model şekli')}>
+          <button class:on={app.modelShape === 'round'} onclick={() => app.setModelShape('round')}>{t('Yuvarlak')}</button>
+          <button class:on={app.modelShape === 'flat'} onclick={() => app.setModelShape('flat')}>{t('Yassı')}</button>
         </div>
       {/if}
     </div>
     <div class="grid">
-      {#each t.params as p (p.name)}
-        {@const badge = paramBadge(app.origins[t.key]?.[p.name], app.missing[t.key]?.[p.name])}
-        <Field label={`${p.label} [${p.unit}]`} wide>
+      {#each tpl.params as p (p.name)}
+        {@const badge = paramBadge(app.origins[tpl.key]?.[p.name], app.missing[tpl.key]?.[p.name])}
+        <Field label={`${tr(p.label)} [${p.unit}]`} wide>
           <NumberBox value={app.base[p.name] ?? p.default} onchange={(v) => app.setParam(p.name, v)} />
-          {#if badge}<span class="badge" class:warn={badge.warn}>{badge.text}</span>{/if}
+          {#if badge}<span class="badge" class:warn={badge.warn}>{tr(badge.text)}</span>{/if}
         </Field>
       {/each}
     </div>
-    {#if t.key === 'flat'}
-      <p class="note"><b>Model:</b> yassı numunenin 3B sekizde biri (katı elemanlar). Çözüm yaklaşık
-        {FLAT_SOLVE_MIN} dakika sürer; yuvarlakta ~1 dakika.</p>
+    {#if tpl.key === 'flat'}
+      <p class="note">{@html rich(t('**Model:** yassı numunenin 3B sekizde biri (katı elemanlar). Çözüm yaklaşık {dk} dakika sürer; yuvarlakta ~1 dakika.', { dk: FLAT_SOLVE_MIN }))}</p>
     {/if}
     <details>
-      <summary>Model nasıl kuruldu?</summary>
-      <div class="md">{@html mdToHtml(t.explanation_md)}</div>
+      <summary>{t('Model nasıl kuruldu?')}</summary>
+      <div class="md">{@html mdToHtml(tpl.explanation_md, tr)}</div>
     </details>
   </section>
 {/if}
