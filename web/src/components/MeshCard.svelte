@@ -89,8 +89,8 @@
       </select>
     {/if}
   </div>
-  <p class="hint">{t('SimLink ağı adım adım sıklaştırdı; sonuç artık değişmeyince durdu.')}{#if locals.length}{' '}{app.templateKey === 'notched' ? t('Çentik dibindeki en yüksek gerilme ve plastik gerinim de izlenir.')
-    : t('Boyundaki en yüksek gerilme ve plastik gerinim de izlenir.')}{/if} {t('Yatay eksen: eleman sayısı, dikey: {çıktı}.', { çıktı: main })}</p>
+  <p class="hint">{t('SimLink ağı adım adım sıklaştırır; ana sonuç art arda iki ağ arasında en çok %2 değişince durur.')}{#if locals.length}{' '}{app.templateKey === 'notched' ? t('Tepe kuvvetinde, çentik dibindeki en yüksek von Mises gerilmesi ve eşdeğer plastik gerinim de izlenir.')
+    : t('Tepe kuvvetinde, boyundaki en yüksek von Mises gerilmesi ve eşdeğer plastik gerinim de izlenir.')}{/if} {t('Yatay eksen: eleman sayısı, dikey: {çıktı}.', { çıktı: main })}</p>
   <div class="plot" bind:this={plot}></div>
   <table>
     <thead><tr><th>{t('ağ')}</th><th class="num">{t('eleman sayısı')}</th><th class="num">{unit}</th><th class="num">{t('bir öncekine göre değişim')}</th>{#each locals as [, label, u] (label)}<th class="num">{tr(label)}{u ? ` (${u})` : ''}</th><th class="num">{t('değişim')}</th>{/each}</tr></thead>
@@ -111,7 +111,7 @@
   </table>
   {#if row}
     {#if flags.includes('ağ yakınsamadı')}
-      <p class="msg warn">{t('{m}. ağ çözülemedi; sonuçlar ve resimler {n}. ağdan.', { m: pick + 2, n: pick + 1 })}{#if flags.includes('ağ yetersiz') && change(last) != null}{' '}{t('Son fark %{v}, sınırın (%2) üstünde: sonuç ağa bağlı olabilir.', { v: fmt(change(last)) })}{/if}</p>
+      <p class="msg warn">{t('{m}. ağ çözülemedi; sonuçlar ve görüntüler {n}. ağdan.', { m: pick + 2, n: pick + 1 })}{#if flags.includes('ağ yetersiz') && change(last) != null}{' '}{t('Son fark %{v}, sınırın (%2) üstünde: sonuç ağa bağlı olabilir.', { v: fmt(change(last)) })}{/if}</p>
     {:else if flags.includes('ağ yetersiz') && !note}
       <p class="msg warn">{t("{n} ağda da sonuç %2'den fazla değişti; sonuç ağa bağlı olabilir. Sonuçlar en sık ağdan.", { n: pick + 1 })}</p>
     {/if}
@@ -130,9 +130,9 @@
       <p class="hint">{t('En ince ağa ({n}. ağ) ulaşıldı.', { n: pick + 1 })}</p>
     {/if}
     {#if settledAll && mesh.length > 1}
-      <p class="msg ok">{t('✔ {n}. ağda hepsi oturdu (sınır %2). Grafik, tablo ve resimler bu ağdan.', { n: pick + 1 })}</p>
+      <p class="msg ok">{t('✔ {n}. ağda hepsi yakınsadı (sınır %2). Grafik, tablo ve görüntüler bu ağdan.', { n: pick + 1 })}</p>
     {:else if !locals.length && !flags.includes('ağ yakınsamadı') && !flags.includes('ağ yetersiz') && mesh.length > 1 && change(last) != null}
-      <p class="msg ok">{t('✔ Ağ {n}. adımda oturdu: son iki ağ arasındaki fark %{v} (sınır %2). Grafik, tablo ve resimler bu ağdan.', { n: pick + 1, v: fmt(change(last)) })}</p>
+      <p class="msg ok">{t('✔ Ağ {n}. adımda yakınsadı: son iki ağ arasındaki değişim %{v} (sınır %2). Grafik, tablo ve görüntüler bu ağdan.', { n: pick + 1, v: fmt(change(last)) })}</p>
     {/if}
     {#if richText}
       <p class="hint">{t('Sonsuz ince ağda tahmini değer (Richardson): {değerler}', { değerler: richText })}</p>

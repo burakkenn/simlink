@@ -29,12 +29,15 @@ from simlink.templates.tensile import TensileTemplate
 TEMPLATES = {"plate": PlateTemplate, "tensile": TensileTemplate, "notched": NotchedTemplate,
              "flat": FlatTensileTemplate}
 TEMPLATE_SLUG = {"plate": "plaka", "tensile": "cekme", "notched": "centikli", "flat": "yassi"}
-PICTURE_LABELS = {"vonmises": "von Mises gerilmesi", "plastic": "Plastik şekil değiştirme", "deform": "Yer değiştirme"}
+PICTURE_LABELS = {"vonmises": "von Mises gerilmesi", "plastic": "Eşdeğer plastik gerinim", "deform": "Yer değiştirme"}
+# flags as a reader sees them; the stored name (results.csv, code) stays: "ağ yakınsamadı" there means that the
+# solver did not converge on the finer mesh, not that the result still depends on the mesh ("ağ yetersiz")
+FLAG_LABELS = {"ağ yakınsamadı": "sık ağ çözülemedi", "yerel değer oturmadı": "yerel değerler yakınsamadı"}
 MAX_PICTURE_CASES = 6
 UNVERIFIED_NOTE = ("Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı. Kullanmadan önce grafiklere bakıp "
                    "sonucu kendin kontrol et.")
-FLAT_TRIED_NOTE = ("Not: Yassı numunede gerçek bir Al6061 testiyle denendi: boyun sonrası kısım testten %0,9 farkla "
-                   "oturdu. Yine de grafiklere bakıp sonucu kendin kontrol et.")
+FLAT_TRIED_NOTE = ("Not: Yassı numunede gerçek bir Al6061 testiyle denendi: boyun sonrası kısımda testle "
+                   "ortalama fark %0.9 oldu. Yine de grafiklere bakıp sonucu kendin kontrol et.")
 MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım",
           "Aralık"]
 META_COLS = {"durum", "referans", "referans_sapma_yuzde", "ag_degisim_yuzde", "ag_adimi", "uyarilar", "mesaj"}
@@ -178,7 +181,7 @@ def _translated(b, lang: str):
 
 
 def _flags(text, lang: str, sep: str = "; ") -> str:
-    return sep.join(i18n.tr(lang, f) for f in str(text).split("; "))
+    return sep.join(i18n.tr(lang, FLAG_LABELS.get(f, f)) for f in str(text).split("; "))
 
 
 def build(folder: Path, lang: str = "tr") -> Report:
@@ -234,7 +237,8 @@ def build(folder: Path, lang: str = "tr") -> Report:
                      if f.startswith("ağ") or f == "yerel değer oturmadı"] if not pd.isna(
                 r.get("uyarilar")) else []
             mrows.append([str(i + 1), f"{int(r['ag_adimi'])}. ağ", _value(r.get("ag_degisim_yuzde")),
-                          _flags("; ".join(flags), lang, ", ") if flags else "oturdu"])
+                          _flags("; ".join(flags), lang, ", ") if flags else
+                          "değişim ölçülemedi" if pd.isna(r.get("ag_degisim_yuzde")) else "yakınsadı"])
         rep.blocks.append(Table(["Durum", "Seçilen ağ", "Son değişim %", "Sonuç"], mrows))
         mh = pd.read_csv(mesh_csv, encoding="utf-8-sig")
         first = mh[mh["durum"] == mh["durum"].min()]
@@ -267,7 +271,7 @@ def build(folder: Path, lang: str = "tr") -> Report:
 
     lines = _crack_lines(inp.get("fracture"), res, key, cases, lang)
     if lines:
-        head("Hasar ve kopma")
+        head("Çatlak başlangıcı")
         rep.blocks += [Para(t) for t in lines]
 
     pics = []
@@ -278,10 +282,10 @@ def build(folder: Path, lang: str = "tr") -> Report:
             if f.exists():
                 pics.append(Image(pictures.in_language(f, lang).read_bytes(), f"Durum {i + 1} · {label}", 7.5))
     if pics:
-        head("Resimler")
+        head("Görüntüler")
         rep.blocks += pics
         if len(ok) > MAX_PICTURE_CASES:
-            rep.blocks.append(Para("Diğer durumların resimleri klasörde.", muted=True))
+            rep.blocks.append(Para("Diğer durumların görüntüleri çalışma klasöründe.", muted=True))
 
     inv = folder / "ters_cozum"
     if (inv / "denemeler.csv").exists() and (inv / "egri.csv").exists():
@@ -307,19 +311,19 @@ def _crack_lines(frac: dict | None, res, key, cases, lang: str) -> list[str]:
             if frac["mode"] == "test":
                 rng = [_value(r.get(k)) for k in ("eps_f_min", "eps_f_max")]
                 spread = " " + t("(testlere göre {a}–{b})", a=rng[0], b=rng[1]) if all(rng) else ""
-                out.append(pre + t("Testteki kopmadan bulunan kopma şekil değiştirmesi ε_f = {e}{aralık}. Okunduğu an: {an}.",
+                out.append(pre + t("Testteki kopmadan bulunan kopma gerinimi (eşdeğer plastik) ε_f = {e}{aralık}. Okunduğu an: {an}.",
                                    e=_value(r.get("eps_f")), aralık=spread, an=at))
             else:
                 diff = _value(r.get("crack_diff_pct"))
                 out.append(pre + t("ε_f = {e} ile çatlak başlangıcı: {an}.", e=fmt(frac["eps_f"]), an=at)
                            + (" " + t("Testlerdeki ortalama kopma uzamasından farkı %{v}.", v=diff) if diff else ""))
         elif r["durum"] == "tamam" and frac["mode"] == "manual":
-            out.append(pre + t("çatlak sınırına (ε_f = {e}) ulaşılamadı; ulaşılan en büyük plastik gerinim {m}.",
+            out.append(pre + t("çatlak sınırına (ε_f = {e}) ulaşılamadı; ulaşılan en büyük eşdeğer plastik gerinim {m}.",
                                e=fmt(frac["eps_f"]), m=_value(r.get("eps_max"))))
     if out:
         out.append("Sınır her yerde aynı tek sayıdır; testten çok farklı bir çentikte tahmin kabadır.")
         if key == "notched":
-            out.append("Yer, şekil değiştirmenin en büyük olduğu noktadır; gerçek çatlak çentikli numunede çoğu zaman "
+            out.append("Yer, eşdeğer plastik gerinimin en büyük olduğu noktadır; gerçek çatlak çentikli numunede çoğu zaman "
                        "içeride başlar.")
     return out
 
@@ -400,7 +404,7 @@ def _comparison(key, res) -> list[str]:
     r = hit.iloc[0]
     pre = f"Durum {int(r.name) + 1} (testle aynı ölçü): " if len(res) > 1 else ""
     if key in TENSILE_KEYS:
-        return [f"{pre}Test eğrisinden en büyük fark (UTS'ye kadar): %{fmt(r['max_diff_pct'])}, "
+        return [f"{pre}Test eğrisinden en büyük fark (akmadan UTS'ye kadar): %{fmt(r['max_diff_pct'])}, "
                 f"UTS farkı: %{fmt(r['uts_diff_pct'])}"]
     return [f"{pre}ANSYS tepe kuvveti {fmt(r['F_max'] / 1000)} kN, test ortalamasından %{fmt(r['peak_diff_pct'])} "
             f"farklı (testler: {fmt(r['test_peak_min'] / 1000)}–{fmt(r['test_peak_max'] / 1000)} kN)"]
@@ -414,7 +418,7 @@ def _inverse(inv: Path, mat: dict | None, key: str, lang: str) -> list:
         best = good.loc[good["fark_yuzde"].idxmin()]
         out.append(Para(f"{len(tr)} deneme yapıldı. En iyi ayar w = {fmt(best['w'])}: tepeden sonra testle ortalama "
                         f"fark %{fmt(best['fark_yuzde'])}."))
-    out.append(Table(["Deneme", "w", "Testle fark %"],
+    out.append(Table(["Deneme", "w", "Testle ortalama fark %"],
                      [[str(int(r["deneme"])), fmt(r["w"]), "çözülemedi" if pd.isna(r["fark_yuzde"]) else
                        fmt(r["fark_yuzde"])] for _, r in tr.iterrows()]))
     found = pd.read_csv(inv / "egri.csv").to_numpy(float)

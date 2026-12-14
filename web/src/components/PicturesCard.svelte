@@ -48,7 +48,8 @@
   </div>
   {#if src}
     <button class="pic" title={t('Büyüt')} aria-label={t('Görüntüyü büyüt')} onclick={() => (big = true)}><img {src} {alt} /></button>
-    <p class="small">{t('Sık ağ çözümü. Resimler çalışma klasörüne de kaydedildi; tıklayınca büyür.')}</p>
+    <p class="small">{t('Seçilen ağın çözümü. Görüntüler çalışma klasörüne de kaydedildi; tıklayınca büyür.')}{' '}{app.templateKey === 'plate' ? t('Yer değiştirme görüntüsünde şekil değişimi büyütülerek çizilir; renkler gerçek değerlerdir.')
+      : t('Görüntüler eğrinin bittiği anı gösterir, tepe kuvvetini değil.')}</p>
   {/if}
 </section>
 

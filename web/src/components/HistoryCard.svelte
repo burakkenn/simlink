@@ -12,7 +12,7 @@
     <h2>{t('Geçmiş çalışmalar')}</h2>
     <span class="small">{t('Belgeler\\SimLink\\runs · {n} çalışma', { n: total })}</span>
   </div>
-  <p class="small">{t('Aç: sonuçlar, grafikler, resimler ve rapor o çalışmadan gelir; ölçü kutuları da onun değerleriyle dolar (malzeme değişmez). Karşılaştır: o çalışmanın eğrisini şu anki grafiğe gri noktalı çizgi olarak ekler.')}</p>
+  <p class="small">{t('Aç: sonuçlar, grafikler, görüntüler ve rapor o çalışmadan gelir; ölçü kutuları da onun değerleriyle dolar (malzeme değişmez). Karşılaştır: o çalışmanın eğrisini şu anki grafiğe gri noktalı çizgi olarak ekler.')}</p>
   {#if total}
     <div class="scroll">
       <table>

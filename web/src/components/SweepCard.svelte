@@ -28,14 +28,14 @@
         <span class="pname">{tr(p?.label ?? '')}</span>
         <Field label={t('Başlangıç')}><NumberBox value={app.sweep[name][0]} onchange={(v) => app.setSweep(name, 0, v)} /></Field>
         <Field label={t('Bitiş')}><NumberBox value={app.sweep[name][1]} onchange={(v) => app.setSweep(name, 1, v)} /></Field>
-        <Field label={t('Adım sayısı')}><NumberBox value={app.sweep[name][2]} onchange={(v) => app.setSweep(name, 2, v)} /></Field>
+        <Field label={t('Değer sayısı')}><NumberBox value={app.sweep[name][2]} onchange={(v) => app.setSweep(name, 2, v)} /></Field>
       </div>
     {/each}
     {#if err}
       <p class="msg bad" role="alert">{err}</p>
     {:else if app.count}
       {#if app.templateKey === 'plate'}
-        <p class="msg">{@html rich(t('Toplam **`{n}`** durum çözülecek (her biri ağ kontrolü için iki kez).', { n: app.count.n }))}</p>
+        <p class="msg">{@html rich(t('Toplam **`{n}`** durum çözülecek (her biri ağ kontrolü için en az iki kez).', { n: app.count.n }))}</p>
       {:else}
         <p class="msg">{@html rich(t('Toplam **`{n}`** durum çözülecek · **{süre}**', { n: app.count.n, süre: sweepTime(app.templateKey, app.count.n) }))}</p>
       {/if}

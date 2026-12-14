@@ -55,7 +55,7 @@ def test_compare_to_test():
 
 
 def test_explanation():
-    for w in ("eksenel simetri", "büyük şekil değiştirme", "deplasman kontrollü"):
+    for w in ("eksenel simetri", "büyük şekil değiştirme", "yer değiştirme kontrollü"):
         assert w in TPL.explanation_md
 
 

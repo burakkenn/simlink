@@ -49,7 +49,7 @@ export class AppState {
   cmpCurves = $state<TestCurve[]>([]);
 
   job = $state<JobStatus | null>(null);
-  /** Hasar ve kopma: shared by the templates, so a limit found on one specimen is used on another */
+  /** Çatlak başlangıcı: shared by the templates, so a limit found on one specimen is used on another */
   frac = $state<{ mode: 'off' | 'test' | 'manual'; eps: number | null }>({ mode: 'off', eps: null });
   /** Geçmiş çalışmalar card */
   historyOpen = $state(false);

@@ -60,7 +60,7 @@ describe('English sentences', () => {
   it('reads naturally where the word order differs', () => {
     showLang('en');
     expect(refineNote(row({ unsettled: ['seqv_max', 'epeq_max'] }), 'çentik dibindeki')).toBe('⚠ The force converged at mesh 2, but the '
-      + 'maximum stress (5.0%) and maximum plastic strain (20.0%) at the notch root are still changing (limit 2%). Do not rely on these values yet.');
+      + 'maximum von Mises stress (5.0%) and maximum equivalent plastic strain (20.0%) at the notch root are still changing (limit 2%). Do not rely on these values yet.');
     expect(refineNote(row({ unsettled: ['F_max'] }), 'boyundaki'))
       .toBe('⚠ At mesh 2 the force (1.0%) is still changing (limit 2%). Do not rely on this value yet.');
     expect(meshSummary([row()])).toBe('Mesh: converged at mesh 2');

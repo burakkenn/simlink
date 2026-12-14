@@ -22,17 +22,17 @@ test eğrisiyle karşılaştırıyoruz.
 
 **Model nasıl kuruluyor?**
 - Numune bir eksen etrafında dönen şekil olduğu için sadece yarım kesiti çiziliyor
-  (**eksenel simetri**, PLANE183). Boyda da yarısı modelleniyor: ortada simetri sınırı.
+  (**eksenel simetri**, PLANE183). Boyda da yarısı modelleniyor: ortada simetri sınır koşulu var.
 - Ortada çapı %0.1 daha ince bir "kusur" var; boyun verme (necking) gerçek numunede olduğu
   gibi ortada başlasın diye.
 - Malzeme: MaterialFit'in çok-doğrulu sertleşme tablosu (MISO), **büyük şekil değiştirme**
   açık (NLGEOM), yani numune incelirken geometri güncelleniyor.
-- Yükleme **deplasman kontrollü**: tutucu ucu adım adım çekiliyor; kuvvet tepe değerinden
+- Yükleme **yer değiştirme kontrollü**: tutucu ucu adım adım çekiliyor; kuvvet tepe değerinden
   %2 düşünce eğri bitiyor.
 - Uzama, laboratuvardaki ekstensometre gibi L0 ölçü boyu üzerinden ölçülüyor.
 
 **Kontroller:** Elastik bölgede kuvvet, el hesabı F = E·A0·ΔL/L0 ile karşılaştırılır;
-eğri UTS'ye kadar test eğrisiyle karşılaştırılır.
+eğri akmadan UTS'ye kadar test eğrisiyle karşılaştırılır.
 """.strip()
 
 
@@ -89,7 +89,7 @@ class TensileTemplate:
     test_outputs = ("max_diff_pct", "uts_diff_pct", "crack_diff_pct")  # from the material's test curve: only at the test's size
     tolerance = 0.02
     # watched on every mesh next to F_max: (key, label, unit), read at the force peak
-    local_outputs = [("seqv_max", "en yüksek gerilme", "MPa"), ("epeq_max", "en büyük plastik gerinim", "")]
+    local_outputs = [("seqv_max", "en yüksek von Mises gerilmesi", "MPa"), ("epeq_max", "en büyük eşdeğer plastik gerinim", "")]
     mesh_dim = 2
     FORCE_SCALE = 1.0  # modelled share of the cross-section → whole specimen (axisymmetric: full 360°)
     PICTURE_LAYOUT = {"mirror": ("y",), "revolve": True}
@@ -100,7 +100,7 @@ class TensileTemplate:
         self.rp = float(material.table[COLS[1]].iloc[0])
         self.ag = _uniform_elongation(material)
         self.picture_set: int | None = None  # set shown by save_pictures (last solve)
-        self.fracture: fracture.Fracture | None = None  # Hasar ve kopma card; None: off, nothing changes
+        self.fracture: fracture.Fracture | None = None  # Çatlak başlangıcı card; None: off, nothing changes
         self._at_crack = False  # the curve given to _outputs was cut where the crack starts
 
     def validate(self, p: dict) -> str | None:

@@ -145,8 +145,8 @@ def test_every_crack_place_has_english(make):
     (run_label("20261210-150646_notched"), "10 Dec 15:06"),
     ("Durum 2: Çözüm yakınsamadı; eğrinin çözülebilen kısmı kaydedildi.",
      "Case 2: The solution did not converge; the part of the curve that was solved has been saved."),
-    ("Durum 2 (testle aynı ölçü): Test eğrisinden en büyük fark (UTS'ye kadar): %1.2, UTS farkı: %0.4",
-     "Case 2 (same dimensions as the test): Maximum difference from the test curve (up to UTS): 1.2%, UTS difference: 0.4%"),
+    ("Durum 2 (testle aynı ölçü): Test eğrisinden en büyük fark (akmadan UTS'ye kadar): %1.2, UTS farkı: %0.4",
+     "Case 2 (same dimensions as the test): Maximum difference from the test curve (from yield to UTS): 1.2%, UTS difference: 0.4%"),
     ("MaterialFit: çelik.csv + ters çözüm (w=0.42)", "MaterialFit: çelik.csv + inverse analysis (w=0.42)"),
     ("my own text", "my own text"),
 ])

@@ -149,7 +149,7 @@ class StudyIn(BaseModel):
     template: Literal["plate", "tensile", "notched", "flat"]
     base: dict[str, float]
     sweep: dict[str, tuple[float, float, int]] = {}
-    fracture: FractureIn | None = None  # Hasar ve kopma card; None: off
+    fracture: FractureIn | None = None  # Çatlak başlangıcı card; None: off
     sources: dict[str, str] = {}  # param -> where its value came from (testten / elle / varsayılan …)
 
 
@@ -222,7 +222,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         if body.fracture.mode == "manual":
             e = body.fracture.eps_f
             if e is None or not fracture.EPS_MIN <= e <= fracture.EPS_MAX:
-                raise ApiError(f"Kopma şekil değiştirmesi {fracture.EPS_MIN:g} ile {fracture.EPS_MAX:g} arasında olmalı.",
+                raise ApiError(f"Kopma gerinimi ε_f {fracture.EPS_MIN:g} ile {fracture.EPS_MAX:g} arasında olmalı.",
                                "fracture")
             return fracture.Fracture(e, points)
         if body.sweep:
@@ -236,7 +236,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
     def cases_for(body: StudyIn) -> list[dict]:
         if any(int(n) > MAX_STEPS for _, _, n in body.sweep.values()):
             # checked before grid(): 5000 x 5000 steps would build 25 million cases
-            raise ApiError(f"Adım sayısı en fazla {MAX_STEPS} olabilir.", "sweep")
+            raise ApiError(f"Değer sayısı en fazla {MAX_STEPS} olabilir.", "sweep")
         try:
             return grid(dict(body.base), {k: tuple(v) for k, v in body.sweep.items()})
         except ValueError as exc:

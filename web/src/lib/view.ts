@@ -39,7 +39,7 @@ export const FLAT_SOLVE_MIN = '10–20';
 // flat: tried on real Al6061 T_020_E_2 (2026-12-10, 4.8 % -> 0.9 %); round: no real test yet
 export function inverseNote(key: string): string {
   return key === 'flat'
-    ? t('Not: Yassı numunede gerçek bir Al6061 testiyle denendi: boyun sonrası kısım testten %0,9 farkla oturdu. Yine de grafiklere bakıp sonucu kendin kontrol et.')
+    ? t('Not: Yassı numunede gerçek bir Al6061 testiyle denendi: boyun sonrası kısımda testle ortalama fark %0.9 oldu. Yine de grafiklere bakıp sonucu kendin kontrol et.')
     : t('Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı. Kullanmadan önce grafiklere bakıp sonucu kendin kontrol et.');
 }
 
@@ -57,7 +57,7 @@ export function heywood(dw: number): number {
 
 export const PICTURE_LABELS: Record<string, string> = {
   vonmises: 'von Mises gerilmesi',
-  plastic: 'Plastik şekil değiştirme',
+  plastic: 'Eşdeğer plastik gerinim',
   deform: 'Yer değiştirme',
 };
 
@@ -96,6 +96,11 @@ export function paramBadge(origin: Origin | undefined, missing: string | undefin
   return null;
 }
 
+/** Flags as the user reads them; the stored name (results.csv, code) stays. "ağ yakınsamadı" there means the solver
+ *  failed on the finer mesh, not that the result still depends on the mesh ("ağ yetersiz"). */
+const FLAG_LABELS: Record<string, string> = { 'ağ yakınsamadı': 'sık ağ çözülemedi', 'yerel değer oturmadı': 'yerel değerler yakınsamadı' };
+export const flagText = (flag: string): string => tr(FLAG_LABELS[flag] ?? flag);
+
 const MESH_BAD = ['ağ yetersiz', 'ağ yakınsamadı'];
 const meshed = (r: CaseRow) => (r.mesh?.length ?? 0) > 0 && r.mesh_level != null;
 
@@ -120,16 +125,16 @@ export function meshSummary(rows: CaseRow[]): string {
           { m: n(r) + 1, n: n(r), v: r.mesh_change_pct.toFixed(1) })
         : t('Ağ: {m}. adım çözülemedi, {n}. ağ kullanıldı', { m: n(r) + 1, n: n(r) });
     }
-    if (r.flags.includes('ağ yetersiz')) return t('Ağ: {n}. adımda da oturmadı', { n: n(r) });
+    if (r.flags.includes('ağ yetersiz')) return t('Ağ: {n}. adımda da yakınsamadı', { n: n(r) });
     if (r.mesh_change_pct == null) return t('Ağ: {n} ağ çözüldü, sonuç sıfır olduğu için fark ölçülemedi', { n: r.mesh!.length });
-    return t('Ağ: {n}. adımda oturdu', { n: n(r) });
+    return t('Ağ: {n}. adımda yakınsadı', { n: n(r) });
   }
   const bad = done.filter((r) => r.flags.some((f) => MESH_BAD.includes(f))).length;
   if (bad) return t('Ağ: {n} durumda yetersiz', { n: bad });
   const unmeasured = done.filter((r) => r.mesh_change_pct == null).length;
   if (unmeasured) return t('Ağ: {n} durumda fark ölçülemedi', { n: unmeasured });
   const most = { n: Math.max(...done.map(n)) };
-  return failed ? t('Ağ: çözülenlerin hepsi oturdu (en çok {n}. adım)', most) : t('Ağ: hepsi oturdu (en çok {n}. adım)', most);
+  return failed ? t('Ağ: çözülenlerin hepsi yakınsadı (en çok {n}. adım)', most) : t('Ağ: hepsi yakınsadı (en çok {n}. adım)', most);
 }
 
 /** y range of the mesh chart: at least ±3 % around the chosen value, so a tiny change looks tiny. */
@@ -150,12 +155,12 @@ export function fitSummary(s: CalibStatus): string {
     return t('Eski tahmin zaten en iyisi (testle fark %{v}); değiştirmeye gerek yok.', { v: one(s.old_pct) });
   if (b.worse && s.old_pct != null)
     return t('! Bulunan eğri eski tahminden iyi değil (fark %{v}, eskisi %{u}); eski tahmin kalıyor.', { v: one(b.pct), u: one(s.old_pct) });
-  if (s.state === 'durduruldu') return t('Durduruldu: {n} denemede en iyi fark %{v}.', { n: s.i, v: one(b.pct) });
+  if (s.state === 'durduruldu') return t('Durduruldu: {n} denemede en iyi ortalama fark %{v}.', { n: s.i, v: one(b.pct) });
   const edge = b.edge ? ' ' + t('Ayar ucuna dayandı: formül bu teste yetmeyebilir.') : '';
-  if (!b.settled) return t('! Oturmadı — en iyi fark %{v} (sınır %2).', { v: one(b.pct) }) + edge;
+  if (!b.settled) return t('! Yeterli uyum sağlanamadı — en iyi ortalama fark %{v} (sınır %2).', { v: one(b.pct) }) + edge;
   return (s.old_pct == null
-    ? t('✔ {n} denemede oturdu: tepeden sonra testle ortalama fark %{v}.', { n: s.i, v: one(b.pct) })
-    : t('✔ {n} denemede oturdu: tepeden sonra testle ortalama fark %{v} (eski tahminle %{u}).', { n: s.i, v: one(b.pct), u: one(s.old_pct) })) + edge;
+    ? t('✔ {n} denemede uyum sağlandı: tepeden sonra testle ortalama fark %{v}.', { n: s.i, v: one(b.pct) })
+    : t('✔ {n} denemede uyum sağlandı: tepeden sonra testle ortalama fark %{v} (eski tahminle %{u}).', { n: s.i, v: one(b.pct), u: one(s.old_pct) })) + edge;
 }
 
 /** How many leading rows the found table shares with the old one: the part known from the test. */
@@ -190,7 +195,7 @@ export function timeRange(seconds: number | null | undefined): string {
 
 const pct1 = (v: number | null) => (v == null ? '—' : v.toFixed(1));
 
-export const LOCAL_LABELS: Record<string, string> = { seqv_max: 'en yüksek gerilme', epeq_max: 'en büyük plastik gerinim' };
+export const LOCAL_LABELS: Record<string, string> = { seqv_max: 'en yüksek von Mises gerilmesi', epeq_max: 'en büyük eşdeğer plastik gerinim' };
 
 /** % change of a watched value between the last two meshes that solved. */
 export function lastChange(mesh: MeshStep[] | undefined, key: string | null): number | null {
@@ -217,8 +222,8 @@ export function refineNote(row: CaseRow, place: string): string {
     return many ? t('⚠ {n}. ağda {ne} hâlâ değişiyor (sınır %2). Bu sayılara henüz güvenme.', { n, ne })
       : t('⚠ {n}. ağda {ne} hâlâ değişiyor (sınır %2). Bu sayıya henüz güvenme.', { n, ne });
   }
-  return many ? t('⚠ Kuvvet {n}. ağda oturdu, ama {ne} hâlâ değişiyor (sınır %2). Bu sayılara henüz güvenme.', { n, ne: what })
-    : t('⚠ Kuvvet {n}. ağda oturdu, ama {ne} hâlâ değişiyor (sınır %2). Bu sayıya henüz güvenme.', { n, ne: what });
+  return many ? t('⚠ Kuvvet {n}. ağda yakınsadı, ama {ne} hâlâ değişiyor (sınır %2). Bu sayılara henüz güvenme.', { n, ne: what })
+    : t('⚠ Kuvvet {n}. ağda yakınsadı, ama {ne} hâlâ değişiyor (sınır %2). Bu sayıya henüz güvenme.', { n, ne: what });
 }
 
 /** The folder, CSV and Raporu kaydet show once a run is over and some case was written,

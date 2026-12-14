@@ -36,15 +36,15 @@ uzatılıyor. Çıktı kuvvet–uzama eğrisi; bunu MaterialFit'e verdiğin ger�
 - Yassı numune bir eksen etrafında dönen şekil değil: çekince genişliği ve kalınlığı farklı incelir, boyun
   hem enden hem kalınlıktan oluşur. Bu yüzden model **3B**. Numune genişlikte, boyda ve kalınlıkta simetrik
   olduğu için **sekizde biri** çiziliyor; üç simetri düzlemi gerisini tamamlıyor.
-- Elemanlar katı tuğla elemanlar (**SOLID185**, artırılmış gerinimli; 20 düğümlü SOLID186 ile aynı sonucu
-  daha hızlı verir); kalınlığın yarısında en az 3 katman var, boyun kalınlıkta da görünebilsin diye.
+- Elemanlar katı tuğla elemanlar (**SOLID185**, artırılmış gerinimli; 20 düğümlü SOLID186 ile hemen hemen
+  aynı tepe kuvvetini daha hızlı verir); kalınlığın yarısında en az 3 katman var, boyun kalınlıkta da görünebilsin diye.
 - Ortada genişliği %0.1 daha dar bir "kusur" var; boyun verme gerçek numunede olduğu gibi ortada başlasın diye.
 - Malzeme: MaterialFit'in çok-doğrulu sertleşme tablosu (MISO), **büyük şekil değiştirme** açık (NLGEOM).
-- Yükleme **deplasman kontrollü**: tutucu ucu adım adım çekiliyor; kuvvet tepe değerinden %2 düşünce eğri biter.
+- Yükleme **yer değiştirme kontrollü**: tutucu ucu adım adım çekiliyor; kuvvet tepe değerinden %2 düşünce eğri biter.
 - Uzama, laboratuvardaki ekstensometre gibi L0 ölçü boyu üzerinden ölçülüyor.
 
 **Kontroller:** Elastik bölgede kuvvet, el hesabı F = E·W·t·ΔL/L0 ile karşılaştırılır;
-eğri UTS'ye kadar test eğrisiyle karşılaştırılır.
+eğri akmadan UTS'ye kadar test eğrisiyle karşılaştırılır.
 """.strip()
 
 

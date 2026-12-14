@@ -122,4 +122,4 @@ def test_history_and_report_keep_the_crack(fake_client):
     assert fake_client.get("/api/run").json()["fracture"] == live["fracture"]
     rep = report.build(folder)
     text = " ".join(b.text for b in rep.blocks if isinstance(b, (report.Para, report.Heading)))
-    assert "Hasar ve kopma" in text and "çatlak" in text
+    assert "Çatlak başlangıcı" in text and "çatlak" in text

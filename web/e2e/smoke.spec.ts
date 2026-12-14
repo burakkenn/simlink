@@ -19,7 +19,7 @@ test('plate sweep solves and draws Kt against Heywood', async ({ page }) => {
   await expect(results.locator('tbody tr')).toHaveCount(3);
   await expect(results.locator('tbody .st.ok')).toHaveCount(3);
   await expect(results.locator('tbody tr').first()).toContainText('2 ✓');
-  await expect(page.getByText('Ağ: hepsi oturdu (en çok 2. adım)')).toBeVisible();
+  await expect(page.getByText('Ağ: hepsi yakınsadı (en çok 2. adım)')).toBeVisible();
   const mesh = page.locator('section', { hasText: 'Ağ yakınsaması' });
   await mesh.getByRole('combobox', { name: 'Durum (ağ)' }).selectOption({ label: 'Durum 3 — d=25' });
   await expect(mesh.locator('tbody tr')).toHaveCount(2);
@@ -30,7 +30,7 @@ test('plate sweep solves and draws Kt against Heywood', async ({ page }) => {
   await page.getByText('Sonuç tablosunu indir (CSV)').click();
   expect((await download).suggestedFilename()).toBe('results.csv');
 
-  const pics = page.locator('section', { hasText: 'Görüntüler' });
+  const pics = page.locator('section', { has: page.getByRole('heading', { name: 'Görüntüler', exact: true }) });
   await pics.getByRole('combobox').selectOption({ label: 'Durum 3 — d=25' });
   const img = pics.getByRole('img', { name: /von Mises/ });
   await expect(img).toBeVisible();
@@ -70,7 +70,7 @@ test('tensile with a test file compares to the test curve', async ({ page }) => 
   await expect(page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody tr')).toHaveCount(1);
   await expect(page.getByText(/Test eğrisinden en büyük fark/)).toBeVisible();
   const pics = page.locator('section', { hasText: 'Görüntüler' });
-  for (const name of ['von Mises gerilmesi', 'Plastik şekil değiştirme', 'Yer değiştirme'])
+  for (const name of ['von Mises gerilmesi', 'Eşdeğer plastik gerinim', 'Yer değiştirme'])
     await expect(pics.getByRole('button', { name })).toBeVisible();
 });
 
@@ -103,8 +103,8 @@ test('notched: AP50 material, two notched tests, notch sizes, solve and compare'
   await expect(page.getByText(/test ortalamasından/)).toBeVisible();
   const mesh = page.locator('section', { hasText: 'Ağ yakınsaması' });
   await expect(mesh.locator('tbody tr')).toHaveCount(3);
-  await expect(mesh.getByText(/Kuvvet 3. ağda oturdu, ama çentik dibindeki/)).toBeVisible();
-  await expect(page.getByText('Ağ: 3. adımda oturdu')).toBeVisible();
+  await expect(mesh.getByText(/Kuvvet 3. ağda yakınsadı, ama çentik dibindeki/)).toBeVisible();
+  await expect(page.getByText('Ağ: 3. adımda yakınsadı')).toBeVisible();
   await expect(page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody tr')).toContainText('3 ✓');
   await page.getByRole('button', { name: 'Çekme numunesi' }).click();
   await expect(page.locator('.plot')).toHaveCount(0); // the notched run is not shown under the tensile tab
@@ -125,7 +125,7 @@ test('tensile inverse: find the tail after a solve, apply it', async ({ page }) 
   await page.getByRole('button', { name: 'Çöz' }).click();
   await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
   await find.click();
-  await expect(card.getByText(/denemede oturdu: tepeden sonra testle ortalama fark/)).toBeVisible({ timeout: 20_000 });
+  await expect(card.getByText(/denemede uyum sağlandı: tepeden sonra testle ortalama fark/)).toBeVisible({ timeout: 20_000 });
   await expect(card.getByText('Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı. Kullanmadan önce grafiklere bakıp sonucu kendin kontrol et.')).toBeVisible();
   await expect(card.locator('.plot')).toHaveCount(2);
   await expect(card.locator('.plot').nth(1).locator('.scatterlayer .trace')).toHaveCount(3);
@@ -224,7 +224,7 @@ test('mesh: a local value not settled, refine one more mesh', async ({ page }) =
   await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
   const mesh = page.locator('section', { hasText: 'Ağ yakınsaması' });
   const refine = mesh.getByRole('button', { name: 'Ağı bir adım daha sıklaştır' });
-  await expect(mesh.locator('th', { hasText: 'en büyük plastik gerinim' })).toBeVisible();
+  await expect(mesh.locator('th', { hasText: 'en büyük eşdeğer plastik gerinim' })).toBeVisible();
   await expect(mesh.locator('tbody tr')).toHaveCount(3);
   await expect(mesh.getByText(/hâlâ değişiyor \(sınır %2\)/)).toBeVisible();
   await expect(mesh.getByText('4. ağ · tahmini', { exact: false })).toBeVisible();
@@ -235,7 +235,7 @@ test('mesh: a local value not settled, refine one more mesh', async ({ page }) =
   await expect(mesh.locator('tbody tr')).toHaveCount(4);
   await refine.click();
   await expect(mesh.locator('tbody tr')).toHaveCount(5);
-  await expect(mesh.getByText('✔ 5. ağda hepsi oturdu (sınır %2). Grafik, tablo ve resimler bu ağdan.')).toBeVisible();
+  await expect(mesh.getByText('✔ 5. ağda hepsi yakınsadı (sınır %2). Grafik, tablo ve görüntüler bu ağdan.')).toBeVisible();
   await expect(refine).toHaveCount(0);
   await expect(page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody tr').first()).toContainText('5');
 });
@@ -330,7 +330,7 @@ test('history: open an older run, go back, compare a run as a grey curve', async
 test('fracture: find the limit from the tests, use it on another notch', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Çentikli çekme' }).click();
-  const card = page.locator('section', { has: page.getByRole('heading', { name: 'Hasar ve kopma', exact: true }) });
+  const card = page.locator('section', { has: page.getByRole('heading', { name: 'Çatlak başlangıcı', exact: true }) });
   await expect(card.getByRole('button', { name: 'Kapalı' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Workbench CSV tablosu' }).click();
   const files = page.locator('input[type=file]');
@@ -397,7 +397,7 @@ test.describe('language', () => {
     await page.getByRole('button', { name: 'Çöz' }).click();
     await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Boyun sonrası eğriyi testten bul' }).click();
-    await expect(page.getByText(/denemede oturdu: tepeden sonra/)).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/denemede uyum sağlandı: tepeden sonra/)).toBeVisible({ timeout: 20_000 });
     await page.getByRole('button', { name: 'Geçmiş' }).click();
     await expect(page.getByRole('heading', { name: 'Geçmiş çalışmalar' })).toBeVisible();
     const solves: string[] = [];

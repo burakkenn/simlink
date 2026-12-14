@@ -387,7 +387,7 @@ from simlink.runner import MAX_REFINE_LEVEL, REFINE_DIED_MSG, REFINE_STOPPED_MSG
 
 class Local(FakeTemplate):
     """Per x: main output and epeq per mesh level (None main = ConvergenceError at that level)."""
-    local_outputs = [("epeq_max", "en büyük plastik gerinim", "")]
+    local_outputs = [("epeq_max", "en büyük eşdeğer plastik gerinim", "")]
     mesh_dim = 2
 
     def __init__(self, scripts, die_at_level=None):

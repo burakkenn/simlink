@@ -2,7 +2,7 @@
   import type { CaseRow } from '../lib/api';
   import { fmt } from '../lib/format';
   import { t, tr } from '../lib/i18n.svelte';
-  import { meshStep } from '../lib/view';
+  import { flagText, meshStep } from '../lib/view';
 
   let { rows }: { rows: CaseRow[] } = $props();
 
@@ -31,7 +31,7 @@
         {#each rows as r, i (i)}
           <tr>
             <td><span class="st {KIND[r.status]}">{tr(r.status)}</span></td>
-            <td>{#each r.flags as f}<span class="st warn">{tr(f)}</span>{/each}</td>
+            <td>{#each r.flags as f}<span class="st warn">{flagText(f)}</span>{/each}</td>
             {#each paramCols as c}<td class="num mono">{fmt(r.params[c])}</td>{/each}
             {#each outCols as c}<td class="num mono">{typeof r.outputs[c] === 'string' ? tr(String(r.outputs[c])) : fmt(r.outputs[c])}</td>{/each}
             <td class="num mono">{fmt(r.reference)}</td>

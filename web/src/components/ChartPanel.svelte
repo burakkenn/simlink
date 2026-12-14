@@ -143,7 +143,7 @@
       { F: fmt(peak.F_max / 1000), v: fmt(peak.peak_diff_pct), a: fmt(peak.test_peak_min / 1000), b: fmt(peak.test_peak_max / 1000) }))}</p>
   {/if}
   {#if cmp}
-    <p class="cmp">{cmpHit?.prefix}{@html rich(t("Test eğrisinden en büyük fark (UTS'ye kadar): **`%{v}`**, UTS farkı: **`%{u}`**",
+    <p class="cmp">{cmpHit?.prefix}{@html rich(t("Test eğrisinden en büyük fark (akmadan UTS'ye kadar): **`%{v}`**, UTS farkı: **`%{u}`**",
       { v: fmt(cmp.max_diff_pct), u: fmt(cmp.uts_diff_pct) }))}</p>
   {/if}
 </section>

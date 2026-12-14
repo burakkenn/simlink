@@ -93,8 +93,8 @@
     <a class="dl" href={CSV_URL} download="results.csv"><Icon name="download" size={16} /> {t('Sonuç tablosunu indir (CSV)')}</a>
     <div class="rep">
       <button class="primary" disabled={saving} onclick={saveRep}><Icon name="file" size={16} /> {saving ? t('Rapor hazırlanıyor…') : t('Raporu kaydet')}</button>
-      <p class="small">{can.pdf ? t('PDF ya da Word: girdiler, malzeme, ağ, sonuçlar, grafikler ve resimler tek belgede.')
-        : t('Word (PDF için Edge gerekli): girdiler, malzeme, ağ, sonuçlar, grafikler ve resimler tek belgede.')}</p>
+      <p class="small">{can.pdf ? t('PDF ya da Word: girdiler, malzeme, ağ, sonuçlar, grafikler ve görüntüler tek belgede.')
+        : t('Word (PDF için Edge gerekli): girdiler, malzeme, ağ, sonuçlar, grafikler ve görüntüler tek belgede.')}</p>
       {#if reportErr}<p class="err" role="alert">{tr(reportErr)}</p>{/if}
       {#if savedMsg}<p class="saved" role="status">{tr(savedMsg)}</p>{/if}
     </div>

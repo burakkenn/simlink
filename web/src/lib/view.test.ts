@@ -84,10 +84,10 @@ describe('mesh texts', () => {
   });
   it('meshSummary', async () => {
     const { meshSummary } = await import('./view');
-    expect(meshSummary([row(2)])).toBe('Ağ: 3. adımda oturdu');
-    expect(meshSummary([row(3, ['ağ yetersiz'])])).toBe('Ağ: 4. adımda da oturmadı');
+    expect(meshSummary([row(2)])).toBe('Ağ: 3. adımda yakınsadı');
+    expect(meshSummary([row(3, ['ağ yetersiz'])])).toBe('Ağ: 4. adımda da yakınsamadı');
     expect(meshSummary([row(1, ['ağ yakınsamadı'])])).toBe('Ağ: 3. adım çözülemedi, 2. ağ kullanıldı');
-    expect(meshSummary([row(1), row(2)])).toBe('Ağ: hepsi oturdu (en çok 3. adım)');
+    expect(meshSummary([row(1), row(2)])).toBe('Ağ: hepsi yakınsadı (en çok 3. adım)');
     expect(meshSummary([row(1), row(3, ['ağ yetersiz']), row(3, ['ağ yetersiz'])])).toBe('Ağ: 2 durumda yetersiz');
     expect(meshSummary([row(null)])).toBe('');
     expect(meshSummary([row(1, [], null)])).toBe('Ağ: 2 ağ çözüldü, sonuç sıfır olduğu için fark ölçülemedi');
@@ -95,9 +95,9 @@ describe('mesh texts', () => {
       .toBe('Ağ: 3. adım çözülemedi, 2. ağ kullanıldı — son fark %4.1, sınırın (%2) üstünde');
     expect(meshSummary([row(1), row(2, [], null)])).toBe('Ağ: 1 durumda fark ölçülemedi');
     const failed = { ...row(null), status: 'yakınsamadı' };
-    expect(meshSummary([row(1), row(2), failed])).toBe('Ağ: çözülenlerin hepsi oturdu (en çok 3. adım)');
-    expect(meshSummary([row(2), failed])).toBe('Ağ: çözülenlerin hepsi oturdu (en çok 3. adım)');
-    expect(meshSummary([row(2), { ...row(null), status: 'geçersiz' }])).toBe('Ağ: 3. adımda oturdu');
+    expect(meshSummary([row(1), row(2), failed])).toBe('Ağ: çözülenlerin hepsi yakınsadı (en çok 3. adım)');
+    expect(meshSummary([row(2), failed])).toBe('Ağ: çözülenlerin hepsi yakınsadı (en çok 3. adım)');
+    expect(meshSummary([row(2), { ...row(null), status: 'geçersiz' }])).toBe('Ağ: 3. adımda yakınsadı');
   });
 });
 
@@ -125,13 +125,13 @@ describe('ters çözüm texts', () => {
   }) as any;
   it('fitSummary', async () => {
     const { fitSummary } = await import('./view');
-    expect(fitSummary(cs())).toBe('✔ 9 denemede oturdu: tepeden sonra testle ortalama fark %1.1 (eski tahminle %6.8).');
-    expect(fitSummary(cs({ old_pct: null }))).toBe('✔ 9 denemede oturdu: tepeden sonra testle ortalama fark %1.1.');
+    expect(fitSummary(cs())).toBe('✔ 9 denemede uyum sağlandı: tepeden sonra testle ortalama fark %1.1 (eski tahminle %6.8).');
+    expect(fitSummary(cs({ old_pct: null }))).toBe('✔ 9 denemede uyum sağlandı: tepeden sonra testle ortalama fark %1.1.');
     expect(fitSummary(cs({ best: { w: 0.4, pct: 3.46, settled: false, edge: false } })))
-      .toBe('! Oturmadı — en iyi fark %3.5 (sınır %2).');
+      .toBe('! Yeterli uyum sağlanamadı — en iyi ortalama fark %3.5 (sınır %2).');
     expect(fitSummary(cs({ best: { w: 1, pct: 3.46, settled: false, edge: true } })))
-      .toBe('! Oturmadı — en iyi fark %3.5 (sınır %2). Ayar ucuna dayandı: formül bu teste yetmeyebilir.');
-    expect(fitSummary(cs({ state: 'durduruldu', i: 3 }))).toBe('Durduruldu: 3 denemede en iyi fark %1.1.');
+      .toBe('! Yeterli uyum sağlanamadı — en iyi ortalama fark %3.5 (sınır %2). Ayar ucuna dayandı: formül bu teste yetmeyebilir.');
+    expect(fitSummary(cs({ state: 'durduruldu', i: 3 }))).toBe('Durduruldu: 3 denemede en iyi ortalama fark %1.1.');
     expect(fitSummary(cs({ best: null }))).toBe('');
     expect(fitSummary(cs({ old_pct: 2.21, best: { w: 0.01, pct: 5.43, settled: false, edge: true, worse: true } })))
       .toBe('! Bulunan eğri eski tahminden iyi değil (fark %5.4, eskisi %2.2); eski tahmin kalıyor.');
@@ -167,7 +167,7 @@ describe('isTensile and flat texts', () => {
   });
   it('the inverse note: flat was tried on a real test, round not yet', async () => {
     const { inverseNote } = await import('./view');
-    expect(inverseNote('flat')).toBe('Not: Yassı numunede gerçek bir Al6061 testiyle denendi: boyun sonrası kısım testten %0,9 farkla oturdu. Yine de grafiklere bakıp sonucu kendin kontrol et.');
+    expect(inverseNote('flat')).toBe('Not: Yassı numunede gerçek bir Al6061 testiyle denendi: boyun sonrası kısımda testle ortalama fark %0.9 oldu. Yine de grafiklere bakıp sonucu kendin kontrol et.');
     expect(inverseNote('tensile')).toBe('Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı. Kullanmadan önce grafiklere bakıp sonucu kendin kontrol et.');
   });
 });
@@ -197,11 +197,11 @@ describe('mesh refine texts', () => {
   it('refineNote names the values still moving, like the preview', async () => {
     const { refineNote } = await import('./view');
     expect(refineNote(row(), 'boyundaki')).toBe(
-      '⚠ Kuvvet 2. ağda oturdu, ama boyundaki en yüksek gerilme (%3.1) ve en büyük plastik gerinim (%16.9) hâlâ değişiyor (sınır %2). Bu sayılara henüz güvenme.');
+      '⚠ Kuvvet 2. ağda yakınsadı, ama boyundaki en yüksek von Mises gerilmesi (%3.1) ve en büyük eşdeğer plastik gerinim (%16.9) hâlâ değişiyor (sınır %2). Bu sayılara henüz güvenme.');
     expect(refineNote(row({ unsettled: ['F_max', 'epeq_max'] }), 'çentik dibindeki')).toBe(
-      '⚠ 2. ağda kuvvet (%0.2) ve çentik dibindeki en büyük plastik gerinim (%16.9) hâlâ değişiyor (sınır %2). Bu sayılara henüz güvenme.');
+      '⚠ 2. ağda kuvvet (%0.2) ve çentik dibindeki en büyük eşdeğer plastik gerinim (%16.9) hâlâ değişiyor (sınır %2). Bu sayılara henüz güvenme.');
     expect(refineNote(row({ unsettled: ['epeq_max'] }), 'boyundaki')).toBe(
-      '⚠ Kuvvet 2. ağda oturdu, ama boyundaki en büyük plastik gerinim (%16.9) hâlâ değişiyor (sınır %2). Bu sayıya henüz güvenme.');
+      '⚠ Kuvvet 2. ağda yakınsadı, ama boyundaki en büyük eşdeğer plastik gerinim (%16.9) hâlâ değişiyor (sınır %2). Bu sayıya henüz güvenme.');
     expect(refineNote(row({ unsettled: [] }), 'boyundaki')).toBe('');
   });
 });

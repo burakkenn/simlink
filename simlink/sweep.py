@@ -29,7 +29,7 @@ def grid(base: dict, sweep: dict[str, tuple[float, float, int]]) -> list[dict]:
         if name not in base:
             raise ValueError(f"Bilinmeyen parametre: {name}")
         if int(n) < 1:
-            raise ValueError("Adım sayısı en az 1 olmalı.")
+            raise ValueError("Değer sayısı en az 1 olmalı.")
         vals = [float(start)] if int(n) == 1 else [float(v) for v in np.linspace(start, stop, int(n))]
         axes.append([(name, v) for v in vals])
     cases = []

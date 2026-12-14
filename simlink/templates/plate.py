@@ -11,10 +11,10 @@ gerilme yığılır; bu yığılmanın ne kadar büyük olduğunu **Kt** (gerilm
 
 **Model nasıl kuruluyor?**
 - Plaka hem yatayda hem dikeyde simetrik olduğu için sadece dörtte biri çiziliyor
-  (**çeyrek simetri**). Kesilen iki kenara "simetri" sınırı konuyor.
-- Eleman: **PLANE183** (8 düğümlü, 2 boyutlu), kalınlıklı **düzlem gerilme** seçeneğiyle.
+  (**çeyrek simetri**). Kesilen iki kenara simetri sınır koşulu uygulanıyor.
+- Eleman: **PLANE183** (2 boyutlu, ikinci dereceden; üçgen ağ), kalınlıklı **düzlem gerilme** seçeneğiyle.
 - Uzak uca çekme basıncı F/(W·t) uygulanıyor.
-- Ağ delik çevresinde çok sık (d/32), uzakta daha seyrek (W/40).
+- İlk ağda eleman boyutu delik kenarında d/32, uzakta W/40; her sıklaştırmada yarıya iner.
 
 **Kt_net nasıl hesaplanıyor?** σ_max (delik kenarındaki en büyük SX) ÷ σ_net,
 σ_net = F / ((W − d)·t). Referans: Heywood formülü Kt_net = 2 + (1 − d/W)³.

@@ -14,7 +14,7 @@ from simlink import i18n
 
 LABELS = {
     "vonmises": "von Mises gerilmesi (MPa)",
-    "plastic": "Eşdeğer plastik şekil değiştirme (-)",
+    "plastic": "Eşdeğer plastik gerinim (-)",
     "deform": "Toplam yer değiştirme (mm)",
 }
 SIZE = (1400, 800)

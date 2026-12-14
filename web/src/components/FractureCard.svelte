@@ -25,9 +25,9 @@
 </script>
 
 <section class="card pad">
-  <h2>{t('Hasar ve kopma')}</h2>
-  <p class="small">{@html rich(t('Her malzemenin bir dayanma sınırı var: şekil değiştirme onu geçince çatlak başlar. SimLink çatlağın **nerede** ve **hangi uzamada** başladığını bulur.'))}</p>
-  <div class="seg" role="group" aria-label={t('Hasar ve kopma')}>
+  <h2>{t('Çatlak başlangıcı')}</h2>
+  <p class="small">{@html rich(t('Ölçüt: modeldeki en büyük eşdeğer plastik gerinim malzemenin sınırına (ε_f) ulaşınca çatlak başlar. SimLink çatlağın **nerede** ve **hangi uzamada** başladığını tahmin eder; çatlağın ilerlemesi modellenmez.'))}</p>
+  <div class="seg" role="group" aria-label={t('Çatlak başlangıcı')}>
     {#each MODES as [k, label]}
       <button class:on={mode === k} aria-pressed={mode === k} disabled={app.busy} onclick={() => (app.frac = { ...app.frac, mode: k })}>{t(label)}</button>
     {/each}
@@ -35,14 +35,14 @@
   {#if mode === 'test'}
     <p class="small">{t('Çöz deyince numune testteki kopma uzamasına kadar çekilir ve sınır (ε_f) oradan okunur. Testin kopmaya kadar gitmesi gerekir.')}{#if isTensile(app.templateKey)}{' '}{t('Önce ters çözümle boyun sonrası eğriyi bulup uygularsan daha doğru olur.')}{/if}</p>
   {:else if mode === 'manual'}
-    <Field label={t('Kopma şekil değiştirmesi ε_f [-]')} wide>
+    <Field label={t('Kopma gerinimi ε_f (eşdeğer plastik) [-]')} wide>
       <NumberBox value={app.frac.eps} onchange={(v) => (app.frac = { ...app.frac, eps: v })} />
     </Field>
     <p class="small">{t('Çöz deyince numune bu sınıra ulaşana kadar çekilir. Sınır her yerde aynı tek sayıdır; testten çok farklı bir çentikte tahmin kabadır.')}</p>
   {/if}
 
   {#if app.templateKey === 'notched' && mode !== 'off'}
-    <p class="small">{t('Yer, şekil değiştirmenin en büyük olduğu noktadır. Gerçek çatlak çentikli numunede çoğu zaman içeride başlar; uzamaya güven, yere temkinli bak.')}</p>
+    <p class="small">{t('Yer, eşdeğer plastik gerinimin en büyük olduğu noktadır. Gerçek çatlak çentikli numunede çoğu zaman içeride başlar; yere temkinli bak.')}</p>
   {/if}
 
   {#if done && ok.length}

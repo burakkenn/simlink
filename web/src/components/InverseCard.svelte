@@ -64,7 +64,7 @@
 
 <section class="card pad">
   <h2>{t('Boyun sonrası eğriyi testten bul (ters çözüm)')}</h2>
-  <p class="hint">{t('Boyun verdikten sonraki kısım testten doğrudan hesaplanamaz. SimLink bu kısmı değiştirip numuneyi ANSYS\'te tekrar tekrar çeker; kuvvet–uzama eğrisi teste oturunca durur.')} {inverseTimeText(app.templateKey)}</p>
+  <p class="hint">{t('Boyun verdikten sonraki kısım testten doğrudan hesaplanamaz. SimLink bu kısmı değiştirip numuneyi ANSYS\'te tekrar tekrar çeker ve kuvvet–uzama eğrisi teste en yakın olan denemeyi seçer.')} {inverseTimeText(app.templateKey)}</p>
 
   {#if app.calibBusy && c}
     <div class="run">
@@ -125,7 +125,7 @@
         {/if}
         {/if}
         <a class="dl" href={CALIB_CSV_URL} download="ters_cozum_egri.csv"><Icon name="download" size={16} /> {t('Eğriyi indir (CSV)')}</a>
-        <span class="small">{t('"Kullan" deyince Çekme ve Çentikli sekmelerinde malzeme bu eğri olur. MaterialFit dosyası değişmez.')}</span>
+        <span class="small">{t('"Bu eğriyi kullan" deyince Çekme numunesi ve Çentikli çekme sekmelerinde malzeme bu eğri olur. MaterialFit dosyası değişmez.')}</span>
       </div>
     {/if}
   {/if}

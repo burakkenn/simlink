@@ -25,7 +25,7 @@ def test_report_plate_sections(fake_client):
     rep = rp.build(folder)
     assert rep.title == "SimLink raporu — Delikli plaka (çekme)"
     assert folder.name in rep.subtitle
-    assert _headings(rep) == ["1. Numune ve girdiler", "2. Ağ yakınsaması", "3. Sonuçlar", "4. Resimler"]
+    assert _headings(rep) == ["1. Numune ve girdiler", "2. Ağ yakınsaması", "3. Sonuçlar", "4. Görüntüler"]
     tables = [b for b in rep.blocks if isinstance(b, rp.Table)]
     results = tables[-1]
     assert len(results.rows) == 3 and "kt_net" in results.header
@@ -44,7 +44,7 @@ def test_report_tensile_with_test_and_inverse(fake_client):
     assert h[:5] == ["1. Numune ve girdiler", "2. Malzeme", "3. Ağ yakınsaması", "4. Sonuçlar", "5. Testle karşılaştırma"]
     assert h[-1].endswith("Ters çözüm")
     paras = [b.text for b in rep.blocks if isinstance(b, rp.Para)]
-    assert any(t.startswith("Test eğrisinden en büyük fark (UTS'ye kadar):") for t in paras)
+    assert any(t.startswith("Test eğrisinden en büyük fark (akmadan UTS'ye kadar):") for t in paras)
     assert any(t.startswith("Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı.") for t in paras)
     mat = [b for b in rep.blocks if isinstance(b, rp.Table)][1]
     assert mat.rows[0][0] == "Kaynak" and "ornek_celik" in mat.rows[0][1]
@@ -64,7 +64,7 @@ def test_report_flat(fake_client):
 def test_report_notched_two_tests_and_pictures(fake_client):
     rep = rp.build(Path(_notched_run(fake_client)["folder"]))
     h = _headings(rep)
-    assert "5. Testle karşılaştırma" in h and "6. Resimler" in h
+    assert "5. Testle karşılaştırma" in h and "6. Görüntüler" in h
     caps = [b.caption for b in rep.blocks if isinstance(b, rp.Image)]
     assert "Durum 1 · von Mises gerilmesi" in caps
     assert any(b.text.startswith("ANSYS tepe kuvveti") for b in rep.blocks if isinstance(b, rp.Para))
@@ -231,7 +231,7 @@ def test_report_mesh_table_has_local_columns(fake_client):
         wait_done(fake_client)
     rep = rp.build(folder)
     tables = [b for b in rep.blocks if isinstance(b, rp.Table)]
-    steps = next(t for t in tables if "en büyük plastik gerinim" in t.header)
+    steps = next(t for t in tables if "en büyük eşdeğer plastik gerinim" in t.header)
     assert steps.header[:4] == ["Ağ", "Eleman", "F_max", "Değişim %"] and len(steps.rows) == 5
     paras = [b.text for b in rep.blocks if isinstance(b, rp.Para)]
     assert any(t.startswith("Sonsuz ince ağda tahmini değer (Richardson):") for t in paras)
@@ -242,7 +242,7 @@ def test_report_old_folder_without_locals(fake_client):
     mh = pd.read_csv(folder / "ag_gecmisi.csv", encoding="utf-8-sig")
     mh[["durum", "ag", "eleman_sayisi", "deger"]].to_csv(folder / "ag_gecmisi.csv", index=False, encoding="utf-8-sig")
     rep = rp.build(folder)
-    assert not any("en büyük plastik gerinim" in t.header for t in rep.blocks if isinstance(t, rp.Table))
+    assert not any("en büyük eşdeğer plastik gerinim" in t.header for t in rep.blocks if isinstance(t, rp.Table))
 
 
 def test_report_marks_a_failed_mesh(fake_client):
@@ -250,7 +250,7 @@ def test_report_marks_a_failed_mesh(fake_client):
     mh = pd.read_csv(folder / "ag_gecmisi.csv", encoding="utf-8-sig")
     extra = {c: None for c in mh.columns} | {"durum": 1, "ag": int(mh["ag"].max()) + 1}
     pd.concat([mh, pd.DataFrame([extra])]).to_csv(folder / "ag_gecmisi.csv", index=False, encoding="utf-8-sig")
-    steps = next(t for t in rp.build(folder).blocks if isinstance(t, rp.Table) and "en büyük plastik gerinim" in t.header)
+    steps = next(t for t in rp.build(folder).blocks if isinstance(t, rp.Table) and "en büyük eşdeğer plastik gerinim" in t.header)
     assert steps.rows[-1][0].endswith("çözülemedi")
 
 

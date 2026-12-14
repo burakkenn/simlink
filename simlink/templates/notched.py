@@ -18,13 +18,14 @@ uzatılıyor. Çıktı kuvvet–uzama eğrisi; bunu yüklediğin çentikli test 
 
 **Model nasıl kuruluyor?**
 - Çekme numunesiyle aynı: **eksenel simetri** (PLANE183), boyda yarısı, MaterialFit'in sertleşme
-  tablosu (MISO), **büyük şekil değiştirme** (NLGEOM), deplasman kontrolü.
+  tablosu (MISO), **büyük şekil değiştirme** (NLGEOM), yer değiştirme kontrolü.
 - Çentik: dibi d çaplı, r yarıçaplı bir yay. r çentik derinliğinden küçükse çentik **U şeklinde**
   (yuvarlak dip + düz yanaklar).
 - Orta kusur yok: boyun verme zaten çentikte başlıyor.
 - Uzama, laboratuvardaki ekstensometre gibi çentiğin iki yanını kapsayan **ölçüm boyu** üzerinden.
-- "Hasar ve kopma" kapalıyken kopma modellenmiyor. Çekme, ölçüm boyundaki uzama "Çekme miktarı"na ulaşınca bitiyor; bu değer
-  test eğrilerinden, numune kopmaya başlamadan önceki son uzama olarak alınıyor.
+- "Çatlak başlangıcı" kapalıyken çekme, ölçüm boyundaki uzama "Çekme miktarı"na ulaşınca bitiyor. Bu değer
+  test eğrilerinden alınıyor: kuvvetin hâlâ tepe değerinin en az %90'ı olduğu en büyük uzama. Çatlağın
+  ilerlemesi ve kopma modellenmiyor.
 
 **Kontroller:** Referans, yüklediğin test eğrilerinin tepe kuvvetlerinin ortalaması; ANSYS'in
 tepe kuvveti bundan %5'ten fazla saparsa uyarı çıkar. Çentikte basit bir el hesabı yok: çubuğu
