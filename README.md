@@ -27,11 +27,12 @@ Turkish; the blue labels were added for this picture and some panels are hidden 
 - **Says what it cannot do:** see [Limitations](#limitations).
 - **More than 350 automated tests** cover the calculations and the interface.
 
-**Skills behind it:** finite element analysis (ANSYS Mechanical APDL, PyMAPDL) · plasticity and material modelling ·
-mesh convergence and validation against tests · Python (NumPy, SciPy, pandas, FastAPI) · Svelte / TypeScript · automated
-testing
+**Engineering topics:** finite element analysis (ANSYS Mechanical APDL) · plasticity and material modelling · mesh
+convergence · validation against tests
 
-**About:** a personal project by [burakkenn](https://github.com/burakkenn), Metallurgical and Materials Engineering
+**Built with:** Python (PyMAPDL, NumPy, SciPy, pandas, FastAPI) · Svelte / TypeScript · automated tests
+
+**About:** a personal project by [Burak Can](https://github.com/burakkenn), Metallurgical and Materials Engineering
 student at Istanbul Technical University (İTÜ). Its companion project,
 [MaterialFit](https://github.com/burakkenn/materialfit), turns raw tensile-test data into the material input SimLink uses.
 
