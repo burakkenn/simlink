@@ -1,3 +1,5 @@
+<img src="assets/icon.png" width="96" alt="SimLink icon">
+
 # SimLink
 
 **A desktop app that runs engineering strength simulations in ANSYS automatically and checks the results against real
