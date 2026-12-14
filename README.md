@@ -33,8 +33,9 @@ convergence · validation against tests
 **Built with:** Python (PyMAPDL, NumPy, SciPy, pandas, FastAPI) · Svelte / TypeScript · automated tests
 
 **About:** a personal project by [Burak Can](https://github.com/burakkenn), Metallurgical and Materials Engineering
-student at Istanbul Technical University (İTÜ). Its companion project,
-[MaterialFit](https://github.com/burakkenn/materialfit), turns raw tensile-test data into the material input SimLink uses.
+student at Istanbul Technical University (İTÜ). I defined the engineering requirements and checked the results; the code
+was written with AI assistance (Claude). The companion project, [MaterialFit](https://github.com/burakkenn/materialfit),
+turns raw tensile-test data into the material input SimLink uses.
 
 ---
 
