@@ -13,10 +13,10 @@ SimLink does those steps every time. Enter the dimensions and the material; it b
 compares the result with a known formula or a real test where one is available, and warns when the result should not be
 trusted.
 
-![SimLink with a notched steel specimen; the five steps are labelled in English](docs/img/app.png)
+![SimLink with a notched steel specimen: simulated and measured force–extension curves and the von Mises stress](docs/img/app.png)
 
-*A notched steel specimen solved in ANSYS and compared with two published laboratory tests. This picture was taken before
-the English interface was added; the blue labels are translations and some panels are hidden.*
+*A notched steel specimen solved in ANSYS and compared with two published laboratory tests. Solid
+line: ANSYS; dashed lines: the tests. Some panels are hidden in this picture.*
 
 ### At a glance
 
