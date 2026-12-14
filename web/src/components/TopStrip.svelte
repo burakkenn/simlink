@@ -47,5 +47,6 @@
   .busy { color: var(--ink); }
   .busy .dot { background: var(--accent); animation: pulse 1s ease-in-out infinite; }
   .bad .dot { background: var(--bad); }
+  @media (max-width: 1099px) { .strip { gap: 10px 8px; } .seg button { padding: 5px 10px; } } /* the longer English names fit on one line */
   @keyframes pulse { 50% { opacity: 0.3; } }
 </style>

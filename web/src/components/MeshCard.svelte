@@ -145,6 +145,7 @@
   .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   h2 { margin: 0; font-size: 15px; }
   .hint { margin: 0; font-size: 12px; color: var(--muted); }
+  td:first-child { white-space: nowrap; }
   .plot { min-height: 300px; }
   table { border-collapse: collapse; font-size: 13px; width: 100%; }
   th { font-size: 11px; font-weight: 600; color: var(--muted); text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); }

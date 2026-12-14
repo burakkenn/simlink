@@ -442,6 +442,22 @@ class EdgeMissing(RuntimeError):
 EDGE_MISSING = "PDF için Microsoft Edge bulunamadı; Word olarak kaydet."
 
 
+def _narrow_margins(table) -> None:
+    """Cell side margins 0.05 cm in place of Word's 0.19: with 16 columns Word split the numbers (240|38)."""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
+    mar = OxmlElement("w:tblCellMar")
+    for side in ("left", "right"):
+        e = OxmlElement(f"w:{side}")
+        e.set(qn("w:w"), "28")  # twips
+        e.set(qn("w:type"), "dxa")
+        mar.append(e)
+    pr = table._tbl.tblPr
+    look = pr.find(qn("w:tblLook"))  # the schema wants tblCellMar before tblLook
+    pr.append(mar) if look is None else look.addprevious(mar)
+
+
 def to_docx(rep: Report) -> bytes:
     import docx
     from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -468,16 +484,17 @@ def to_docx(rep: Report) -> bytes:
             t = d.add_table(rows=1, cols=len(b.header))
             t.style = "Light Grid Accent 1"
             for c, h in zip(t.rows[0].cells, b.header):
-                c.text = h
+                c.text = h.replace("_", "_\u200b") if len(b.header) > 12 else h  # may wrap after "_"
             for row in b.rows:
                 for c, v in zip(t.add_row().cells, row):
                     c.text = v
             if len(b.header) > 6:
+                _narrow_margins(t)
                 for row in t.rows:
                     for c in row.cells:
                         for p in c.paragraphs:
                             for r in p.runs:
-                                r.font.size = Pt(7.5)
+                                r.font.size = Pt(7.5 if len(b.header) <= 12 else 7)
             d.add_paragraph()
         elif isinstance(b, Image):
             d.add_picture(io.BytesIO(b.png), width=Cm(b.width_cm))
@@ -499,7 +516,7 @@ h2 { font-size: 12.5pt; color: #0b7d6b; border-bottom: 1px solid #ddd; padding-b
      break-after: avoid; }
 table { border-collapse: collapse; width: 100%; margin: 4pt 0 8pt; font-size: 9pt; break-inside: auto; }
 th { text-align: left; background: #eef4f3; font-weight: 600; } th, td { border-bottom: 1px solid #e3e3e3; padding: 2pt 5pt; }
-table.wide { font-size: 7.5pt; } .muted { color: #5f6b7a; }
+table.wide { font-size: 7.5pt; } table.wide th, table.wide td { padding: 2pt 3pt; } .muted { color: #5f6b7a; }
 figure { margin: 6pt 0 10pt; text-align: center; break-inside: avoid; display: inline-block; vertical-align: top; }
 figcaption { font-size: 8.5pt; color: #5f6b7a; }
 """
@@ -517,7 +534,7 @@ def to_html(rep: Report) -> str:
         elif isinstance(b, Para):
             parts.append(f"<p{' class=muted' if b.muted else ''}>{escape(b.text)}</p>")
         elif isinstance(b, Table):
-            head = "".join(f"<th>{escape(h)}</th>" for h in b.header)
+            head = "".join(f"<th>{escape(h).replace('_', '_<wbr>')}</th>" for h in b.header)  # crack_diff_pct may wrap
             body = "".join("<tr>" + "".join(f"<td>{escape(v)}</td>" for v in r) + "</tr>" for r in b.rows)
             cls = " class='wide'" if len(b.header) > 6 else ""
             parts.append(f"<table{cls}><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>")

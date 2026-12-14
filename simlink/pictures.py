@@ -18,6 +18,7 @@ LABELS = {
     "deform": "Toplam yer değiştirme (mm)",
 }
 SIZE = (1400, 800)
+GAP = "\n "  # an empty line under the colour bar's title: it must not touch the top number
 BANDS = 9  # ANSYS shows 9 colour bands
 PLATE_WARP = 0.05  # plate: largest move drawn as 5 % of the body size (real moves are invisible)
 FONT = Path(r"C:\Windows\Fonts\segoeui.ttf")  # VTK's own fonts have no ş, ğ, ı
@@ -77,7 +78,7 @@ def render(grid: pv.UnstructuredGrid, values: np.ndarray, path: Path, label: str
     pl.add_mesh(body, scalars="v", cmap="jet", n_colors=BANDS, smooth_shading=revolve,
                 ambient=0.55 if shaded else 0.0, diffuse=0.5 if shaded else 1.0, specular=0.0,
                 show_scalar_bar=True,
-                scalar_bar_args={"title": label, "color": "black", "fmt": "%.3g", "n_labels": BANDS + 1,
+                scalar_bar_args={"title": label + GAP, "color": "black", "fmt": "%.3g", "n_labels": BANDS + 1,
                                  "vertical": True, "position_x": 0.86, "position_y": 0.1,
                                  "height": 0.8, "width": 0.06, "title_font_size": 18,
                                  "label_font_size": 15})
@@ -87,7 +88,7 @@ def render(grid: pv.UnstructuredGrid, values: np.ndarray, path: Path, label: str
         pl.camera.elevation = TILT
     pl.screenshot(str(path))
     for bar in pl.scalar_bars.values():
-        bar.SetTitle(i18n.tr("en", label))
+        bar.SetTitle(i18n.tr("en", label) + GAP)
     pl.render()
     pl.screenshot(str(english_path(path)))
     pl.close()
