@@ -1,3 +1,5 @@
+**English** | [Türkçe](README.tr.md)
+
 <img src="assets/icon.png" width="96" alt="SimLink icon">
 
 # SimLink
@@ -364,6 +366,12 @@ npm --prefix web run dev
 
 After a change in `web/`, run `npm --prefix web run build` and commit `web/dist/`. Design notes in `docs/` are in
 Turkish.
+
+### Documentation
+
+This page exists in English (`README.md`, the default) and Turkish (`README.tr.md`). Change both in the same commit.
+`tests/test_readme.py` fails when their sections, tables, numbers, commands or pictures no longer match, or when a link
+or picture is missing. Pictures with text come in pairs: `name.png` (English) and `name.tr.png` (Turkish).
 
 ### Languages
 
