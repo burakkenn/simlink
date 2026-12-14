@@ -9,6 +9,7 @@ import math
 
 from simlink.materials import COLS, Material
 from simlink.sweep import ParamSpec
+from simlink.templates.base import at_least
 from simlink.templates.tensile import TensileTemplate
 
 TENSILE_KEYS = ("tensile", "flat")  # templates that pull a smooth specimen: test comparison, ters çözüm
@@ -30,7 +31,7 @@ def mesh_plan(p: dict, level: int) -> tuple[float, int]:
 
 EXPLANATION = """
 **Ne çözülüyor?** Yassı (levha) bir çekme numunesi, laboratuvardaki çekme testi gibi yavaş yavaş
-uzatılıyor. Çıktı kuvvet–uzama eğrisi; bunu MaterialFit'e verdiğin gerçek test eğrisiyle karşılaştırıyoruz.
+uzatılıyor. Çıktı kuvvet–uzama eğrisi; malzemeyi bir çekme testi dosyasından yüklediysen bu eğri testle karşılaştırılır.
 
 **Model nasıl kuruluyor?**
 - Yassı numune bir eksen etrafında dönen şekil değil: çekince genişliği ve kalınlığı farklı incelir, boyun
@@ -38,13 +39,15 @@ uzatılıyor. Çıktı kuvvet–uzama eğrisi; bunu MaterialFit'e verdiğin ger�
   olduğu için **sekizde biri** çiziliyor; üç simetri düzlemi gerisini tamamlıyor.
 - Elemanlar katı tuğla elemanlar (**SOLID185**, artırılmış gerinimli; 20 düğümlü SOLID186 ile hemen hemen
   aynı tepe kuvvetini daha hızlı verir); kalınlığın yarısında en az 3 katman var, boyun kalınlıkta da görünebilsin diye.
-- Ortada genişliği %0.1 daha dar bir "kusur" var; boyun verme gerçek numunede olduğu gibi ortada başlasın diye.
+- Ortada genişliği biraz daha dar bir "kusur" var (varsayılan %0.1, "Orta kusur" kutusundan değişir); boyun verme
+  gerçek numunede olduğu gibi ortada başlasın diye.
 - Malzeme: MaterialFit'in çok-doğrulu sertleşme tablosu (MISO), **büyük şekil değiştirme** açık (NLGEOM).
-- Yükleme **yer değiştirme kontrollü**: tutucu ucu adım adım çekiliyor; kuvvet tepe değerinden %2 düşünce eğri biter.
+- Yükleme **yer değiştirme kontrollü**: tutucu ucu adım adım çekiliyor; eğri, kuvvetin tepe değerinin
+  %98'inin altına indiği ilk noktada bitiyor. "Çatlak başlangıcı" açıkken ve ters çözümde daha uzağa çekilir.
 - Uzama, laboratuvardaki ekstensometre gibi L0 ölçü boyu üzerinden ölçülüyor.
 
 **Kontroller:** Elastik bölgede kuvvet, el hesabı F = E·W·t·ΔL/L0 ile karşılaştırılır;
-eğri akmadan UTS'ye kadar test eğrisiyle karşılaştırılır.
+test eğrisi varsa iki eğri akma ile UTS arasında karşılaştırılır.
 """.strip()
 
 
@@ -62,6 +65,7 @@ class FlatTensileTemplate(TensileTemplate):
         ParamSpec("Wg", "Tutucu genişliği Wg", "mm", 20, 5, 80),
         ParamSpec("defect", "Orta kusur (genişlik azalması)", "-", 0.001, 0.0, 0.01),
     ]
+    reference_label = "elastik el hesabı E·W·t·ΔL/L₀"
     FORCE_SCALE = 4.0  # a quarter of the cross-section is modelled
     PICTURE_LAYOUT = {"mirror": ("x", "y", "z"), "solid": True}
 
@@ -72,7 +76,7 @@ class FlatTensileTemplate(TensileTemplate):
             return f"Geçersiz: ince bölge (Lc={p['Lc']:g}) ölçü boyundan (L0={p['L0']:g}) kısa olamaz."
         if p["Lc"] - p["L0"] < p["W"] / 6:
             return (f"Geçersiz: ince bölge (Lc={p['Lc']:g}) ölçü boyundan (L0={p['L0']:g}) en az "
-                    f"{p['W'] / 6:.1f} mm uzun olmalı; yoksa ölçü noktası geçiş bölgesine çok yakın kalır.")
+                    f"{at_least(p['W'] / 6)} mm uzun olmalı; yoksa ölçü noktası geçiş bölgesine çok yakın kalır.")
         if p["Wg"] <= p["W"]:
             return "Geçersiz: tutucu genişliği Wg, ölçü genişliği W'den büyük olmalı."
         if (p["Wg"] - p["W"]) / 2 > p["R"] + 1e-9:

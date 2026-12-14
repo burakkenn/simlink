@@ -13,11 +13,12 @@ import pandas as pd
 
 from simlink import cleanup, meshstats
 from simlink.session import start_mapdl
-from simlink.templates.base import ConvergenceError
+from simlink.templates.base import ConvergenceError, TargetNotReached
 
 MESH_LIMIT_PCT = 2.0
 MAX_LEVEL = 3  # four meshes; each halves the element size
 MAX_REFINE_LEVEL = 5  # "Ağı bir adım daha sıklaştır" goes up to six meshes
+SHORT = "hedefe ulaşılamadı"  # the solver converged, the specimen was not pulled far enough
 LOCAL_FLAG = "yerel değer oturmadı"
 REFINE_STOPPED_MSG = "Ağ sıklaştırma yarıda kesildi; bu durum önceki ağda kaldı."
 REFINE_DIED_MSG = "Ağ sıklaştırma yarıda kesildi: ANSYS kapandı; bu durum önceki ağda kaldı."
@@ -28,7 +29,7 @@ STOPPED_MSG = "Çalışma yarıda kesildi; bu durum çözülmedi."
 @dataclass
 class CaseResult:
     params: dict
-    status: str  # "tamam" | "geçersiz" | "hata" | "yakınsamadı"
+    status: str  # "tamam" | "geçersiz" | "hata" | "yakınsamadı" | "hedefe ulaşılamadı"
     outputs: dict = field(default_factory=dict)
     reference: float | None = None
     ref_error_pct: float | None = None
@@ -142,7 +143,8 @@ def _solve_case(template, mapdl, p: dict, compared: bool = True) -> CaseResult:
             if not solved:
                 outputs = dict(exc.outputs)
                 outputs.pop("n_elem", None)
-                res = CaseResult(p, "yakınsamadı", outputs=outputs, message=str(exc), compared=compared)
+                status = SHORT if isinstance(exc, TargetNotReached) else "yakınsamadı"
+                res = CaseResult(p, status, outputs=outputs, message=str(exc), compared=compared)
                 _scope_outputs(template, res)
                 return res
             flag = "ağ yakınsamadı"

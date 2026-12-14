@@ -84,20 +84,33 @@ describe('mesh texts', () => {
   });
   it('meshSummary', async () => {
     const { meshSummary } = await import('./view');
-    expect(meshSummary([row(2)])).toBe('Ağ: 3. adımda yakınsadı');
-    expect(meshSummary([row(3, ['ağ yetersiz'])])).toBe('Ağ: 4. adımda da yakınsamadı');
-    expect(meshSummary([row(1, ['ağ yakınsamadı'])])).toBe('Ağ: 3. adım çözülemedi, 2. ağ kullanıldı');
-    expect(meshSummary([row(1), row(2)])).toBe('Ağ: hepsi yakınsadı (en çok 3. adım)');
-    expect(meshSummary([row(1), row(3, ['ağ yetersiz']), row(3, ['ağ yetersiz'])])).toBe('Ağ: 2 durumda yetersiz');
-    expect(meshSummary([row(null)])).toBe('');
-    expect(meshSummary([row(1, [], null)])).toBe('Ağ: 2 ağ çözüldü, sonuç sıfır olduğu için fark ölçülemedi');
-    expect(meshSummary([row(1, ['ağ yakınsamadı', 'ağ yetersiz'], 4.08)]))
+    expect(meshSummary([row(2)], 'F_max')).toBe('Ağ: F_max 3. adımda yakınsadı');
+    expect(meshSummary([row(2, ['yerel değer oturmadı'])], 'F_max')).toBe('Ağ: F_max 3. adımda yakınsadı, yerel değerler henüz yakınsamadı');
+    expect(meshSummary([row(1, ['ağ yakınsamadı']), row(3, ['ağ yetersiz'])], 'F_max')).toBe('Ağ: 1 durumda yetersiz · Ağ: 1 durumda sık ağ çözülemedi');
+    expect(meshSummary([row(3, ['ağ yetersiz'])], 'F_max')).toBe('Ağ: F_max 4. adımda da yakınsamadı');
+    expect(meshSummary([row(1, ['ağ yakınsamadı'])], 'F_max')).toBe('Ağ: 3. adım çözülemedi, 2. ağ kullanıldı');
+    expect(meshSummary([row(1), row(2)], 'F_max')).toBe('Ağ: F_max bütün durumlarda yakınsadı (en çok 3. adım)');
+    expect(meshSummary([row(1), row(3, ['ağ yetersiz']), row(3, ['ağ yetersiz'])], 'F_max')).toBe('Ağ: 2 durumda yetersiz');
+    expect(meshSummary([row(null)], 'F_max')).toBe('');
+    expect(meshSummary([row(1, [], null)], 'F_max')).toBe('Ağ: 2 ağ çözüldü, sonuç sıfır olduğu için fark ölçülemedi');
+    expect(meshSummary([row(1, ['ağ yakınsamadı', 'ağ yetersiz'], 4.08)], 'F_max'))
       .toBe('Ağ: 3. adım çözülemedi, 2. ağ kullanıldı — son fark %4.1, sınırın (%2) üstünde');
-    expect(meshSummary([row(1), row(2, [], null)])).toBe('Ağ: 1 durumda fark ölçülemedi');
+    expect(meshSummary([row(1), row(2, [], null)], 'F_max')).toBe('Ağ: 1 durumda fark ölçülemedi');
     const failed = { ...row(null), status: 'yakınsamadı' };
-    expect(meshSummary([row(1), row(2), failed])).toBe('Ağ: çözülenlerin hepsi yakınsadı (en çok 3. adım)');
-    expect(meshSummary([row(2), failed])).toBe('Ağ: çözülenlerin hepsi yakınsadı (en çok 3. adım)');
-    expect(meshSummary([row(2), { ...row(null), status: 'geçersiz' }])).toBe('Ağ: 3. adımda yakınsadı');
+    expect(meshSummary([row(1), row(2), failed], 'F_max')).toBe('Ağ: F_max çözülenlerin hepsinde yakınsadı (en çok 3. adım)');
+    expect(meshSummary([row(2), failed], 'F_max')).toBe('Ağ: F_max çözülenlerin hepsinde yakınsadı (en çok 3. adım)');
+    expect(meshSummary([row(2), { ...row(null), status: 'geçersiz' }], 'F_max')).toBe('Ağ: F_max çözülenlerin hepsinde yakınsadı (en çok 3. adım)');
+  });
+});
+
+describe('unmeasured', () => {
+  it('a value missing or zero on the last two meshes is not "converged"', async () => {
+    const { unmeasured } = await import('./view');
+    const r = (a: number | null, b: number | null) => ({ mesh: [{ level: 0, n_elem: 1, value: 1, local: { epeq_max: a } },
+      { level: 1, n_elem: 4, value: 1, local: { epeq_max: b } }] }) as any;
+    expect(unmeasured(r(0.1, 0.1), ['epeq_max'])).toEqual([]);
+    expect(unmeasured(r(0.1, null), ['epeq_max'])).toEqual(['epeq_max']);
+    expect(unmeasured(r(0, 0), ['epeq_max'])).toEqual(['epeq_max']);
   });
 });
 
@@ -136,7 +149,8 @@ describe('ters çözüm texts', () => {
     expect(fitSummary(cs({ old_pct: 2.21, best: { w: 0.01, pct: 5.43, settled: false, edge: true, worse: true } })))
       .toBe('! Bulunan eğri eski tahminden iyi değil (fark %5.4, eskisi %2.2); eski tahmin kalıyor.');
     expect(fitSummary(cs({ old_pct: 2.2085, best: { w: 0.4, pct: 2.2133, settled: false, edge: false, worse: true } })))
-      .toBe('Eski tahmin zaten en iyisi (testle fark %2.2); değiştirmeye gerek yok.');
+      .toBe('Bulunan eğri eski tahminden daha iyi değil (ikisinin de testle farkı yaklaşık %2.2); eski tahmin kalıyor.');
+    expect(fitSummary(cs({ best: { w: 0.4, pct: 2.04, settled: false, edge: false } }))).toContain('%2.04 (sınır %2)');
   });
   it('splitKnown finds where the new tail starts', async () => {
     const { splitKnown } = await import('./view');
@@ -196,13 +210,13 @@ describe('mesh refine texts', () => {
 
   it('refineNote names the values still moving, like the preview', async () => {
     const { refineNote } = await import('./view');
-    expect(refineNote(row(), 'boyundaki')).toBe(
-      '⚠ Kuvvet 2. ağda yakınsadı, ama boyundaki en yüksek von Mises gerilmesi (%3.1) ve en büyük eşdeğer plastik gerinim (%16.9) hâlâ değişiyor (sınır %2). Bu sayılara henüz güvenme.');
-    expect(refineNote(row({ unsettled: ['F_max', 'epeq_max'] }), 'çentik dibindeki')).toBe(
-      '⚠ 2. ağda kuvvet (%0.2) ve çentik dibindeki en büyük eşdeğer plastik gerinim (%16.9) hâlâ değişiyor (sınır %2). Bu sayılara henüz güvenme.');
-    expect(refineNote(row({ unsettled: ['epeq_max'] }), 'boyundaki')).toBe(
-      '⚠ Kuvvet 2. ağda yakınsadı, ama boyundaki en büyük eşdeğer plastik gerinim (%16.9) hâlâ değişiyor (sınır %2). Bu sayıya henüz güvenme.');
-    expect(refineNote(row({ unsettled: [] }), 'boyundaki')).toBe('');
+    expect(refineNote(row())).toBe(
+      '⚠ Kuvvet 2. ağda yakınsadı, ama modeldeki en yüksek von Mises gerilmesi (%3.1) ve en büyük eşdeğer plastik gerinim (%16.9) hâlâ değişiyor (sınır %2). Bu sayılara henüz güvenme.');
+    expect(refineNote(row({ unsettled: ['F_max', 'epeq_max'] }))).toBe(
+      '⚠ 2. ağda kuvvet (%0.2) ve modeldeki en büyük eşdeğer plastik gerinim (%16.9) hâlâ değişiyor (sınır %2). Bu sayılara henüz güvenme.');
+    expect(refineNote(row({ unsettled: ['epeq_max'] }))).toBe(
+      '⚠ Kuvvet 2. ağda yakınsadı, ama modeldeki en büyük eşdeğer plastik gerinim (%16.9) hâlâ değişiyor (sınır %2). Bu sayıya henüz güvenme.');
+    expect(refineNote(row({ unsettled: [] }))).toBe('');
   });
 });
 
@@ -242,7 +256,7 @@ describe('tensile sweep', () => {
   it('testRow: the case compared to the tests, with its label in a sweep', async () => {
     const { testRow } = await import('./view');
     const rows = [r({ d: 5.5 }), r({ d: 6.35 }, { peak_diff_pct: 0.3 }), r({ d: 7 })];
-    expect(testRow(rows, 'peak_diff_pct')).toEqual({ row: rows[1], prefix: 'Durum 2 (testle aynı ölçü): ' });
+    expect(testRow(rows, 'peak_diff_pct')).toEqual({ row: rows[1], prefix: 'Durum 2 (tarama öncesi ölçüler): ' });
     expect(testRow([rows[1]], 'peak_diff_pct')).toEqual({ row: rows[1], prefix: '' });
     expect(testRow([rows[0], rows[2]], 'peak_diff_pct')).toBeNull();
   });

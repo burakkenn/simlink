@@ -13,6 +13,10 @@ MISSING = "varsayılan — testte yok"
 FLAT = "varsayılan — test yassı"
 ROUND = "varsayılan — test yuvarlak"
 
+# the card's names of the fields, for messages
+LABELS = {"D": "çap D", "width": "genişlik", "thickness": "kalınlık", "L0": "ölçü boyu L₀", "Lc": "ince bölge Lc",
+          "R": "geçiş R"}
+
 # (template box, Specimen field, shape the box belongs to or None if both); `defect` is a model setting
 TENSILE_SPECIMEN = (("D", "D", "round"), ("L0", "L0", None), ("Lc", "Lc", None), ("R", "R", None),
                     ("Dg", "Dg", "round"))
@@ -40,7 +44,8 @@ class Specimen:
         for f in fields(self):
             v = getattr(self, f.name)
             if f.name != "shape" and v is not None and v <= 0:
-                return f"Numune bilgisi: {f.name} sıfırdan büyük olmalı."
+                grip = "tutucu çapı Dg" if self.shape == "round" else "tutucu genişliği"
+                return f"Numune bilgisi: {LABELS.get(f.name, grip)} sıfırdan büyük olmalı."
         return None
 
 

@@ -8,6 +8,7 @@
 
   const tpl = $derived(app.template);
   const picked = $derived(Object.keys(app.sweep));
+  const valid = $derived(app.count ? app.count.n - app.count.n_invalid : 0);
   const err = $derived(app.error?.field === 'sweep' ? tr(app.error.message) : null);
 </script>
 
@@ -35,9 +36,9 @@
       <p class="msg bad" role="alert">{err}</p>
     {:else if app.count}
       {#if app.templateKey === 'plate'}
-        <p class="msg">{@html rich(t('Toplam **`{n}`** durum çözülecek (her biri ağ kontrolü için en az iki kez).', { n: app.count.n }))}</p>
+        <p class="msg">{@html rich(t('Toplam **`{n}`** durum çözülecek (her biri ağ kontrolü için en az iki kez).', { n: valid }))}</p>
       {:else}
-        <p class="msg">{@html rich(t('Toplam **`{n}`** durum çözülecek · **{süre}**', { n: app.count.n, süre: sweepTime(app.templateKey, app.count.n) }))}</p>
+        <p class="msg">{@html rich(t('Toplam **`{n}`** durum çözülecek · **{süre}**', { n: valid, süre: sweepTime(app.templateKey, valid) || '—' }))}</p>
       {/if}
       {#if app.count.n_invalid > 0}
         <p class="msg warn"><Icon name="warn" size={16} />{t('{n} durum geçersiz, çözülmeyecek: {neden}', { n: app.count.n_invalid, neden: tr(app.count.first_reason ?? '') })}</p>

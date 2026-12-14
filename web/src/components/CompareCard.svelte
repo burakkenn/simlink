@@ -20,7 +20,7 @@
 
 <section class="card pad">
   <h2>{t('Karşılaştırma testi')}</h2>
-  <p class="hint">{t('Çentikli numunenin kuvvet–uzama eğrisi. ANSYS sonucunun üstüne çizilir. Birden fazla dosya yükleyebilirsin.')}</p>
+  <p class="hint">{t('Çentikli numunenin kuvvet–uzama eğrisi. ANSYS sonucunun üstüne çizilir. Birden fazla dosya yükleyebilirsin. Sütun adında parantez içinde birim varsa (ör. [kN], [in]) N ve mm\'ye çevrilir; yoksa değerler N ve mm sayılır.')}</p>
 
   <div class="row">
     <button class="primary" onclick={() => picker.click()}><Icon name="upload" size={16} /> {t('Test eğrisi yükle')}</button>

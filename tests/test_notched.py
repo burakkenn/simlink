@@ -145,12 +145,18 @@ def test_u_notch_builds():
 
 
 def test_converged_but_short_of_pull_is_not_silent():
-    from simlink.templates.base import ConvergenceError
+    from simlink.templates.base import ConvergenceError, TargetNotReached
     out = {"F_max": 1.0, "curve": [(0, 0), (0.5, 1.0)]}
-    with pytest.raises(ConvergenceError, match="Çekme miktarı"):
+    with pytest.raises(TargetNotReached, match="Çekme miktarı"):
         TPL._finish(out, reached=False, failed=False)
     with pytest.raises(ConvergenceError):
         TPL._finish(out, reached=False, failed=True)
     assert TPL._finish(out, reached=True, failed=True) is out
     from simlink.templates.tensile import make_tensile
     assert make_tensile(_mat())._finish(out, reached=False, failed=False) is out  # tensile: unchanged
+
+
+def test_the_minimum_in_the_message_is_accepted():
+    p = {**BASE, "D": 12.7, "Le": 25.4, "Lc": 29.6}
+    assert "en az 4.3 mm" in TPL.validate(p)
+    assert TPL.validate({**p, "Lc": 25.4 + 4.3}) is None

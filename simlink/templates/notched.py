@@ -7,7 +7,7 @@ import numpy as np
 
 from simlink.materials import COLS
 from simlink.sweep import ParamSpec
-from simlink.templates.base import ConvergenceError
+from simlink.templates.base import TargetNotReached, at_least
 from simlink.templates.tensile import TensileTemplate
 
 KEEP = 0.9  # a test counts as "not yet breaking" while its force stays above 90 % of its peak
@@ -66,6 +66,7 @@ class NotchedTemplate(TensileTemplate):
     ]
     main_output = "F_max"
     reference_output = "F_max"  # the reference is the tests' mean peak force
+    reference_label = "testlerin ortalama tepe kuvveti"
     reference_from_tests = True  # so a swept size the tests are not of gets no reference
     test_outputs = ("peak_diff_pct", "test_peak_min", "test_peak_max", "crack_diff_pct")
     tolerance = 0.05
@@ -100,11 +101,11 @@ class NotchedTemplate(TensileTemplate):
             return f"Geçersiz: çentik dibi çapı (d={p['d']:g}) dış çaptan (D={p['D']:g}) küçük olmalı."
         w = self.half_width(p)
         if p["Le"] / 2 <= w:
-            return (f"Geçersiz: ölçüm boyu (Le={p['Le']:g}) çentiğin genişliğinden ({2 * w:.1f} mm) "
+            return (f"Geçersiz: ölçüm boyu (Le={p['Le']:g}) çentiğin genişliğinden ({at_least(2 * w)} mm) "
                     "uzun olmalı; ekstensometre çentiğin iki yanına takılır.")
         if p["Lc"] / 2 < p["Le"] / 2 + p["D"] / 6:
             return (f"Geçersiz: ince bölge (Lc={p['Lc']:g}) ölçüm boyundan (Le={p['Le']:g}) en az "
-                    f"{p['D'] / 3:.1f} mm uzun olmalı.")
+                    f"{at_least(p['D'] / 3)} mm uzun olmalı.")
         if p["Dg"] <= p["D"]:
             return "Geçersiz: tutucu çapı Dg, dış çap D'den büyük olmalı."
         if p["R"] <= 0:
@@ -194,8 +195,8 @@ class NotchedTemplate(TensileTemplate):
 
     def _finish(self, out, reached, failed):
         if not reached and not failed:  # converged, but the grip ran out before the gauge got to `pull`
-            raise ConvergenceError("Çekme miktarına ulaşılamadı (tutucu yeterince çekilmedi); eğrinin "
-                                   "çözülebilen kısmı kaydedildi. Çekme miktarını küçültmeyi dene.", out)
+            raise TargetNotReached("Çekme miktarına ulaşılamadı (tutucu yeterince çekilmedi); eğrinin "
+                                      "çözülebilen kısmı kaydedildi. Çekme miktarını küçültmeyi dene.", out)
         return super()._finish(out, reached, failed)
 
     # ------------------------------------------------------------ outputs

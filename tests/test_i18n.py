@@ -76,7 +76,7 @@ def is_translated(text: str) -> bool:
     text = text.strip()
     if text in i18n.entries():
         return True
-    text = text.removeprefix(SAMPLE)  # {pre}: "Durum 2 (testle aynı ölçü): "
+    text = text.removeprefix(SAMPLE)  # {pre}: "Durum 2 (tarama öncesi ölçüler): "
     variants = [text, f"{SAMPLE} {text}", f"MaterialFit: x.csv {text}", f"boyun {text}", f"10 {text} 15:06"]
     if text.startswith("Testten bulmak için kopmaya kadar giden"):  # its end depends on the template
         variants = [text.replace(SAMPLE, "Karşılaştırma testi kartından yükle.")]
@@ -145,8 +145,15 @@ def test_every_crack_place_has_english(make):
     (run_label("20261210-150646_notched"), "10 Dec 15:06"),
     ("Durum 2: Çözüm yakınsamadı; eğrinin çözülebilen kısmı kaydedildi.",
      "Case 2: The solution did not converge; the part of the curve that was solved has been saved."),
-    ("Durum 2 (testle aynı ölçü): Test eğrisinden en büyük fark (akmadan UTS'ye kadar): %1.2, UTS farkı: %0.4",
-     "Case 2 (same dimensions as the test): Maximum difference from the test curve (from yield to UTS): 1.2%, UTS difference: 0.4%"),
+    ("Durum 2 (tarama öncesi ölçüler): Test eğrisinden en büyük fark (akma ile UTS arasında, iki eğrinin ortak bölümünde): %1.2, UTS farkı: %0.4",
+     "Case 2 (dimensions before the sweep): Maximum difference from the test curve (between yield and UTS, where both curves have data): 1.2%, UTS difference: 0.4%"),
+    ("Test eğrisinden en büyük fark (akma ile UTS arasında, iki eğrinin ortak bölümünde): %1.2, UTS karşılaştırılmadı: çözüm tepe kuvvetine ulaşmadı",
+     "Maximum difference from the test curve (between yield and UTS, where both curves have data): 1.2%, UTS not compared: the solution did not reach the peak force"),
+    ("CSV: x.csv + ters çözüm (w=0.40) + ters çözüm (w=0.38)", "CSV: x.csv + inverse analysis (w=0.40) + inverse analysis (w=0.38)"),
+    ("t.csv: 'Sütun 2' sütunu yok. Bütün test dosyaları aynı sütun düzeninde olmalı.",
+     "t.csv: the column 'Column 2' is missing. All test files must have the same column layout."),
+    ("Numune bilgisi: genişlik sıfırdan büyük olmalı.", "Specimen details: width must be greater than zero."),
+    ("ANSYS d=5 — yarım eğri", "ANSYS d=5 — partial curve"),
     ("MaterialFit: çelik.csv + ters çözüm (w=0.42)", "MaterialFit: çelik.csv + inverse analysis (w=0.42)"),
     ("my own text", "my own text"),
 ])

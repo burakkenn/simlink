@@ -33,9 +33,9 @@
     {/each}
   </div>
   {#if mode === 'test'}
-    <p class="small">{t('Çöz deyince numune testteki kopma uzamasına kadar çekilir ve sınır (ε_f) oradan okunur. Testin kopmaya kadar gitmesi gerekir.')}{#if isTensile(app.templateKey)}{' '}{t('Önce ters çözümle boyun sonrası eğriyi bulup uygularsan daha doğru olur.')}{/if}</p>
+    <p class="small">{t('Çöz deyince numune testteki tahmini kopma uzamasına kadar çekilir ve sınır (ε_f) oradan okunur. Testin kopmaya kadar gitmesi gerekir.')}{#if isTensile(app.templateKey)}{' '}{t('Önce ters çözümle boyun sonrası eğriyi bulup uygularsan daha doğru olur.')}{/if}</p>
   {:else if mode === 'manual'}
-    <Field label={t('Kopma gerinimi ε_f (eşdeğer plastik) [-]')} wide>
+    <Field label={t('Kritik eşdeğer plastik gerinim ε_f [-]')} wide>
       <NumberBox value={app.frac.eps} onchange={(v) => (app.frac = { ...app.frac, eps: v })} />
     </Field>
     <p class="small">{t('Çöz deyince numune bu sınıra ulaşana kadar çekilir. Sınır her yerde aynı tek sayıdır; testten çok farklı bir çentikte tahmin kabadır.')}</p>
@@ -48,25 +48,30 @@
   {#if done && ok.length}
     <div class="res">
       {#if found}
-        <p>{@html rich(t('Testten bulunan sınır: **`ε_f = {e}`**', { e: fmt(found.outputs.eps_f) }))}
+        <p>{@html rich(t('Testten tahmin edilen sınır: **`ε_f = {e}`**', { e: fmt(found.outputs.eps_f) }))}
           {#if found.outputs.eps_f_min != null && found.outputs.eps_f_max != null}<span class="muted">{t('(testlere göre {a}–{b})', { a: fmt(found.outputs.eps_f_min), b: fmt(found.outputs.eps_f_max) })}</span>{/if}
           {#if found.outputs.crack_place}{@html rich(t('· yer: **{yer}**', { yer: tr(found.outputs.crack_place) }))}{/if}</p>
         <button class="use" onclick={use}>{t('Bu değeri kullan')}</button>
         <p class="small">{t('Sonra ölçüleri değiştirip Çöz: testi olmayan numunenin nerede çatlayacağını görürsün.')}</p>
       {:else if done.mode === 'test'}
-        <p>{t('Çözüm testteki kopma uzamasına ulaşamadı; sınır bulunamadı.')}</p>
+        <p>{ok.some((r) => r.outputs.eps_max === 0) ? t('Eşdeğer plastik gerinim okunamadı; çatlak başlangıcı değerlendirilemedi.')
+          : t('Çözüm testteki tahmini kopma uzamasına ulaşamadı; sınır bulunamadı.')}</p>
       {:else}
         {#each ok as r}
           {#if r.outputs.crack_dl != null}
             <p>{pre(r)}<span class="x">✕</span> {@html rich(t('**Çatlak başlangıcı:** uzama **`{u}`** mm, kuvvet **`{F}`** kN', { u: fmt(r.outputs.crack_dl), F: fmt(r.outputs.crack_F / 1000) }))}{#if r.outputs.crack_place}{' '}{@html rich(t('· yer: **{yer}**', { yer: tr(r.outputs.crack_place) }))}{/if}
-              {#if r.outputs.crack_diff_pct != null}<span class="muted">{t('· testlerin ortalamasından %{v} farklı', { v: fmt(r.outputs.crack_diff_pct) })}</span>{/if}</p>
+              {#if r.outputs.crack_diff_pct != null}<span class="muted">{t('· uzama, testlerdeki ortalama tahmini kopma uzamasından %{v} farklı', { v: fmt(r.outputs.crack_diff_pct) })}</span>{/if}</p>
+          {:else if r.outputs.eps_max === 0}
+            <p>{pre(r)}{t('Eşdeğer plastik gerinim okunamadı; çatlak başlangıcı değerlendirilemedi.')}</p>
           {:else}
             <p>{pre(r)}{@html rich(t('Sınıra (ε_f = {e}) ulaşılamadı; ulaşılan en büyük değer **`{m}`**.', { e: fmt(done.eps_f), m: fmt(r.outputs.eps_max) }))}</p>
           {/if}
         {/each}
       {/if}
-      {#if range}<p>○ <b>{t('Testlerde kopma:')}</b> <span class="mono">{range[0] === range[1] ? fmt(range[0]) : `${fmt(range[0])}–${fmt(range[1])}`}</span> mm
-        <span class="muted">{t('(yalnızca testin ölçüsü bununla aynıysa karşılaştır)')}</span></p>{/if}
+      {#if range}<p>○ <b>{t('Testlerde tahmini kopma:')}</b> <span class="mono">{range[0] === range[1] ? fmt(range[0]) : `${fmt(range[0])}–${fmt(range[1])}`}</span> mm
+        <span class="muted">{t('(yalnızca testin ölçüsü bununla aynıysa karşılaştır)')}</span></p>
+        <p class="small">{app.templateKey === 'notched' ? t('Kuvvetin hâlâ tepe değerinin en az %90\'ı olduğu son nokta alınır.')
+          : t('Kuvvetteki ilk ani düşüşten önceki son nokta alınır; düşüş yoksa kaydın sonu. Uzama, modelin L₀ değeriyle hesaplanır.')}</p>{/if}
     </div>
   {/if}
 </section>

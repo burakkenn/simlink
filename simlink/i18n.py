@@ -25,7 +25,7 @@ def _patterns() -> list:
             continue
         source, last, holes = "", 0, []
         for m in HOLE.finditer(key):
-            source += re.escape(key[last:m.start()]) + (r"(\d.*?)" if m[1] == "#" else "(.+?)")
+            source += re.escape(key[last:m.start()]) + (r"(\d\S*?)" if m[1] == "#" else "(.+?)")
             holes.append((m[1], m[2]))
             last = m.end()
         out.append((len(HOLE.sub("", key)), re.compile(source + re.escape(key[last:]), re.S), holes, en))

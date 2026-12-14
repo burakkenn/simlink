@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import math
 
+from scipy.optimize import brentq
+
+MAX_ORDER = 20.0  # an order of convergence past this is not believable
 TIME_GROWTH = 1.2  # solve time grows a little faster than the element count
 
 
@@ -33,19 +36,16 @@ def richardson(values: list, n_elem: list, dim: int) -> float | None:
     ratio = abs(e21 / e32)  # > 1 when the change shrinks
     if ratio <= 1:
         return None  # the change grows: not converging, nothing to extrapolate to
-    # Celik's "fine" pair is our (f2, f3): order p from r32, corrected for the uneven r21
-    try:  # very uneven ratios make the iteration run away: no estimate, never an error
-        p = math.log(ratio) / math.log(r32)
-        for _ in range(50):
-            q = math.log((r32 ** p - 1) / (r21 ** p - 1))
-            new = abs(math.log(ratio) + q) / math.log(r32)
-            if abs(new - p) < 1e-12:
-                p = new
-                break
-            p = new
-        if not math.isfinite(p) or p <= 0 or p > 20:
-            return None
-        return f3 + (f3 - f2) / (r32 ** p - 1)
+    # order p from (f2 - f1)/(f3 - f2) = (r21^p - 1)/(1 - r32^-p). The right side only grows with p, so there is at
+    # most one answer; Celik's fixed-point iteration can end on a wrong one when the ratios are uneven.
+    def miss(p):
+        return math.expm1(p * math.log(r21)) / -math.expm1(-p * math.log(r32)) - ratio
+
+    try:
+        if miss(1e-9) >= 0 or miss(MAX_ORDER) <= 0:
+            return None  # no positive order fits these three values
+        p = brentq(miss, 1e-9, MAX_ORDER, xtol=1e-13)
+        return f3 + (f3 - f2) / math.expm1(p * math.log(r32))
     except (ArithmeticError, ValueError):
         return None
 

@@ -2,6 +2,7 @@
   import type { CaseRow } from '../lib/api';
   import { fmt } from '../lib/format';
   import { t, tr } from '../lib/i18n.svelte';
+  import { app } from '../lib/store.svelte';
   import { flagText, meshStep } from '../lib/view';
 
   let { rows }: { rows: CaseRow[] } = $props();
@@ -12,7 +13,10 @@
     for (const r of rows) for (const [k, v] of Object.entries(r.outputs)) if (!Array.isArray(v)) s.add(k);
     return [...s];
   });
-  const KIND: Record<string, string> = { tamam: 'ok', 'geçersiz': 'off', hata: 'bad', 'yakınsamadı': 'warn' };
+  const tpl = $derived(app.template);
+  const withUnit = (name: string, unit?: string) => (unit && unit !== '-' ? `${name} [${unit}]` : name);
+  const param = (k: string) => tpl?.params.find((p) => p.name === k);
+  const KIND: Record<string, string> = { tamam: 'ok', 'geçersiz': 'off', hata: 'bad', 'yakınsamadı': 'warn', 'hedefe ulaşılamadı': 'warn' };
 </script>
 
 <section class="card">
@@ -22,8 +26,8 @@
       <thead>
         <tr>
           <th>{t('durum')}</th><th>{t('uyarılar')}</th>
-          {#each paramCols as c}<th class="num">{c}</th>{/each}
-          {#each outCols as c}<th class="num">{c}</th>{/each}
+          {#each paramCols as c}<th class="num" title={tr(param(c)?.label ?? '')}>{withUnit(c, param(c)?.unit)}</th>{/each}
+          {#each outCols as c}<th class="num" title={tr(tpl?.outputs?.[c]?.[0] ?? '')}>{withUnit(c, tpl?.outputs?.[c]?.[1])}</th>{/each}
           <th class="num">{t('referans')}</th><th class="num">{t('ref. sapma %')}</th><th class="num">{t('ağ adımı')}</th><th class="num">{t('ağ değişimi %')}</th><th>{t('mesaj')}</th>
         </tr>
       </thead>
@@ -44,11 +48,16 @@
       </tbody>
     </table>
   </div>
+  {#if tpl?.reference_label}
+    <p class="hint">{t('Referans: {*ne}. {çıktı} bununla karşılaştırılır; fark %{s} sınırını aşarsa uyarı çıkar.',
+      { ne: t(tpl.reference_label), çıktı: tpl.reference_output ?? '', s: tpl.tolerance_pct ?? '' })} {t('Sütun adının üstünde durunca anlamı görünür.')}</p>
+  {/if}
 </section>
 
 <style>
   h2 { margin: 0; padding: 16px 18px 8px; font-size: 15px; }
   .scroll { overflow-x: auto; padding: 0 8px 12px; }
+  .hint { margin: 0; padding: 0 18px 14px; font-size: 12px; color: var(--muted); }
   table { border-collapse: collapse; width: 100%; font-size: 13px; }
   th { text-align: left; font-size: 11px; font-weight: 600; color: var(--muted); padding: 6px 10px; white-space: nowrap;
     border-bottom: 1px solid var(--line); }

@@ -27,7 +27,8 @@ def test_report_plate_sections(fake_client):
     assert folder.name in rep.subtitle
     assert _headings(rep) == ["1. Numune ve girdiler", "2. Ağ yakınsaması", "3. Sonuçlar", "4. Görüntüler"]
     tables = [b for b in rep.blocks if isinstance(b, rp.Table)]
-    results = tables[-1]
+    results = next(t for t in tables if t.header[0] == "No")
+    assert ["kt_net", "net kesite göre gerilme yığılma katsayısı", "-"] in tables[-1].rows
     assert len(results.rows) == 3 and "kt_net" in results.header
     girdiler = tables[0]
     assert ["Delik çapı d", "değişken: 5 … 25", "mm"] in girdiler.rows
@@ -44,7 +45,7 @@ def test_report_tensile_with_test_and_inverse(fake_client):
     assert h[:5] == ["1. Numune ve girdiler", "2. Malzeme", "3. Ağ yakınsaması", "4. Sonuçlar", "5. Testle karşılaştırma"]
     assert h[-1].endswith("Ters çözüm")
     paras = [b.text for b in rep.blocks if isinstance(b, rp.Para)]
-    assert any(t.startswith("Test eğrisinden en büyük fark (akmadan UTS'ye kadar):") for t in paras)
+    assert any(t.startswith("Test eğrisinden en büyük fark (akma ile UTS arasında, iki eğrinin ortak bölümünde):") for t in paras)
     assert any(t.startswith("Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı.") for t in paras)
     mat = [b for b in rep.blocks if isinstance(b, rp.Table)][1]
     assert mat.rows[0][0] == "Kaynak" and "ornek_celik" in mat.rows[0][1]
@@ -73,7 +74,7 @@ def test_report_notched_two_tests_and_pictures(fake_client):
 def test_report_invalid_row_keeps_status_and_message(fake_client):
     folder = Path(_plate_run(fake_client, {"d": [5, 60, 3]})["folder"])
     rep = rp.build(folder)
-    rows = [b for b in rep.blocks if isinstance(b, rp.Table)][-1].rows
+    rows = next(b for b in rep.blocks if isinstance(b, rp.Table) and b.header[0] == "No").rows
     assert rows[-1][1] == "geçersiz"
     assert any("Durum 3:" in b.text for b in rep.blocks if isinstance(b, rp.Para))
 
@@ -182,7 +183,7 @@ def test_pdf_timeout_is_a_turkish_message(monkeypatch, tmp_path):
 
 def test_results_table_number_column_is_no(fake_client):
     rep = rp.build(Path(_plate_run(fake_client)["folder"]))
-    assert [b for b in rep.blocks if isinstance(b, rp.Table)][-1].header[:2] == ["No", "durum"]
+    assert any(b.header[:2] == ["No", "durum"] for b in rep.blocks if isinstance(b, rp.Table))
 
 
 def test_report_pdf_failure_message_reaches_user(fake_client, monkeypatch):
@@ -232,7 +233,7 @@ def test_report_mesh_table_has_local_columns(fake_client):
     rep = rp.build(folder)
     tables = [b for b in rep.blocks if isinstance(b, rp.Table)]
     steps = next(t for t in tables if "en büyük eşdeğer plastik gerinim" in t.header)
-    assert steps.header[:4] == ["Ağ", "Eleman", "F_max", "Değişim %"] and len(steps.rows) == 5
+    assert steps.header[:4] == ["Ağ", "Eleman", "F_max [N]", "Değişim %"] and len(steps.rows) == 5
     paras = [b.text for b in rep.blocks if isinstance(b, rp.Para)]
     assert any(t.startswith("Sonsuz ince ağda tahmini değer (Richardson):") for t in paras)
 
@@ -289,4 +290,35 @@ def test_report_for_a_notched_sweep(fake_client):
     series, *_ = rp._main_series("notched", folder, inp, res, cases)
     assert [s["name"] for s in series][-3:] == ["ANSYS d=5.35", "ANSYS d=6.35", "ANSYS d=7.35"]
     paras = [b.text for b in rep.blocks if isinstance(b, rp.Para)]
-    assert any(t.startswith("Durum 2 (testle aynı ölçü): ANSYS tepe kuvveti") for t in paras)
+    assert any(t.startswith("Durum 2 (tarama öncesi ölçüler): ANSYS tepe kuvveti") for t in paras)
+
+
+def test_report_does_not_call_an_unmeasured_local_value_converged(fake_client):
+    folder = Path(_tensile_run(fake_client)["folder"])
+    mh = pd.read_csv(folder / "ag_gecmisi.csv", encoding="utf-8-sig")
+    mh["epeq_max"] = None
+    mh.to_csv(folder / "ag_gecmisi.csv", index=False, encoding="utf-8-sig")
+    table = next(b for b in rp.build(folder).blocks if isinstance(b, rp.Table) and b.header[-1] == "Sonuç")
+    assert table.rows[0][-1].endswith("yerel değerlerin değişimi ölçülemedi")
+
+
+def test_report_counts_only_solved_cases_and_labels_partial_curves(fake_client):
+    folder = Path(_plate_run(fake_client, {"d": [10, 60, 3]})["folder"])
+    paras = [b.text for b in rp.build(folder).blocks if isinstance(b, rp.Para)]
+    assert any(t.startswith("3 durumun 2 tanesi tam çözüldü;") for t in paras)
+    import json
+    folder = Path(_tensile_run(fake_client)["folder"])
+    res = pd.read_csv(folder / "results.csv", encoding="utf-8-sig")
+    res["durum"], res["uts_diff_pct"] = "hedefe ulaşılamadı", None
+    inp = json.loads((folder / "inputs.json").read_text(encoding="utf-8"))
+    series, *_ = rp._main_series("tensile", folder, inp, res, inp["cases"])
+    assert series[-1]["name"] == "ANSYS (SimLink) — yarım eğri"
+    lines = rp._comparison("tensile", res)
+    assert lines[0].endswith("çözüm tepe kuvvetine ulaşmadı") and lines[1].startswith("Bu eğri yarım kaldı")
+
+
+def test_inverse_verdict_says_if_the_limit_was_met(tmp_path):
+    assert rp._verdict(tmp_path, 1.9, "tr") == "Bu fark %2 kabul sınırının içinde."  # an older run: no summary file
+    (tmp_path / "ozet.json").write_text('{"eski_fark_yuzde": 6.16}', encoding="utf-8")
+    assert rp._verdict(tmp_path, 3.92, "tr").endswith("yeterli uyum sağlanamadı. Eski tahminle fark %6.16.")
+    assert rp._verdict(tmp_path, 7.0, "tr").endswith("eski tahmin kalıyor.")

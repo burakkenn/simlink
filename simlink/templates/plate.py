@@ -13,7 +13,7 @@ gerilme yığılır; bu yığılmanın ne kadar büyük olduğunu **Kt** (gerilm
 - Plaka hem yatayda hem dikeyde simetrik olduğu için sadece dörtte biri çiziliyor
   (**çeyrek simetri**). Kesilen iki kenara simetri sınır koşulu uygulanıyor.
 - Eleman: **PLANE183** (2 boyutlu, ikinci dereceden; üçgen ağ), kalınlıklı **düzlem gerilme** seçeneğiyle.
-- Uzak uca çekme basıncı F/(W·t) uygulanıyor.
+- Uzak uca F/(W·t) büyüklüğünde, dışa doğru çekme yükü uygulanıyor (ANSYS'te PRES = −F/(W·t)).
 - İlk ağda eleman boyutu delik kenarında d/32, uzakta W/40; her sıklaştırmada yarıya iner.
 
 **Kt_net nasıl hesaplanıyor?** σ_max (delik kenarındaki en büyük SX) ÷ σ_net,
@@ -37,6 +37,7 @@ class PlateTemplate:
         ParamSpec("nu", "Poisson oranı ν", "-", 0.3, 0.0, 0.49),
     ]
     main_output = "kt_net"
+    reference_label = "Heywood formülü"
     tolerance = 0.03
 
     def validate(self, p: dict) -> str | None:

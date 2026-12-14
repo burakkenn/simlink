@@ -26,7 +26,7 @@ export class Translator {
       const holes: Pattern['holes'] = [];
       let source = '', last = 0;
       for (const m of key.matchAll(HOLE)) {
-        source += esc(key.slice(last, m.index)) + (m[1] === '#' ? '(\\d.*?)' : '(.+?)');
+        source += esc(key.slice(last, m.index)) + (m[1] === '#' ? '(\\d\\S*?)' : '(.+?)');
         holes.push({ kind: m[1], name: m[2] });
         last = m.index! + m[0].length;
       }

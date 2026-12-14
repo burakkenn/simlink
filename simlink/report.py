@@ -19,7 +19,9 @@ import numpy as np
 import pandas as pd
 
 from simlink import i18n, pictures
+from simlink.calibrate import FIT_LIMIT_PCT
 from simlink.meshstats import change_pct, richardson
+from simlink.outputs import OUTPUTS, unit, with_unit
 from simlink.references import kt_net_heywood
 from simlink.templates.notched import NotchedTemplate
 from simlink.templates.plate import PlateTemplate
@@ -33,6 +35,8 @@ PICTURE_LABELS = {"vonmises": "von Mises gerilmesi", "plastic": "Eşdeğer plast
 # flags as a reader sees them; the stored name (results.csv, code) stays: "ağ yakınsamadı" there means that the
 # solver did not converge on the finer mesh, not that the result still depends on the mesh ("ağ yetersiz")
 FLAG_LABELS = {"ağ yakınsamadı": "sık ağ çözülemedi", "yerel değer oturmadı": "yerel değerler yakınsamadı"}
+# cases with a curve that ends early: the solver gave up, or the specimen was not pulled far enough
+PARTIAL = ("yakınsamadı", "hedefe ulaşılamadı")
 MAX_PICTURE_CASES = 6
 UNVERIFIED_NOTE = ("Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı. Kullanmadan önce grafiklere bakıp "
                    "sonucu kendin kontrol et.")
@@ -131,14 +135,14 @@ def _chart(series: list[dict], xlabel: str, ylabel: str, logx: bool = False, lan
 
 def _mesh_steps(tpl, mh: pd.DataFrame, lang: str) -> list:
     """Per case: every mesh with the watched local values, and the Richardson estimate on 3+ meshes."""
-    locals_ = [(k, label) for k, label, _ in getattr(tpl, "local_outputs", []) if k in mh.columns]
+    locals_ = [(k, i18n.t(lang, label), u) for k, label, u in getattr(tpl, "local_outputs", []) if k in mh.columns]
     if not locals_:
         return []  # plate, or a run folder from before the local values
     key = tpl.main_output
     out: list = []
     for case, g in mh.groupby("durum", sort=True):
         g = g.reset_index(drop=True)
-        cols = ["deger"] + [k for k, _ in locals_]
+        cols = ["deger"] + [k for k, _, _ in locals_]
         rows = []
         for i, r in g.iterrows():
             failed = pd.isna(r["eleman_sayisi"]) and pd.isna(r["deger"])
@@ -148,9 +152,9 @@ def _mesh_steps(tpl, mh: pd.DataFrame, lang: str) -> list:
                 ch = None if prev is None or pd.isna(prev) or pd.isna(r[c]) else change_pct(float(prev), float(r[c]))
                 row += [_value(r[c]), _value(ch)]
             rows.append(row)
-        header = ["Ağ", "Eleman", key, "Değişim %"]
-        for _, label in locals_:
-            header += [label, "Değişim %"]
+        header = ["Ağ", "Eleman", with_unit(key), "Değişim %"]
+        for _, label, u in locals_:
+            header += [f"{label} [{u}]" if u else label, "Değişim %"]
         out.append(Para(f"Durum {int(case)}: ağ adımları"))
         out.append(Table(header, rows))
         ok = g.dropna(subset=["deger", "eleman_sayisi"])
@@ -158,11 +162,21 @@ def _mesh_steps(tpl, mh: pd.DataFrame, lang: str) -> list:
             n = ok["eleman_sayisi"].astype(float).tolist()
             dim = getattr(tpl, "mesh_dim", 2)
             parts = []
-            for c, label in [("deger", key)] + locals_:
+            for c, label, u in [("deger", key, unit(key))] + locals_:
                 v = richardson(ok[c].astype(float).tolist(), n, dim)
-                parts.append(f"{i18n.tr(lang, label)} {_value(v) if v is not None else '—'}")
+                parts.append(f"{label} {_value(v)}{' ' + u if u else ''}" if v is not None else f"{label} —")
             out.append(Para("Sonsuz ince ağda tahmini değer (Richardson): " + " · ".join(parts)))
     return out
+
+
+def _local_unmeasured(tpl, g: pd.DataFrame) -> bool:
+    """A watched local value has no change between the last two solved meshes of this case."""
+    ok = g.dropna(subset=["deger", "eleman_sayisi"])
+    keys = [k for k, _, _ in getattr(tpl, "local_outputs", []) if k in g.columns]
+    if len(ok) < 2:
+        return False
+    last = [[None if pd.isna(v) else float(v) for v in ok[k].iloc[-2:]] for k in keys]
+    return any(change_pct(a, b) is None for a, b in last)
 
 
 def _value(v) -> str:
@@ -213,8 +227,11 @@ def build(folder: Path, lang: str = "tr") -> Report:
         rows.append([p.label, v, p.unit])
     rep.blocks.append(Table(["Girdi", "Değer", "Birim"], rows))
     if varying:
-        rep.blocks.append(Para(f"{len(cases)} durum çözüldü; değişen girdilerin her durumdaki değeri sonuç tablosunda.",
-                               muted=True))
+        done = int((res["durum"] == "tamam").sum())
+        rep.blocks.append(Para(
+            f"{done} durum çözüldü; değişen girdilerin her durumdaki değeri sonuç tablosunda." if done == len(cases) else
+            f"{len(cases)} durumun {done} tanesi tam çözüldü; değişen girdilerin her durumdaki değeri sonuç tablosunda.",
+            muted=True))
 
     mat = inp.get("material")
     if mat:
@@ -229,6 +246,7 @@ def build(folder: Path, lang: str = "tr") -> Report:
     mesh_csv = folder / "ag_gecmisi.csv"
     if mesh_csv.exists():
         head("Ağ yakınsaması")
+        mh = pd.read_csv(mesh_csv, encoding="utf-8-sig")
         mrows = []
         for i, r in res.iterrows():
             if pd.isna(r.get("ag_adimi")):
@@ -236,15 +254,18 @@ def build(folder: Path, lang: str = "tr") -> Report:
             flags = [f for f in str(r.get("uyarilar") or "").split("; ")
                      if f.startswith("ağ") or f == "yerel değer oturmadı"] if not pd.isna(
                 r.get("uyarilar")) else []
-            mrows.append([str(i + 1), f"{int(r['ag_adimi'])}. ağ", _value(r.get("ag_degisim_yuzde")),
-                          _flags("; ".join(flags), lang, ", ") if flags else
-                          "değişim ölçülemedi" if pd.isna(r.get("ag_degisim_yuzde")) else "yakınsadı"])
+            verdict = _flags("; ".join(flags), lang, ", ") if flags else i18n.t(
+                lang, "değişim ölçülemedi" if pd.isna(r.get("ag_degisim_yuzde")) else "yakınsadı")
+            if _local_unmeasured(tpl, mh[mh["durum"] == i + 1]):
+                verdict += ", " + i18n.t(lang, "yerel değerlerin değişimi ölçülemedi")
+            mrows.append([str(i + 1), f"{int(r['ag_adimi'])}. ağ", _value(r.get("ag_degisim_yuzde")), verdict])
         rep.blocks.append(Table(["Durum", "Seçilen ağ", "Son değişim %", "Sonuç"], mrows))
-        mh = pd.read_csv(mesh_csv, encoding="utf-8-sig")
+        rep.blocks.append(Para(f"Son değişim, {tpl.main_output} değerinin son iki ağ arasındaki değişimidir (sınır %2).",
+                               muted=True))
         first = mh[mh["durum"] == mh["durum"].min()]
         if len(first) > 1:
             rep.blocks.append(Image(_chart([{"x": first["eleman_sayisi"], "y": first["deger"], "name": tpl.main_output,
-                                             "marker": "o"}], "Eleman sayısı", tpl.main_output, logx=True, lang=lang),
+                                             "marker": "o"}], "Eleman sayısı", with_unit(tpl.main_output), logx=True, lang=lang),
                                     f"Durum {int(first['durum'].iloc[0])}: ağ inceldikçe {tpl.main_output}"))
         rep.blocks += _mesh_steps(tpl, mh, lang)
 
@@ -257,12 +278,20 @@ def build(folder: Path, lang: str = "tr") -> Report:
                      + [_value(r.get("referans")), _value(r.get("referans_sapma_yuzde")),
                         "" if pd.isna(r.get("uyarilar")) else _flags(r.get("uyarilar"), lang)])
     rep.blocks.append(Table(header, trows))
+    rep.blocks.append(Para(f"Referans: {i18n.t(lang, tpl.reference_label)}. "
+                           f"{getattr(tpl, 'reference_output', tpl.main_output)} bununla karşılaştırılır; "
+                           f"fark %{tpl.tolerance * 100:g} sınırını aşarsa uyarı çıkar.", muted=True))
     for i, r in res.iterrows():
         if not pd.isna(r.get("mesaj")) and str(r.get("mesaj")):
             rep.blocks.append(Para(f"Durum {i + 1}: {r['mesaj']}", muted=True))
     chart = _main_chart(key, folder, inp, res, cases, lang)
     if chart:
         rep.blocks.append(chart)
+
+    known = [k for k in outs if k in OUTPUTS]
+    if known:
+        rep.blocks.append(Para("Tablodaki kısaltmalar"))
+        rep.blocks.append(Table(["Kısaltma", "Anlamı", "Birim"], [[k, *OUTPUTS[k]] for k in known]))
 
     lines = _comparison(key, res)
     if lines:
@@ -295,6 +324,13 @@ def build(folder: Path, lang: str = "tr") -> Report:
     return rep
 
 
+# how fracture.py picks the point where a test broke: an estimate, not a measured event
+FRACTURE_POINT = {
+    "notched": "Testteki kopma noktası tahminidir: kuvvetin hâlâ tepe değerinin en az %90'ı olduğu son nokta.",
+    "smooth": "Testteki kopma noktası tahminidir: kuvvetteki ilk ani düşüşten önceki son nokta; düşüş yoksa kaydın sonu.",
+}
+
+
 def _crack_lines(frac: dict | None, res, key, cases, lang: str) -> list[str]:
     t = partial(i18n.t, lang)
     if not frac:
@@ -311,16 +347,24 @@ def _crack_lines(frac: dict | None, res, key, cases, lang: str) -> list[str]:
             if frac["mode"] == "test":
                 rng = [_value(r.get(k)) for k in ("eps_f_min", "eps_f_max")]
                 spread = " " + t("(testlere göre {a}–{b})", a=rng[0], b=rng[1]) if all(rng) else ""
-                out.append(pre + t("Testteki kopmadan bulunan kopma gerinimi (eşdeğer plastik) ε_f = {e}{aralık}. Okunduğu an: {an}.",
+                out.append(pre + t("Testteki tahmini kopma noktasından bulunan kritik eşdeğer plastik gerinim ε_f = {e}{aralık}. Okunduğu an: {an}.",
                                    e=_value(r.get("eps_f")), aralık=spread, an=at))
             else:
                 diff = _value(r.get("crack_diff_pct"))
                 out.append(pre + t("ε_f = {e} ile çatlak başlangıcı: {an}.", e=fmt(frac["eps_f"]), an=at)
-                           + (" " + t("Testlerdeki ortalama kopma uzamasından farkı %{v}.", v=diff) if diff else ""))
-        elif r["durum"] == "tamam" and frac["mode"] == "manual":
+                           + (" " + t("Uzamanın, testlerdeki ortalama tahmini kopma uzamasından farkı %{v}.", v=diff) if diff else ""))
+        elif r["durum"] not in ("tamam", *PARTIAL):
+            continue
+        elif r.get("eps_max") == 0:
+            out.append(pre + t("eşdeğer plastik gerinim okunamadı; çatlak başlangıcı değerlendirilemedi."))
+        elif frac["mode"] == "test":
+            out.append(pre + t("çözüm testteki tahmini kopma uzamasına ulaşamadı; sınır bulunamadı."))
+        elif not pd.isna(r.get("eps_max")):
             out.append(pre + t("çatlak sınırına (ε_f = {e}) ulaşılamadı; ulaşılan en büyük eşdeğer plastik gerinim {m}.",
                                e=fmt(frac["eps_f"]), m=_value(r.get("eps_max"))))
     if out:
+        if frac.get("tests"):
+            out.append(FRACTURE_POINT["notched" if key == "notched" else "smooth"])
         out.append("Sınır her yerde aynı tek sayıdır; testten çok farklı bir çentikte tahmin kabadır.")
         if key == "notched":
             out.append("Yer, eşdeğer plastik gerinimin en büyük olduğu noktadır; gerçek çatlak çentikli numunede çoğu zaman "
@@ -346,7 +390,7 @@ def _case_label(cases: list[dict], i: int) -> str:
 
 def _main_series(key, folder, inp, res, cases):
     """Curves of every solved case (a sweep draws one per case) with the tests: (series, xlabel, ylabel, title)."""
-    ok = [i for i, r in res.iterrows() if r["durum"] in ("tamam", "yakınsamadı")]
+    ok = [i for i, r in res.iterrows() if r["durum"] in ("tamam", *PARTIAL)]
     series: list[dict] = []
     if key in TENSILE_KEYS:
         tc = inp.get("test_curve")
@@ -364,6 +408,8 @@ def _main_series(key, folder, inp, res, cases):
             continue
         p, label = cases[i], _case_label(cases, i)
         name = f"ANSYS {label}" if label else "ANSYS (SimLink)"
+        if res.loc[i, "durum"] in PARTIAL:
+            name += " — yarım eğri"
         style = {"color": SWEEP_COLORS[n % len(SWEEP_COLORS)]} if label else {}
         if key in TENSILE_KEYS:
             series.append({"x": c[:, 0] / p["L0"], "y": c[:, 1] / TEMPLATES[key].area(p), "name": name, **style})
@@ -375,7 +421,7 @@ def _main_series(key, folder, inp, res, cases):
 
 
 def _main_chart(key, folder, inp, res, cases, lang: str) -> Image | None:
-    ok = [i for i, r in res.iterrows() if r["durum"] in ("tamam", "yakınsamadı")]
+    ok = [i for i, r in res.iterrows() if r["durum"] in ("tamam", *PARTIAL)]
     if key == "plate":
         pts = sorted((cases[i]["d"] / cases[i]["W"], res.loc[i, "kt_net"]) for i in ok
                      if not pd.isna(res.loc[i].get("kt_net")))
@@ -393,21 +439,41 @@ def _main_chart(key, folder, inp, res, cases, lang: str) -> Image | None:
 
 
 def _comparison(key, res) -> list[str]:
-    """The test comparison of the case at the test's own size (a sweep compares only that one)."""
-    ok = res[res["durum"].isin(["tamam", "yakınsamadı"])]
+    """The test comparison of one case (a sweep compares only the sizes from before the sweep)."""
+    ok = res[res["durum"].isin(["tamam", *PARTIAL])]
     col = "max_diff_pct" if key in TENSILE_KEYS else "peak_diff_pct" if key == "notched" else None
     if ok.empty or col is None or col not in ok.columns:
         return []
     hit = ok.dropna(subset=[col])
     if hit.empty:
-        return ["Taranan ölçülerin hiçbiri testin ölçüsüyle aynı değil; testle karşılaştırma yapılmadı."]             if len(res) > 1 else []
+        return ["Testle karşılaştırma yapılmadı: tarama öncesi ölçülere sahip, çözülmüş bir durum yok."] if len(res) > 1 else []
     r = hit.iloc[0]
-    pre = f"Durum {int(r.name) + 1} (testle aynı ölçü): " if len(res) > 1 else ""
+    part = ["Bu eğri yarım kaldı; karşılaştırma yalnızca çözülen kısım içindir."] if r["durum"] in PARTIAL else []
+    pre = f"Durum {int(r.name) + 1} (tarama öncesi ölçüler): " if len(res) > 1 else ""
     if key in TENSILE_KEYS:
-        return [f"{pre}Test eğrisinden en büyük fark (akmadan UTS'ye kadar): %{fmt(r['max_diff_pct'])}, "
-                f"UTS farkı: %{fmt(r['uts_diff_pct'])}"]
+        if pd.isna(r.get("uts_diff_pct")):
+            return [f"{pre}Test eğrisinden en büyük fark (akma ile UTS arasında, iki eğrinin ortak bölümünde): "
+                    f"%{fmt(r['max_diff_pct'])}, UTS karşılaştırılmadı: çözüm tepe kuvvetine ulaşmadı"] + part
+        return [f"{pre}Test eğrisinden en büyük fark (akma ile UTS arasında, iki eğrinin ortak bölümünde): "
+                f"%{fmt(r['max_diff_pct'])}, UTS farkı: %{fmt(r['uts_diff_pct'])}"] + part
     return [f"{pre}ANSYS tepe kuvveti {fmt(r['F_max'] / 1000)} kN, test ortalamasından %{fmt(r['peak_diff_pct'])} "
-            f"farklı (testler: {fmt(r['test_peak_min'] / 1000)}–{fmt(r['test_peak_max'] / 1000)} kN)"]
+            f"farklı (testler: {fmt(r['test_peak_min'] / 1000)}–{fmt(r['test_peak_max'] / 1000)} kN)"] + part
+
+
+def _verdict(inv: Path, best: float, lang: str) -> str:
+    """Within the limit or not, and how the estimate the search started from did (older runs did not save it)."""
+    out = i18n.t(lang, "Bu fark %2 kabul sınırının içinde." if best <= FIT_LIMIT_PCT else
+                 "Bu fark %2 kabul sınırının üstünde: yeterli uyum sağlanamadı.")
+    try:
+        old = json.loads((inv / "ozet.json").read_text(encoding="utf-8"))["eski_fark_yuzde"]
+    except (OSError, ValueError, KeyError):
+        return out
+    if old is None:
+        return out
+    out += " " + i18n.t(lang, "Eski tahminle fark %{v}.", v=fmt(float(old)))
+    if best >= old:
+        out += " " + i18n.t(lang, "Bulunan eğri eski tahminden iyi değil; eski tahmin kalıyor.")
+    return out
 
 
 def _inverse(inv: Path, mat: dict | None, key: str, lang: str) -> list:
@@ -418,8 +484,11 @@ def _inverse(inv: Path, mat: dict | None, key: str, lang: str) -> list:
         best = good.loc[good["fark_yuzde"].idxmin()]
         out.append(Para(f"{len(tr)} deneme yapıldı. En iyi ayar w = {fmt(best['w'])}: tepeden sonra testle ortalama "
                         f"fark %{fmt(best['fark_yuzde'])}."))
+        out.append(Para(_verdict(inv, float(best["fark_yuzde"]), lang)))
+        out.append(Para("Fark: tepeden sonra, aynı gerinimlerde mühendislik gerilmesi farklarının mutlak yüzde ortalaması.",
+                        muted=True))
     out.append(Table(["Deneme", "w", "Testle ortalama fark %"],
-                     [[str(int(r["deneme"])), fmt(r["w"]), "çözülemedi" if pd.isna(r["fark_yuzde"]) else
+                     [[str(int(r["deneme"])), fmt(r["w"]), "karşılaştırılamadı" if pd.isna(r["fark_yuzde"]) else
                        fmt(r["fark_yuzde"])] for _, r in tr.iterrows()]))
     found = pd.read_csv(inv / "egri.csv").to_numpy(float)
     series = []

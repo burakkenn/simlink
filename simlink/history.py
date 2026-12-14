@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from simlink import runner
-from simlink.report import PICTURE_LABELS, TEMPLATES, _case_label
+from simlink.report import PARTIAL, PICTURE_LABELS, TEMPLATES, _case_label
 from simlink.templates.flat import TENSILE_KEYS
 
 RUN_NAME = re.compile(r"^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})(?:-(\d+))?_([a-z]+)$")
@@ -158,6 +158,6 @@ def run_curves(folder: Path) -> dict:
             curves.append({"name": "Kt_net", "points": pts})
     for i, r in enumerate([] if key == "plate" else st["rows"]):
         pts = r["outputs"].get("eng_curve" if key in TENSILE_KEYS else "curve")
-        if r["status"] in ("tamam", "yakınsamadı") and pts:
+        if r["status"] in ("tamam", *PARTIAL) and pts:
             curves.append({"name": _case_label(cases, i), "points": [list(p) for p in pts]})
     return {"template": key, "label": run_label(Path(folder).name), "curves": curves}

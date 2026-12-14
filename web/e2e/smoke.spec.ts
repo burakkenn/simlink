@@ -19,7 +19,7 @@ test('plate sweep solves and draws Kt against Heywood', async ({ page }) => {
   await expect(results.locator('tbody tr')).toHaveCount(3);
   await expect(results.locator('tbody .st.ok')).toHaveCount(3);
   await expect(results.locator('tbody tr').first()).toContainText('2 ✓');
-  await expect(page.getByText('Ağ: hepsi yakınsadı (en çok 2. adım)')).toBeVisible();
+  await expect(page.getByText('Ağ: kt_net bütün durumlarda yakınsadı (en çok 2. adım)')).toBeVisible();
   const mesh = page.locator('section', { hasText: 'Ağ yakınsaması' });
   await mesh.getByRole('combobox', { name: 'Durum (ağ)' }).selectOption({ label: 'Durum 3 — d=25' });
   await expect(mesh.locator('tbody tr')).toHaveCount(2);
@@ -63,7 +63,7 @@ test('tensile with a test file compares to the test curve', async ({ page }) => 
   await expect(box('Ölçü bölgesi çapı D')).toContainText('elle');
   await box('Ölçü bölgesi çapı D').locator('input').fill('10');
   await page.getByRole('button', { name: 'Delikli plaka' }).click();
-  await expect(box('Elastisite modülü E')).toContainText('testten');
+  await expect(box('Elastisite modülü E')).toContainText('malzemeden');
   await page.getByRole('button', { name: 'Çekme numunesi' }).click();
   await page.getByRole('button', { name: 'Çöz' }).click();
   await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
@@ -103,8 +103,8 @@ test('notched: AP50 material, two notched tests, notch sizes, solve and compare'
   await expect(page.getByText(/test ortalamasından/)).toBeVisible();
   const mesh = page.locator('section', { hasText: 'Ağ yakınsaması' });
   await expect(mesh.locator('tbody tr')).toHaveCount(3);
-  await expect(mesh.getByText(/Kuvvet 3. ağda yakınsadı, ama çentik dibindeki/)).toBeVisible();
-  await expect(page.getByText('Ağ: 3. adımda yakınsadı')).toBeVisible();
+  await expect(mesh.getByText(/Kuvvet 3. ağda yakınsadı, ama modeldeki/)).toBeVisible();
+  await expect(page.getByText('Ağ: F_max 3. adımda yakınsadı, yerel değerler henüz yakınsamadı')).toBeVisible();
   await expect(page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody tr')).toContainText('3 ✓');
   await page.getByRole('button', { name: 'Çekme numunesi' }).click();
   await expect(page.locator('.plot')).toHaveCount(0); // the notched run is not shown under the tensile tab
@@ -269,7 +269,7 @@ test('notched sweep: notch root sizes, one curve each, peak force chart, no inve
   const chart = page.locator('section', { hasText: 'Kuvvet–uzama' });
   await expect(chart.locator('.plot').first().locator('.scatterlayer .trace')).toHaveCount(5); // 2 tests + 3 cases
   await expect(chart.getByText('Tepe kuvveti – Çentik dibi çapı d')).toBeVisible();
-  await expect(chart.getByText(/^Durum 2 \(testle aynı ölçü\): ANSYS tepe kuvveti/)).toBeVisible();
+  await expect(chart.getByText(/^Durum 2 \(tarama öncesi ölçüler\): ANSYS tepe kuvveti/)).toBeVisible();
   await expect(page.getByText('Ters çözüm için tarama olmadan tek durum çöz.')).toHaveCount(0); // a Workbench table has no inverse card
 });
 
@@ -343,7 +343,7 @@ test('fracture: find the limit from the tests, use it on another notch', async (
   await files.nth(1).setInputFiles([AP50('AP50_r3.18_test1.csv'), AP50('AP50_r3.18_test2.csv')]);
   await expect(page.getByText(/2 test eğrisi okundu/)).toBeVisible();
   await page.getByRole('button', { name: /^Çöz/ }).click();
-  await expect(card.getByText(/Testten bulunan sınır/)).toBeVisible();
+  await expect(card.getByText(/Testten tahmin edilen sınır/)).toBeVisible();
   await card.getByRole('button', { name: 'Bu değeri kullan' }).click();
   const d = page.locator('section', { has: page.getByRole('heading', { name: 'Geometri ve yük' }) }).locator('.field', { hasText: 'Çentik yarıçapı r' }).locator('input');
   await d.fill('2');
@@ -351,7 +351,7 @@ test('fracture: find the limit from the tests, use it on another notch', async (
   await expect(card.getByText(/Çatlak başlangıcı:/)).toBeVisible();
   const chart = page.locator('section', { has: page.getByRole('heading', { name: 'Kuvvet–uzama', exact: true }) });
   await expect(chart.getByText('ANSYS çatlak başlangıcı')).toBeVisible();
-  await expect(chart.getByText('testte kopma')).toBeVisible();
+  await expect(chart.getByText('testte tahmini kopma')).toBeVisible();
 });
 
 /** Turkish still on screen: Turkish letters, or a text node that is a Turkish key of the catalogue. */

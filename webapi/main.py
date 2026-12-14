@@ -20,6 +20,7 @@ from simlink import pictures
 from simlink import report as report_mod
 from simlink.materials import COLS
 from simlink.compare import read_test_curve
+from simlink.outputs import OUTPUTS
 from simlink.specimen import Notch, Specimen, prefill, prefill_notched
 from simlink.sweep import grid
 from simlink.templates.plate import PLATE
@@ -171,7 +172,9 @@ def error_response(status: int, message: str, field: str) -> JSONResponse:
 
 def template_json(t) -> dict:
     return {"key": t.key, "title": t.title, "explanation_md": t.explanation_md,
-            "main_output": t.main_output,
+            "main_output": t.main_output, "reference_output": getattr(t, "reference_output", t.main_output),
+            "reference_label": t.reference_label, "tolerance_pct": round(t.tolerance * 100, 6),
+            "outputs": {k: list(v) for k, v in OUTPUTS.items()},
             "local_outputs": [list(x) for x in getattr(t, "local_outputs", [])], "mesh_dim": getattr(t, "mesh_dim", 2),
             "params": [{"name": p.name, "label": p.label, "unit": p.unit, "default": p.default,
                         "min": p.min, "max": p.max} for p in t.params]}
@@ -222,7 +225,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         if body.fracture.mode == "manual":
             e = body.fracture.eps_f
             if e is None or not fracture.EPS_MIN <= e <= fracture.EPS_MAX:
-                raise ApiError(f"Kopma gerinimi ε_f {fracture.EPS_MIN:g} ile {fracture.EPS_MAX:g} arasında olmalı.",
+                raise ApiError(f"Kritik eşdeğer plastik gerinim ε_f {fracture.EPS_MIN:g} ile {fracture.EPS_MAX:g} arasında olmalı.",
                                "fracture")
             return fracture.Fracture(e, points)
         if body.sweep:

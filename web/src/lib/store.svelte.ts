@@ -126,14 +126,14 @@ export class AppState {
       const base = { ...(this.bases[key] ?? this.#defaults(key)) };
       const defaults = this.#defaults(key);
       for (const [name, o] of Object.entries(own)) {
-        if (o !== 'test') continue;
+        if (o !== 'test' && o !== 'malzeme') continue; // a saved run's value stays until the test brings its own
         delete own[name];
         base[name] = defaults[name]; // a dropped test value must not linger under a "varsayılan" label
       }
       for (const [name, v] of Object.entries(fills[key] ?? {})) {
         if (own[name] === 'elle') continue;
         base[name] = v;
-        own[name] = 'test';
+        own[name] = key === 'plate' ? 'malzeme' : 'test'; // the plate only takes E and ν, which may have been typed
       }
       this.bases[key] = base;
       this.origins[key] = own;
@@ -355,7 +355,10 @@ export class AppState {
     if (isTensile(key)) this.tensileKey = key;
     this.selectTemplate(key);
     const first = this.job.rows[0]?.params;
-    if (first) this.bases[key] = { ...this.base, ...first };
+    if (first) {
+      this.bases[key] = { ...this.base, ...first };
+      this.origins[key] = Object.fromEntries(Object.keys(first).map((k) => [k, 'run' as Origin]));
+    }
     this.sweeps[key] = {};
     if (this.overlay && this.overlay.template !== key) this.overlay = null;
     this.scheduleCount();

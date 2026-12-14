@@ -7,7 +7,7 @@ from simlink import fracture, pictures
 from simlink.materials import COLS, Material
 from simlink.references import elastic_force
 from simlink.sweep import ParamSpec
-from simlink.templates.base import ConvergenceError
+from simlink.templates.base import ConvergenceError, at_least
 
 DROP = 0.98  # curve ends once F falls below 98 % of the peak
 RUN_TO_MARGIN = 1.05  # run_to mode: curve ends 5 % past the target strain
@@ -17,22 +17,22 @@ CRACK_MARGIN = 1.01  # stop pulling a little past ε_f, so the crack lies inside
 
 EXPLANATION = """
 **Ne çözülüyor?** Yuvarlak bir çekme numunesi, laboratuvardaki çekme testi gibi
-yavaş yavaş uzatılıyor. Çıktı kuvvet–uzama eğrisi; bunu MaterialFit'e verdiğin gerçek
-test eğrisiyle karşılaştırıyoruz.
+yavaş yavaş uzatılıyor. Çıktı kuvvet–uzama eğrisi; malzemeyi bir çekme testi dosyasından
+yüklediysen bu eğri testle karşılaştırılır.
 
 **Model nasıl kuruluyor?**
 - Numune bir eksen etrafında dönen şekil olduğu için sadece yarım kesiti çiziliyor
   (**eksenel simetri**, PLANE183). Boyda da yarısı modelleniyor: ortada simetri sınır koşulu var.
-- Ortada çapı %0.1 daha ince bir "kusur" var; boyun verme (necking) gerçek numunede olduğu
-  gibi ortada başlasın diye.
+- Ortada çapı biraz daha ince bir "kusur" var (varsayılan %0.1, "Orta kusur" kutusundan değişir);
+  boyun verme (necking) gerçek numunede olduğu gibi ortada başlasın diye.
 - Malzeme: MaterialFit'in çok-doğrulu sertleşme tablosu (MISO), **büyük şekil değiştirme**
   açık (NLGEOM), yani numune incelirken geometri güncelleniyor.
-- Yükleme **yer değiştirme kontrollü**: tutucu ucu adım adım çekiliyor; kuvvet tepe değerinden
-  %2 düşünce eğri bitiyor.
+- Yükleme **yer değiştirme kontrollü**: tutucu ucu adım adım çekiliyor; eğri, kuvvetin tepe değerinin
+  %98'inin altına indiği ilk noktada bitiyor. "Çatlak başlangıcı" açıkken ve ters çözümde daha uzağa çekilir.
 - Uzama, laboratuvardaki ekstensometre gibi L0 ölçü boyu üzerinden ölçülüyor.
 
 **Kontroller:** Elastik bölgede kuvvet, el hesabı F = E·A0·ΔL/L0 ile karşılaştırılır;
-eğri akmadan UTS'ye kadar test eğrisiyle karşılaştırılır.
+test eğrisi varsa iki eğri akma ile UTS arasında karşılaştırılır.
 """.strip()
 
 
@@ -49,21 +49,28 @@ def _uniform_elongation(m: Material) -> float:
 
 
 def compare_to_test(eng_curve, material: Material) -> dict:
-    """Simulated vs test engineering curve, from yield to the test's UTS. Empty if no test curve."""
+    """Simulated vs test engineering curve, between yield and the test's UTS, as far as both curves go.
+
+    uts_diff_pct only when the simulation has a peak to compare: its force fell again, or it went past the
+    strain of the test's UTS. Empty if there is no test curve or it never reaches the yield stress."""
     if material.eng_strain is None or len(eng_curve) < 2:
         return {}
     se, ss = np.asarray(eng_curve, float).T
     te, ts = np.asarray(material.eng_strain, float), np.asarray(material.eng_stress, float)
     i_uts = int(np.argmax(ts))
     rp = float(material.table[COLS[1]].iloc[0])
-    start = int(np.argmax(ts >= rp))
-    sel = np.arange(start, i_uts + 1)
+    yielded = np.nonzero(ts >= rp)[0]
+    if not len(yielded):
+        return {}
+    sel = np.arange(int(yielded[0]), i_uts + 1)
     sel = sel[te[sel] <= se.max()]
     if len(sel) == 0:
         return {}
     sim = np.interp(te[sel], se, ss)
-    return {"max_diff_pct": float(np.max(np.abs(sim - ts[sel]) / ts[sel]) * 100.0),
-            "uts_diff_pct": float((ss.max() - ts[i_uts]) / ts[i_uts] * 100.0)}
+    out = {"max_diff_pct": float(np.max(np.abs(sim - ts[sel]) / ts[sel]) * 100.0)}
+    if int(np.argmax(ss)) < len(ss) - 1 or se.max() >= te[i_uts]:
+        out["uts_diff_pct"] = float((ss.max() - ts[i_uts]) / ts[i_uts] * 100.0)
+    return out
 
 
 def picture_set_for(sets: list, n_kept: int) -> int:
@@ -86,6 +93,7 @@ class TensileTemplate:
     ]
     main_output = "F_max"
     reference_output = "F_elastic"
+    reference_label = "elastik el hesabı E·A₀·ΔL/L₀"
     test_outputs = ("max_diff_pct", "uts_diff_pct", "crack_diff_pct")  # from the material's test curve: only at the test's size
     tolerance = 0.02
     # watched on every mesh next to F_max: (key, label, unit), read at the force peak
@@ -101,6 +109,7 @@ class TensileTemplate:
         self.ag = _uniform_elongation(material)
         self.picture_set: int | None = None  # set shown by save_pictures (last solve)
         self.fracture: fracture.Fracture | None = None  # Çatlak başlangıcı card; None: off, nothing changes
+        self._strain_gap = False  # a plastic strain could not be read after yielding: no crack can be judged
         self._at_crack = False  # the curve given to _outputs was cut where the crack starts
 
     def validate(self, p: dict) -> str | None:
@@ -110,7 +119,7 @@ class TensileTemplate:
             return f"Geçersiz: ince bölge (Lc={p['Lc']:g}) ölçü boyundan (L0={p['L0']:g}) kısa olamaz."
         if p["Lc"] - p["L0"] < p["D"] / 6:
             return (f"Geçersiz: ince bölge (Lc={p['Lc']:g}) ölçü boyundan (L0={p['L0']:g}) en az "
-                    f"{p['D'] / 6:.1f} mm uzun olmalı; yoksa ölçü noktası geçiş bölgesine çok yakın kalır.")
+                    f"{at_least(p['D'] / 6)} mm uzun olmalı; yoksa ölçü noktası geçiş bölgesine çok yakın kalır.")
         if p["Dg"] <= p["D"]:
             return "Geçersiz: tutucu çapı Dg, ölçü çapı D'den büyük olmalı."
         if not 0 <= p["defect"] <= 0.01:
@@ -187,6 +196,7 @@ class TensileTemplate:
         m.allsel()
         curve = [(0.0, 0.0)]
         self._sets = [None]  # result set of every curve point
+        self._strain_gap = False
         self._strains, self._spots = [0.0], [None]  # with the fracture card: largest plastic strain and where
         for i in range(1, m.post_processing.nsets + 1):
             m.set(nset=i)
@@ -198,6 +208,9 @@ class TensileTemplate:
             self._sets.append(i)
             if self.fracture:
                 e, node = self._max_strain(m)
+                if e is None:  # normal while all is elastic, a lost value later
+                    self._strain_gap = self._strain_gap or self._strains[-1] > 0
+                    e = 0.0
                 self._strains.append(max(e, self._strains[-1]))
                 self._spots.append(None if node is None else tuple(
                     float(m.get_value("NODE", node, "LOC", ax)) for ax in "XYZ"))
@@ -205,14 +218,15 @@ class TensileTemplate:
         return curve
 
     @staticmethod
-    def _max_strain(m) -> tuple[float, int | None]:
-        """Largest equivalent plastic strain of the set in memory and its node; (0, None) while all is elastic."""
+    def _max_strain(m) -> tuple[float | None, int | None]:
+        """Largest equivalent plastic strain of the set in memory and its node; (0, None) while all is elastic,
+        (None, None) when ANSYS gives no value."""
         try:
             m.nsort("EPPL", "EQV")
             e, node = float(m.get_value("SORT", 0, "MAX")), int(m.get_value("SORT", 0, "IMAX"))
             return (e, node) if e > 0 and node > 0 else (0.0, None)
-        except Exception:  # noqa: BLE001 — no plastic strain in this set yet
-            return 0.0, None
+        except Exception:  # noqa: BLE001 — usually: no plastic strain in this set yet
+            return None, None
         finally:
             m.nusort()
 
@@ -247,9 +261,11 @@ class TensileTemplate:
         dls = [self._test_dl(p, x) for x, _ in f.tests]
         mean = float(np.mean(dls)) if dls else None
         crack: dict = {}
-        if f.find:
+        if self._strain_gap or max(self._strains) <= 0:
+            crack = {"eps_max": 0.0}  # 0 = the plastic strain is not known: the card says so instead of "not reached"
+        elif f.find:
             eps = fracture.strain_at(curve, self._strains, mean)
-            if eps:
+            if eps is not None:
                 c = np.asarray(curve, float)
                 crack = {"eps_f": eps, "crack_dl": mean, "crack_F": float(np.interp(mean, c[:, 0], c[:, 1]))}
                 if len(dls) > 1:
@@ -378,7 +394,7 @@ class TensileTemplate:
             m.set("LAST")
             e, _ = self._max_strain(m)
             m.finish()
-            if e >= CRACK_MARGIN * self.fracture.eps_f:
+            if e is not None and e >= CRACK_MARGIN * self.fracture.eps_f:
                 return True
             m.slashsolu()
             m.antype("", "REST")

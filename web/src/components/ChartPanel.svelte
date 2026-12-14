@@ -5,7 +5,7 @@
   import { app } from '../lib/store.svelte';
   import { rich, t, tr } from '../lib/i18n.svelte';
   import { chartColors, baseLayout, axis, MONO } from '../charts/theme';
-  import { caseBits, caseLabel, heywood, isTensile, solved, sweptKeys, testRow } from '../lib/view';
+  import { caseBits, caseLabel, heywood, isTensile, partial, solved, sweptKeys, testRow } from '../lib/view';
   import { fmt } from '../lib/format';
 
   let { rows }: { rows: CaseRow[] } = $props();
@@ -30,7 +30,13 @@
     const label = app.template?.params.find((p) => p.name === k)?.label;
     return label ? tr(label) : k;
   };
-  const name = (r: CaseRow) => (rows.length > 1 ? `ANSYS ${caseBits(rows, rows.indexOf(r)) || caseLabel(rows, rows.indexOf(r))}` : 'ANSYS (SimLink)');
+  const unitOf = (k: string) => {
+    const u = app.template?.params.find((p) => p.name === k)?.unit;
+    return u && u !== '-' ? ` [${u}]` : '';
+  };
+  const plain = (r: CaseRow) => (rows.length > 1 ? `ANSYS ${caseBits(rows, rows.indexOf(r)) || caseLabel(rows, rows.indexOf(r))}` : 'ANSYS (SimLink)');
+  const name = (r: CaseRow) => (partial(r) ? t('{*ad} — yarım eğri', { ad: plain(r) }) : plain(r));
+  const cut = $derived([cmpHit, peakHit].some((h) => h && partial(h.row)));
   const color = (i: number, c: { s1: string }) => (rows.length > 1 ? PALETTE[i % PALETTE.length] : c.s1);
 
   onMount(() => {
@@ -83,7 +89,7 @@
       const kn = notched ? 1000 : 1;
       const unit = notched ? 'ΔL %{x:.3f} mm<br>F %{y:.2f} kN' : 'ε %{x:.4f}<br>σ %{y:.1f} MPa';
       if (fr.tests.length) data.push({ x: fr.tests.map((p) => p[0]), y: fr.tests.map((p) => p[1] / kn), mode: 'markers',
-        name: t('testte kopma'), marker: { size: 12, color: c.card, line: { width: 2.5, color: c.ink } }, hovertemplate: `${unit}<extra>${t('testte kopma')}</extra>` });
+        name: t('testte tahmini kopma'), marker: { size: 12, color: c.card, line: { width: 2.5, color: c.ink } }, hovertemplate: `${unit}<extra>${t('testte tahmini kopma')}</extra>` });
       const hits = fr.mode === 'manual' ? ok.filter((r) => r.outputs.crack_dl != null) : [];
       // the solve stops where the crack starts: its curve's last point
       const ends = hits.map((r) => (notched ? r.outputs.curve : r.outputs.eng_curve).at(-1) as [number, number]);
@@ -108,6 +114,7 @@
       const [k1, k2] = swept;
       const groups = new Map<string, CaseRow[]>();
       for (const r of ok) {
+        if (partial(r)) continue; // its highest force may not be the peak
         const g = k2 ? `${k2}=${fmt(r.params[k2])}` : t('tepe kuvveti');
         groups.set(g, [...(groups.get(g) ?? []), r]);
       }
@@ -119,7 +126,7 @@
           hovertemplate: `${k1} %{x}<br>F_max %{y:.2f} kN<extra></extra>` };
       });
       void Plotly.react(plot2, lines, { ...baseLayout(c), height: 280, showlegend: !!k2,
-        xaxis: axis(c, labelOf(k1), false), yaxis: axis(c, t('Tepe kuvveti [kN]'), true), hoverlabel: { font: { family: MONO } } }, CONFIG);
+        xaxis: axis(c, labelOf(k1) + unitOf(k1), false), yaxis: axis(c, t('Tepe kuvveti [kN]'), true), hoverlabel: { font: { family: MONO } } }, CONFIG);
     }
   });
 </script>
@@ -136,15 +143,20 @@
       <button class="rm" onclick={() => (app.overlay = null)}>{t('Kaldır')}</button></p>
   {/if}
   {#if noTestSize}
-    <p class="cmp">{t('Taranan ölçülerin hiçbiri testin ölçüsüyle aynı değil; testle karşılaştırma yapılmadı.')}</p>
+    <p class="cmp">{t('Testle karşılaştırma yapılmadı: tarama öncesi ölçülere sahip, çözülmüş bir durum yok.')}</p>
   {/if}
   {#if peak}
     <p class="cmp">{peakHit?.prefix}{@html rich(t('ANSYS tepe kuvveti **`{F}`** kN, test ortalamasından **`%{v}`** farklı (testler: `{a}–{b}` kN)',
       { F: fmt(peak.F_max / 1000), v: fmt(peak.peak_diff_pct), a: fmt(peak.test_peak_min / 1000), b: fmt(peak.test_peak_max / 1000) }))}</p>
   {/if}
   {#if cmp}
-    <p class="cmp">{cmpHit?.prefix}{@html rich(t("Test eğrisinden en büyük fark (akmadan UTS'ye kadar): **`%{v}`**, UTS farkı: **`%{u}`**",
-      { v: fmt(cmp.max_diff_pct), u: fmt(cmp.uts_diff_pct) }))}</p>
+    <p class="cmp">{cmpHit?.prefix}{@html rich(cmp.uts_diff_pct == null
+      ? t('Test eğrisinden en büyük fark (akma ile UTS arasında, iki eğrinin ortak bölümünde): **`%{v}`**, UTS karşılaştırılmadı: çözüm tepe kuvvetine ulaşmadı', { v: fmt(cmp.max_diff_pct) })
+      : t('Test eğrisinden en büyük fark (akma ile UTS arasında, iki eğrinin ortak bölümünde): **`%{v}`**, UTS farkı: **`%{u}`**',
+        { v: fmt(cmp.max_diff_pct), u: fmt(cmp.uts_diff_pct) }))}</p>
+  {/if}
+  {#if cut}
+    <p class="cmp">{t('Bu eğri yarım kaldı; karşılaştırma yalnızca çözülen kısım içindir.')}</p>
   {/if}
 </section>
 

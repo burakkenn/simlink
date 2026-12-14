@@ -5,7 +5,7 @@
   import { app } from '../lib/store.svelte';
   import { t, tr } from '../lib/i18n.svelte';
   import { chartColors, baseLayout, axis, MONO } from '../charts/theme';
-  import { caseLabel, meshRange, refineNote, timeRange } from '../lib/view';
+  import { caseLabel, meshRange, LOCAL_LABELS, refineNote, timeRange, unmeasured } from '../lib/view';
   import { fmt } from '../lib/format';
   import Icon from './Icon.svelte';
 
@@ -31,13 +31,14 @@
   const pick = $derived(row?.mesh_level ?? last);
   const flags = $derived(row?.flags ?? []);
   const locals = $derived(app.template?.local_outputs ?? []);
-  const place = $derived(app.templateKey === 'notched' ? 'çentik dibindeki' : 'boyundaki');
   const localChange = (i: number, k: string) => {
     const a = mesh[i - 1]?.local?.[k], b = mesh[i]?.local?.[k];
     return i > 0 && a && b != null && !mesh[i - 1]?.failed ? (Math.abs(b - a) / Math.abs(a)) * 100 : null;
   };
-  const note = $derived(row && locals.length ? refineNote(row, place) : '');
-  const settledAll = $derived(!!row && locals.length > 0 && (row.unsettled ?? []).length === 0 && !flags.includes('ağ yakınsamadı'));
+  const note = $derived(row && locals.length ? refineNote(row) : '');
+  const unknown = $derived(row && locals.length ? unmeasured(row, locals.map(([k]) => k)) : []);
+  const unknownText = $derived(unknown.map((k) => (k === null ? main : t(LOCAL_LABELS[k] ?? k))).join(', '));
+  const settledAll = $derived(!!row && locals.length > 0 && unknown.length === 0 && (row.unsettled ?? []).length === 0 && !flags.includes('ağ yakınsamadı'));
   const nRefine = $derived(rows.filter((r) => r.can_refine).length);
   const busy = $derived(app.busy);
   const richText = $derived.by(() => {
@@ -89,8 +90,7 @@
       </select>
     {/if}
   </div>
-  <p class="hint">{t('SimLink ağı adım adım sıklaştırır; ana sonuç art arda iki ağ arasında en çok %2 değişince durur.')}{#if locals.length}{' '}{app.templateKey === 'notched' ? t('Tepe kuvvetinde, çentik dibindeki en yüksek von Mises gerilmesi ve eşdeğer plastik gerinim de izlenir.')
-    : t('Tepe kuvvetinde, boyundaki en yüksek von Mises gerilmesi ve eşdeğer plastik gerinim de izlenir.')}{/if} {t('Yatay eksen: eleman sayısı, dikey: {çıktı}.', { çıktı: main })}</p>
+  <p class="hint">{t('SimLink ağı adım adım sıklaştırır; ana sonuç ({çıktı}) art arda iki ağ arasında en çok %2 değişince durur; kendiliğinden en çok 4 ağ dener.', { çıktı: main })}{#if locals.length}{' '}{t('Tepe kuvvetinde, bütün modeldeki en yüksek von Mises gerilmesi ve en büyük eşdeğer plastik gerinim de izlenir.')}{/if} {t('Yatay eksen: eleman sayısı, dikey: {çıktı}.', { çıktı: main })}</p>
   <div class="plot" bind:this={plot}></div>
   <table>
     <thead><tr><th>{t('ağ')}</th><th class="num">{t('eleman sayısı')}</th><th class="num">{unit}</th><th class="num">{t('bir öncekine göre değişim')}</th>{#each locals as [, label, u] (label)}<th class="num">{tr(label)}{u ? ` (${u})` : ''}</th><th class="num">{t('değişim')}</th>{/each}</tr></thead>
@@ -119,6 +119,9 @@
       <p class="msg warn">{t('{m}. ağ çözülemedi; sonuçlar {n}. ağdan.', { m: pick + 2, n: pick + 1 })}</p>
     {:else if note}
       <p class="msg warn">{note}</p>
+    {/if}
+    {#if unknown.length}
+      <p class="msg warn">{t('⚠ Son iki ağ arasındaki değişim hesaplanamadı: {ne}. Yakınsayıp yakınsamadığı bilinmiyor.', { ne: unknownText })}</p>
     {/if}
     {#if locals.length && row.can_refine}
       <div class="refine">

@@ -50,8 +50,8 @@ def material_from_test(path, mode: str, x_col: str, y_col: str, nu: float,
     curve = _readable(to_engineering, df, mode, x_col, y_col, A0=A0, L0=L0)
     a = _readable(analyze, curve, nu=nu)
     if a.yld is None or len(a.table) == 0:
-        raise ValueError("Bu malzeme akmadan kopmuş (gevrek). Çekme simülasyonu için plastik "
-                         "bölge gerekli; bu dosya kullanılamaz.")
+        raise ValueError("Bu veride akma noktası ya da kullanılabilir bir plastik bölge bulunamadı; çekme simülasyonu "
+                         "için ikisi de gerekli. Seçtiğin sütunları ve testin nereye kadar gittiğini kontrol et.")
     return Material(E=float(a.elastic.E), nu=nu, table=a.table[COLS].reset_index(drop=True),
                     eng_strain=np.asarray(curve.strain, float), eng_stress=np.asarray(curve.stress, float),
                     source=f"MaterialFit: {path.name}")
@@ -64,10 +64,14 @@ def material_from_csv(path, E: float, nu: float) -> Material:
     if missing:
         raise ValueError(f"CSV başlıkları eksik: {', '.join(missing)}. Beklenen başlıklar: "
                          f"'{COLS[0]}' ve '{COLS[1]}' (MaterialFit'in Workbench CSV çıktısı).")
-    table = df[COLS].astype(float).reset_index(drop=True)
+    if df.empty:
+        raise ValueError("Tablo boş: başlıkların altında hiç satır yok.")
+    table = df[COLS].apply(pd.to_numeric, errors="coerce").astype(float).reset_index(drop=True)
+    if (table.isna() & df[COLS].reset_index(drop=True).notna()).to_numpy().any():
+        raise ValueError("Gerinim ya da gerilme sütununda sayı olmayan bir hücre var; iki sütunu da kontrol et.")
     if not np.isfinite(table.to_numpy()).all():
         raise ValueError("Tabloda boş ya da sonsuz (inf/nan) bir hücre var; her satırda iki sayı olmalı.")
-    if len(table) == 0 or (np.diff(table.to_numpy(), axis=0) <= 0).any():
+    if (np.diff(table.to_numpy(), axis=0) <= 0).any():
         raise ValueError("Tablodaki gerinim ve gerilme değerleri satır satır kesin artan olmalı.")
     if not 0 <= nu < 0.5 or E <= 0:
         raise ValueError("E sıfırdan büyük, ν 0 ile 0.5 arasında olmalı (0.5 hariç).")

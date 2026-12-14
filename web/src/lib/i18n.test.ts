@@ -59,11 +59,11 @@ const row = (over: Partial<CaseRow> = {}): CaseRow => ({ params: { d: 5 }, statu
 describe('English sentences', () => {
   it('reads naturally where the word order differs', () => {
     showLang('en');
-    expect(refineNote(row({ unsettled: ['seqv_max', 'epeq_max'] }), 'çentik dibindeki')).toBe('⚠ The force converged at mesh 2, but the '
-      + 'maximum von Mises stress (5.0%) and maximum equivalent plastic strain (20.0%) at the notch root are still changing (limit 2%). Do not rely on these values yet.');
-    expect(refineNote(row({ unsettled: ['F_max'] }), 'boyundaki'))
+    expect(refineNote(row({ unsettled: ['seqv_max', 'epeq_max'] }))).toBe('⚠ The force converged at mesh 2, but the '
+      + 'maximum von Mises stress (5.0%) and maximum equivalent plastic strain (20.0%) in the model are still changing (limit 2%). Do not rely on these values yet.');
+    expect(refineNote(row({ unsettled: ['F_max'] })))
       .toBe('⚠ At mesh 2 the force (1.0%) is still changing (limit 2%). Do not rely on this value yet.');
-    expect(meshSummary([row()])).toBe('Mesh: converged at mesh 2');
+    expect(meshSummary([row()], 'F_max')).toBe('Mesh: F_max converged at mesh 2');
     expect(caseLabel([row(), row({ params: { d: 7 } })], 1)).toBe('Case 2 — d=7');
     expect(timeRange(150)).toBe('3–6 min');
     expect(fitSummary({ state: 'bitti', i: 9, old_pct: 4.8, best: { w: 0.5, pct: 0.9, settled: true, edge: false } } as CalibStatus))
@@ -80,8 +80,8 @@ describe('English sentences', () => {
   });
   it('translates the model description paragraph by paragraph', () => {
     showLang('en');
-    expect(mdToHtml('**Model nasıl kuruluyor?**\n- Uzak uca çekme basıncı\n  F/(W·t) uygulanıyor.', tr))
-      .toBe('<p><strong>How is the model built?</strong></p><ul><li>A tensile pressure F/(W·t) is applied to the far end.</li></ul>');
+    expect(mdToHtml('**Model nasıl kuruluyor?**\n- Uzak uca F/(W·t) büyüklüğünde, dışa doğru çekme yükü\n  uygulanıyor (ANSYS\'te PRES = −F/(W·t)).', tr))
+      .toBe('<p><strong>How is the model built?</strong></p><ul><li>An outward tensile load of magnitude F/(W·t) is applied to the far end (in ANSYS, PRES = −F/(W·t)).</li></ul>');
   });
   it('rich text escapes everything else', () => {
     expect(rich('**a** `b` <i>')).toBe('<b>a</b> <span class="mono">b</span> &lt;i&gt;');

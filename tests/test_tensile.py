@@ -232,3 +232,37 @@ def test_local_at_peak_keeps_stress_when_strain_fails():
     out = tpl._local_at_peak(m, [(0, 0), (1, 5), (2, 3)])
     assert out == {"seqv_max": 650.0}
     assert m.calls[-2:] == ["nusort", "finish"]  # MAPDL left tidy even after the failure
+
+
+def test_compare_to_test_says_nothing_about_a_peak_it_did_not_see():
+    m = _mat()
+    same = list(zip(m.eng_strain, m.eng_stress))
+    assert set(compare_to_test(same[:60], m)) == {"max_diff_pct"}  # still rising when the solve stopped
+    m.table = pd.DataFrame([[0.0, 9000.0], [0.1, 9100.0]], columns=COLS)
+    assert compare_to_test(same, m) == {}  # the test never reaches the yield stress
+
+
+def test_target_not_reached_has_its_own_status(tmp_path):
+    from simlink.templates.base import TargetNotReached
+
+    class Short:
+        def __getattr__(self, name):
+            return getattr(TPL, name)
+
+        def solve(self, mapdl, p, level):
+            raise TargetNotReached("kısa", {"F_max": 1.0, "curve": [(0, 0), (0.1, 1.0)]})
+
+    res, _ = run_study(Short(), [BASE], mapdl_factory=lambda: None, out_root=tmp_path)
+    assert res[0].status == "hedefe ulaşılamadı" and res[0].outputs["F_max"] == 1.0
+
+
+def test_unread_plastic_strain_is_not_a_crack_result():
+    from simlink.fracture import Fracture
+    curve = [(0.0, 0.0), (1.0, 100.0), (2.0, 120.0), (3.0, 90.0)]
+    for f in (Fracture(None, [(0.02, 100.0)]), Fracture(0.5)):
+        t = make_tensile(_mat())
+        t.fracture, t._spots = f, [None] * 4
+        for strains, gap in (([0.0] * 4, False), ([0.0, 0.1, 0.1, 0.7], True)):
+            t._strains, t._strain_gap = strains, gap
+            out, _ = t._results(BASE, curve)
+            assert out["eps_max"] == 0 and "crack_dl" not in out and "eps_f" not in out

@@ -20,6 +20,10 @@ export interface TemplateInfo {
   /** values watched on every mesh next to the main output: [key, label, unit]; none for the plate */
   local_outputs?: [string, string, string][];
   mesh_dim?: number;
+  /** what the reference is, the output compared to it and the limit of the warning */
+  reference_label?: string; reference_output?: string; tolerance_pct?: number;
+  /** every result column: [meaning, unit] */
+  outputs?: Record<string, [string, string]>;
 }
 export type Mode = 'stress_strain' | 'force_extension';
 
@@ -54,7 +58,7 @@ export interface StudyReq { template: string; base: Record<string, number>; swee
 export interface FractureReq { mode: 'test' | 'manual'; eps_f?: number | null }
 export interface CaseCount { n: number; n_invalid: number; first_reason: string | null }
 
-export type Status = 'tamam' | 'geçersiz' | 'hata' | 'yakınsamadı';
+export type Status = 'tamam' | 'geçersiz' | 'hata' | 'yakınsamadı' | 'hedefe ulaşılamadı';
 export interface CaseRow {
   params: Record<string, number>; status: Status; outputs: Record<string, any>;
   reference: number | null; ref_error_pct: number | null; mesh_change_pct: number | null;

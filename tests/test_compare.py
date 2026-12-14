@@ -30,3 +30,16 @@ def test_real_decrease_still_rejected(tmp_path):
 def test_negative_forces_rejected_readably(tmp_path):
     with pytest.raises(ValueError, match="pozitif"):
         read_test_curve(_f(tmp_path, [(0, 0), (1, -50), (2, -60)]), "uzama_mm", "kuvvet_N")
+
+
+def test_units_in_the_header_are_converted(tmp_path):
+    p = tmp_path / "t.csv"
+    p.write_text("Uzama [in],F [kN]\n0,0\n0.1,40\n1,49\n", encoding="utf-8")
+    assert read_test_curve(p, "Uzama [in]", "F [kN]")["points"][-1] == pytest.approx([25.4, 49000.0])
+    with pytest.raises(ValueError, match="kuvvet değil"):
+        read_test_curve(p, "Uzama [in]", "Uzama [in]")
+
+
+def test_only_the_missing_column_is_named(tmp_path):
+    with pytest.raises(ValueError, match="'yok' sütunu yok"):
+        read_test_curve(_f(tmp_path, [(0, 0), (1, 5)]), "uzama_mm", "yok")

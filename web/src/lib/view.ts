@@ -49,7 +49,10 @@ export function inverseTimeText(key: string): string {
     : t('Yaklaşık 10–20 dakika sürer.');
 }
 
-export const solved = (rows: CaseRow[]) => rows.filter((r) => (r.status === 'tamam' || r.status === 'yakınsamadı') && Object.keys(r.outputs).length > 0);
+/** The curve ends early: the solver gave up, or the specimen was not pulled far enough. */
+export const partial = (r: CaseRow) => r.status === 'yakınsamadı' || r.status === 'hedefe ulaşılamadı';
+
+export const solved = (rows: CaseRow[]) => rows.filter((r) => (r.status === 'tamam' || partial(r)) && Object.keys(r.outputs).length > 0);
 
 export function heywood(dw: number): number {
   return 2 + (1 - dw) ** 3;
@@ -86,12 +89,15 @@ export function fileError(message: string): string {
   return m ? `${m[1]}: ${tr(m[2])}` : all;
 }
 
-export type Origin = 'test' | 'elle';
+/** 'malzeme': from the material card's E and ν (measured or typed there); 'run': from a run opened in Geçmiş */
+export type Origin = 'test' | 'elle' | 'malzeme' | 'run';
 
 /** Label next to a template box: where its value came from. Turkish: inputs.json keeps it; the screen translates. */
 export function paramBadge(origin: Origin | undefined, missing: string | undefined): { text: string; warn: boolean } | null {
   if (origin === 'elle') return { text: 'elle', warn: false };
   if (origin === 'test') return { text: 'testten', warn: false };
+  if (origin === 'malzeme') return { text: 'malzemeden', warn: false };
+  if (origin === 'run') return { text: 'kayıtlı çalışmadan', warn: false };
   if (missing) return { text: missing, warn: true };
   return null;
 }
@@ -111,12 +117,13 @@ export function meshStep(r: CaseRow): string {
   return `${(r.mesh_level as number) + 1} ${mark}`;
 }
 
-/** One line for the run card. */
-export function meshSummary(rows: CaseRow[]): string {
+/** One line for the run card: how the main output (F_max or Kt) settled, and whether local values still move. */
+export function meshSummary(rows: CaseRow[], main: string): string {
   const done = rows.filter(meshed);
   if (!done.length) return '';
   const n = (r: CaseRow) => (r.mesh_level as number) + 1;
-  const failed = rows.some((r) => !meshed(r) && r.status !== 'geçersiz'); // solved but never settled: yakınsamadı / hata
+  const failed = rows.some((r) => !meshed(r)); // never settled: geçersiz / yakınsamadı / hata
+  const moving = done.filter((r) => r.flags.includes('yerel değer oturmadı')).length;
   if (done.length === 1 && !failed) {
     const r = done[0];
     if (r.flags.includes('ağ yakınsamadı')) {
@@ -125,16 +132,20 @@ export function meshSummary(rows: CaseRow[]): string {
           { m: n(r) + 1, n: n(r), v: r.mesh_change_pct.toFixed(1) })
         : t('Ağ: {m}. adım çözülemedi, {n}. ağ kullanıldı', { m: n(r) + 1, n: n(r) });
     }
-    if (r.flags.includes('ağ yetersiz')) return t('Ağ: {n}. adımda da yakınsamadı', { n: n(r) });
+    if (r.flags.includes('ağ yetersiz')) return t('Ağ: {çıktı} {n}. adımda da yakınsamadı', { çıktı: main, n: n(r) });
     if (r.mesh_change_pct == null) return t('Ağ: {n} ağ çözüldü, sonuç sıfır olduğu için fark ölçülemedi', { n: r.mesh!.length });
-    return t('Ağ: {n}. adımda yakınsadı', { n: n(r) });
+    return moving ? t('Ağ: {çıktı} {n}. adımda yakınsadı, yerel değerler henüz yakınsamadı', { çıktı: main, n: n(r) })
+      : t('Ağ: {çıktı} {n}. adımda yakınsadı', { çıktı: main, n: n(r) });
   }
-  const bad = done.filter((r) => r.flags.some((f) => MESH_BAD.includes(f))).length;
-  if (bad) return t('Ağ: {n} durumda yetersiz', { n: bad });
+  const over = done.filter((r) => r.flags.includes('ağ yetersiz')).length;
+  const unsolved = done.filter((r) => r.flags.includes('ağ yakınsamadı') && !r.flags.includes('ağ yetersiz')).length;
+  const bad = [over && t('Ağ: {n} durumda yetersiz', { n: over }), unsolved && t('Ağ: {n} durumda sık ağ çözülemedi', { n: unsolved })];
+  if (over || unsolved) return bad.filter(Boolean).join(' · ');
   const unmeasured = done.filter((r) => r.mesh_change_pct == null).length;
   if (unmeasured) return t('Ağ: {n} durumda fark ölçülemedi', { n: unmeasured });
-  const most = { n: Math.max(...done.map(n)) };
-  return failed ? t('Ağ: çözülenlerin hepsi yakınsadı (en çok {n}. adım)', most) : t('Ağ: hepsi yakınsadı (en çok {n}. adım)', most);
+  const most = { çıktı: main, n: Math.max(...done.map(n)) };
+  const all = failed ? t('Ağ: {çıktı} çözülenlerin hepsinde yakınsadı (en çok {n}. adım)', most) : t('Ağ: {çıktı} bütün durumlarda yakınsadı (en çok {n}. adım)', most);
+  return moving ? `${all} · ${t('{n} durumda yerel değerler henüz yakınsamadı', { n: moving })}` : all;
 }
 
 /** y range of the mesh chart: at least ±3 % around the chosen value, so a tiny change looks tiny. */
@@ -145,14 +156,19 @@ export function meshRange(values: number[], chosen: number): [number, number] {
   return [lo - pad, hi + pad];
 }
 
-const one = (v: number) => v.toFixed(1);
+/** One decimal; more when that would hide on which side of the 2 % limit it is (2.04 is not "2.0"). */
+const one = (v: number) => {
+  let d = 1;
+  while (v > 2 && d < 4 && Number(v.toFixed(d)) <= 2) d++;
+  return v.toFixed(d);
+};
 
 /** The sentence under the ters çözüm charts. */
 export function fitSummary(s: CalibStatus): string {
   const b = s.best;
   if (!b) return '';
   if (b.worse && s.old_pct != null && one(b.pct) === one(s.old_pct))
-    return t('Eski tahmin zaten en iyisi (testle fark %{v}); değiştirmeye gerek yok.', { v: one(s.old_pct) });
+    return t('Bulunan eğri eski tahminden daha iyi değil (ikisinin de testle farkı yaklaşık %{v}); eski tahmin kalıyor.', { v: one(s.old_pct) });
   if (b.worse && s.old_pct != null)
     return t('! Bulunan eğri eski tahminden iyi değil (fark %{v}, eskisi %{u}); eski tahmin kalıyor.', { v: one(b.pct), u: one(s.old_pct) });
   if (s.state === 'durduruldu') return t('Durduruldu: {n} denemede en iyi ortalama fark %{v}.', { n: s.i, v: one(b.pct) });
@@ -206,15 +222,21 @@ export function lastChange(mesh: MeshStep[] | undefined, key: string | null): nu
   return a == null || b == null || a === 0 ? null : (Math.abs(b - a) / Math.abs(a)) * 100;
 }
 
-/** The warning under the mesh table: which watched values still move. place: "boyundaki" / "çentik dibindeki". */
-export function refineNote(row: CaseRow, place: string): string {
+/** Watched values (null: the main output) whose change between the last two solved meshes is not known. */
+export function unmeasured(row: CaseRow, locals: string[]): (string | null)[] {
+  if ((row.mesh ?? []).filter((m) => !m.failed).length < 2) return [];
+  return [null, ...locals].filter((k) => lastChange(row.mesh, k) == null);
+}
+
+/** The warning under the mesh table: which watched values still move. The local ones are the largest of the whole model. */
+export function refineNote(row: CaseRow): string {
   const un = row.unsettled ?? [];
   if (!un.length) return '';
   const n = (row.mesh_level ?? 0) + 1;
   const locals = un.filter((k) => k in LOCAL_LABELS)
     .map((k) => `${t(LOCAL_LABELS[k])} (${t('%{v}', { v: pct1(lastChange(row.mesh, k)) })})`);
   const mainMoves = un.some((k) => !(k in LOCAL_LABELS));
-  const what = locals.length ? t('{yer} {değerler} @@ağ', { yer: t(place), değerler: locals.reduce((a, b) => t('{a} ve {b} @@liste', { a, b })) }) : '';
+  const what = locals.length ? t('modeldeki {değerler} @@ağ', { değerler: locals.reduce((a, b) => t('{a} ve {b} @@liste', { a, b })) }) : '';
   const many = un.length > 1;
   if (mainMoves) {
     const main = t('kuvvet (%{v})', { v: pct1(lastChange(row.mesh, null)) });
@@ -251,9 +273,9 @@ export function sweptKeys(rows: CaseRow[]): string[] {
   return Object.keys(rows[0].params).filter((k) => rows.some((r) => r.params[k] !== rows[0].params[k]));
 }
 
-/** The case compared to the tests (a sweep compares only the test's own size), or null. */
+/** The case compared to the tests (a sweep compares only the sizes from before the sweep), or null. */
 export function testRow(rows: CaseRow[], key: string): { row: CaseRow; prefix: string } | null {
   const i = rows.findIndex((r) => r.outputs[key] != null);
   if (i < 0) return null;
-  return { row: rows[i], prefix: rows.length > 1 ? `${t('Durum {n} (testle aynı ölçü):', { n: i + 1 })} ` : '' };
+  return { row: rows[i], prefix: rows.length > 1 ? `${t('Durum {n} (tarama öncesi ölçüler):', { n: i + 1 })} ` : '' };
 }

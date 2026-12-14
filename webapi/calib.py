@@ -1,6 +1,7 @@
 """Ters çözüm in the background: one ANSYS session, the old tail first, then the search for w."""
 from __future__ import annotations
 
+import json
 import threading
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from simlink.templates.tensile import make_tensile
 from . import fake
 from .jobs import BUSY_MSG, DONE, FAILED, IDLE, OPENING, SOLVING, STOPPED
 
-NONE_SOLVED = "Hiçbir deneme çözülemedi: ANSYS numuneyi testin sonuna kadar çekemedi."
+NONE_SOLVED = "Hiçbir deneme testle karşılaştırılamadı: çözümler testin tepe sonrası bölümünün yeterli kısmına ulaşamadı."
 
 
 MAKERS = {"tensile": make_tensile, "flat": make_flat}
@@ -131,6 +132,7 @@ class CalibJob:
         pd.DataFrame([{"deneme": i, "w": t.w, "fark_yuzde": None if t.pct >= cal.FAIL else t.pct}
                       for i, t in enumerate(self.trials, start=1)]).to_csv(
             self.folder / "denemeler.csv", index=False, encoding="utf-8-sig")
+        (self.folder / "ozet.json").write_text(json.dumps({"eski_fark_yuzde": self.old_pct}), encoding="utf-8")
         best = self._best()
         if best is not None:
             cal.tail_table(self.material, best.w).to_csv(self.folder / "egri.csv", index=False)

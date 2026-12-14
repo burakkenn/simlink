@@ -13,12 +13,13 @@
   const mine = $derived(!!job && job.template === app.templateKey);
   const otherBusy = $derived(app.busy && !mine);
   const needMaterial = $derived(app.templateKey !== 'plate' && !app.material);
-  const n = $derived(app.count?.n ?? 1);
+  const n = $derived(app.count ? app.count.n - app.count.n_invalid : 1);
   const pct = $derived(job && job.n ? Math.round((job.i / job.n) * 100) : 0);
   const nOk = $derived(rows.filter((r) => r.status === 'tamam').length);
   const nWarn = $derived(rows.filter((r) => r.flags.length > 0).length);
   const single = $derived(rows.length === 1 && rows[0].status !== 'hata' && rows[0].status !== 'geçersiz' ? rows[0] : null);
   const main = $derived(app.template?.main_output ?? '');
+  const mainUnit = $derived(main === 'F_max' ? ' N' : '');
   const runErr = $derived(runCardError(app.error));
   const final = $derived(mine && hasSavedResults(job, rows));
   let saving = $state(false);
@@ -83,9 +84,9 @@
       <div><span class="big mono" class:warn={nWarn > 0}>{nWarn}</span><span class="lbl">{t('uyarılı')}</span></div>
     </div>
     {#if single && single.outputs[main] != null}
-      <p class="main"><span class="lbl">{main}</span> <span class="mono">{fmt(single.outputs[main])}</span></p>
+      <p class="main"><span class="lbl">{main}</span> <span class="mono">{fmt(single.outputs[main])}{mainUnit}</span></p>
     {/if}
-    {#if meshSummary(rows)}<p class="mesh">{meshSummary(rows)}</p>{/if}
+    {#if meshSummary(rows, main)}<p class="mesh">{meshSummary(rows, main)}</p>{/if}
     {#if job?.state === 'durduruldu'}<p class="small">{t('Çalışma durduruldu; çözülenler kaydedildi.')}</p>{/if}
   {/if}
   {#if final && job?.folder}

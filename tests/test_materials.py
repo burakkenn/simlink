@@ -22,7 +22,7 @@ def test_brittle_raises(tmp_path):
     f = tmp_path / "gevrek.csv"
     f.write_text("Gerinim;Gerilme\n" + "\n".join(f"{a:.6f};{200000 * a:.3f}" for a in e) + "\n0.00201;1\n",
                  encoding="utf-8")
-    with pytest.raises(ValueError, match="gevrek"):
+    with pytest.raises(ValueError, match="akma noktası"):
         material_from_test(f, "stress_strain", "Gerinim", "Gerilme", nu=0.3)
 
 
@@ -63,4 +63,12 @@ def test_from_csv_rejects_infinite_or_empty_values(tmp_path, bad):
     f = tmp_path / "wb.csv"
     f.write_text(f"Plastic Strain [-],Stress [MPa]\n0,300\n0.01,350\n0.05,{bad}\n", encoding="utf-8")
     with pytest.raises(ValueError, match="boş ya da sonsuz"):
+        material_from_csv(f, E=200000, nu=0.3)
+
+
+@pytest.mark.parametrize("rows, match", [("0,300\n0.1,bad\n", "sayı olmayan"), ("", "Tablo boş"), ("0,300\n0.1,\n", "boş ya da sonsuz")])
+def test_from_csv_bad_cells_are_explained(tmp_path, rows, match):
+    f = tmp_path / "wb.csv"
+    f.write_text("Plastic Strain [-],Stress [MPa]\n" + rows, encoding="utf-8")
+    with pytest.raises(ValueError, match=match):
         material_from_csv(f, E=200000, nu=0.3)

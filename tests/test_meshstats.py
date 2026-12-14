@@ -48,5 +48,9 @@ def test_richardson_none_when_change_grows():
 
 
 def test_richardson_uneven_ratios_never_raise():
-    # r21 far bigger than r32: the fixed-point iteration diverges; must give None, not OverflowError
-    assert richardson([100, 110, 111], [100, 1600, 2600], 2) is None
+    # r21 far bigger than r32: the fixed-point iteration diverged here; f = 100 - 2000/N has the limit 100
+    n = [100, 1600, 2600]
+    assert richardson([100 - 2000 / x for x in n], n, 2) == pytest.approx(100.0, rel=1e-9)
+    n = [100, 400, 650]
+    assert richardson([100 - 2000 / x for x in n], n, 2) == pytest.approx(100.0, rel=1e-9)
+    assert richardson([0, 1.01, 2], [100, 10000, 10100], 2) is None  # no positive order fits

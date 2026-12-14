@@ -6,7 +6,7 @@
   import { rich, t, tr } from '../lib/i18n.svelte';
   import { CALIB_CSV_URL } from '../lib/api';
   import { chartColors, baseLayout, axis, MONO } from '../charts/theme';
-  import { fitSummary, hasPostPeak, inverseNote, inverseTimeText, isTensile, splitKnown } from '../lib/view';
+  import { fitSummary, hasPostPeak, inverseNote, inverseTimeText, isTensile, splitKnown, TEMPLATE_NAMES } from '../lib/view';
 
   let left: HTMLDivElement | undefined = $state();
   let right: HTMLDivElement | undefined = $state();
@@ -64,7 +64,7 @@
 
 <section class="card pad">
   <h2>{t('Boyun sonrası eğriyi testten bul (ters çözüm)')}</h2>
-  <p class="hint">{t('Boyun verdikten sonraki kısım testten doğrudan hesaplanamaz. SimLink bu kısmı değiştirip numuneyi ANSYS\'te tekrar tekrar çeker ve kuvvet–uzama eğrisi teste en yakın olan denemeyi seçer.')} {inverseTimeText(app.templateKey)}</p>
+  <p class="hint">{t('Boyun verdikten sonraki kısım testten doğrudan hesaplanamaz. SimLink bu kısmı değiştirip numuneyi ANSYS\'te tekrar tekrar çeker ve kuvvet–uzama eğrisi teste en yakın olan denemeyi seçer.')} {inverseTimeText(app.templateKey)} {t('Fark: tepeden sonra, aynı gerinimlerde mühendislik gerilmesi farklarının mutlak yüzde ortalaması; %2 ve altı yeterli uyum sayılır.')}</p>
 
   {#if app.calibBusy && c}
     <div class="run">
@@ -85,7 +85,7 @@
       {#if !hasTest}
         <span class="small">{t('Malzeme bir çekme testinden yüklenmeli (Workbench tablosunda test eğrisi yok).')}</span>
       {:else if !postPeak}
-        <span class="small">{t('Testte boyun sonrası veri yok: test eğrisi en yüksek kuvvette bitiyor.')}</span>
+        <span class="small">{t('Testte boyun sonrası yeterli veri yok: en yüksek kuvvetten sonra, kopmadan önce en az 3 nokta gerekli.')}</span>
       {:else if old}
         <span class="small">{t('Ters çözüm için önce bu çalışmayı yeniden Çöz.')}</span>
       {:else if swept}
@@ -104,9 +104,13 @@
   {#if c?.state === 'hata' && c.error}<p class="msg bad" role="alert">{tr(c.error)}</p>{/if}
 
   {#if showPlots && c}
+    {#if c.template !== app.templateKey}
+      <p class="msg warn">{t('Bu ters çözüm "{şablon}" modeliyle yapıldı; ekrandaki modelden değil.', { şablon: t(TEMPLATE_NAMES[c.template] ?? '') })}</p>
+    {/if}
     <div class="plots">
       <div><h3>{t('Malzeme eğrisi')}</h3><div class="plot" bind:this={left}></div></div>
-      <div><h3>{t('Kuvvet – uzama: test ile karşılaştırma')}</h3><div class="plot" bind:this={right}></div></div>
+      <div><h3>{t('Kuvvet – uzama: test ile karşılaştırma')}</h3><div class="plot" bind:this={right}></div>
+        <p class="small">{t('Test eğrisi, modelin A₀ ve L₀ değerleriyle kuvvet–uzamaya çevrildi.')}</p></div>
     </div>
     {#if fitSummary(c)}<p class="msg" class:ok={c.best?.settled} class:warn={!c.best?.settled}>{fitSummary(c)}</p>
       <p class="small">{inverseNote(c.template)}</p>

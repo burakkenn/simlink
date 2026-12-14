@@ -1,6 +1,7 @@
 """Shared template interface: every analysis template (plate, tensile, ...) looks like this."""
 from __future__ import annotations
 
+import math
 from typing import Protocol
 
 from simlink.sweep import ParamSpec
@@ -14,6 +15,15 @@ class ConvergenceError(RuntimeError):
         self.outputs = outputs or {}
 
 
+class TargetNotReached(ConvergenceError):
+    """The solver converged, but the specimen was not pulled as far as asked; the curve is a partial one."""
+
+
+def at_least(v: float) -> str:
+    """A minimum for a message, rounded up to 0.1: the value shown is accepted when typed in."""
+    return f"{math.ceil(v * 10 - 1e-9) / 10:.1f}"
+
+
 class Template(Protocol):
     key: str
     title: str
@@ -21,6 +31,7 @@ class Template(Protocol):
     params: list[ParamSpec]
     main_output: str
     tolerance: float
+    reference_label: str  # what reference() is, as the results table explains it
     # optional: `reference_output` names the output compared to reference(); defaults to main_output
 
     def validate(self, p: dict) -> str | None: ...
