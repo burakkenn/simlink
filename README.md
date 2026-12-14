@@ -1,11 +1,49 @@
 # SimLink
 
-**Automated ANSYS parameter studies from Python, with built-in mesh convergence, hand-calculation checks and
-calibration against tensile-test data.**
+**A desktop app that runs engineering strength simulations in ANSYS automatically and checks the results against real
+laboratory tests.**
 
-A single finite element result says little on its own: is the mesh fine enough, does it agree with a known formula,
-does it match a test? Doing those checks by hand for every design variant is slow and easy to skip. SimLink builds the
-model in code (PyMAPDL), solves every case in ANSYS, and makes the checks part of every run:
+Engineers use simulation programs such as ANSYS to see how a part carries load before it is made. The program always
+gives an answer, but not always a right one. Checking it takes several extra steps that are slow by hand and easy to
+skip.
+
+SimLink does those steps every time. Enter the dimensions and the material; it builds the model, solves it in ANSYS,
+compares the result with a known formula or a real test where one is available, and warns when the result should not be
+trusted.
+
+![SimLink with a notched steel specimen; the five steps are labelled in English](docs/img/app.png)
+
+*A notched steel specimen solved in ANSYS and compared with two published laboratory tests. The app's interface is in
+Turkish; the blue labels were added for this picture and some panels are hidden ([glossary](#interface-glossary)).*
+
+### At a glance
+
+- **Close to real tests:** the peak force of three notched steel specimens came out within 4 % of the test average, with
+  nothing adjusted to fit those tests.
+- **Learns from a test:** when a metal sample starts to thin before breaking, its behaviour can no longer be calculated
+  directly. SimLink finds it by repeating the simulation until it matches the test. On two aluminium samples the error
+  fell from 4.8 % to 0.9 % and from 6.2 % to 3.9 %; the second is [reported as not good enough](#inverse-material-calibration-al-6061-t651).
+- **Estimates when a crack starts:** a limit taken from one notch shape predicted two others within 10 %.
+- **Says what it cannot do:** see [Limitations](#limitations).
+- **More than 350 automated tests** cover the calculations and the interface.
+
+**Skills behind it:** finite element analysis (ANSYS Mechanical APDL, PyMAPDL) · plasticity and material modelling ·
+mesh convergence and validation against tests · Python (NumPy, SciPy, pandas, FastAPI) · Svelte / TypeScript · automated
+testing
+
+**About:** a personal project by [burakkenn](https://github.com/burakkenn), Metallurgical and Materials Engineering
+student at Istanbul Technical University (İTÜ). Its companion project,
+[MaterialFit](https://github.com/burakkenn/materialfit), turns raw tensile-test data into the material input SimLink uses.
+
+---
+
+*The rest of this page is the technical documentation.*
+
+**Contents:** [Features](#features) · [Templates](#analysis-templates) · [Validation](#validation--verification) ·
+[Installation](#installation) · [Usage](#usage) · [Methods](#methods) · [Limitations](#limitations) ·
+[Development](#development)
+
+## Features
 
 - **Mesh convergence:** the mesh is refined step by step until the main result changes by less than 2 %.
 - **Analytical check:** each result is compared with a hand calculation where one exists.
@@ -13,15 +51,6 @@ model in code (PyMAPDL), solves every case in ANSYS, and makes the checks part o
 - **Inverse calibration:** the hardening curve after necking, which a tensile test does not give directly, is found by
   simulating the test repeatedly until the curves match.
 - **Crack initiation** (critical plastic strain), parameter sweeps, contour plots, a run history and PDF/Word reports.
-
-![Plate with a hole: hole diameter sweep against the Heywood formula](docs/img/plate-sweep.png)
-
-*Plate with a central hole, five hole diameters solved in ANSYS. The user interface is in Turkish;
-[a short glossary](#interface-glossary) is below.*
-
-**Contents:** [Templates](#analysis-templates) · [Validation](#validation--verification) ·
-[Installation](#installation) · [Usage](#usage) · [Methods](#methods) · [Limitations](#limitations) ·
-[Development](#development)
 
 ## Analysis templates
 
@@ -83,6 +112,10 @@ W = 50 mm, L = 200 mm, t = 5 mm:
 | 0.3 | 2.357 | 2.343 | +0.6 % |
 | 0.4 | 2.245 | 2.216 | +1.3 % |
 | 0.5 | 2.172 | 2.125 | +2.2 % |
+
+![Plate with a hole: hole diameter sweep against the Heywood formula](docs/img/plate-sweep.png)
+
+*The same five cases in the app.*
 
 The difference grows with d/W. Heywood's formula is itself an approximation that gets weaker for large holes.
 
