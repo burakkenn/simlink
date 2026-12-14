@@ -3,6 +3,7 @@
   import Plotly from 'plotly.js-basic-dist-min';
   import Icon from './Icon.svelte';
   import { app } from '../lib/store.svelte';
+  import { rich, t, tr } from '../lib/i18n.svelte';
   import { CALIB_CSV_URL } from '../lib/api';
   import { chartColors, baseLayout, axis, MONO } from '../charts/theme';
   import { fitSummary, hasPostPeak, inverseNote, inverseTimeText, isTensile, splitKnown } from '../lib/view';
@@ -23,7 +24,7 @@
   const last = $derived(c && c.trials.length ? c.trials[c.trials.length - 1].pct : null);
   const pct = $derived(c ? Math.round((c.i / c.max) * 100) : 0);
   const showPlots = $derived(!!c && !app.calibBusy && (c.new_fd.length > 0 || c.old_fd.length > 0));
-  const err = $derived(app.error?.field === 'calibrate' ? app.error.message : null);
+  const err = $derived(app.error?.field === 'calibrate' ? tr(app.error.message) : null);
 
   onMount(() => {
     const mo = new MutationObserver(() => themeTick++);
@@ -46,25 +47,24 @@
     const from = neu.length ? neu[n][0] : Infinity;
     const oldTail = neu.length ? [neu[n], ...old.filter((q) => q[0] > from)] : [];
     const mat: any[] = [
-      { x: xs(known), y: ys(known), mode: 'lines', name: 'testten biliniyor', line: { color: k.s1, width: 3 } },
-      { x: xs(oldTail), y: ys(oldTail), mode: 'lines', name: 'eski tahmin', line: { color: k.muted, dash: 'dash', width: 2 } },
-      { x: xs(neu.slice(n)), y: ys(neu.slice(n)), mode: 'lines', name: 'bulunan', line: { color: k.s3, width: 3 } },
+      { x: xs(known), y: ys(known), mode: 'lines', name: t('testten biliniyor'), line: { color: k.s1, width: 3 } },
+      { x: xs(oldTail), y: ys(oldTail), mode: 'lines', name: t('eski tahmin'), line: { color: k.muted, dash: 'dash', width: 2 } },
+      { x: xs(neu.slice(n)), y: ys(neu.slice(n)), mode: 'lines', name: t('bulunan'), line: { color: k.s3, width: 3 } },
     ];
-    void Plotly.react(left, mat, lay('Plastik gerinim [-]', 'Gerçek gerilme [MPa]'), CONFIG);
+    void Plotly.react(left, mat, lay(t('Plastik gerinim [-]'), t('Gerçek gerilme [MPa]')), CONFIG);
     const hov = 'ΔL %{x:.3f} mm<br>F %{y:.2f} kN<extra></extra>';
     const fd: any[] = [
-      { x: xs(c.test_fd), y: ys(c.test_fd), mode: 'lines', name: 'test', line: { color: k.s2, dash: 'dash', width: 2 }, hovertemplate: hov },
-      { x: xs(c.old_fd), y: ys(c.old_fd), mode: 'lines', name: 'eski tahminle', line: { color: k.muted, width: 2 }, hovertemplate: hov },
-      { x: xs(c.new_fd), y: ys(c.new_fd), mode: 'lines', name: 'bulunanla', line: { color: k.s3, width: 2.5 }, hovertemplate: hov },
+      { x: xs(c.test_fd), y: ys(c.test_fd), mode: 'lines', name: t('test'), line: { color: k.s2, dash: 'dash', width: 2 }, hovertemplate: hov },
+      { x: xs(c.old_fd), y: ys(c.old_fd), mode: 'lines', name: t('eski tahminle'), line: { color: k.muted, width: 2 }, hovertemplate: hov },
+      { x: xs(c.new_fd), y: ys(c.new_fd), mode: 'lines', name: t('bulunanla'), line: { color: k.s3, width: 2.5 }, hovertemplate: hov },
     ];
-    void Plotly.react(right, fd, lay('Uzama (ölçü boyu) [mm]', 'Kuvvet [kN]'), CONFIG);
+    void Plotly.react(right, fd, lay(t('Uzama (ölçü boyu) [mm]'), t('Kuvvet [kN]')), CONFIG);
   });
 </script>
 
 <section class="card pad">
-  <h2>Boyun sonrası eğriyi testten bul (ters çözüm)</h2>
-  <p class="hint">Boyun verdikten sonraki kısım testten doğrudan hesaplanamaz. SimLink bu kısmı değiştirip numuneyi
-    ANSYS'te tekrar tekrar çeker; kuvvet–uzama eğrisi teste oturunca durur. {inverseTimeText(app.templateKey)}</p>
+  <h2>{t('Boyun sonrası eğriyi testten bul (ters çözüm)')}</h2>
+  <p class="hint">{t('Boyun verdikten sonraki kısım testten doğrudan hesaplanamaz. SimLink bu kısmı değiştirip numuneyi ANSYS\'te tekrar tekrar çeker; kuvvet–uzama eğrisi teste oturunca durur.')} {inverseTimeText(app.templateKey)}</p>
 
   {#if app.calibBusy && c}
     <div class="run">
@@ -72,41 +72,41 @@
         <span style:width={`${Math.max(pct, 4)}%`}></span>
       </div>
       <p class="line">
-        {#if c.state === 'ANSYS açılıyor'}ANSYS açılıyor…
-        {:else if c.i === 0}Eski tahmin çözülüyor…
-        {:else}Deneme <b class="mono">{c.i}</b> / en çok {c.max}{#if last != null} · testle şu anki fark <b class="mono">%{last.toFixed(1)}</b>{/if}{/if}
-        <button class="stop" disabled={c.stopping} onclick={() => app.stopCalib()}><Icon name="stop" size={16} /> Durdur</button>
+        {#if c.state === 'ANSYS açılıyor'}{t('ANSYS açılıyor…')}
+        {:else if c.i === 0}{t('Eski tahmin çözülüyor…')}
+        {:else}{@html rich(t('Deneme **`{i}`** / en çok {n}', { i: c.i, n: c.max }))}{#if last != null}{' '}{@html rich(t('· testle şu anki fark **`%{v}`**', { v: last.toFixed(1) }))}{/if}{/if}
+        <button class="stop" disabled={c.stopping} onclick={() => app.stopCalib()}><Icon name="stop" size={16} /> {t('Durdur')}</button>
       </p>
-      {#if c.stopping}<p class="small">Şu anki deneme bitince duracak.</p>{/if}
+      {#if c.stopping}<p class="small">{t('Şu anki deneme bitince duracak.')}</p>{/if}
     </div>
   {:else}
     <div class="row">
-      <button class="primary" disabled={!canStart} onclick={() => app.startCalib()}><Icon name="play" size={16} /> Boyun sonrası eğriyi testten bul</button>
+      <button class="primary" disabled={!canStart} onclick={() => app.startCalib()}><Icon name="play" size={16} /> {t('Boyun sonrası eğriyi testten bul')}</button>
       {#if !hasTest}
-        <span class="small">Malzeme bir çekme testinden yüklenmeli (Workbench tablosunda test eğrisi yok).</span>
+        <span class="small">{t('Malzeme bir çekme testinden yüklenmeli (Workbench tablosunda test eğrisi yok).')}</span>
       {:else if !postPeak}
-        <span class="small">Testte boyun sonrası veri yok: test eğrisi en yüksek kuvvette bitiyor.</span>
+        <span class="small">{t('Testte boyun sonrası veri yok: test eğrisi en yüksek kuvvette bitiyor.')}</span>
       {:else if old}
-        <span class="small">Ters çözüm için önce bu çalışmayı yeniden Çöz.</span>
+        <span class="small">{t('Ters çözüm için önce bu çalışmayı yeniden Çöz.')}</span>
       {:else if swept}
-        <span class="small">Ters çözüm için tarama olmadan tek durum çöz.</span>
+        <span class="small">{t('Ters çözüm için tarama olmadan tek durum çöz.')}</span>
       {:else if !solvedHere}
-        <span class="small">Önce Çöz: numune ölçüleri ve ağ oradan alınır.</span>
+        <span class="small">{t('Önce Çöz: numune ölçüleri ve ağ oradan alınır.')}</span>
       {:else if app.busy}
-        <span class="small">Çözüm sürüyor.</span>
+        <span class="small">{t('Çözüm sürüyor.')}</span>
       {:else}
-        <span class="small">Hedef: yüklü test eğrisi · en çok 40 deneme</span>
+        <span class="small">{t('Hedef: yüklü test eğrisi · en çok 40 deneme')}</span>
       {/if}
     </div>
   {/if}
 
   {#if err}<p class="msg bad" role="alert">{err}</p>{/if}
-  {#if c?.state === 'hata' && c.error}<p class="msg bad" role="alert">{c.error}</p>{/if}
+  {#if c?.state === 'hata' && c.error}<p class="msg bad" role="alert">{tr(c.error)}</p>{/if}
 
   {#if showPlots && c}
     <div class="plots">
-      <div><h3>Malzeme eğrisi</h3><div class="plot" bind:this={left}></div></div>
-      <div><h3>Kuvvet – uzama: test ile karşılaştırma</h3><div class="plot" bind:this={right}></div></div>
+      <div><h3>{t('Malzeme eğrisi')}</h3><div class="plot" bind:this={left}></div></div>
+      <div><h3>{t('Kuvvet – uzama: test ile karşılaştırma')}</h3><div class="plot" bind:this={right}></div></div>
     </div>
     {#if fitSummary(c)}<p class="msg" class:ok={c.best?.settled} class:warn={!c.best?.settled}>{fitSummary(c)}</p>
       <p class="small">{inverseNote(c.template)}</p>
@@ -114,18 +114,18 @@
     {#if c.best}
       <div class="row">
         {#if c.best.worse}
-          <span class="small">Malzeme olduğu gibi kalıyor; istersen bulunan eğriyi yine de indirebilirsin.</span>
+          <span class="small">{t('Malzeme olduğu gibi kalıyor; istersen bulunan eğriyi yine de indirebilirsin.')}</span>
         {:else}
         {#if c.stale}
-          <span class="small warn">Malzeme değişti; ters çözümü yeniden çalıştır.</span>
+          <span class="small warn">{t('Malzeme değişti; ters çözümü yeniden çalıştır.')}</span>
         {:else if app.calibApplied}
-          <span class="chip"><Icon name="check" size={16} /> Bu eğri kullanılıyor</span>
+          <span class="chip"><Icon name="check" size={16} /> {t('Bu eğri kullanılıyor')}</span>
         {:else}
-          <button class="primary" onclick={() => app.applyCalib()}>Bu eğriyi kullan</button>
+          <button class="primary" onclick={() => app.applyCalib()}>{t('Bu eğriyi kullan')}</button>
         {/if}
         {/if}
-        <a class="dl" href={CALIB_CSV_URL} download="ters_cozum_egri.csv"><Icon name="download" size={16} /> Eğriyi indir (CSV)</a>
-        <span class="small">"Kullan" deyince Çekme ve Çentikli sekmelerinde malzeme bu eğri olur. MaterialFit dosyası değişmez.</span>
+        <a class="dl" href={CALIB_CSV_URL} download="ters_cozum_egri.csv"><Icon name="download" size={16} /> {t('Eğriyi indir (CSV)')}</a>
+        <span class="small">{t('"Kullan" deyince Çekme ve Çentikli sekmelerinde malzeme bu eğri olur. MaterialFit dosyası değişmez.')}</span>
       </div>
     {/if}
   {/if}

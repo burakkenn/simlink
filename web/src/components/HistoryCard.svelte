@@ -1,38 +1,37 @@
 <script lang="ts">
   import { app } from '../lib/store.svelte';
+  import { t, tr } from '../lib/i18n.svelte';
   import { TEMPLATE_NAMES } from '../lib/view';
 
   const shown = $derived(app.job?.folder ?? null);
   const total = $derived(app.runs.length);
-  const RUNS_DIR = String.raw`Belgeler\SimLink\runs`;
 </script>
 
-<section class="card pad" aria-label="Geçmiş çalışmalar">
+<section class="card pad" aria-label={t('Geçmiş çalışmalar')}>
   <div class="head">
-    <h2>Geçmiş çalışmalar</h2>
-    <span class="small">{RUNS_DIR} · {total} çalışma</span>
+    <h2>{t('Geçmiş çalışmalar')}</h2>
+    <span class="small">{t('Belgeler\\SimLink\\runs · {n} çalışma', { n: total })}</span>
   </div>
-  <p class="small">Aç: sonuçlar, grafikler, resimler ve rapor o çalışmadan gelir; ölçü kutuları da onun değerleriyle dolar
-    (malzeme değişmez). Karşılaştır: o çalışmanın eğrisini şu anki grafiğe gri noktalı çizgi olarak ekler.</p>
+  <p class="small">{t('Aç: sonuçlar, grafikler, resimler ve rapor o çalışmadan gelir; ölçü kutuları da onun değerleriyle dolar (malzeme değişmez). Karşılaştır: o çalışmanın eğrisini şu anki grafiğe gri noktalı çizgi olarak ekler.')}</p>
   {#if total}
     <div class="scroll">
       <table>
-        <thead><tr><th>tarih</th><th>şablon</th><th>durumlar</th><th>sonuç</th><th>not</th><th></th></tr></thead>
+        <thead><tr><th>{t('tarih')}</th><th>{t('şablon')}</th><th>{t('durumlar')}</th><th>{t('sonuç')}</th><th>{t('not')}</th><th></th></tr></thead>
         <tbody>
           {#each app.runs as r (r.folder)}
             {@const cur = r.folder === shown}
             <tr class:cur>
-              <td class="mono">{r.label}</td>
-              <td>{TEMPLATE_NAMES[r.template] ?? r.template}</td>
-              <td>{r.n} durum · {r.n_ok === r.n ? (r.n > 1 ? `${r.n_ok} tamam` : 'tamam') : `${r.n_ok} tamam`}</td>
+              <td class="mono">{tr(r.label)}</td>
+              <td>{t(TEMPLATE_NAMES[r.template] ?? r.template)}</td>
+              <td>{r.n === 1 && r.n_ok === 1 ? t('{n} durum · tamam', { n: 1 }) : t('{n} durum · {k} tamam', { n: r.n, k: r.n_ok })}</td>
               <td class="mono">{r.summary}</td>
-              <td class="muted">{r.note}</td>
+              <td class="muted">{r.note.split(' · ').map(tr).join(' · ')}</td>
               <td class="acts">
-                {#if cur}<span class="open">şu an açık</span>
+                {#if cur}<span class="open">{t('şu an açık')}</span>
                 {:else}
-                  <button disabled={app.busy} onclick={() => app.openRun(r)}>Aç</button>
+                  <button disabled={app.busy} onclick={() => app.openRun(r)}>{t('Aç')}</button>
                   {#if r.template === app.templateKey}
-                    <button class="soft" class:on={app.overlay?.folder === r.folder} onclick={() => app.compareRun(r)}>Karşılaştır</button>
+                    <button class="soft" class:on={app.overlay?.folder === r.folder} onclick={() => app.compareRun(r)}>{t('Karşılaştır')}</button>
                   {/if}
                 {/if}
               </td>
@@ -42,7 +41,7 @@
       </table>
     </div>
   {:else}
-    <p class="small">Henüz kayıtlı çalışma yok. Bir çözüm bitince burada görünür.</p>
+    <p class="small">{t('Henüz kayıtlı çalışma yok. Bir çözüm bitince burada görünür.')}</p>
   {/if}
 </section>
 

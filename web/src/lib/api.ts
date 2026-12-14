@@ -1,3 +1,5 @@
+import { lang } from './i18n.svelte';
+
 export interface ErrorField { message: string; field: string }
 
 export class ApiError extends Error {
@@ -145,11 +147,11 @@ export const runCurves = (folder: string) => call<RunCurves>(`/api/runs/curves?f
 /** Which report formats this computer can make (PDF needs Edge). */
 export const reportReady = () => call<{ pdf: boolean }>('/api/run/report/ready');
 
-/** The report of the last run as PDF or Word; server errors become ApiError (field "report"). */
+/** The report of the last run as PDF or Word, in the language of the screen; server errors become ApiError (field "report"). */
 export async function reportBlob(fmt: 'pdf' | 'docx'): Promise<Blob> {
   let r: Response;
   try {
-    r = await fetch(`/api/run/report?fmt=${fmt}`);
+    r = await fetch(`/api/run/report?fmt=${fmt}&lang=${lang()}`);
   } catch {
     throw new ApiError('Sunucuya ulaşılamadı. SimLink penceresini kapatıp yeniden aç.');
   }

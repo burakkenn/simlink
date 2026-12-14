@@ -13,8 +13,8 @@ trusted.
 
 ![SimLink with a notched steel specimen; the five steps are labelled in English](docs/img/app.png)
 
-*A notched steel specimen solved in ANSYS and compared with two published laboratory tests. The app's interface is in
-Turkish; the blue labels were added for this picture and some panels are hidden ([glossary](#interface-glossary)).*
+*A notched steel specimen solved in ANSYS and compared with two published laboratory tests. This picture was taken before
+the English interface was added; the blue labels are translations and some panels are hidden.*
 
 ### At a glance
 
@@ -53,6 +53,8 @@ turns raw tensile-test data into the material input SimLink uses.
 - **Inverse calibration:** the hardening curve after necking, which a tensile test does not give directly, is found by
   simulating the test repeatedly until the curves match.
 - **Crack initiation** (critical plastic strain), parameter sweeps, contour plots, a run history and PDF/Word reports.
+- **Turkish and English interface:** switch with TR / EN at the top right, at any time, even while a solution is
+  running. The choice is remembered. Reports and contour plots use the same language.
 
 ## Analysis templates
 
@@ -63,7 +65,7 @@ turns raw tensile-test data into the material input SimLink uses.
 | Tensile specimen, flat (ASTM E8 type) | 3D one-eighth, SOLID185 enhanced strain, same plasticity and loading | F_max, force–elongation curve | Elastic range: F = E·W·t·ΔL/L₀; measured curve | 2 % |
 | Notched round tensile specimen | Axisymmetric PLANE183, same plasticity | Force–elongation curve, peak force | Mean peak force of the loaded notched tests | 5 % |
 
-The "Model nasıl kuruldu?" box of each template explains the model step by step (in Turkish).
+The "How is the model built?" box of each template explains the model step by step.
 
 The material for the tensile templates comes from [MaterialFit](https://github.com/burakkenn/materialfit), either by
 analyzing a raw tensile-test file or from its Workbench CSV table. The CSV holds no test curve, so there is no curve
@@ -240,16 +242,18 @@ Then open http://127.0.0.1:8651.
 
 ## Usage
 
-1. **Choose a template** at the top: *Delikli plaka* (plate with a hole), *Çekme numunesi* (tensile specimen, round or
-   flat) or *Çentikli çekme* (notched).
+The app starts in Turkish; click **EN** at the top right for English.
+
+1. **Choose a template** at the top: *Plate with a hole*, *Tensile specimen* (round or flat) or *Notched tensile
+   specimen*.
 2. **Load the material** (tensile templates): a raw test file, or MaterialFit's Workbench CSV with E and ν. Specimen
    sizes found in the test are filled in; values that are not in the test are marked.
 3. **Enter the dimensions.** To run a study, select up to two parameters to sweep.
-4. **Press *Çöz*.** Solving runs in the background; finished cases appear at once. *Durdur* stops after the current
+4. **Press *Solve*.** Solving runs in the background; finished cases appear at once. *Stop* stops after the current
    case. A plate case takes seconds, a round specimen about a minute, a flat 3D specimen 10–20 minutes.
 5. **Check** the table, the curve, the mesh convergence and the contour plots.
 6. **Optional:** refine the mesh once more, calibrate the hardening curve after necking, find the crack initiation, or
-   save a PDF/Word report. *Geçmiş* reopens earlier runs and overlays their curves.
+   save a PDF/Word report. *Run history* reopens earlier runs and overlays their curves.
 
 For the flat/round choice: the setting in the material card is the shape of the **test** specimen, the one in the
 geometry card is the shape of the **model**. The model follows the test when the test changes, not the other way round.
@@ -258,36 +262,25 @@ geometry card is the shape of the **model**. The model follows the test when the
 
 | Status | Meaning |
 |---|---|
-| tamam | Solved |
-| geçersiz | Invalid input (for example a hole wider than the plate); not sent to ANSYS |
-| hata | This case failed; other cases are not affected. If ANSYS itself closed, the remaining cases fail too |
-| yakınsamadı | The solver did not reach the end; the part of the curve that was solved is kept |
+| solved | Solved |
+| invalid | Invalid input (for example a hole wider than the plate); not sent to ANSYS |
+| failed | This case failed; other cases are not affected. If ANSYS itself closed, the remaining cases fail too |
+| not converged | The solver did not reach the end; the part of the curve that was solved is kept |
 
 | Warning | Meaning | What to do |
 |---|---|---|
-| ağ yetersiz | The main output still changed by more than 2 % on the last refinement | Do not trust this result |
-| yerel değer oturmadı | The force has settled, but the largest stress or plastic strain still changes by more than 2 % | Refine once more before using the local values |
-| referanstan sapma | The result differs from the reference by more than the tolerance | Check first whether the formula is valid there, then the model |
+| mesh not converged | The main output still changed by more than 2 % on the last refinement | Do not trust this result |
+| local values not converged | The force has settled, but the largest stress or plastic strain still changes by more than 2 % | Refine once more before using the local values |
+| deviates from reference | The result differs from the reference by more than the tolerance | Check first whether the formula is valid there, then the model |
 
 Each run is saved in `Documents\SimLink\runs\<date-time>_<template>`:
 
 | File | Content |
 |---|---|
 | `inputs.json`, `results.csv` | Inputs; one row per case |
-| `case_XXX_curve.csv`, `case_XXX_<type>.png` | Curves; von Mises, plastic strain and displacement plots |
+| `case_XXX_curve.csv`, `case_XXX_<type>.png` | Curves; von Mises, plastic strain and displacement plots (`…_en.png`: English labels) |
 | `ag_gecmisi.csv` | Mesh history: elements, main value and local values of every mesh |
 | `ters_cozum/` | Inverse calibration: all trials (`denemeler.csv`) and the curve found (`egri.csv`) |
-
-### Interface glossary
-
-| Turkish | English | Turkish | English |
-|---|---|---|---|
-| Çöz / Durdur | Solve / Stop | Ağ yakınsaması | Mesh convergence |
-| Malzeme | Material | Ağı bir adım daha sıklaştır | Refine the mesh once more |
-| Geometri ve yük | Geometry and load | Boyun sonrası eğriyi testten bul | Find the post-necking curve from the test |
-| Parametre taraması | Parameter sweep | Hasar ve kopma | Damage and fracture |
-| Yuvarlak / Yassı | Round / Flat | Raporu kaydet | Save report |
-| Karşılaştırma testi | Comparison test | Geçmiş | Run history |
 
 ## Methods
 
@@ -313,7 +306,7 @@ about 10–20 minutes for round specimens and 1–2 hours for flat ones.
 - The mesh is refined automatically for the main output only; local values may need manual refinement.
 - The inverse calibration has been tried on two real flat specimens of one alloy, and one of them did not reach the
   acceptance limit.
-- Windows only, and the interface is in Turkish.
+- Windows only.
 
 ## Development
 
@@ -332,10 +325,12 @@ simlink/          calculations and ANSYS models
   history.py      reopens earlier runs
   pictures.py     contour plots (PyVista)
   report.py       PDF/Word report
+  i18n.py         English texts from i18n/en.json
   cleanup.py      closes leftover ANSYS processes
   templates/      plate.py, tensile.py, flat.py, notched.py
 webapi/           FastAPI server and background jobs (fake.py: ANSYS stand-in for tests)
 web/              Svelte 5 interface; dist/ is the built version
+i18n/en.json      English for every Turkish text of the app
 validation/       data and scripts behind the validation section
 launcher.pyw      desktop window
 ```
@@ -367,3 +362,11 @@ npm --prefix web run dev
 
 After a change in `web/`, run `npm --prefix web run build` and commit `web/dist/`. Design notes in `docs/` are in
 Turkish.
+
+### Languages
+
+Every text of the interface, the messages, the reports and the plots is in one file, `i18n/en.json`: the Turkish text is the key, the
+English text is the value. To add a text, write it in Turkish in the code (`t('…')` in the interface, plain text in the
+server's messages) and add its English line to that file. The tests fail and name the text if a translation is missing.
+Values inside a sentence are written as `{name}`. Translation happens only when a text is shown, so calculations,
+units, run files and file reading do not depend on the language.

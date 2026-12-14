@@ -1,22 +1,23 @@
 import type { CalibStatus, CaseRow, JobStatus, MeshStep } from './api';
 import { fmt } from './format';
+import { t, tr } from './i18n.svelte';
 
 /** Top-strip text for the job state. No "ready": ANSYS is only tried when Çöz is pressed. */
 export function jobText(j: JobStatus | null, templateKey?: string): string {
   const busy = !!j && (j.state === 'ANSYS açılıyor' || j.state === 'çözülüyor');
   // a finished run of the other template says nothing about this screen
-  if (!j || j.state === 'boşta' || (!busy && templateKey && j.template !== templateKey)) return 'Boşta · çözümde İTÜ VPN gerekir';
+  if (!j || j.state === 'boşta' || (!busy && templateKey && j.template !== templateKey)) return t('Boşta · çözümde İTÜ VPN gerekir');
   if (j.stopping) return stopText(j);
-  if (j.state === 'ANSYS açılıyor') return 'ANSYS açılıyor…';
-  if (j.state === 'çözülüyor') return j.mode === 'refine' ? `Ağ sıklaştırılıyor · ${j.i}/${j.n}` : `Çözülüyor · ${j.i}/${j.n}`;
-  if (j.state === 'bitti') return 'Bitti';
-  if (j.state === 'durduruldu') return 'Durduruldu';
-  return 'Hata';
+  if (j.state === 'ANSYS açılıyor') return t('ANSYS açılıyor…');
+  if (j.state === 'çözülüyor') return j.mode === 'refine' ? t('Ağ sıklaştırılıyor · {i}/{n}', { i: j.i, n: j.n }) : t('Çözülüyor · {i}/{n}', { i: j.i, n: j.n });
+  if (j.state === 'bitti') return t('Bitti');
+  if (j.state === 'durduruldu') return t('Durduruldu');
+  return t('Hata');
 }
 
 /** Stop takes effect between cases; while ANSYS is still starting there is no case yet. */
 export function stopText(j: JobStatus): string {
-  return j.state === 'ANSYS açılıyor' ? 'Durduruluyor… (ANSYS açılınca)' : 'Durduruluyor… (bu durum bitince)';
+  return j.state === 'ANSYS açılıyor' ? t('Durduruluyor… (ANSYS açılınca)') : t('Durduruluyor… (bu durum bitince)');
 }
 
 /** The run card shows run errors; "genel" ones get their own line under it (App). */
@@ -38,14 +39,14 @@ export const FLAT_SOLVE_MIN = '10–20';
 // flat: tried on real Al6061 T_020_E_2 (2026-12-10, 4.8 % -> 0.9 %); round: no real test yet
 export function inverseNote(key: string): string {
   return key === 'flat'
-    ? 'Not: Yassı numunede gerçek bir Al6061 testiyle denendi: boyun sonrası kısım testten %0,9 farkla oturdu. Yine de grafiklere bakıp sonucu kendin kontrol et.'
-    : 'Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı. Kullanmadan önce grafiklere bakıp sonucu kendin kontrol et.';
+    ? t('Not: Yassı numunede gerçek bir Al6061 testiyle denendi: boyun sonrası kısım testten %0,9 farkla oturdu. Yine de grafiklere bakıp sonucu kendin kontrol et.')
+    : t('Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı. Kullanmadan önce grafiklere bakıp sonucu kendin kontrol et.');
 }
 
 export function inverseTimeText(key: string): string {
   return key === 'flat'
-    ? 'Yassı numunede her deneme yaklaşık 5–10 dakika sürdüğü için yaklaşık 1–2 saat sürer.'
-    : 'Yaklaşık 10–20 dakika sürer.';
+    ? t('Yassı numunede her deneme yaklaşık 5–10 dakika sürdüğü için yaklaşık 1–2 saat sürer.')
+    : t('Yaklaşık 10–20 dakika sürer.');
 }
 
 export const solved = (rows: CaseRow[]) => rows.filter((r) => (r.status === 'tamam' || r.status === 'yakınsamadı') && Object.keys(r.outputs).length > 0);
@@ -61,21 +62,33 @@ export const PICTURE_LABELS: Record<string, string> = {
 };
 
 /** The run folder rides along so the browser never shows the previous run's image. */
-export function pictureUrl(folder: string, name: string, version?: number | null): string {
+export function pictureUrl(folder: string, name: string, version?: number | null, lang = 'tr'): string {
   const v = version == null ? '' : `&v=${version}`; // a refine rewrites the same file: new mesh, new URL
-  return `/api/run/picture/${name}?run=${encodeURIComponent(folder)}${v}`;
+  return `/api/run/picture/${name}?run=${encodeURIComponent(folder)}${v}${lang === 'en' ? '&lang=en' : ''}`;
 }
 
-/** "Durum 2 — d=15": only the parameters that differ between the rows. */
-export function caseLabel(rows: CaseRow[], i: number): string {
+/** "d=15": only the parameters that differ between the rows. */
+export function caseBits(rows: CaseRow[], i: number): string {
   const keys = Object.keys(rows[i].params).filter((k) => rows.some((r) => r.params[k] !== rows[i].params[k]));
-  const bits = keys.map((k) => `${k}=${fmt(rows[i].params[k])}`);
-  return `Durum ${i + 1}${bits.length ? ' — ' + bits.join(', ') : ''}`;
+  return keys.map((k) => `${k}=${fmt(rows[i].params[k])}`).join(', ');
+}
+
+/** "Durum 2 — d=15" */
+export function caseLabel(rows: CaseRow[], i: number): string {
+  const bits = caseBits(rows, i);
+  return `${t('Durum {n}', { n: i + 1 })}${bits ? ' — ' + bits : ''}`;
+}
+
+/** "dosya.csv: message": the file's name stays, the message is translated. */
+export function fileError(message: string): string {
+  const all = tr(message);
+  const m = all === message ? /^(.+?\.\w+): (.+)$/s.exec(message) : null;
+  return m ? `${m[1]}: ${tr(m[2])}` : all;
 }
 
 export type Origin = 'test' | 'elle';
 
-/** Label next to a template box: where its value came from. */
+/** Label next to a template box: where its value came from. Turkish: inputs.json keeps it; the screen translates. */
 export function paramBadge(origin: Origin | undefined, missing: string | undefined): { text: string; warn: boolean } | null {
   if (origin === 'elle') return { text: 'elle', warn: false };
   if (origin === 'test') return { text: 'testten', warn: false };
@@ -102,19 +115,21 @@ export function meshSummary(rows: CaseRow[]): string {
   if (done.length === 1 && !failed) {
     const r = done[0];
     if (r.flags.includes('ağ yakınsamadı')) {
-      const base = `Ağ: ${n(r) + 1}. adım çözülemedi, ${n(r)}. ağ kullanıldı`;
       return r.flags.includes('ağ yetersiz') && r.mesh_change_pct != null
-        ? `${base} — son fark %${r.mesh_change_pct.toFixed(1)}, sınırın (%2) üstünde` : base;
+        ? t('Ağ: {m}. adım çözülemedi, {n}. ağ kullanıldı — son fark %{v}, sınırın (%2) üstünde',
+          { m: n(r) + 1, n: n(r), v: r.mesh_change_pct.toFixed(1) })
+        : t('Ağ: {m}. adım çözülemedi, {n}. ağ kullanıldı', { m: n(r) + 1, n: n(r) });
     }
-    if (r.flags.includes('ağ yetersiz')) return `Ağ: ${n(r)}. adımda da oturmadı`;
-    if (r.mesh_change_pct == null) return `Ağ: ${r.mesh!.length} ağ çözüldü, sonuç sıfır olduğu için fark ölçülemedi`;
-    return `Ağ: ${n(r)}. adımda oturdu`;
+    if (r.flags.includes('ağ yetersiz')) return t('Ağ: {n}. adımda da oturmadı', { n: n(r) });
+    if (r.mesh_change_pct == null) return t('Ağ: {n} ağ çözüldü, sonuç sıfır olduğu için fark ölçülemedi', { n: r.mesh!.length });
+    return t('Ağ: {n}. adımda oturdu', { n: n(r) });
   }
   const bad = done.filter((r) => r.flags.some((f) => MESH_BAD.includes(f))).length;
-  if (bad) return `Ağ: ${bad} durumda yetersiz`;
+  if (bad) return t('Ağ: {n} durumda yetersiz', { n: bad });
   const unmeasured = done.filter((r) => r.mesh_change_pct == null).length;
-  if (unmeasured) return `Ağ: ${unmeasured} durumda fark ölçülemedi`;
-  return `Ağ: ${failed ? 'çözülenlerin ' : ''}hepsi oturdu (en çok ${Math.max(...done.map(n))}. adım)`;
+  if (unmeasured) return t('Ağ: {n} durumda fark ölçülemedi', { n: unmeasured });
+  const most = { n: Math.max(...done.map(n)) };
+  return failed ? t('Ağ: çözülenlerin hepsi oturdu (en çok {n}. adım)', most) : t('Ağ: hepsi oturdu (en çok {n}. adım)', most);
 }
 
 /** y range of the mesh chart: at least ±3 % around the chosen value, so a tiny change looks tiny. */
@@ -132,14 +147,15 @@ export function fitSummary(s: CalibStatus): string {
   const b = s.best;
   if (!b) return '';
   if (b.worse && s.old_pct != null && one(b.pct) === one(s.old_pct))
-    return `Eski tahmin zaten en iyisi (testle fark %${one(s.old_pct)}); değiştirmeye gerek yok.`;
+    return t('Eski tahmin zaten en iyisi (testle fark %{v}); değiştirmeye gerek yok.', { v: one(s.old_pct) });
   if (b.worse && s.old_pct != null)
-    return `! Bulunan eğri eski tahminden iyi değil (fark %${one(b.pct)}, eskisi %${one(s.old_pct)}); eski tahmin kalıyor.`;
-  if (s.state === 'durduruldu') return `Durduruldu: ${s.i} denemede en iyi fark %${one(b.pct)}.`;
-  const edge = b.edge ? ' Ayar ucuna dayandı: formül bu teste yetmeyebilir.' : '';
-  if (!b.settled) return `! Oturmadı — en iyi fark %${one(b.pct)} (sınır %2).${edge}`;
-  const old = s.old_pct != null ? ` (eski tahminle %${one(s.old_pct)})` : '';
-  return `✔ ${s.i} denemede oturdu: tepeden sonra testle ortalama fark %${one(b.pct)}${old}.${edge}`;
+    return t('! Bulunan eğri eski tahminden iyi değil (fark %{v}, eskisi %{u}); eski tahmin kalıyor.', { v: one(b.pct), u: one(s.old_pct) });
+  if (s.state === 'durduruldu') return t('Durduruldu: {n} denemede en iyi fark %{v}.', { n: s.i, v: one(b.pct) });
+  const edge = b.edge ? ' ' + t('Ayar ucuna dayandı: formül bu teste yetmeyebilir.') : '';
+  if (!b.settled) return t('! Oturmadı — en iyi fark %{v} (sınır %2).', { v: one(b.pct) }) + edge;
+  return (s.old_pct == null
+    ? t('✔ {n} denemede oturdu: tepeden sonra testle ortalama fark %{v}.', { n: s.i, v: one(b.pct) })
+    : t('✔ {n} denemede oturdu: tepeden sonra testle ortalama fark %{v} (eski tahminle %{u}).', { n: s.i, v: one(b.pct), u: one(s.old_pct) })) + edge;
 }
 
 /** How many leading rows the found table shares with the old one: the part known from the test. */
@@ -165,11 +181,11 @@ export function hasPostPeak(curve: [number, number][] | null | undefined): boole
 /** A rough solve time as a range: "1 dk'dan az", "2–4 dk", "2–4 sa". */
 export function timeRange(seconds: number | null | undefined): string {
   if (seconds == null || !Number.isFinite(seconds)) return '';
-  if (seconds < 60) return "1 dk'dan az";
+  if (seconds < 60) return t("1 dk'dan az");
   const m = Math.ceil(seconds / 60);
-  if (m < 60) return `${m}–${2 * m} dk`;
+  if (m < 60) return t('{a}–{b} dk', { a: m, b: 2 * m });
   const h = Math.ceil(seconds / 3600);
-  return `${h}–${2 * h} sa`;
+  return t('{a}–{b} sa', { a: h, b: 2 * h });
 }
 
 const pct1 = (v: number | null) => (v == null ? '—' : v.toFixed(1));
@@ -191,15 +207,18 @@ export function refineNote(row: CaseRow, place: string): string {
   if (!un.length) return '';
   const n = (row.mesh_level ?? 0) + 1;
   const locals = un.filter((k) => k in LOCAL_LABELS)
-    .map((k) => `${LOCAL_LABELS[k]} (%${pct1(lastChange(row.mesh, k))})`);
+    .map((k) => `${t(LOCAL_LABELS[k])} (${t('%{v}', { v: pct1(lastChange(row.mesh, k)) })})`);
   const mainMoves = un.some((k) => !(k in LOCAL_LABELS));
-  const what = locals.length ? `${place} ${locals.join(' ve ')}` : '';
-  const tail = `hâlâ değişiyor (sınır %2). Bu ${un.length > 1 ? 'sayılara' : 'sayıya'} henüz güvenme.`;
+  const what = locals.length ? t('{yer} {değerler} @@ağ', { yer: t(place), değerler: locals.reduce((a, b) => t('{a} ve {b} @@liste', { a, b })) }) : '';
+  const many = un.length > 1;
   if (mainMoves) {
-    const main = `kuvvet (%${pct1(lastChange(row.mesh, null))})`;
-    return `⚠ ${n}. ağda ${what ? `${main} ve ${what}` : main} ${tail}`;
+    const main = t('kuvvet (%{v})', { v: pct1(lastChange(row.mesh, null)) });
+    const ne = what ? t('{a} ve {b} @@liste', { a: main, b: what }) : main;
+    return many ? t('⚠ {n}. ağda {ne} hâlâ değişiyor (sınır %2). Bu sayılara henüz güvenme.', { n, ne })
+      : t('⚠ {n}. ağda {ne} hâlâ değişiyor (sınır %2). Bu sayıya henüz güvenme.', { n, ne });
   }
-  return `⚠ Kuvvet ${n}. ağda oturdu, ama ${what} ${tail}`;
+  return many ? t('⚠ Kuvvet {n}. ağda oturdu, ama {ne} hâlâ değişiyor (sınır %2). Bu sayılara henüz güvenme.', { n, ne: what })
+    : t('⚠ Kuvvet {n}. ağda oturdu, ama {ne} hâlâ değişiyor (sınır %2). Bu sayıya henüz güvenme.', { n, ne: what });
 }
 
 /** The folder, CSV and Raporu kaydet show once a run is over and some case was written,
@@ -218,7 +237,7 @@ export function sweepTime(key: string, n: number): string {
   const m = CASE_MIN[key];
   if (!m || n < 1) return '';
   const lo = m[0] * n, hi = m[1] * n;
-  return lo >= 60 ? `tahmini süre ${Math.round(lo / 60)}–${Math.round(hi / 60)} sa` : `tahmini süre ${lo}–${hi} dk`;
+  return lo >= 60 ? t('tahmini süre {a}–{b} sa', { a: Math.round(lo / 60), b: Math.round(hi / 60) }) : t('tahmini süre {a}–{b} dk', { a: lo, b: hi });
 }
 
 /** The parameters that change between the cases of a sweep, in the template's order. */
@@ -231,5 +250,5 @@ export function sweptKeys(rows: CaseRow[]): string[] {
 export function testRow(rows: CaseRow[], key: string): { row: CaseRow; prefix: string } | null {
   const i = rows.findIndex((r) => r.outputs[key] != null);
   if (i < 0) return null;
-  return { row: rows[i], prefix: rows.length > 1 ? `Durum ${i + 1} (testle aynı ölçü): ` : '' };
+  return { row: rows[i], prefix: rows.length > 1 ? `${t('Durum {n} (testle aynı ölçü):', { n: i + 1 })} ` : '' };
 }

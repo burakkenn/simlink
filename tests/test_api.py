@@ -20,9 +20,10 @@ def test_health(client):
 
 
 def test_settings_roundtrip(client):
-    assert client.get("/api/settings").json() == {"theme": "light"}
-    assert client.put("/api/settings", json={"theme": "dark"}).json() == {"theme": "dark"}
-    assert client.get("/api/settings").json() == {"theme": "dark"}
+    assert client.get("/api/settings").json() == {"theme": "light", "lang": "tr"}
+    assert client.put("/api/settings", json={"theme": "dark"}).json() == {"theme": "dark", "lang": "tr"}
+    assert client.put("/api/settings", json={"lang": "en"}).json() == {"theme": "dark", "lang": "en"}
+    assert client.get("/api/settings").json() == {"theme": "dark", "lang": "en"}
 
 
 def test_templates_lists_both(client):

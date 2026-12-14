@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CaseRow } from '../lib/api';
   import { app } from '../lib/store.svelte';
+  import { lang, t } from '../lib/i18n.svelte';
   import { PICTURE_LABELS, caseLabel, pictureUrl } from '../lib/view';
 
   let { rows }: { rows: CaseRow[] } = $props();
@@ -16,8 +17,8 @@
   const pics = $derived(idx >= 0 ? rows[idx].pictures ?? {} : {});
   const kinds = $derived(Object.keys(PICTURE_LABELS).filter((k) => k in pics));
   const shown = $derived(kinds.includes(kind) ? kind : kinds[0]);
-  const src = $derived(shown ? pictureUrl(folder, pics[shown], rows[idx].mesh_level) : '');
-  const alt = $derived(shown ? `${PICTURE_LABELS[shown]} — ${caseLabel(rows, idx)}` : '');
+  const src = $derived(shown ? pictureUrl(folder, pics[shown], rows[idx].mesh_level, lang()) : '');
+  const alt = $derived(shown ? `${t(PICTURE_LABELS[shown])} — ${caseLabel(rows, idx)}` : '');
 
   $effect(() => {
     void folder;
@@ -33,21 +34,21 @@
 
 <section class="card pad">
   <div class="head">
-    <h2>Görüntüler</h2>
-    <select aria-label="Durum" value={idx} onchange={(e) => (chosen = Number(e.currentTarget.value))}>
+    <h2>{t('Görüntüler')}</h2>
+    <select aria-label={t('Durum')} value={idx} onchange={(e) => (chosen = Number(e.currentTarget.value))}>
       {#each rows as r, i (i)}
-        <option value={i} disabled={!has(r)}>{caseLabel(rows, i)}{has(r) ? '' : ' (görüntü yok)'}</option>
+        <option value={i} disabled={!has(r)}>{caseLabel(rows, i)}{has(r) ? '' : ' ' + t('(görüntü yok)')}</option>
       {/each}
     </select>
   </div>
-  <div class="seg" role="group" aria-label="Görüntü türü">
+  <div class="seg" role="group" aria-label={t('Görüntü türü')}>
     {#each kinds as k (k)}
-      <button class:on={k === shown} aria-pressed={k === shown} onclick={() => (kind = k)}>{PICTURE_LABELS[k]}</button>
+      <button class:on={k === shown} aria-pressed={k === shown} onclick={() => (kind = k)}>{t(PICTURE_LABELS[k])}</button>
     {/each}
   </div>
   {#if src}
-    <button class="pic" title="Büyüt" aria-label="Görüntüyü büyüt" onclick={() => (big = true)}><img {src} {alt} /></button>
-    <p class="small">Sık ağ çözümü. Resimler çalışma klasörüne de kaydedildi; tıklayınca büyür.</p>
+    <button class="pic" title={t('Büyüt')} aria-label={t('Görüntüyü büyüt')} onclick={() => (big = true)}><img {src} {alt} /></button>
+    <p class="small">{t('Sık ağ çözümü. Resimler çalışma klasörüne de kaydedildi; tıklayınca büyür.')}</p>
   {/if}
 </section>
 

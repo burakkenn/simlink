@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CaseRow } from '../lib/api';
   import { app } from '../lib/store.svelte';
+  import { rich, t, tr } from '../lib/i18n.svelte';
   import { fmt } from '../lib/format';
   import { caseLabel, isTensile, solved } from '../lib/view';
   import Field from './Field.svelte';
@@ -24,54 +25,48 @@
 </script>
 
 <section class="card pad">
-  <h2>Hasar ve kopma</h2>
-  <p class="small">Her malzemenin bir dayanma sınırı var: şekil değiştirme onu geçince çatlak başlar. SimLink çatlağın
-    <b>nerede</b> ve <b>hangi uzamada</b> başladığını bulur.</p>
-  <div class="seg" role="group" aria-label="Hasar ve kopma">
+  <h2>{t('Hasar ve kopma')}</h2>
+  <p class="small">{@html rich(t('Her malzemenin bir dayanma sınırı var: şekil değiştirme onu geçince çatlak başlar. SimLink çatlağın **nerede** ve **hangi uzamada** başladığını bulur.'))}</p>
+  <div class="seg" role="group" aria-label={t('Hasar ve kopma')}>
     {#each MODES as [k, label]}
-      <button class:on={mode === k} aria-pressed={mode === k} disabled={app.busy} onclick={() => (app.frac = { ...app.frac, mode: k })}>{label}</button>
+      <button class:on={mode === k} aria-pressed={mode === k} disabled={app.busy} onclick={() => (app.frac = { ...app.frac, mode: k })}>{t(label)}</button>
     {/each}
   </div>
   {#if mode === 'test'}
-    <p class="small">Çöz deyince numune testteki kopma uzamasına kadar çekilir ve sınır (ε_f) oradan okunur. Testin kopmaya
-      kadar gitmesi gerekir.{#if isTensile(app.templateKey)} Önce ters çözümle boyun sonrası eğriyi bulup uygularsan daha doğru olur.{/if}</p>
+    <p class="small">{t('Çöz deyince numune testteki kopma uzamasına kadar çekilir ve sınır (ε_f) oradan okunur. Testin kopmaya kadar gitmesi gerekir.')}{#if isTensile(app.templateKey)}{' '}{t('Önce ters çözümle boyun sonrası eğriyi bulup uygularsan daha doğru olur.')}{/if}</p>
   {:else if mode === 'manual'}
-    <Field label="Kopma şekil değiştirmesi ε_f [-]" wide>
+    <Field label={t('Kopma şekil değiştirmesi ε_f [-]')} wide>
       <NumberBox value={app.frac.eps} onchange={(v) => (app.frac = { ...app.frac, eps: v })} />
     </Field>
-    <p class="small">Çöz deyince numune bu sınıra ulaşana kadar çekilir. Sınır her yerde aynı tek sayıdır; testten çok farklı bir
-      çentikte tahmin kabadır.</p>
+    <p class="small">{t('Çöz deyince numune bu sınıra ulaşana kadar çekilir. Sınır her yerde aynı tek sayıdır; testten çok farklı bir çentikte tahmin kabadır.')}</p>
   {/if}
 
   {#if app.templateKey === 'notched' && mode !== 'off'}
-    <p class="small">Yer, şekil değiştirmenin en büyük olduğu noktadır. Gerçek çatlak çentikli numunede çoğu zaman içeride başlar;
-      uzamaya güven, yere temkinli bak.</p>
+    <p class="small">{t('Yer, şekil değiştirmenin en büyük olduğu noktadır. Gerçek çatlak çentikli numunede çoğu zaman içeride başlar; uzamaya güven, yere temkinli bak.')}</p>
   {/if}
 
   {#if done && ok.length}
     <div class="res">
       {#if found}
-        <p>Testten bulunan sınır: <b class="mono">ε_f = {fmt(found.outputs.eps_f)}</b>
-          {#if found.outputs.eps_f_min != null && found.outputs.eps_f_max != null}<span class="muted">(testlere göre
-            {fmt(found.outputs.eps_f_min)}–{fmt(found.outputs.eps_f_max)})</span>{/if}
-          {#if found.outputs.crack_place}· yer: <b>{found.outputs.crack_place}</b>{/if}</p>
-        <button class="use" onclick={use}>Bu değeri kullan</button>
-        <p class="small">Sonra ölçüleri değiştirip Çöz: testi olmayan numunenin nerede çatlayacağını görürsün.</p>
+        <p>{@html rich(t('Testten bulunan sınır: **`ε_f = {e}`**', { e: fmt(found.outputs.eps_f) }))}
+          {#if found.outputs.eps_f_min != null && found.outputs.eps_f_max != null}<span class="muted">{t('(testlere göre {a}–{b})', { a: fmt(found.outputs.eps_f_min), b: fmt(found.outputs.eps_f_max) })}</span>{/if}
+          {#if found.outputs.crack_place}{@html rich(t('· yer: **{yer}**', { yer: tr(found.outputs.crack_place) }))}{/if}</p>
+        <button class="use" onclick={use}>{t('Bu değeri kullan')}</button>
+        <p class="small">{t('Sonra ölçüleri değiştirip Çöz: testi olmayan numunenin nerede çatlayacağını görürsün.')}</p>
       {:else if done.mode === 'test'}
-        <p>Çözüm testteki kopma uzamasına ulaşamadı; sınır bulunamadı.</p>
+        <p>{t('Çözüm testteki kopma uzamasına ulaşamadı; sınır bulunamadı.')}</p>
       {:else}
         {#each ok as r}
           {#if r.outputs.crack_dl != null}
-            <p>{pre(r)}<span class="x">✕</span> <b>Çatlak başlangıcı:</b> uzama <b class="mono">{fmt(r.outputs.crack_dl)}</b> mm,
-              kuvvet <b class="mono">{fmt(r.outputs.crack_F / 1000)}</b> kN{#if r.outputs.crack_place}{' '}· yer: <b>{r.outputs.crack_place}</b>{/if}
-              {#if r.outputs.crack_diff_pct != null}<span class="muted">· testlerin ortalamasından %{fmt(r.outputs.crack_diff_pct)} farklı</span>{/if}</p>
+            <p>{pre(r)}<span class="x">✕</span> {@html rich(t('**Çatlak başlangıcı:** uzama **`{u}`** mm, kuvvet **`{F}`** kN', { u: fmt(r.outputs.crack_dl), F: fmt(r.outputs.crack_F / 1000) }))}{#if r.outputs.crack_place}{' '}{@html rich(t('· yer: **{yer}**', { yer: tr(r.outputs.crack_place) }))}{/if}
+              {#if r.outputs.crack_diff_pct != null}<span class="muted">{t('· testlerin ortalamasından %{v} farklı', { v: fmt(r.outputs.crack_diff_pct) })}</span>{/if}</p>
           {:else}
-            <p>{pre(r)}Sınıra (ε_f = {fmt(done.eps_f)}) ulaşılamadı; ulaşılan en büyük değer <b class="mono">{fmt(r.outputs.eps_max)}</b>.</p>
+            <p>{pre(r)}{@html rich(t('Sınıra (ε_f = {e}) ulaşılamadı; ulaşılan en büyük değer **`{m}`**.', { e: fmt(done.eps_f), m: fmt(r.outputs.eps_max) }))}</p>
           {/if}
         {/each}
       {/if}
-      {#if range}<p>○ <b>Testlerde kopma:</b> <span class="mono">{range[0] === range[1] ? fmt(range[0]) : `${fmt(range[0])}–${fmt(range[1])}`}</span> mm
-        <span class="muted">(yalnızca testin ölçüsü bununla aynıysa karşılaştır)</span></p>{/if}
+      {#if range}<p>○ <b>{t('Testlerde kopma:')}</b> <span class="mono">{range[0] === range[1] ? fmt(range[0]) : `${fmt(range[0])}–${fmt(range[1])}`}</span> mm
+        <span class="muted">{t('(yalnızca testin ölçüsü bununla aynıysa karşılaştır)')}</span></p>{/if}
     </div>
   {/if}
 </section>

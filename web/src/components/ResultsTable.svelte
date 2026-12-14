@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CaseRow } from '../lib/api';
   import { fmt } from '../lib/format';
+  import { t, tr } from '../lib/i18n.svelte';
   import { meshStep } from '../lib/view';
 
   let { rows }: { rows: CaseRow[] } = $props();
@@ -15,29 +16,29 @@
 </script>
 
 <section class="card">
-  <h2>Sonuçlar</h2>
+  <h2>{t('Sonuçlar')}</h2>
   <div class="scroll">
     <table>
       <thead>
         <tr>
-          <th>durum</th><th>uyarılar</th>
+          <th>{t('durum')}</th><th>{t('uyarılar')}</th>
           {#each paramCols as c}<th class="num">{c}</th>{/each}
           {#each outCols as c}<th class="num">{c}</th>{/each}
-          <th class="num">referans</th><th class="num">ref. sapma %</th><th class="num">ağ adımı</th><th class="num">ağ değişimi %</th><th>mesaj</th>
+          <th class="num">{t('referans')}</th><th class="num">{t('ref. sapma %')}</th><th class="num">{t('ağ adımı')}</th><th class="num">{t('ağ değişimi %')}</th><th>{t('mesaj')}</th>
         </tr>
       </thead>
       <tbody>
         {#each rows as r, i (i)}
           <tr>
-            <td><span class="st {KIND[r.status]}">{r.status}</span></td>
-            <td>{#each r.flags as f}<span class="st warn">{f}</span>{/each}</td>
+            <td><span class="st {KIND[r.status]}">{tr(r.status)}</span></td>
+            <td>{#each r.flags as f}<span class="st warn">{tr(f)}</span>{/each}</td>
             {#each paramCols as c}<td class="num mono">{fmt(r.params[c])}</td>{/each}
-            {#each outCols as c}<td class="num mono">{fmt(r.outputs[c])}</td>{/each}
+            {#each outCols as c}<td class="num mono">{typeof r.outputs[c] === 'string' ? tr(String(r.outputs[c])) : fmt(r.outputs[c])}</td>{/each}
             <td class="num mono">{fmt(r.reference)}</td>
             <td class="num mono">{fmt(r.ref_error_pct)}</td>
             <td class="num mono">{meshStep(r)}</td>
             <td class="num mono">{fmt(r.mesh_change_pct)}</td>
-            <td class="msg">{r.message}</td>
+            <td class="msg">{tr(r.message)}</td>
           </tr>
         {/each}
       </tbody>

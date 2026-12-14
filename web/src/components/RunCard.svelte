@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { app } from '../lib/store.svelte';
+  import { rich, t, tr } from '../lib/i18n.svelte';
   import { CSV_URL, reportBlob, reportReady } from '../lib/api';
   import { reportStem, saveReport, savedText } from '../lib/save';
   import { fmt } from '../lib/format';
@@ -48,53 +49,54 @@
 </script>
 
 <section class="card pad">
-  <h2>Çözüm</h2>
+  <h2>{t('Çözüm')}</h2>
   {#if job?.old && !app.busy}
     <div class="old" role="status">
-      <b>Eski çalışma açık: {job.old}</b>
-      <span>{TEMPLATE_NAMES[job.template ?? ''] ?? ''} · {job.n} durum. Ağı sıklaştırmak ya da ters çözüm için önce yeniden Çöz.</span>
-      <button onclick={() => app.backToLatest()}>Son çözüme dön</button>
+      <b>{t('Eski çalışma açık: {tarih}', { tarih: tr(job.old) })}</b>
+      <span>{t('{şablon} · {n} durum. Ağı sıklaştırmak ya da ters çözüm için önce yeniden Çöz.', { şablon: t(TEMPLATE_NAMES[job.template ?? ''] ?? ''), n: job.n })}</span>
+      <button onclick={() => app.backToLatest()}>{t('Son çözüme dön')}</button>
     </div>
   {/if}
   {#if app.busy}
-    <button class="stop" disabled={job?.stopping} onclick={() => app.stop()}><Icon name="stop" size={16} /> Durdur</button>
+    <button class="stop" disabled={job?.stopping} onclick={() => app.stop()}><Icon name="stop" size={16} /> {t('Durdur')}</button>
     <div class="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
       <span style:width={`${job?.state === 'ANSYS açılıyor' ? 4 : Math.max(pct, 4)}%`}></span>
     </div>
-    <p class="small mono">{job?.i ?? 0}/{job?.n ?? 0} durum</p>
+    <p class="small mono">{t('{i}/{n} durum', { i: job?.i ?? 0, n: job?.n ?? 0 })}</p>
     {#if job?.stopping}<p class="small">{stopText(job)}</p>{/if}
-    {#if otherBusy}<p class="small">{TEMPLATE_NAMES[job?.template ?? ''] ?? ''} çözümü sürüyor.</p>{/if}
+    {#if otherBusy}<p class="small">{t('{şablon} çözümü sürüyor.', { şablon: t(TEMPLATE_NAMES[job?.template ?? ''] ?? '') })}</p>{/if}
   {:else}
     <button class="primary go" disabled={needMaterial || app.calibBusy} onclick={() => app.runStudy()}>
-      <Icon name="play" size={16} /> Çöz{n > 1 ? ` (${n} durum)` : ''}
+      <Icon name="play" size={16} /> {n > 1 ? t('Çöz ({n} durum)', { n }) : t('Çöz')}
     </button>
-    {#if needMaterial}<p class="small">Önce malzemeyi yükle.</p>{/if}
-    {#if app.calibBusy}<p class="small">Ters çözüm sürüyor; bitince çözebilirsin.</p>{/if}
-    <p class="small">ANSYS lisansı için <b>İTÜ VPN açık olmalı.</b></p>
+    {#if needMaterial}<p class="small">{t('Önce malzemeyi yükle.')}</p>{/if}
+    {#if app.calibBusy}<p class="small">{t('Ters çözüm sürüyor; bitince çözebilirsin.')}</p>{/if}
+    <p class="small">{@html rich(t('ANSYS lisansı için **İTÜ VPN açık olmalı.**'))}</p>
   {/if}
 
-  {#if runErr}<p class="err" role="alert">{runErr}</p>{/if}
-  {#if mine && job?.state === 'hata' && job.error}<p class="err" role="alert">{job.error}</p>{/if}
+  {#if runErr}<p class="err" role="alert">{tr(runErr)}</p>{/if}
+  {#if mine && job?.state === 'hata' && job.error}<p class="err" role="alert">{tr(job.error)}</p>{/if}
 
   {#if mine && rows.length}
     <div class="sum">
-      <div><span class="big mono">{nOk}/{rows.length}</span><span class="lbl">durum tamam</span></div>
-      <div><span class="big mono" class:warn={nWarn > 0}>{nWarn}</span><span class="lbl">uyarılı</span></div>
+      <div><span class="big mono">{nOk}/{rows.length}</span><span class="lbl">{t('durum tamam')}</span></div>
+      <div><span class="big mono" class:warn={nWarn > 0}>{nWarn}</span><span class="lbl">{t('uyarılı')}</span></div>
     </div>
     {#if single && single.outputs[main] != null}
       <p class="main"><span class="lbl">{main}</span> <span class="mono">{fmt(single.outputs[main])}</span></p>
     {/if}
     {#if meshSummary(rows)}<p class="mesh">{meshSummary(rows)}</p>{/if}
-    {#if job?.state === 'durduruldu'}<p class="small">Çalışma durduruldu; çözülenler kaydedildi.</p>{/if}
+    {#if job?.state === 'durduruldu'}<p class="small">{t('Çalışma durduruldu; çözülenler kaydedildi.')}</p>{/if}
   {/if}
   {#if final && job?.folder}
     <p class="folder"><Icon name="folder" size={16} /><span class="mono">{job.folder}</span></p>
-    <a class="dl" href={CSV_URL} download="results.csv"><Icon name="download" size={16} /> Sonuç tablosunu indir (CSV)</a>
+    <a class="dl" href={CSV_URL} download="results.csv"><Icon name="download" size={16} /> {t('Sonuç tablosunu indir (CSV)')}</a>
     <div class="rep">
-      <button class="primary" disabled={saving} onclick={saveRep}><Icon name="file" size={16} /> {saving ? 'Rapor hazırlanıyor…' : 'Raporu kaydet'}</button>
-      <p class="small">{can.pdf ? 'PDF ya da Word' : 'Word (PDF için Edge gerekli)'}: girdiler, malzeme, ağ, sonuçlar, grafikler ve resimler tek belgede.</p>
-      {#if reportErr}<p class="err" role="alert">{reportErr}</p>{/if}
-      {#if savedMsg}<p class="saved" role="status">{savedMsg}</p>{/if}
+      <button class="primary" disabled={saving} onclick={saveRep}><Icon name="file" size={16} /> {saving ? t('Rapor hazırlanıyor…') : t('Raporu kaydet')}</button>
+      <p class="small">{can.pdf ? t('PDF ya da Word: girdiler, malzeme, ağ, sonuçlar, grafikler ve resimler tek belgede.')
+        : t('Word (PDF için Edge gerekli): girdiler, malzeme, ağ, sonuçlar, grafikler ve resimler tek belgede.')}</p>
+      {#if reportErr}<p class="err" role="alert">{tr(reportErr)}</p>{/if}
+      {#if savedMsg}<p class="saved" role="status">{tr(savedMsg)}</p>{/if}
     </div>
   {/if}
 </section>

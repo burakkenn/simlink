@@ -1,7 +1,9 @@
 <script lang="ts">
   import ThemeToggle from './ThemeToggle.svelte';
+  import LangToggle from './LangToggle.svelte';
   import Icon from './Icon.svelte';
   import { app } from '../lib/store.svelte';
+  import { t } from '../lib/i18n.svelte';
   import { isTensile, jobText, TEMPLATE_NAMES } from '../lib/view';
   import type { Theme } from '../lib/theme';
 
@@ -11,22 +13,23 @@
 
 <header class="strip card">
   <h1>SimLink</h1>
-  <div class="seg" role="group" aria-label="Analiz">
-    {#each app.templates.filter((t) => t.key !== 'flat') as t}
-      {@const pull = t.key === 'tensile'}
-      <button class:on={pull ? isTensile(app.templateKey) : app.templateKey === t.key}
-              onclick={() => app.selectTemplate(pull ? app.tensileKey : t.key)}>
-        {TEMPLATE_NAMES[t.key]}
+  <div class="seg" role="group" aria-label={t('Analiz')}>
+    {#each app.templates.filter((x) => x.key !== 'flat') as tpl}
+      {@const pull = tpl.key === 'tensile'}
+      <button class:on={pull ? isTensile(app.templateKey) : app.templateKey === tpl.key}
+              onclick={() => app.selectTemplate(pull ? app.tensileKey : tpl.key)}>
+        {t(TEMPLATE_NAMES[tpl.key])}
       </button>
     {/each}
   </div>
   <span class="spacer"></span>
   <button class="hist" class:on={app.historyOpen} aria-expanded={app.historyOpen} onclick={() => app.toggleHistory()}>
-    <Icon name="clock" size={16} /> Geçmiş
+    <Icon name="clock" size={16} /> {t('Geçmiş')}
   </button>
   <span class="status" class:busy={app.busy} class:bad={state === 'hata'} aria-live="polite">
     <span class="dot"></span>{jobText(app.job, app.templateKey)}
   </span>
+  <LangToggle />
   <ThemeToggle bind:theme />
 </header>
 

@@ -3,11 +3,13 @@
   import Field from './Field.svelte';
   import NumberBox from './NumberBox.svelte';
   import { app } from '../lib/store.svelte';
+  import { column, rich, t } from '../lib/i18n.svelte';
   import { fmt } from '../lib/format';
+  import { fileError } from '../lib/view';
 
   let picker: HTMLInputElement;
   const cols = $derived(app.cmp.files[0]?.columns ?? []);
-  const err = $derived(app.error && app.error.field === 'compare' ? app.error.message : null);
+  const err = $derived(app.error && app.error.field === 'compare' ? fileError(app.error.message) : null);
   const peaks = $derived(app.cmpCurves.map((c) => Math.max(...c.points.map((p) => p[1])) / 1000));
 
   async function picked() {
@@ -17,59 +19,59 @@
 </script>
 
 <section class="card pad">
-  <h2>Karşılaştırma testi</h2>
-  <p class="hint">Çentikli numunenin kuvvet–uzama eğrisi. ANSYS sonucunun üstüne çizilir. Birden fazla dosya yükleyebilirsin.</p>
+  <h2>{t('Karşılaştırma testi')}</h2>
+  <p class="hint">{t('Çentikli numunenin kuvvet–uzama eğrisi. ANSYS sonucunun üstüne çizilir. Birden fazla dosya yükleyebilirsin.')}</p>
 
   <div class="row">
-    <button class="primary" onclick={() => picker.click()}><Icon name="upload" size={16} /> Test eğrisi yükle</button>
+    <button class="primary" onclick={() => picker.click()}><Icon name="upload" size={16} /> {t('Test eğrisi yükle')}</button>
     {#each app.cmp.files as f, i (f.file_id)}
       <span class="chip"><Icon name="file" size={16} /><span class="name">{f.name}</span>
-        <button class="x" aria-label={`${f.name} dosyasını kaldır`} onclick={() => app.removeCompareFile(i)}>×</button></span>
+        <button class="x" aria-label={t('{ad} dosyasını kaldır', { ad: f.name })} onclick={() => app.removeCompareFile(i)}>×</button></span>
     {/each}
     <input bind:this={picker} type="file" accept=".csv,.txt,.xlsx" multiple hidden onchange={picked} />
   </div>
 
   {#if app.cmp.files.length}
     <div class="row inputs">
-      <Field label="Uzama (mm)" wide>
+      <Field label={t('Uzama (mm)')} wide>
         <select value={app.cmp.x_col} onchange={(e) => app.setCmp('x_col', e.currentTarget.value)}>
-          {#each cols as c}<option value={c}>{c}</option>{/each}
+          {#each cols as c}<option value={c}>{column(c)}</option>{/each}
         </select>
       </Field>
-      <Field label="Kuvvet (N)" wide>
+      <Field label={t('Kuvvet (N)')} wide>
         <select value={app.cmp.y_col} onchange={(e) => app.setCmp('y_col', e.currentTarget.value)}>
-          {#each cols as c}<option value={c}>{c}</option>{/each}
+          {#each cols as c}<option value={c}>{column(c)}</option>{/each}
         </select>
       </Field>
     </div>
   {/if}
 
   <div class="spec">
-    <h3>Çentikli numunenin ölçüleri</h3>
+    <h3>{t('Çentikli numunenin ölçüleri')}</h3>
     <div class="sizes">
-      <svg width="330" height="110" viewBox="0 0 330 110" role="img" aria-label="Çentikli numune: dış çap D, çentik dibi çapı d, çentik yarıçapı r, ölçüm boyu">
+      <svg width="330" height="110" viewBox="0 0 330 110" role="img" aria-label={t('Çentikli numune: dış çap D, çentik dibi çapı d, çentik yarıçapı r, ölçüm boyu')}>
         <path d="M10 25 H140 A25 25 0 0 0 190 25 H320 V85 H190 A25 25 0 0 0 140 85 H10 Z" class="body" />
         <line x1="30" y1="25" x2="30" y2="85" class="dim" /><text x="36" y="59" class="dimt">D</text>
         <line x1="165" y1="50" x2="165" y2="60" class="dim" /><text x="172" y="59" class="dimt">d</text>
         <line x1="165" y1="25" x2="183" y2="8" class="dim2" /><text x="186" y="12" class="dimt2">r</text>
         <line x1="120" y1="100" x2="210" y2="100" class="dim3" /><line x1="120" y1="94" x2="120" y2="106" class="dim3" />
-        <line x1="210" y1="94" x2="210" y2="106" class="dim3" /><text x="216" y="104" class="dimt3">ölçüm boyu</text>
+        <line x1="210" y1="94" x2="210" y2="106" class="dim3" /><text x="216" y="104" class="dimt3">{t('ölçüm boyu')}</text>
       </svg>
       <div class="row inputs">
-        <Field label="Dış çap D (mm)" wide><NumberBox value={app.cmp.notch.D} onchange={(v) => app.setNotch('D', v)} /></Field>
-        <Field label="Çentik dibi çapı d (mm)" wide><NumberBox value={app.cmp.notch.d} onchange={(v) => app.setNotch('d', v)} /></Field>
-        <Field label="Çentik yarıçapı r (mm)" wide><NumberBox value={app.cmp.notch.r} onchange={(v) => app.setNotch('r', v)} /></Field>
-        <Field label="Ölçüm boyu (mm)" wide><NumberBox value={app.cmp.notch.Le} onchange={(v) => app.setNotch('Le', v)} /></Field>
+        <Field label={t('Dış çap D (mm)')} wide><NumberBox value={app.cmp.notch.D} onchange={(v) => app.setNotch('D', v)} /></Field>
+        <Field label={t('Çentik dibi çapı d (mm)')} wide><NumberBox value={app.cmp.notch.d} onchange={(v) => app.setNotch('d', v)} /></Field>
+        <Field label={t('Çentik yarıçapı r (mm)')} wide><NumberBox value={app.cmp.notch.r} onchange={(v) => app.setNotch('r', v)} /></Field>
+        <Field label={t('Ölçüm boyu (mm)')} wide><NumberBox value={app.cmp.notch.Le} onchange={(v) => app.setNotch('Le', v)} /></Field>
       </div>
     </div>
-    <p class="hint">Buraya girdiklerin aşağıdaki şablon kutularına kendiliğinden geçer; "Çekme miktarı" test eğrilerinden gelir.</p>
+    <p class="hint">{t('Buraya girdiklerin aşağıdaki şablon kutularına kendiliğinden geçer; "Çekme miktarı" test eğrilerinden gelir.')}</p>
   </div>
 
   {#if err}
     <p class="msg bad" role="alert">{err}</p>
   {:else if app.cmpCurves.length}
-    <p class="msg ok"><Icon name="check" size={16} /> {app.cmpCurves.length} test eğrisi okundu; tepe kuvvetleri
-      <span class="mono">{fmt(Math.min(...peaks))}–{fmt(Math.max(...peaks))}</span> kN</p>
+    <p class="msg ok"><Icon name="check" size={16} /> {@html rich(t('{n} test eğrisi okundu; tepe kuvvetleri `{a}–{b}` kN',
+      { n: app.cmpCurves.length, a: fmt(Math.min(...peaks)), b: fmt(Math.max(...peaks)) }))}</p>
   {/if}
 </section>
 
