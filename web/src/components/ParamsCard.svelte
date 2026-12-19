@@ -14,6 +14,7 @@
     <div class="head">
       <h2>{t('Geometri ve yük')}</h2>
       {#if isTensile(tpl.key)}
+        <span class="shape-lbl">{t('Model şekli')}</span>
         <div class="seg" role="group" aria-label={t('Model şekli')}>
           <button class:on={app.modelShape === 'round'} onclick={() => app.setModelShape('round')}>{t('Yuvarlak')}</button>
           <button class:on={app.modelShape === 'flat'} onclick={() => app.setModelShape('flat')}>{t('Yassı')}</button>
@@ -43,6 +44,7 @@
   .pad { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
   h2 { margin: 0; font-size: 15px; }
   .head { display: flex; align-items: center; gap: 14px; }
+  .shape-lbl { font-size: 12px; color: var(--muted); margin-right: -6px; }
   .note { margin: 0; font-size: 13px; color: var(--muted); }
   .seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--field); }
   .seg button { background: transparent; padding: 5px 14px; }

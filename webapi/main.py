@@ -180,6 +180,14 @@ def template_json(t) -> dict:
                         "min": p.min, "max": p.max} for p in t.params]}
 
 
+def _open_in_file_manager(p: Path) -> None:
+    if hasattr(os, "startfile"):
+        os.startfile(p)  # noqa: S606 — a folder SimLink itself wrote
+    else:
+        import subprocess
+        subprocess.Popen(["xdg-open", str(p)])
+
+
 def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
                mapdl_factory=None, out_root: Path | None = None) -> FastAPI:
     app = FastAPI(title="SimLink")
@@ -192,6 +200,8 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
     app.state.compare = []  # test curves of the Karşılaştırma testi card
     app.state.job = jobs.Job()
     app.state.calib = calib.CalibJob()  # ters çözüm; never runs together with app.state.job
+    # "Klasörü aç": the test stand-in opens nothing; tests swap in a recorder
+    app.state.reveal = (lambda p: None) if fake.enabled() else _open_in_file_manager
     if mapdl_factory is None:
         mapdl_factory = fake.fake_factory if fake.enabled() else session.start_mapdl
 
@@ -437,6 +447,12 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         except RuntimeError as exc:
             raise ApiError(str(exc), "history", 409 if str(exc) == jobs.BUSY_MSG else 400) from exc
         return app.state.job.status()
+
+    @app.post("/api/runs/reveal")
+    def runs_reveal(body: RunRef):
+        """Shows a run folder in the file manager; only SimLink's own run folders."""
+        app.state.reveal(run_folder(body.folder))
+        return {"ok": True}
 
     @app.get("/api/runs/curves")
     def runs_curves(folder: str):

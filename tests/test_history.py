@@ -107,6 +107,16 @@ def test_api_open_refuses_folders_outside_runs(fake_client, tmp_path):
     assert r.status_code == 404
 
 
+def test_api_reveal_opens_only_run_folders(fake_client, tmp_path):
+    run = _tensile_run(fake_client)
+    shown = []
+    fake_client.app.state.reveal = shown.append
+    assert fake_client.post("/api/runs/reveal", json={"folder": run["folder"]}).json() == {"ok": True}
+    assert shown == [Path(run["folder"]).resolve()]
+    assert fake_client.post("/api/runs/reveal", json={"folder": str(tmp_path)}).status_code == 404
+    assert len(shown) == 1
+
+
 def test_plate_run_curve_is_kt_against_dw(fake_client):
     live = _plate_sweep(fake_client)
     r = history.run_curves(Path(live["folder"]))

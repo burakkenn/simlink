@@ -74,6 +74,7 @@
     <div class="spec">
       <div class="head">
         <h3>{t('Numune bilgisi')}</h3>
+        <span class="shape-lbl">{t('Testteki şekil')}</span>
         <div class="seg" role="group" aria-label={t('Numune şekli')}>
           <button class:on={round} onclick={() => app.setSpec('shape', 'round')}>{t('Yuvarlak')}</button>
           <button class:on={!round} onclick={() => app.setSpec('shape', 'flat')}>{t('Yassı')}</button>
@@ -135,6 +136,7 @@
   .src { color: var(--muted); }
   .spec { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
   h3 { margin: 0; font-size: 13px; }
+  .shape-lbl { font-size: 12px; color: var(--muted); margin-right: -8px; }
   .calc { display: block; padding: 7px 0; color: var(--muted); }
   summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--accent-ink); margin-bottom: 6px; }
 </style>

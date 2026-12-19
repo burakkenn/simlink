@@ -2,7 +2,7 @@
   import Icon from './Icon.svelte';
   import { app } from '../lib/store.svelte';
   import { rich, t, tr } from '../lib/i18n.svelte';
-  import { CSV_URL, reportBlob, reportReady } from '../lib/api';
+  import { CSV_URL, reportBlob, reportReady, revealRun } from '../lib/api';
   import { reportStem, saveReport, savedText } from '../lib/save';
   import { fmt } from '../lib/format';
   import { hasSavedResults, meshSummary, runCardError, stopText, TEMPLATE_NAMES } from '../lib/view';
@@ -23,6 +23,12 @@
   const runErr = $derived(runCardError(app.error));
   const final = $derived(mine && hasSavedResults(job, rows));
   let saving = $state(false);
+  let revealErr = $state<string | null>(null);
+  async function reveal() {
+    if (!job?.folder) return;
+    revealErr = null;
+    try { await revealRun(job.folder); } catch (e) { revealErr = e instanceof Error ? e.message : String(e); }
+  }
   let reportErr: string | null = $state(null);
   let savedMsg = $state('');
   let can = $state({ pdf: true });
@@ -90,7 +96,8 @@
     {#if job?.state === 'durduruldu'}<p class="small">{t('Çalışma durduruldu; çözülenler kaydedildi.')}</p>{/if}
   {/if}
   {#if final && job?.folder}
-    <p class="folder"><Icon name="folder" size={16} /><span class="mono">{job.folder}</span></p>
+    <button type="button" class="dl reveal" title={job.folder} onclick={reveal}><Icon name="folder" size={16} /> {t('Klasörü aç')}</button>
+    {#if revealErr}<p class="err" role="alert">{tr(revealErr)}</p>{/if}
     <a class="dl" href={CSV_URL} download="results.csv"><Icon name="download" size={16} /> {t('Sonuç tablosunu indir (CSV)')}</a>
     <div class="rep">
       <button class="primary" disabled={saving} onclick={saveRep}><Icon name="file" size={16} /> {saving ? t('Rapor hazırlanıyor…') : t('Raporu kaydet')}</button>
@@ -125,8 +132,7 @@
   .lbl { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
   .main { margin: 0; display: flex; align-items: baseline; gap: 8px; }
   .main .mono { font-size: 18px; }
-  .folder { margin: 0; display: flex; gap: 6px; font-size: 11px; color: var(--muted); }
-  .folder .mono { word-break: break-all; }
+  .reveal { align-self: flex-start; background: transparent; padding: 0; font: inherit; font-size: 13px; font-weight: 600; }
   .rep { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
   .rep button { padding: 8px 14px; font-weight: 600; }
   .dl { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-ink); font-weight: 600; text-decoration: none; font-size: 13px; }

@@ -36,11 +36,11 @@
       <ParamsCard />
       <SweepCard />
       {#if solved(rows).length || overlay}<ChartPanel {rows} />{/if}
+      {#if rows.length}<ResultsTable {rows} />{/if}
       {#if app.templateKey !== 'plate'}<FractureCard {rows} />{/if}
       {#if isTensile(app.templateKey) && app.material}<InverseCard />{/if}
       {#if rows.some((r) => (r.mesh?.length ?? 0) > 0)}<MeshCard {rows} />{/if}
       {#if rows.some((r) => Object.keys(r.pictures ?? {}).length)}<PicturesCard {rows} />{/if}
-      {#if rows.length}<ResultsTable {rows} />{/if}
     </div>
     <aside class="right">
       <RunCard {rows} />

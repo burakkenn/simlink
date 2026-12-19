@@ -62,6 +62,8 @@
   "Geometri ve yük kartı": {
     "Geometri ve yük": "Geometry and loading",
     "Model şekli": "Model shape",
+    "Testteki şekil": "Shape in the test",
+    "Klasörü aç": "Open folder",
     "testten": "from test",
     "malzemeden": "from material",
     "kayıtlı çalışmadan": "from saved run",

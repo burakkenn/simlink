@@ -40,8 +40,8 @@
   .seg button { background: transparent; padding: 5px 14px; }
   .seg button.on { background: var(--tab-active); color: var(--tab-active-ink); }
   .spacer { flex: 1; }
-  .hist { display: inline-flex; align-items: center; gap: 6px; background: var(--tint); color: var(--accent-ink); }
-  .hist.on { background: var(--accent); color: #fff; }
+  .hist { display: inline-flex; align-items: center; gap: 6px; background: transparent; color: var(--muted); }
+  .hist.on { background: var(--field); color: var(--ink); }
   .status { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
   .busy { color: var(--ink); }

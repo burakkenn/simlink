@@ -146,6 +146,7 @@ export const CSV_URL = '/api/run/csv';
 export const listRuns = () => call<RunInfo[]>('/api/runs');
 export const openRun = (folder: string) => post<JobStatus>('/api/runs/open', { folder });
 export const backRun = () => post<JobStatus>('/api/runs/back');
+export const revealRun = (folder: string) => post<{ ok: boolean }>('/api/runs/reveal', { folder });
 export const runCurves = (folder: string) => call<RunCurves>(`/api/runs/curves?folder=${encodeURIComponent(folder)}`);
 
 /** Which report formats this computer can make (PDF needs Edge). */
