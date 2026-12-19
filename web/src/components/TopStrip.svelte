@@ -66,7 +66,7 @@
       {#if !app.file.is_sample}
         <button onclick={() => adder.click()} title={t('Aynı malzemenin başka deneylerini ekle')}><Icon name="plus" size={16} /> {t('Numune ekle')}</button>
       {/if}
-      <button onclick={() => app.reset()}><Icon name="reset" size={16} /> {t('Boş hâle dön')}</button>
+      <button class="quiet" onclick={() => app.reset()}><Icon name="reset" size={16} /> {t('Boş hâle dön')}</button>
     {:else}
       <button class="primary" onclick={() => picker.click()}><Icon name="upload" size={16} /> {t('Dosya yükle')}</button>
       <button onclick={() => app.loadSample()}><Icon name="flask" size={16} /> {t('Örnek veri')}</button>
@@ -158,6 +158,8 @@
   }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .chip :global(svg) { flex: none; }
+  /* clearing everything should not look as important as adding work */
+  .quiet { background: transparent; color: var(--muted); padding-left: 8px; padding-right: 8px; }
   .seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--field); }
   .seg button { background: transparent; padding: 5px 14px; }
   .seg button.on { background: var(--tab-active); color: var(--tab-active-ink); }

@@ -12,6 +12,7 @@
   /** With Z the table goes on past the estimated fracture point. */
   const pastFracture = $derived(!!res?.charts.ext?.fracture && res.table.some((r) => r.eps > res.charts.ext.fracture[0]));
   let open = $state(false);
+  let why = $state(false);
   let copied = $state(false);
   let err = $state<string | null>(null);
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -88,8 +89,10 @@
   <p class="unit"><span class="chip mono">{t('Birimler: MPa · mm-t-N-s')}</span></p>
   <p class="warn">
     <Icon name="warn" size={16} />
-    <span>{@html rich(t("Birim kontrolü: yapıştırmadan önce Engineering Data'da gerilme sütununun birimini **MPa** yap (veya Units menüsünden Metric (tonne, mm, s, …) sistemini seç). Workbench gerilmeyi Pa olarak alıyorsa değerler 10⁶ kat küçük girilir."))}</span>
+    <span>{@html rich(t("Workbench'te gerilme birimini **MPa** yap."))}
+      <button class="why" aria-expanded={why} onclick={() => (why = !why)}>{why ? t('Gizle') : t('Neden?')}</button></span>
   </p>
+  {#if why}<p class="more">{@html rich(t("Birim kontrolü: yapıştırmadan önce Engineering Data'da gerilme sütununun birimini **MPa** yap (veya Units menüsünden Metric (tonne, mm, s, …) sistemini seç). Workbench gerilmeyi Pa olarak alıyorsa değerler 10⁶ kat küçük girilir."))}</p>{/if}
   {/if}
 </div>
 
@@ -109,5 +112,7 @@
   .unit { margin: 4px 0 0; }
   .chip { display: inline-block; padding: 3px 10px; font-size: 12px; border-radius: 999px; background: var(--tint); color: var(--accent-ink); }
   .warn { display: flex; gap: 8px; margin: 0; font-size: 12px; color: var(--muted); }
+  .why { padding: 0; background: none; color: var(--accent-ink); font-weight: 600; font-size: inherit; }
+  .more { margin: 0 0 0 24px; font-size: 12px; line-height: 1.45; color: var(--muted); }
   .warn :global(svg) { flex: none; color: var(--warn); margin-top: 1px; }
 </style>

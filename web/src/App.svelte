@@ -27,7 +27,7 @@
   <div class="body">
     <div class="left" class:dim={app.pending && !!app.file}>
       {#if app.file}
-        <Notes />
+        <Notes kind="uyarı" />
         {#if app.inputs.E_fixed !== null}
           <section class="card pad enter fixed" style="--i:0">
             <span class="ic"><Icon name="info" size={18} /></span>
@@ -56,7 +56,7 @@
               onchange={(r) => app.setInput('range', r)} />
           </section>
         {/if}
-        <section class="card enter" style="--i:1"><ChartPanel /></section>
+        <section class="card enter" style="--i:1"><ChartPanel /><Notes kind="bilgi" /></section>
       {:else}
         <DropZone />
       {/if}
