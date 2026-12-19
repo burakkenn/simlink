@@ -70,7 +70,7 @@
     <button class="primary go" disabled={needMaterial || app.calibBusy} onclick={() => app.runStudy()}>
       <Icon name="play" size={16} /> {n > 1 ? t('Çöz ({n} durum)', { n }) : t('Çöz')}
     </button>
-    {#if needMaterial}<p class="small">{t('Önce malzemeyi yükle.')}</p>{/if}
+    {#if needMaterial}<p class="small">{app.file ? t('Malzeme kartındaki eksikleri tamamla (⚠ işaretli satır).') : t('Önce malzemeyi yükle.')}</p>{/if}
     {#if app.calibBusy}<p class="small">{t('Ters çözüm sürüyor; bitince çözebilirsin.')}</p>{/if}
     <p class="small">{@html rich(t('ANSYS lisansı için **İTÜ VPN açık olmalı.**'))}</p>
   {/if}

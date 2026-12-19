@@ -18,7 +18,7 @@
     <p class="hint">{t('En fazla {n} parametre seç; boş bırakırsan tek çözüm yapılır.', { n: MAX_SWEPT })}</p>
     <div class="chips">
       {#each tpl.params as p (p.name)}
-        <button class="pick" class:on={picked.includes(p.name)}
+        <button class="pick" class:on={picked.includes(p.name)} aria-pressed={picked.includes(p.name)}
           disabled={!picked.includes(p.name) && picked.length >= MAX_SWEPT}
           onclick={() => app.toggleSweep(p.name)}>{tr(p.label)}</button>
       {/each}
@@ -53,7 +53,8 @@
   .hint { margin: 0; font-size: 12px; color: var(--muted); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .pick { padding: 5px 12px; font-size: 13px; }
-  .pick.on { background: var(--tint); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent); }
+  .pick.on { background: var(--tab-active); color: var(--tab-active-ink); }
+  .pick.on::before { content: '✓' / ''; margin-right: 0.35em; }
   .row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; }
   .pname { width: 176px; padding-top: 24px; font-weight: 600; }
   .msg { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }

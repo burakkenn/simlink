@@ -8,14 +8,16 @@
   --accent: #0f9d87;
   --accent-ink: #0b7a69;
   --tint: #e7f5f2;
+  --accent-fill: #0b7a69; /* filled main buttons: white text reads at 5:1 */
+  --accent-fill-ink: #ffffff;
   --tab-active: #141a22;
   --tab-active-ink: #ffffff;
   --series-1: #0f9d87;
   --series-2: #c8741f;
   --series-3: #4a5fc1;
   --ok: #0f9d87;
-  --bad: #c94a4a;
-  --warn: #c8741f;
+  --bad: #b23b3b;
+  --warn: #9a5a12;
   --off: #8a94a3;
   --grid: #e9edf2;
   --axis: #c3cbd5;
@@ -36,6 +38,8 @@
   --accent: #3fd0b5;
   --accent-ink: #3fd0b5;
   --tint: #133029;
+  --accent-fill: #3fd0b5;
+  --accent-fill-ink: #0f1216;
   --tab-active: #e6ebf1;
   --tab-active-ink: #0f1216;
   --series-1: #26a891;

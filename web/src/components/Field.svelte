@@ -20,7 +20,7 @@
   .field.wide { width: 176px; }
   .label { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
   .field :global(input), .field :global(select) { width: 100%; }
-  .bad :global(input), .bad :global(select) { border-color: var(--series-2); }
+  .bad :global(input), .bad :global(select) { border-color: var(--bad); }
   /* fixed height so an error message never moves the layout */
-  .err { min-height: 15px; font-size: 11px; line-height: 15px; color: var(--series-2); }
+  .err { min-height: 15px; font-size: 11px; line-height: 15px; color: var(--bad); }
 </style>

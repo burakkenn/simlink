@@ -44,7 +44,11 @@ button {
   padding: 7px 16px;
   cursor: pointer;
 }
-button.primary { background: var(--accent); color: #fff; }
+button.primary { background: var(--accent-fill); color: var(--accent-fill-ink); }
+
+/* a red message also carries a sign, so it does not rest on colour alone */
+.msg.bad::before, p.err::before { content: '⚠' / ''; }
+p.err::before { margin-right: 0.35em; } /* .msg rows already leave a gap */
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 input[type='range'] { appearance: none; height: 6px; padding: 0; border-radius: 3px; }

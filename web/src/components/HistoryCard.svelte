@@ -60,6 +60,6 @@
   .acts { white-space: nowrap; text-align: right; }
   .acts button { padding: 4px 12px; font-size: 12px; }
   .soft { background: var(--tint); color: var(--accent-ink); }
-  .soft.on { background: var(--accent); color: #fff; }
+  .soft.on { background: var(--accent-fill); color: var(--accent-fill-ink); }
   .open { font-size: 12px; color: var(--accent-ink); font-weight: 600; }
 </style>
