@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tip } from '../lib/tip';
   import { lang, setLang, type Lang } from '../lib/i18n.svelte';
 
   const LANGS: [Lang, string, string][] = [['tr', 'TR', 'Türkçe'], ['en', 'EN', 'English']];
@@ -6,7 +7,7 @@
 
 <div class="lang" role="group" aria-label="Dil / Language">
   {#each LANGS as [code, short, name] (code)}
-    <button type="button" class:on={lang() === code} aria-pressed={lang() === code} title={name} lang={code}
+    <button type="button" class:on={lang() === code} aria-pressed={lang() === code} use:tip={name} lang={code}
       onclick={() => setLang(code)}>{short}</button>
   {/each}
 </div>

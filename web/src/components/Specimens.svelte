@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tip } from '../lib/tip';
   import Icon from './Icon.svelte';
   import { t, tr } from '../lib/i18n.svelte';
   import { app, AVERAGE } from '../lib/store.svelte';
@@ -27,12 +28,12 @@
       {#each app.specimens as s, i (s.info.file_id)}
         <li class:on={app.view === i}>
           <input type="checkbox" checked={s.included} disabled={s.included && onlyOne}
-            title={t('Ortalamaya dahil')} aria-label={t('{ad} ortalamaya dahil', { ad: s.info.name })} onchange={() => app.toggle(i)} />
-          <button class="pick" aria-pressed={app.view === i} title={s.info.name} onclick={() => app.show(i)}>
+            use:tip={t('Ortalamaya dahil')} aria-label={t('{ad} ortalamaya dahil', { ad: s.info.name })} onchange={() => app.toggle(i)} />
+          <button class="pick" aria-pressed={app.view === i} use:tip={s.info.name} onclick={() => app.show(i)}>
             <b>{s.info.name}</b>
             <small class:bad={!!app.members[i]?.error}>{summary(i)}</small>
           </button>
-          {#if app.members[i]?.warn}<span class="warn" title={t('Bu numunede uyarı var')}><Icon name="warn" size={15} /></span>{/if}
+          {#if app.members[i]?.warn}<span class="warn" use:tip={t('Bu numunede uyarı var')}><Icon name="warn" size={15} /></span>{/if}
         </li>
       {/each}
     </ul>

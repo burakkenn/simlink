@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tip } from '../lib/tip';
   import Icon from './Icon.svelte';
   import { t } from '../lib/i18n.svelte';
   import { parseNum } from '../lib/parse';
@@ -32,7 +33,7 @@
 <svelte:window onmousedown={outside} onkeydown={key} />
 
 <div class="calc" bind:this={box}>
-  <button class="icon" {disabled} title={t('Kesit alanını hesapla')} aria-label={t('Kesit alanını hesapla')}
+  <button class="icon" {disabled} use:tip={t('Kesit alanını hesapla')} aria-label={t('Kesit alanını hesapla')}
     aria-expanded={open} onclick={() => (open = !open)}>
     <Icon name="calc" size={16} />
   </button>
@@ -67,6 +68,7 @@
   .icon { padding: 7px 8px; display: inline-flex; }
   .pop {
     position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; width: 280px;
+    transform-origin: top left; animation: pop 150ms var(--ease-out);
     padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
     box-shadow: var(--shadow-card), 0 12px 32px rgba(20, 26, 34, 0.14);
   }
@@ -82,4 +84,5 @@
   .res { margin: 0; font-size: 16px; font-weight: 600; color: var(--accent-ink); }
   .acts { display: flex; justify-content: flex-end; gap: 8px; }
   .tip { margin: 0; font-size: 11px; color: var(--muted); }
+  @keyframes pop { from { opacity: 0; transform: scale(0.96); } }
 </style>

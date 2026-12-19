@@ -154,8 +154,8 @@ test('language: instant, remembered, and nothing the user did is lost', async ({
       const s = (n.textContent ?? '').trim();
       if (s && n.parentElement?.closest('option, script, style, .name') === null && (known.has(s) || /[çğıöşüÇĞİÖŞÜ]/.test(s))) out.push(s);
     }
-    for (const e of document.querySelectorAll('[title],[aria-label],[placeholder]')) {
-      for (const a of ['title', 'aria-label', 'placeholder']) {
+    for (const e of document.querySelectorAll('[title],[aria-label],[aria-description],[placeholder]')) {
+      for (const a of ['title', 'aria-label', 'aria-description', 'placeholder']) {
         const s = e.getAttribute(a) ?? '';
         if (e.closest('.lang') === null && (known.has(s) || /[çğıöşüÇĞİÖŞÜ]/.test(s))) out.push(`${a}: ${s}`);
       }

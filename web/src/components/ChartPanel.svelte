@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tip } from '../lib/tip';
   import { onMount, tick, untrack } from 'svelte';
   import Plotly from 'plotly.js-basic-dist-min';
   import Icon from './Icon.svelte';
@@ -210,7 +211,7 @@
   <div class="head">
     <div class="tabs" role="tablist" aria-label={t('Grafik sekmeleri')}>
       {#each TABS as [id, label]}
-        <span title={isDisabled(id) ? t(disabledTip) : undefined}>
+        <span use:tip={isDisabled(id) ? t(disabledTip) : undefined}>
           <button type="button" role="tab" aria-selected={tab === id} disabled={!res || isDisabled(id)} onclick={() => setTab(id)}>
             {t(label)}{#if ext && id === 'ext' && tab !== 'ext'}<em class="badge">{t('tahmin')}</em>{/if}
           </button>

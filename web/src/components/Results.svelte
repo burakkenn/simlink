@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tip } from '../lib/tip';
   import { untrack } from 'svelte';
   import { app } from '../lib/store.svelte';
   import { gpa, mpa, pct, num, small } from '../lib/format';
@@ -105,9 +106,9 @@
   {#each rows as row (row.key)}
     {#key gen}
       <div class="row" class:flash={flash.has(row.key)}>
-        <span class="label" title={row.tip}>{row.label}{#if row.tag}<span class="tag">{row.tag}</span>{/if}</span>
+        <span class="label" use:tip={row.tip}>{row.label}{#if row.tag}<span class="tag">{row.tag}</span>{/if}</span>
         {#if r}
-          <span class="val mono">{row.value}{#if row.pm}<span class="pm" title={t('Duyarlılık: E hesap aralığı biraz kaydırılınca sonucun oynama payı; güven aralığı değildir.')}> ± {row.pm}</span>{/if}{#if row.unit}<small>{row.unit}</small>{/if}</span>
+          <span class="val mono">{row.value}{#if row.pm}<span class="pm" use:tip={t('Duyarlılık: E hesap aralığı biraz kaydırılınca sonucun oynama payı; güven aralığı değildir.')}> ± {row.pm}</span>{/if}{#if row.unit}<small>{row.unit}</small>{/if}</span>
         {:else}
           <span class="skel" aria-hidden="true"></span>
         {/if}
@@ -122,7 +123,7 @@
     <p class="warn">{t('⚠ E, hesap aralığına duyarlı (±%{v}): eğrinin başı doğrusal olmayabilir ya da gürültülü olabilir. E\'yi biliyorsan "E sabit" kutusuna yaz.', { v: eWarn })}</p>
   {/if}
   <button class="save" disabled={!res || app.stale} onclick={saveSummary}
-    title={app.isAverage ? t('Grup sonuçları, ayarlar, grup uyarıları ve her numunenin değerleri')
+    use:tip={app.isAverage ? t('Grup sonuçları, ayarlar, grup uyarıları ve her numunenin değerleri')
       : t('Bu numunenin sonuçları, ayarları ve uyarıları')}>
     <Icon name="download" size={16} /> {t('Sonuç özetini kaydet (Excel)')}
   </button>

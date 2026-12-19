@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tip } from '../lib/tip';
   import Icon from './Icon.svelte';
   import { column, t, tr } from '../lib/i18n.svelte';
   import Field from './Field.svelte';
@@ -50,12 +51,12 @@
     <h1>MaterialFit</h1>
 
     {#if app.file}
-      <label class="title" title={t('Çalışmanın adı: son çalışmalar listesinde ve kaydedilen dosyaların adında görünür')}>
+      <label class="title" use:tip={t('Çalışmanın adı: son çalışmalar listesinde ve kaydedilen dosyaların adında görünür')}>
         <Icon name="pencil" size={14} />
         <input value={app.title} placeholder={t('adsız')} maxlength="60" aria-label={t('Çalışma adı')}
           oninput={(e) => app.setTitle(e.currentTarget.value)} />
       </label>
-      <span class="chip" title={app.isAverage ? undefined : `${app.file.name} · ${t('{n} satır', { n: app.file.rows })}`}>
+      <span class="chip" use:tip={app.isAverage ? undefined : `${app.file.name} · ${t('{n} satır', { n: app.file.rows })}`}>
         <Icon name="file" size={16} />
         {#if app.isAverage}
           <span class="name">{t('{n} numune', { n: app.specimens.length })}</span>
@@ -64,7 +65,7 @@
         {/if}
       </span>
       {#if !app.file.is_sample}
-        <button onclick={() => adder.click()} title={t('Aynı malzemenin başka deneylerini ekle')}><Icon name="plus" size={16} /> {t('Numune ekle')}</button>
+        <button onclick={() => adder.click()} use:tip={t('Aynı malzemenin başka deneylerini ekle')}><Icon name="plus" size={16} /> {t('Numune ekle')}</button>
       {/if}
       <button class="quiet" onclick={() => app.reset()}><Icon name="reset" size={16} /> {t('Boş hâle dön')}</button>
     {:else}
@@ -103,7 +104,7 @@
     </Field>
     <Field label={t('Devam sütunu')} wide hint={t('ekstensometre çıkınca')} quiet>
       <select disabled={off} value={app.mixed('x2_col') ? MIXED : app.inputs.x2_col ?? ''}
-        title={t('Ekstensometre deney ortasında çıkarıldıysa eğri bu sütunla (travers yer değiştirmesi) sürdürülür')}
+        use:tip={t('Ekstensometre deney ortasında çıkarıldıysa eğri bu sütunla (travers yer değiştirmesi) sürdürülür')}
         onchange={(e) => app.setInput('x2_col', e.currentTarget.value || null)}>
         {#if app.mixed('x2_col')}<option value={MIXED} disabled>{t('numuneye göre')}</option>{/if}
         <option value="">{t('yok')}</option>
@@ -160,6 +161,7 @@
   .chip :global(svg) { flex: none; }
   /* clearing everything should not look as important as adding work */
   .quiet { background: transparent; color: var(--muted); padding-left: 8px; padding-right: 8px; }
+  @media (hover: hover) and (pointer: fine) { .quiet:hover:not(:disabled) { background: var(--field); color: var(--ink); } }
   .seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--field); }
   .seg button { background: transparent; padding: 5px 14px; }
   .seg button.on { background: var(--tab-active); color: var(--tab-active-ink); }
