@@ -48,16 +48,16 @@ the simulations in ANSYS from Python.
 
 | Input | Output |
 |---|---|
-| CSV, TXT, Excel or `.lis` files with force–elongation or stress–strain data | E, Rp0.2, upper/lower yield, UTS, uniform and fracture elongation |
+| CSV, TXT, Excel or `.lis` files with force–elongation or stress–strain data | E, R<sub>p0.2</sub>, upper/lower yield, UTS, uniform and fracture elongation |
 | One test, or up to 30 repeated tests of the same material | True stress–strain curve, Hollomon and Ludwik fits with R² |
 | Optional: known E, reduction of area Z | Multilinear isotropic hardening table (Workbench CSV and APDL `TB,PLAS,,,,MISO`) |
 
 - **Elastic modulus** found automatically. The fitting window is placed relative to the estimated yield strength
-  (following ISO 6892-1 Annex G) and can be moved by hand. E and Rp0.2 come with a ± range that shows how much they
+  (following ISO 6892-1 Annex G) and can be moved by hand. E and R<sub>p0.2</sub> come with a ± range that shows how much they
   change when the window is shifted slightly.
 - **Yield:** 0.2 % offset, plus upper and lower yield when there is a distinct yield point. For such steels the ANSYS
   table starts at the lower yield stress and keeps the Lüders plateau flat.
-- **Fixed E:** if E is known (handbook, extensometer test, modal test) it can be entered, and Rp0.2 and the ANSYS table
+- **Fixed E:** if E is known (handbook, extensometer test, modal test) it can be entered, and R<sub>p0.2</sub> and the ANSYS table
   use it. If the measured E is below half of the entered one (crosshead-only data), the elastic stretch of the machine
   is subtracted from the elongation (machine compliance correction).
 - **Post-necking extension (an estimate):** beyond UTS a tensile test no longer gives the local stress directly. The
@@ -82,7 +82,7 @@ The analysis was run on published machine files whose authors also report E, yie
 | Quantity | Comparisons | Median \|difference\| | Largest \|difference\| | Reference values |
 |---|---|---|---|---|
 | Young's modulus E | 23 | **0.6 %** | 18 % (Cu `B_02`) | S355 (3) + copper alloys (20) |
-| Yield strength Rp0.2 | 20 | **0.2 %** | 11 % (Cu `B_02`) | copper alloys (20) |
+| Yield strength R<sub>p0.2</sub> | 20 | **0.2 %** | 11 % (Cu `B_02`) | copper alloys (20) |
 | UTS | 23 | **0.04 %** | 0.2 % | S355 (3) + copper alloys (20) |
 
 **How to read these numbers**
@@ -94,7 +94,7 @@ The analysis was run on published machine files whose authors also report E, yie
 - All 23 runs use the full curve: extensometer data, continued with the crosshead column after the extensometer was
   removed. With the extensometer column alone the force peak is not in the data and UTS comes out 6–48 % too low; the
   app warns about this.
-- For S355 the laboratory reports the upper yield strength instead of Rp0.2, so S355 is not in the yield row.
+- For S355 the laboratory reports the upper yield strength instead of R<sub>p0.2</sub>, so S355 is not in the yield row.
 
 ### Datasets
 
@@ -105,8 +105,8 @@ The analysis was run on published machine files whose authors also report E, yie
 | Polymer, 5 specimens in one file ([Zenodo 11393042](https://doi.org/10.5281/zenodo.11393042)) | File reading | UTS matches the file (39.8–40.1 MPa). **E is too high** (see below) |
 | Copper with 9 unloading loops ([Zenodo 17486793](https://doi.org/10.5281/zenodo.17486793)) | File reading | E 111 GPa, plausible for copper; no laboratory value to compare with |
 | Eurofer97 at 25 °C and 300 °C ([Zenodo 21239964](https://doi.org/10.5281/zenodo.21239964)) | File reading | Strength values are read; **E is unusable** (see below) |
-| Al 6061-T651, 19 specimens ([Mendeley rd6jm9tyb6](https://doi.org/10.17632/rd6jm9tyb6.2)) | Plausibility against handbook values | E 55–71 GPa, mean 64 (handbook 68.9); Rp0.2 240–302 MPa (276); UTS 266–331 MPa (310) |
-| QP1000 steel, 3 directions ([Zenodo 14609769](https://doi.org/10.5281/zenodo.14609769)) | Plausibility | E 201–206 GPa; Rp0.2 735–775 MPa; UTS 1077–1085 MPa |
+| Al 6061-T651, 19 specimens ([Mendeley rd6jm9tyb6](https://doi.org/10.17632/rd6jm9tyb6.2)) | Plausibility against handbook values | E 55–71 GPa, mean 64 (handbook 68.9); R<sub>p0.2</sub> 240–302 MPa (276); UTS 266–331 MPa (310) |
+| QP1000 steel, 3 directions ([Zenodo 14609769](https://doi.org/10.5281/zenodo.14609769)) | Plausibility | E 201–206 GPa; R<sub>p0.2</sub> 735–775 MPa; UTS 1077–1085 MPa |
 
 The screenshot at the top shows Al 6061-T651 specimen `T_020_I_1`, one of the cleaner curves in its set.
 
@@ -116,7 +116,7 @@ The datasets are published under CC BY 4.0. The raw files are not stored in this
 
 | Case | What happens | What helps |
 |---|---|---|
-| Copper alloy CuZn21Si3P (`B_01`, `B_02`) | The curve bends from the start: E is 86 GPa instead of 104–106, so Rp0.2 is 11 % too high | With the laboratory E entered, Rp0.2 is 334 and 351 MPa (laboratory: 334 and 352) |
+| Copper alloy CuZn21Si3P (`B_01`, `B_02`) | The curve bends from the start: E is 86 GPa instead of 104–106, so R<sub>p0.2</sub> is 11 % too high | With the laboratory E entered, R<sub>p0.2</sub> is 334 and 351 MPa (laboratory: 334 and 352) |
 | Al 6061-T651 | E scatters by about 5 GPa (one standard deviation) and averages 7 % below the handbook value; the strain (DIC) signal is noisy | Enter a known E |
 | Crosshead elongation only (S355) | E is about 7 GPa instead of 196–199, because the machine stretches too; the app warns | Enter a known E, or use extensometer data |
 | Eurofer97 | Strain does not increase over the first ~170 MPa, so E is 115 GPa (25 °C) and 31 GPa (300 °C) | Enter a known E |

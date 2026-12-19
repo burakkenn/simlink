@@ -53,16 +53,16 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
 
 | Girdi | Çıktı |
 |---|---|
-| Kuvvet–uzama veya gerilme–gerinim verisi içeren CSV, TXT, Excel ya da `.lis` dosyaları | E, Rp0,2, üst/alt akma, UTS (çekme dayanımı), üniform uzama ve kopma uzaması |
+| Kuvvet–uzama veya gerilme–gerinim verisi içeren CSV, TXT, Excel ya da `.lis` dosyaları | E, R<sub>p0,2</sub>, üst/alt akma, UTS (çekme dayanımı), üniform uzama ve kopma uzaması |
 | Tek test ya da aynı malzemenin en fazla 30 tekrar testi | Gerçek gerilme–gerinim eğrisi, R² değerleriyle Hollomon ve Ludwik uyarlamaları |
 | İsteğe bağlı: bilinen E, kesit daralması Z | Çok doğrulu izotropik pekleşme tablosu (Workbench CSV ve APDL `TB,PLAS,,,,MISO`) |
 
 - **Elastisite modülü** otomatik bulunur. Hesap aralığı, tahmin edilen akma dayanımına göre yerleştirilir (ISO 6892-1
-  Ek G esas alınır) ve elle kaydırılabilir. E ve Rp0,2, aralık biraz kaydırıldığında ne kadar değiştiklerini gösteren
+  Ek G esas alınır) ve elle kaydırılabilir. E ve R<sub>p0,2</sub>, aralık biraz kaydırıldığında ne kadar değiştiklerini gösteren
   bir ± payıyla verilir.
 - **Akma:** %0,2 ofset yöntemi; belirgin akma varsa ayrıca üst ve alt akma. Bu tür çeliklerde ANSYS tablosu alt akma
   gerilmesinden başlar ve Lüders platosu yatay tutulur.
-- **Sabit E:** E biliniyorsa (el kitabı, ekstensometreli test, modal test) girilebilir; Rp0,2 ve ANSYS tablosu bu
+- **Sabit E:** E biliniyorsa (el kitabı, ekstensometreli test, modal test) girilebilir; R<sub>p0,2</sub> ve ANSYS tablosu bu
   değeri kullanır. Ölçülen E, girilenin yarısından azsa (yalnızca travers verisi), makinenin elastik esnemesi uzamadan
   çıkarılır (makine esnekliği düzeltmesi).
 - **Boyun verme sonrasına uzatma (tahmin):** UTS'den sonra çekme testi yerel gerilmeyi artık doğrudan vermez. Eğri,
@@ -88,7 +88,7 @@ Analiz, yazarlarının E, akma dayanımı ve UTS değerlerini de bildirdiği yay
 | Büyüklük | Karşılaştırma sayısı | Medyan \|fark\| | En büyük \|fark\| | Referans değerler |
 |---|---|---|---|---|
 | Elastisite modülü E | 23 | **%0,6** | %18 (Cu `B_02`) | S355 (3) + bakır alaşımları (20) |
-| Akma dayanımı Rp0,2 | 20 | **%0,2** | %11 (Cu `B_02`) | bakır alaşımları (20) |
+| Akma dayanımı R<sub>p0,2</sub> | 20 | **%0,2** | %11 (Cu `B_02`) | bakır alaşımları (20) |
 | UTS | 23 | **%0,04** | %0,2 | S355 (3) + bakır alaşımları (20) |
 
 **Bu sayılar nasıl okunmalı**
@@ -100,7 +100,7 @@ Analiz, yazarlarının E, akma dayanımı ve UTS değerlerini de bildirdiği yay
 - 23 hesabın hepsi tam eğriyi kullanır: ekstensometre verisi, ekstensometre çıkarıldıktan sonra travers sütunuyla
   sürdürülür. Yalnızca ekstensometre sütunu kullanılırsa tepe kuvveti veride yer almaz ve UTS %6–48 düşük çıkar;
   uygulama bu konuda uyarır.
-- S355 için laboratuvar Rp0,2 yerine üst akma dayanımını bildiriyor; bu yüzden S355 akma satırında yok.
+- S355 için laboratuvar R<sub>p0,2</sub> yerine üst akma dayanımını bildiriyor; bu yüzden S355 akma satırında yok.
 
 ### Veri setleri
 
@@ -111,8 +111,8 @@ Analiz, yazarlarının E, akma dayanımı ve UTS değerlerini de bildirdiği yay
 | Polimer, tek dosyada 5 numune ([Zenodo 11393042](https://doi.org/10.5281/zenodo.11393042)) | Dosya okuma | UTS dosyadakiyle aynı (39,8–40,1 MPa). **E fazla yüksek** (aşağıya bakın) |
 | 9 boşaltma döngülü bakır ([Zenodo 17486793](https://doi.org/10.5281/zenodo.17486793)) | Dosya okuma | E 111 GPa, bakır için makul; karşılaştırılacak laboratuvar değeri yok |
 | 25 °C ve 300 °C'de Eurofer97 ([Zenodo 21239964](https://doi.org/10.5281/zenodo.21239964)) | Dosya okuma | Dayanım değerleri okunuyor; **E kullanılamaz** (aşağıya bakın) |
-| Al 6061-T651, 19 numune ([Mendeley rd6jm9tyb6](https://doi.org/10.17632/rd6jm9tyb6.2)) | El kitabı değerlerine göre makullük | E 55–71 GPa, ortalama 64 (el kitabı 68,9); Rp0,2 240–302 MPa (276); UTS 266–331 MPa (310) |
-| QP1000 çeliği, 3 yön ([Zenodo 14609769](https://doi.org/10.5281/zenodo.14609769)) | Makullük | E 201–206 GPa; Rp0,2 735–775 MPa; UTS 1077–1085 MPa |
+| Al 6061-T651, 19 numune ([Mendeley rd6jm9tyb6](https://doi.org/10.17632/rd6jm9tyb6.2)) | El kitabı değerlerine göre makullük | E 55–71 GPa, ortalama 64 (el kitabı 68,9); R<sub>p0,2</sub> 240–302 MPa (276); UTS 266–331 MPa (310) |
+| QP1000 çeliği, 3 yön ([Zenodo 14609769](https://doi.org/10.5281/zenodo.14609769)) | Makullük | E 201–206 GPa; R<sub>p0,2</sub> 735–775 MPa; UTS 1077–1085 MPa |
 
 En üstteki ekran görüntüsü, setindeki daha temiz eğrilerden biri olan Al 6061-T651 numunesi `T_020_I_1`'i gösterir.
 
@@ -122,7 +122,7 @@ Veri setleri CC BY 4.0 lisansıyla yayımlanmıştır. Ham dosyalar bu depoda tu
 
 | Durum | Ne oluyor | Ne yardımcı olur |
 |---|---|---|
-| Bakır alaşımı CuZn21Si3P (`B_01`, `B_02`) | Eğri baştan itibaren bükülüyor: E 104–106 yerine 86 GPa çıkıyor, bu yüzden Rp0,2 %11 fazla yüksek | Laboratuvarın E değeri girildiğinde Rp0,2 334 ve 351 MPa (laboratuvar: 334 ve 352) |
+| Bakır alaşımı CuZn21Si3P (`B_01`, `B_02`) | Eğri baştan itibaren bükülüyor: E 104–106 yerine 86 GPa çıkıyor, bu yüzden R<sub>p0,2</sub> %11 fazla yüksek | Laboratuvarın E değeri girildiğinde R<sub>p0,2</sub> 334 ve 351 MPa (laboratuvar: 334 ve 352) |
 | Al 6061-T651 | E yaklaşık 5 GPa (bir standart sapma) saçılıyor ve ortalaması el kitabı değerinin %7 altında; gerinim (DIC) sinyali gürültülü | Bilinen bir E girmek |
 | Yalnızca travers uzaması (S355) | Makine de esnediği için E, 196–199 yerine yaklaşık 7 GPa çıkıyor; uygulama uyarıyor | Bilinen bir E girmek ya da ekstensometre verisi kullanmak |
 | Eurofer97 | İlk ~170 MPa boyunca gerinim artmıyor; bu yüzden E 115 GPa (25 °C) ve 31 GPa (300 °C) çıkıyor | Bilinen bir E girmek |
