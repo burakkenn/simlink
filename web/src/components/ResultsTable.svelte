@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tip } from '../lib/tip';
   import { symHtml, symInHtml } from '../lib/sym';
   import type { CaseRow } from '../lib/api';
   import { fmt } from '../lib/format';
@@ -27,8 +28,8 @@
       <thead>
         <tr>
           <th>{t('durum')}</th><th>{t('uyarılar')}</th>
-          {#each paramCols as c}<th class="num" title={tr(param(c)?.label ?? '')}>{@html symHtml(withUnit(c, param(c)?.unit))}</th>{/each}
-          {#each outCols as c}<th class="num" title={tr(tpl?.outputs?.[c]?.[0] ?? '')}>{@html symHtml(withUnit(c, tpl?.outputs?.[c]?.[1]))}</th>{/each}
+          {#each paramCols as c}<th class="num" use:tip={tr(param(c)?.label ?? '')}>{@html symHtml(withUnit(c, param(c)?.unit))}</th>{/each}
+          {#each outCols as c}<th class="num" use:tip={tr(tpl?.outputs?.[c]?.[0] ?? '')}>{@html symHtml(withUnit(c, tpl?.outputs?.[c]?.[1]))}</th>{/each}
           <th class="num">{t('referans')}</th><th class="num">{t('ref. sapma %')}</th><th class="num">{t('ağ adımı')}</th><th class="num">{t('ağ değişimi %')}</th><th>{t('mesaj')}</th>
         </tr>
       </thead>

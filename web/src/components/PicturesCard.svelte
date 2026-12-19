@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { tip } from '../lib/tip';
+  import { segPill } from '../lib/segPill';
   import type { CaseRow } from '../lib/api';
   import { app } from '../lib/store.svelte';
   import { lang, t } from '../lib/i18n.svelte';
@@ -41,13 +43,13 @@
       {/each}
     </select>
   </div>
-  <div class="seg" role="group" aria-label={t('Görüntü türü')}>
+  <div class="seg" role="group" aria-label={t('Görüntü türü')} use:segPill={'button.on'}>
     {#each kinds as k (k)}
       <button class:on={k === shown} aria-pressed={k === shown} onclick={() => (kind = k)}>{t(PICTURE_LABELS[k])}</button>
     {/each}
   </div>
   {#if src}
-    <button class="pic" title={t('Büyüt')} aria-label={t('Görüntüyü büyüt')} onclick={() => (big = true)}><img {src} {alt} /></button>
+    <button class="pic" use:tip={t('Büyüt')} aria-label={t('Görüntüyü büyüt')} onclick={() => (big = true)}><img {src} {alt} /></button>
     <p class="small">{t('Seçilen ağın çözümü. Görüntüler çalışma klasörüne de kaydedildi; tıklayınca büyür.')}{' '}{app.templateKey === 'plate' ? t('Yer değiştirme görüntüsünde şekil değişimi büyütülerek çizilir; renkler gerçek değerlerdir.')
       : t('Görüntüler, eğrinin son noktasına denk gelen kayıtlı çözüm adımını gösterir; bu adım eğrinin sonundan biraz ileride olabilir.')}</p>
   {/if}
@@ -67,7 +69,7 @@
   select { max-width: 60%; }
   .seg { display: inline-flex; align-self: flex-start; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 999px; background: var(--field); }
   .seg button { background: transparent; padding: 5px 14px; }
-  .seg button.on { background: var(--tab-active); color: var(--tab-active-ink); }
+  .seg button.on { color: var(--tab-active-ink); } /* the sliding pill (lib/segPill.ts) is the dark box */
   .pic { padding: 0; border-radius: 8px; background: #fff; cursor: zoom-in; overflow: hidden; }
   .pic img { display: block; width: 100%; height: auto; }
   .small { margin: 0; font-size: 12px; color: var(--muted); }

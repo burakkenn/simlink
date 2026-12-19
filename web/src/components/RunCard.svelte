@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tip } from '../lib/tip';
   import { symHtml, symInHtml } from '../lib/sym';
   import Icon from './Icon.svelte';
   import { app } from '../lib/store.svelte';
@@ -97,7 +98,7 @@
     {#if job?.state === 'durduruldu'}<p class="small">{t('Çalışma durduruldu; çözülenler kaydedildi.')}</p>{/if}
   {/if}
   {#if final && job?.folder}
-    <button type="button" class="dl reveal" title={job.folder} onclick={reveal}><Icon name="folder" size={16} /> {t('Klasörü aç')}</button>
+    <button type="button" class="dl reveal" use:tip={job.folder} onclick={reveal}><Icon name="folder" size={16} /> {t('Klasörü aç')}</button>
     {#if revealErr}<p class="err" role="alert">{tr(revealErr)}</p>{/if}
     <a class="dl" href={CSV_URL} download="results.csv"><Icon name="download" size={16} /> {t('Sonuç tablosunu indir (CSV)')}</a>
     <div class="rep">

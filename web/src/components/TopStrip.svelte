@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { segPill } from '../lib/segPill';
   import ThemeToggle from './ThemeToggle.svelte';
   import LangToggle from './LangToggle.svelte';
   import Icon from './Icon.svelte';
@@ -13,7 +14,7 @@
 
 <header class="strip card">
   <h1>SimLink</h1>
-  <div class="seg" role="group" aria-label={t('Analiz')}>
+  <div class="seg" role="group" aria-label={t('Analiz')} use:segPill={'button.on'}>
     {#each app.templates.filter((x) => x.key !== 'flat') as tpl}
       {@const pull = tpl.key === 'tensile'}
       <button class:on={pull ? isTensile(app.templateKey) : app.templateKey === tpl.key}
@@ -38,7 +39,7 @@
   h1 { margin: 0 8px 0 0; font-size: 18px; }
   .seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--field); }
   .seg button { background: transparent; padding: 5px 14px; }
-  .seg button.on { background: var(--tab-active); color: var(--tab-active-ink); }
+  .seg button.on { color: var(--tab-active-ink); } /* the sliding pill (lib/segPill.ts) is the dark box */
   .spacer { flex: 1; }
   .hist { display: inline-flex; align-items: center; gap: 6px; background: transparent; color: var(--muted); }
   .hist.on { background: var(--field); color: var(--ink); }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { segPill } from '../lib/segPill';
   import Icon from './Icon.svelte';
   import Field from './Field.svelte';
   import NumberBox from './NumberBox.svelte';
@@ -26,7 +27,7 @@
 <section class="card pad">
   <div class="head">
     <h2>{t('Malzeme')}</h2>
-    <div class="seg" role="group" aria-label={t('Malzeme kaynağı')}>
+    <div class="seg" role="group" aria-label={t('Malzeme kaynağı')} use:segPill={'button.on'}>
       <button class:on={test} onclick={() => app.setMat('source', 'test')}>{t('Çekme testi dosyası')}</button>
       <button class:on={!test} onclick={() => app.setMat('source', 'csv')}>{t('Workbench CSV tablosu')}</button>
     </div>
@@ -75,7 +76,7 @@
       <div class="head">
         <h3>{t('Numune bilgisi')}</h3>
         <span class="shape-lbl">{t('Testteki şekil')}</span>
-        <div class="seg" role="group" aria-label={t('Numune şekli')}>
+        <div class="seg" role="group" aria-label={t('Numune şekli')} use:segPill={'button.on'}>
           <button class:on={round} onclick={() => app.setSpec('shape', 'round')}>{t('Yuvarlak')}</button>
           <button class:on={!round} onclick={() => app.setSpec('shape', 'flat')}>{t('Yassı')}</button>
         </div>
@@ -124,7 +125,7 @@
   button { display: inline-flex; align-items: center; gap: 6px; }
   .seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--field); }
   .seg button { background: transparent; padding: 5px 14px; }
-  .seg button.on { background: var(--tab-active); color: var(--tab-active-ink); }
+  .seg button.on { color: var(--tab-active-ink); } /* the sliding pill (lib/segPill.ts) is the dark box */
   .chip { display: inline-flex; align-items: center; gap: 8px; max-width: 320px; padding: 6px 12px;
     border-radius: 999px; background: var(--tint); color: var(--accent-ink); }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }

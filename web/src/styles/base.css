@@ -43,8 +43,32 @@ button {
   border-radius: 999px;
   padding: 7px 16px;
   cursor: pointer;
+  transition: transform 160ms var(--ease-out), background-color 150ms ease, color 150ms ease;
 }
 button.primary { background: var(--accent-fill); color: var(--accent-fill-ink); }
+/* buttons answer the pointer: darker on hover (mouse only), a slight press on click.
+   :where() keeps these weaker than a component's own button colours. */
+@media (hover: hover) and (pointer: fine) {
+  :where(button):hover:not(:disabled) { background: color-mix(in srgb, var(--field) 88%, var(--ink)); }
+  :where(button.primary):hover:not(:disabled) { background: color-mix(in srgb, var(--accent-fill) 86%, #000); }
+}
+:where(button):active:not(:disabled) { transform: scale(0.97); }
+
+/* sliding selection in segmented controls (lib/segPill.ts) */
+.has-pill { position: relative; }
+.has-pill > .seg-pill { position: absolute; left: 0; top: 0; border-radius: 999px; background: var(--tab-active); pointer-events: none; }
+.has-pill > .seg-pill.ready { transition: transform 200ms var(--ease-out), width 200ms var(--ease-out), height 200ms var(--ease-out), opacity 150ms ease; }
+.has-pill > :not(.seg-pill) { position: relative; }
+
+/* the app's tooltip bubble (lib/tip.ts) */
+.tip-bubble {
+  position: fixed; z-index: 1000; max-width: 260px; padding: 6px 9px; border-radius: 7px;
+  background: var(--ink); color: var(--card); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere;
+  pointer-events: none; opacity: 0; transform: scale(0.97); transform-origin: top center;
+  transition: opacity 125ms var(--ease-out), transform 125ms var(--ease-out);
+}
+.tip-bubble.on { opacity: 1; transform: none; }
+.tip-bubble[data-instant='1'] { transition-duration: 0ms; }
 
 /* a red message also carries a sign, so it does not rest on colour alone */
 .msg.bad::before, p.err::before { content: '⚠' / ''; }
@@ -60,4 +84,5 @@ input[type='range'] { appearance: none; height: 6px; padding: 0; border-radius: 
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
+  :where(button):active:not(:disabled) { transform: none; }
 }

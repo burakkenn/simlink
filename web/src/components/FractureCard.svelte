@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { segPill } from '../lib/segPill';
   import { symHtml, symInHtml } from '../lib/sym';
   import type { CaseRow } from '../lib/api';
   import { app } from '../lib/store.svelte';
@@ -28,7 +29,7 @@
 <section class="card pad">
   <h2>{t('Çatlak başlangıcı')}</h2>
   <p class="small">{@html symInHtml(rich(t('Ölçüt: modeldeki en büyük eşdeğer plastik gerinim malzemenin sınırına (ε_f) ulaşınca çatlak başlar. SimLink çatlağın **nerede** ve **hangi uzamada** başladığını tahmin eder; çatlağın ilerlemesi modellenmez.')))}</p>
-  <div class="seg" role="group" aria-label={t('Çatlak başlangıcı')}>
+  <div class="seg" role="group" aria-label={t('Çatlak başlangıcı')} use:segPill={'button.on'}>
     {#each MODES as [k, label]}
       <button class:on={mode === k} aria-pressed={mode === k} disabled={app.busy} onclick={() => (app.frac = { ...app.frac, mode: k })}>{t(label)}</button>
     {/each}
@@ -86,7 +87,7 @@
   .muted { color: var(--muted); }
   .seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--field); align-self: flex-start; }
   .seg button { background: transparent; padding: 5px 14px; }
-  .seg button.on { background: var(--tab-active); color: var(--tab-active-ink); }
+  .seg button.on { color: var(--tab-active-ink); } /* the sliding pill (lib/segPill.ts) is the dark box */
   .res { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
   .use { align-self: flex-start; background: var(--tint); color: var(--accent-ink); }
   .x { color: #c0392b; font-weight: 700; }

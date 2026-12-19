@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { segPill } from '../lib/segPill';
   import Field from './Field.svelte';
   import NumberBox from './NumberBox.svelte';
   import { app } from '../lib/store.svelte';
@@ -15,7 +16,7 @@
       <h2>{t('Geometri ve yük')}</h2>
       {#if isTensile(tpl.key)}
         <span class="shape-lbl">{t('Model şekli')}</span>
-        <div class="seg" role="group" aria-label={t('Model şekli')}>
+        <div class="seg" role="group" aria-label={t('Model şekli')} use:segPill={'button.on'}>
           <button class:on={app.modelShape === 'round'} onclick={() => app.setModelShape('round')}>{t('Yuvarlak')}</button>
           <button class:on={app.modelShape === 'flat'} onclick={() => app.setModelShape('flat')}>{t('Yassı')}</button>
         </div>
@@ -48,7 +49,7 @@
   .note { margin: 0; font-size: 13px; color: var(--muted); }
   .seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--field); }
   .seg button { background: transparent; padding: 5px 14px; }
-  .seg button.on { background: var(--tab-active); color: var(--tab-active-ink); }
+  .seg button.on { color: var(--tab-active-ink); } /* the sliding pill (lib/segPill.ts) is the dark box */
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 4px 14px; }
   .grid :global(.field) { width: auto; }
   .badge { align-self: flex-start; font-size: 11px; line-height: 16px; padding: 0 8px; border-radius: 999px;
