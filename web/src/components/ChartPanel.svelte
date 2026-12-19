@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { symHtml, symInHtml } from '../lib/sym';
   import { onMount } from 'svelte';
   import Plotly from 'plotly.js-basic-dist-min';
   import type { CaseRow } from '../lib/api';
@@ -106,7 +107,7 @@
       if (!xt) [xt, yt] = plate ? ['d/W', 'Kt_net'] : notched ? [t('Uzama (ölçüm boyu) [mm]'), t('Kuvvet [kN]')]
         : [t('Mühendislik gerinimi [-]'), t('Mühendislik gerilmesi [MPa]')];
     }
-    const layout = { ...baseLayout(c), height: 400, xaxis: axis(c, xt, false), yaxis: axis(c, yt, true),
+    const layout = { ...baseLayout(c), height: 400, xaxis: axis(c, symHtml(xt), false), yaxis: axis(c, symHtml(yt), true),
       hoverlabel: { font: { family: MONO } } };
     void Plotly.react(plot, data, layout, CONFIG);
     if (plot2 && swept.length) {
@@ -123,19 +124,19 @@
         return { x: s.map((r) => r.params[k1]), y: s.map((r) => (r.outputs.F_max as number) / 1000), mode: 'markers+lines',
           name: g, line: { color: k2 ? PALETTE[i % PALETTE.length] : c.s1, width: 2.2 },
           marker: { size: 9, color: k2 ? PALETTE[i % PALETTE.length] : c.s1, line: { width: 2, color: c.card } },
-          hovertemplate: `${k1} %{x}<br>F_max %{y:.2f} kN<extra></extra>` };
+          hovertemplate: `${symHtml(k1)} %{x}<br>${symHtml('F_max')} %{y:.2f} kN<extra></extra>` };
       });
       void Plotly.react(plot2, lines, { ...baseLayout(c), height: 280, showlegend: !!k2,
-        xaxis: axis(c, labelOf(k1) + unitOf(k1), false), yaxis: axis(c, t('Tepe kuvveti [kN]'), true), hoverlabel: { font: { family: MONO } } }, CONFIG);
+        xaxis: axis(c, symHtml(labelOf(k1) + unitOf(k1)), false), yaxis: axis(c, t('Tepe kuvveti [kN]'), true), hoverlabel: { font: { family: MONO } } }, CONFIG);
     }
   });
 </script>
 
 <section class="card">
-  <h2>{plate ? 'Kt_net – d/W' : notched ? t('Kuvvet–uzama') : t('Gerilme–gerinim (mühendislik)')}</h2>
+  <h2>{@html symHtml(plate ? 'Kt_net – d/W' : notched ? t('Kuvvet–uzama') : t('Gerilme–gerinim (mühendislik)'))}</h2>
   <div class="plot" bind:this={plot}></div>
   {#if swept.length}
-    <h2 class="sub">{t('Tepe kuvveti – {ölçü}', { ölçü: labelOf(swept[0]) })}</h2>
+    <h2 class="sub">{@html symHtml(t('Tepe kuvveti – {ölçü}', { ölçü: labelOf(swept[0]) }))}</h2>
     <div class="plot2" bind:this={plot2}></div>
   {/if}
   {#if ov}
@@ -146,14 +147,14 @@
     <p class="cmp">{t('Testle karşılaştırma yapılmadı: tarama öncesi ölçülere sahip, çözülmüş bir durum yok.')}</p>
   {/if}
   {#if peak}
-    <p class="cmp">{peakHit?.prefix}{@html rich(t('ANSYS tepe kuvveti **`{F}`** kN, test ortalamasından **`%{v}`** farklı (testler: `{a}–{b}` kN)',
-      { F: fmt(peak.F_max / 1000), v: fmt(peak.peak_diff_pct), a: fmt(peak.test_peak_min / 1000), b: fmt(peak.test_peak_max / 1000) }))}</p>
+    <p class="cmp">{peakHit?.prefix}{@html symInHtml(rich(t('ANSYS tepe kuvveti **`{F}`** kN, test ortalamasından **`%{v}`** farklı (testler: `{a}–{b}` kN)',
+      { F: fmt(peak.F_max / 1000), v: fmt(peak.peak_diff_pct), a: fmt(peak.test_peak_min / 1000), b: fmt(peak.test_peak_max / 1000) })))}</p>
   {/if}
   {#if cmp}
-    <p class="cmp">{cmpHit?.prefix}{@html rich(cmp.uts_diff_pct == null
+    <p class="cmp">{cmpHit?.prefix}{@html symInHtml(rich(cmp.uts_diff_pct == null
       ? t('Test eğrisinden en büyük fark (akma ile UTS arasında, iki eğrinin ortak bölümünde): **`%{v}`**, UTS karşılaştırılmadı: çözüm tepe kuvvetine ulaşmadı', { v: fmt(cmp.max_diff_pct) })
       : t('Test eğrisinden en büyük fark (akma ile UTS arasında, iki eğrinin ortak bölümünde): **`%{v}`**, UTS farkı: **`%{u}`**',
-        { v: fmt(cmp.max_diff_pct), u: fmt(cmp.uts_diff_pct) }))}</p>
+        { v: fmt(cmp.max_diff_pct), u: fmt(cmp.uts_diff_pct) })))}</p>
   {/if}
   {#if cut}
     <p class="cmp">{t('Bu eğri yarım kaldı; karşılaştırma yalnızca çözülen kısım içindir.')}</p>

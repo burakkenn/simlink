@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { symHtml, symInHtml } from '../lib/sym';
   import Field from './Field.svelte';
   import NumberBox from './NumberBox.svelte';
   import Icon from './Icon.svelte';
@@ -20,13 +21,13 @@
       {#each tpl.params as p (p.name)}
         <button class="pick" class:on={picked.includes(p.name)} aria-pressed={picked.includes(p.name)}
           disabled={!picked.includes(p.name) && picked.length >= MAX_SWEPT}
-          onclick={() => app.toggleSweep(p.name)}>{tr(p.label)}</button>
+          onclick={() => app.toggleSweep(p.name)}>{@html symHtml(tr(p.label))}</button>
       {/each}
     </div>
     {#each picked as name (name)}
       {@const p = tpl.params.find((x) => x.name === name)}
       <div class="row">
-        <span class="pname">{tr(p?.label ?? '')}</span>
+        <span class="pname">{@html symHtml(tr(p?.label ?? ''))}</span>
         <Field label={t('Başlangıç')}><NumberBox value={app.sweep[name][0]} onchange={(v) => app.setSweep(name, 0, v)} /></Field>
         <Field label={t('Bitiş')}><NumberBox value={app.sweep[name][1]} onchange={(v) => app.setSweep(name, 1, v)} /></Field>
         <Field label={t('Değer sayısı')}><NumberBox value={app.sweep[name][2]} onchange={(v) => app.setSweep(name, 2, v)} /></Field>

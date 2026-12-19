@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { symHtml, symInHtml } from '../lib/sym';
   import Icon from './Icon.svelte';
   import { app } from '../lib/store.svelte';
   import { rich, t, tr } from '../lib/i18n.svelte';
@@ -81,8 +82,8 @@
     <p class="small">{@html rich(t('ANSYS lisansı için **İTÜ VPN açık olmalı.**'))}</p>
   {/if}
 
-  {#if runErr}<p class="err" role="alert">{tr(runErr)}</p>{/if}
-  {#if mine && job?.state === 'hata' && job.error}<p class="err" role="alert">{tr(job.error)}</p>{/if}
+  {#if runErr}<p class="err" role="alert">{@html symHtml(tr(runErr))}</p>{/if}
+  {#if mine && job?.state === 'hata' && job.error}<p class="err" role="alert">{@html symHtml(tr(job.error))}</p>{/if}
 
   {#if mine && rows.length}
     <div class="sum">
@@ -90,9 +91,9 @@
       <div><span class="big mono" class:warn={nWarn > 0}>{nWarn}</span><span class="lbl">{t('uyarılı')}</span></div>
     </div>
     {#if single && single.outputs[main] != null}
-      <p class="main"><span class="lbl">{main}</span> <span class="mono">{fmt(single.outputs[main])}{mainUnit}</span></p>
+      <p class="main"><span class="lbl">{@html symHtml(main)}</span> <span class="mono">{fmt(single.outputs[main])}{mainUnit}</span></p>
     {/if}
-    {#if meshSummary(rows, main)}<p class="mesh">{meshSummary(rows, main)}</p>{/if}
+    {#if meshSummary(rows, main)}<p class="mesh">{@html symHtml(meshSummary(rows, main))}</p>{/if}
     {#if job?.state === 'durduruldu'}<p class="small">{t('Çalışma durduruldu; çözülenler kaydedildi.')}</p>{/if}
   {/if}
   {#if final && job?.folder}

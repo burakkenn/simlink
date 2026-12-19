@@ -19,7 +19,7 @@ test('plate sweep solves and draws Kt against Heywood', async ({ page }) => {
   await expect(results.locator('tbody tr')).toHaveCount(3);
   await expect(results.locator('tbody .st.ok')).toHaveCount(3);
   await expect(results.locator('tbody tr').first()).toContainText('2 ✓');
-  await expect(page.getByText('Ağ: kt_net bütün durumlarda yakınsadı (en çok 2. adım)')).toBeVisible();
+  await expect(page.getByText('Ağ: Kt,net bütün durumlarda yakınsadı (en çok 2. adım)')).toBeVisible();
   const mesh = page.locator('section', { hasText: 'Ağ yakınsaması' });
   await mesh.getByRole('combobox', { name: 'Durum (ağ)' }).selectOption({ label: 'Durum 3 — d=25' });
   await expect(mesh.locator('tbody tr')).toHaveCount(2);
@@ -104,7 +104,7 @@ test('notched: AP50 material, two notched tests, notch sizes, solve and compare'
   const mesh = page.locator('section', { hasText: 'Ağ yakınsaması' });
   await expect(mesh.locator('tbody tr')).toHaveCount(3);
   await expect(mesh.getByText(/Kuvvet 3. ağda yakınsadı, ama modeldeki/)).toBeVisible();
-  await expect(page.getByText('Ağ: F_max 3. adımda yakınsadı, yerel değerler henüz yakınsamadı')).toBeVisible();
+  await expect(page.getByText('Ağ: Fmax 3. adımda yakınsadı, yerel değerler henüz yakınsamadı')).toBeVisible();
   await expect(page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody tr')).toContainText('3 ✓');
   await page.getByRole('button', { name: 'Çekme numunesi' }).click();
   await expect(page.locator('.plot')).toHaveCount(0); // the notched run is not shown under the tensile tab
@@ -318,7 +318,7 @@ test('history: open an older run, go back, compare a run as a grey curve', async
   await expect(page.getByText(/^Eski çalışma açık: /)).toHaveCount(0);
   await expect(rows.first()).toContainText('şu an açık');
   await rows.nth(1).getByRole('button', { name: 'Karşılaştır' }).click();
-  const chart = page.locator('section', { hasText: 'Kt_net – d/W' });
+  const chart = page.locator('section', { hasText: 'Kt,net – d/W' });
   await expect(chart.getByText(/Gri noktalı çizgi: karşılaştırılan çalışma/)).toBeVisible();
   await expect(chart.locator('.plot').first().locator('.scatterlayer .trace')).toHaveCount(3); // grey + Heywood + ANSYS
   await chart.getByRole('button', { name: 'Kaldır' }).click();
@@ -446,7 +446,7 @@ test.describe('language', () => {
     await files.nth(1).setInputFiles([AP50('AP50_r3.18_test1.csv'), AP50('AP50_r3.18_test2.csv')]);
     await expect(page.getByText(/2 test curve/)).toBeVisible();
     await page.getByRole('button', { name: /^Solve/ }).click();
-    await expect(page.getByText(/ε_f = /).first()).toBeVisible();
+    await expect(page.getByText(/εf = /).first()).toBeVisible();
     await expect(page.getByText('Finished', { exact: true })).toBeVisible();
     expect(await turkish(page)).toEqual([]);
   });

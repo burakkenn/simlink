@@ -21,6 +21,7 @@ import pandas as pd
 from simlink import i18n, pictures
 from simlink.calibrate import FIT_LIMIT_PCT
 from simlink.meshstats import change_pct, richardson
+from simlink import symbols
 from simlink.outputs import OUTPUTS, unit, with_unit
 from simlink.references import kt_net_heywood
 from simlink.templates.notched import NotchedTemplate
@@ -120,8 +121,8 @@ def _chart(series: list[dict], xlabel: str, ylabel: str, logx: bool = False, lan
     if logx:
         ax.set_xscale("log")
     ax.ticklabel_format(axis="y", useOffset=False, style="plain")  # 39720, never "+3.97e4" over the axis
-    ax.set_xlabel(i18n.tr(lang, xlabel), color="#333")
-    ax.set_ylabel(i18n.tr(lang, ylabel), color="#333")
+    ax.set_xlabel(symbols.mathtext(i18n.tr(lang, xlabel), lang), color="#333")
+    ax.set_ylabel(symbols.mathtext(i18n.tr(lang, ylabel), lang), color="#333")
     ax.grid(alpha=0.3)
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
@@ -539,24 +540,31 @@ def to_docx(rep: Report) -> bytes:
         setattr(sec, side, Cm(2))
     d.styles["Normal"].font.name = "Segoe UI"
     d.styles["Normal"].font.size = Pt(10)
+    def put(par, text):
+        """Writes text into a paragraph; result names get their small letters below the line."""
+        for s, small in symbols.segments(text, rep.lang):
+            par.add_run(s).font.subscript = small or None
+        return par
+
     d.add_heading(rep.title, level=0)
     sub = d.add_paragraph(rep.subtitle)
     sub.runs[0].font.color.rgb = RGBColor(0x5F, 0x6B, 0x7A)
     for b in rep.blocks:
         if isinstance(b, Heading):
-            d.add_heading(b.text, level=b.level)
+            put(d.add_heading(level=b.level), b.text)
         elif isinstance(b, Para):
-            p = d.add_paragraph(b.text)
+            p = put(d.add_paragraph(), b.text)
             if b.muted:
-                p.runs[0].font.color.rgb = RGBColor(0x5F, 0x6B, 0x7A)
+                for r in p.runs:
+                    r.font.color.rgb = RGBColor(0x5F, 0x6B, 0x7A)
         elif isinstance(b, Table):
             t = d.add_table(rows=1, cols=len(b.header))
             t.style = "Light Grid Accent 1"
             for c, h in zip(t.rows[0].cells, b.header):
-                c.text = h.replace("_", "_\u200b") if len(b.header) > 12 else h  # may wrap after "_"
+                put(c.paragraphs[0], h)
             for row in b.rows:
                 for c, v in zip(t.add_row().cells, row):
-                    c.text = v
+                    put(c.paragraphs[0], v)
             if len(b.header) > 6:
                 _narrow_margins(t)
                 for row in t.rows:
@@ -568,10 +576,11 @@ def to_docx(rep: Report) -> bytes:
         elif isinstance(b, Image):
             d.add_picture(io.BytesIO(b.png), width=Cm(b.width_cm))
             d.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
-            cap = d.add_paragraph(b.caption)
+            cap = put(d.add_paragraph(), b.caption)
             cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            cap.runs[0].font.size = Pt(8.5)
-            cap.runs[0].font.color.rgb = RGBColor(0x5F, 0x6B, 0x7A)
+            for r in cap.runs:
+                r.font.size = Pt(8.5)
+                r.font.color.rgb = RGBColor(0x5F, 0x6B, 0x7A)
     buf = io.BytesIO()
     d.save(buf)
     return buf.getvalue()
@@ -595,23 +604,26 @@ def to_html(rep: Report) -> str:
     import base64
     from html import escape
 
+    def sym(text: str) -> str:
+        return symbols.html(text, rep.lang)
+
     parts = [f"<!doctype html><html lang='{rep.lang}'><head><meta charset='utf-8'><title>{escape(rep.title)}</title>"
              f"<style>{CSS}</style></head><body><h1>{escape(rep.title)}</h1><p class='sub'>{escape(rep.subtitle)}</p>"]
     for b in rep.blocks:
         if isinstance(b, Heading):
-            parts.append(f"<h2>{escape(b.text)}</h2>")
+            parts.append(f"<h2>{sym(b.text)}</h2>")
         elif isinstance(b, Para):
-            parts.append(f"<p{' class=muted' if b.muted else ''}>{escape(b.text)}</p>")
+            parts.append(f"<p{' class=muted' if b.muted else ''}>{sym(b.text)}</p>")
         elif isinstance(b, Table):
-            head = "".join(f"<th>{escape(h).replace('_', '_<wbr>')}</th>" for h in b.header)  # crack_diff_pct may wrap
-            body = "".join("<tr>" + "".join(f"<td>{escape(v)}</td>" for v in r) + "</tr>" for r in b.rows)
+            head = "".join(f"<th>{sym(h).replace('_', '_<wbr>')}</th>" for h in b.header)
+            body = "".join("<tr>" + "".join(f"<td>{sym(v)}</td>" for v in r) + "</tr>" for r in b.rows)
             cls = " class='wide'" if len(b.header) > 6 else ""
             parts.append(f"<table{cls}><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>")
         elif isinstance(b, Image):
             src = base64.b64encode(b.png).decode()
             width = f"{b.width_cm / 18 * 100:.0f}%"
             parts.append(f"<figure style='width:{width}'><img style='width:100%' src=\"data:image/png;base64,{src}\">"
-                         f"<figcaption>{escape(b.caption)}</figcaption></figure>")
+                         f"<figcaption>{sym(b.caption)}</figcaption></figure>")
     parts.append("</body></html>")
     return "".join(parts)
 

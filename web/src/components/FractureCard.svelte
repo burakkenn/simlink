@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { symHtml, symInHtml } from '../lib/sym';
   import type { CaseRow } from '../lib/api';
   import { app } from '../lib/store.svelte';
   import { rich, t, tr } from '../lib/i18n.svelte';
@@ -26,7 +27,7 @@
 
 <section class="card pad">
   <h2>{t('Çatlak başlangıcı')}</h2>
-  <p class="small">{@html rich(t('Ölçüt: modeldeki en büyük eşdeğer plastik gerinim malzemenin sınırına (ε_f) ulaşınca çatlak başlar. SimLink çatlağın **nerede** ve **hangi uzamada** başladığını tahmin eder; çatlağın ilerlemesi modellenmez.'))}</p>
+  <p class="small">{@html symInHtml(rich(t('Ölçüt: modeldeki en büyük eşdeğer plastik gerinim malzemenin sınırına (ε_f) ulaşınca çatlak başlar. SimLink çatlağın **nerede** ve **hangi uzamada** başladığını tahmin eder; çatlağın ilerlemesi modellenmez.')))}</p>
   <div class="seg" role="group" aria-label={t('Çatlak başlangıcı')}>
     {#each MODES as [k, label]}
       <button class:on={mode === k} aria-pressed={mode === k} disabled={app.busy} onclick={() => (app.frac = { ...app.frac, mode: k })}>{t(label)}</button>
@@ -48,9 +49,9 @@
   {#if done && ok.length}
     <div class="res">
       {#if found}
-        <p>{@html rich(t('Testten tahmin edilen sınır: **`ε_f = {e}`**', { e: fmt(found.outputs.eps_f) }))}
+        <p>{@html symInHtml(rich(t('Testten tahmin edilen sınır: **`ε_f = {e}`**', { e: fmt(found.outputs.eps_f) })))}
           {#if found.outputs.eps_f_min != null && found.outputs.eps_f_max != null}<span class="muted">{t('(testlere göre {a}–{b})', { a: fmt(found.outputs.eps_f_min), b: fmt(found.outputs.eps_f_max) })}</span>{/if}
-          {#if found.outputs.crack_place}{@html rich(t('· yer: **{yer}**', { yer: tr(found.outputs.crack_place) }))}{/if}</p>
+          {#if found.outputs.crack_place}{@html symInHtml(rich(t('· yer: **{yer}**', { yer: tr(found.outputs.crack_place) })))}{/if}</p>
         <button class="use" onclick={use}>{t('Bu değeri kullan')}</button>
         <p class="small">{t('Sonra ölçüleri değiştirip Çöz: testi olmayan numunenin nerede çatlayacağını görürsün.')}</p>
       {:else if done.mode === 'test'}
@@ -59,12 +60,12 @@
       {:else}
         {#each ok as r}
           {#if r.outputs.crack_dl != null}
-            <p>{pre(r)}<span class="x">✕</span> {@html rich(t('**Çatlak başlangıcı:** uzama **`{u}`** mm, kuvvet **`{F}`** kN', { u: fmt(r.outputs.crack_dl), F: fmt(r.outputs.crack_F / 1000) }))}{#if r.outputs.crack_place}{' '}{@html rich(t('· yer: **{yer}**', { yer: tr(r.outputs.crack_place) }))}{/if}
+            <p>{pre(r)}<span class="x">✕</span> {@html symInHtml(rich(t('**Çatlak başlangıcı:** uzama **`{u}`** mm, kuvvet **`{F}`** kN', { u: fmt(r.outputs.crack_dl), F: fmt(r.outputs.crack_F / 1000) })))}{#if r.outputs.crack_place}{' '}{@html symInHtml(rich(t('· yer: **{yer}**', { yer: tr(r.outputs.crack_place) })))}{/if}
               {#if r.outputs.crack_diff_pct != null}<span class="muted">{t('· uzama, testlerdeki ortalama tahmini kopma uzamasından %{v} farklı', { v: fmt(r.outputs.crack_diff_pct) })}</span>{/if}</p>
           {:else if r.outputs.eps_max === 0}
             <p>{pre(r)}{t('Eşdeğer plastik gerinim okunamadı; çatlak başlangıcı değerlendirilemedi.')}</p>
           {:else}
-            <p>{pre(r)}{@html rich(t('Sınıra (ε_f = {e}) ulaşılamadı; ulaşılan en büyük değer **`{m}`**.', { e: fmt(done.eps_f), m: fmt(r.outputs.eps_max) }))}</p>
+            <p>{pre(r)}{@html symInHtml(rich(t('Sınıra (ε_f = {e}) ulaşılamadı; ulaşılan en büyük değer **`{m}`**.', { e: fmt(done.eps_f), m: fmt(r.outputs.eps_max) })))}</p>
           {/if}
         {/each}
       {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { symHtml, symInHtml } from '../lib/sym';
   import type { Snippet } from 'svelte';
 
   let { label, error = null, wide = false, children }: {
@@ -10,7 +11,7 @@
 </script>
 
 <label class="field" class:wide class:bad={!!error}>
-  <span class="label">{label}</span>
+  <span class="label">{@html symHtml(label)}</span>
   {@render children()}
   <span class="err" role={error ? 'alert' : undefined}>{error ?? ''}</span>
 </label>

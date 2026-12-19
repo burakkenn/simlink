@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { symHtml, symInHtml } from '../lib/sym';
   import Icon from './Icon.svelte';
   import Field from './Field.svelte';
   import NumberBox from './NumberBox.svelte';
@@ -70,8 +71,8 @@
   {#if err}
     <p class="msg bad" role="alert">{err}</p>
   {:else if app.cmpCurves.length}
-    <p class="msg ok"><Icon name="check" size={16} /> {@html rich(t('{n} test eğrisi okundu; tepe kuvvetleri `{a}–{b}` kN',
-      { n: app.cmpCurves.length, a: fmt(Math.min(...peaks)), b: fmt(Math.max(...peaks)) }))}</p>
+    <p class="msg ok"><Icon name="check" size={16} /> {@html symInHtml(rich(t('{n} test eğrisi okundu; tepe kuvvetleri `{a}–{b}` kN',
+      { n: app.cmpCurves.length, a: fmt(Math.min(...peaks)), b: fmt(Math.max(...peaks)) })))}</p>
   {/if}
 </section>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { symHtml, symInHtml } from '../lib/sym';
   import { onMount } from 'svelte';
   import Plotly from 'plotly.js-basic-dist-min';
   import Icon from './Icon.svelte';
@@ -74,7 +75,7 @@
       <p class="line">
         {#if c.state === 'ANSYS açılıyor'}{t('ANSYS açılıyor…')}
         {:else if c.i === 0}{t('Eski tahmin çözülüyor…')}
-        {:else}{@html rich(t('Deneme **`{i}`** / en çok {n}', { i: c.i, n: c.max }))}{#if last != null}{' '}{@html rich(t('· testle şu anki fark **`%{v}`**', { v: last.toFixed(1) }))}{/if}{/if}
+        {:else}{@html symInHtml(rich(t('Deneme **`{i}`** / en çok {n}', { i: c.i, n: c.max })))}{#if last != null}{' '}{@html symInHtml(rich(t('· testle şu anki fark **`%{v}`**', { v: last.toFixed(1) })))}{/if}{/if}
         <button class="stop" disabled={c.stopping} onclick={() => app.stopCalib()}><Icon name="stop" size={16} /> {t('Durdur')}</button>
       </p>
       {#if c.stopping}<p class="small">{t('Şu anki deneme bitince duracak.')}</p>{/if}

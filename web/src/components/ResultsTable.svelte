@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { symHtml, symInHtml } from '../lib/sym';
   import type { CaseRow } from '../lib/api';
   import { fmt } from '../lib/format';
   import { t, tr } from '../lib/i18n.svelte';
@@ -26,8 +27,8 @@
       <thead>
         <tr>
           <th>{t('durum')}</th><th>{t('uyarılar')}</th>
-          {#each paramCols as c}<th class="num" title={tr(param(c)?.label ?? '')}>{withUnit(c, param(c)?.unit)}</th>{/each}
-          {#each outCols as c}<th class="num" title={tr(tpl?.outputs?.[c]?.[0] ?? '')}>{withUnit(c, tpl?.outputs?.[c]?.[1])}</th>{/each}
+          {#each paramCols as c}<th class="num" title={tr(param(c)?.label ?? '')}>{@html symHtml(withUnit(c, param(c)?.unit))}</th>{/each}
+          {#each outCols as c}<th class="num" title={tr(tpl?.outputs?.[c]?.[0] ?? '')}>{@html symHtml(withUnit(c, tpl?.outputs?.[c]?.[1]))}</th>{/each}
           <th class="num">{t('referans')}</th><th class="num">{t('ref. sapma %')}</th><th class="num">{t('ağ adımı')}</th><th class="num">{t('ağ değişimi %')}</th><th>{t('mesaj')}</th>
         </tr>
       </thead>
@@ -49,8 +50,8 @@
     </table>
   </div>
   {#if tpl?.reference_label}
-    <p class="hint">{t('Referans: {*ne}. {çıktı} bununla karşılaştırılır; fark %{s} sınırını aşarsa uyarı çıkar.',
-      { ne: t(tpl.reference_label), çıktı: tpl.reference_output ?? '', s: tpl.tolerance_pct ?? '' })} {t('Sütun adının üstünde durunca anlamı görünür.')}</p>
+    <p class="hint">{@html symHtml(t('Referans: {*ne}. {çıktı} bununla karşılaştırılır; fark %{s} sınırını aşarsa uyarı çıkar.',
+      { ne: t(tpl.reference_label), çıktı: tpl.reference_output ?? '', s: tpl.tolerance_pct ?? '' }))} {t('Sütun adının üstünde durunca anlamı görünür.')}</p>
   {/if}
 </section>
 

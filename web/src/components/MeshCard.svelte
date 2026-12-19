@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { symHtml, symInHtml } from '../lib/sym';
   import { onMount } from 'svelte';
   import Plotly from 'plotly.js-basic-dist-min';
   import type { CaseRow } from '../lib/api';
@@ -75,7 +76,7 @@
       text: [t('{n}. ağ ✓ seçilen', { n: pick + 1 })], textposition: 'top left', textfont: { color: c.s1, size: 12 } });
     const layout = { ...baseLayout(c), height: 300, showlegend: false,
       xaxis: axis(c, t('eleman sayısı (log)'), false, { type: 'log' }),
-      yaxis: axis(c, unit, true, sel >= 0 && y[sel] != null ? { range: meshRange(y.filter((v): v is number => v != null), y[sel] as number) } : {}),
+      yaxis: axis(c, symHtml(unit), true, sel >= 0 && y[sel] != null ? { range: meshRange(y.filter((v): v is number => v != null), y[sel] as number) } : {}),
       hoverlabel: { font: { family: MONO } } };
     if (plot) void Plotly.react(plot, data, layout, CONFIG);
   });
@@ -90,10 +91,10 @@
       </select>
     {/if}
   </div>
-  <p class="hint">{t('SimLink ağı adım adım sıklaştırır; ana sonuç ({çıktı}) art arda iki ağ arasında en çok %2 değişince durur; kendiliğinden en çok 4 ağ dener.', { çıktı: main })}{#if locals.length}{' '}{t('Tepe kuvvetinde, bütün modeldeki en yüksek von Mises gerilmesi ve en büyük eşdeğer plastik gerinim de izlenir.')}{/if} {t('Yatay eksen: eleman sayısı, dikey: {çıktı}.', { çıktı: main })}</p>
+  <p class="hint">{@html symHtml(t('SimLink ağı adım adım sıklaştırır; ana sonuç ({çıktı}) art arda iki ağ arasında en çok %2 değişince durur; kendiliğinden en çok 4 ağ dener.', { çıktı: main }))}{#if locals.length}{' '}{t('Tepe kuvvetinde, bütün modeldeki en yüksek von Mises gerilmesi ve en büyük eşdeğer plastik gerinim de izlenir.')}{/if} {@html symHtml(t('Yatay eksen: eleman sayısı, dikey: {çıktı}.', { çıktı: main }))}</p>
   <div class="plot" bind:this={plot}></div>
   <table>
-    <thead><tr><th>{t('ağ')}</th><th class="num">{t('eleman sayısı')}</th><th class="num">{unit}</th><th class="num">{t('bir öncekine göre değişim')}</th>{#each locals as [, label, u] (label)}<th class="num">{tr(label)}{u ? ` (${u})` : ''}</th><th class="num">{t('değişim')}</th>{/each}</tr></thead>
+    <thead><tr><th>{t('ağ')}</th><th class="num">{t('eleman sayısı')}</th><th class="num">{@html symHtml(unit)}</th><th class="num">{t('bir öncekine göre değişim')}</th>{#each locals as [, label, u] (label)}<th class="num">{tr(label)}{u ? ` (${u})` : ''}</th><th class="num">{t('değişim')}</th>{/each}</tr></thead>
     <tbody>
       {#each mesh as m, i (m.level)}
         <tr class:sel={m.level === pick}>
@@ -121,7 +122,7 @@
       <p class="msg warn">{note}</p>
     {/if}
     {#if unknown.length}
-      <p class="msg warn">{t('⚠ Son iki ağ arasındaki değişim hesaplanamadı: {ne}. Yakınsayıp yakınsamadığı bilinmiyor.', { ne: unknownText })}</p>
+      <p class="msg warn">{@html symHtml(t('⚠ Son iki ağ arasındaki değişim hesaplanamadı: {ne}. Yakınsayıp yakınsamadığı bilinmiyor.', { ne: unknownText }))}</p>
     {/if}
     {#if locals.length && row.can_refine}
       <div class="refine">
@@ -138,7 +139,7 @@
       <p class="msg ok">{t('✔ Ağ {n}. adımda yakınsadı: son iki ağ arasındaki değişim %{v} (sınır %2). Grafik, tablo ve görüntüler bu ağdan.', { n: pick + 1, v: fmt(change(last)) })}</p>
     {/if}
     {#if richText}
-      <p class="hint">{t('Sonsuz ince ağda tahmini değer (Richardson): {değerler}', { değerler: richText })}</p>
+      <p class="hint">{@html symHtml(t('Sonsuz ince ağda tahmini değer (Richardson): {değerler}', { değerler: richText }))}</p>
     {/if}
   {/if}
 </section>
