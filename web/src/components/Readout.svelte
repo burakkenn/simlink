@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { symHtml } from '../lib/sym';
   let { x, y, show, sym = 'ε' }: { sym?: string; x: string; y: string; show: boolean } = $props();
 </script>
 
 <div class="readout" class:on={show} aria-live="off">
-  <span><i>{sym}</i><b>{x}</b></span>
+  <span><i>{@html symHtml(sym)}</i><b>{x}</b></span>
   <span><i>σ</i><b>{y}</b></span>
 </div>
 

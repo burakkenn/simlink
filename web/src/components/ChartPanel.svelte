@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { symHtml } from '../lib/sym';
   import { segPill } from '../lib/segPill';
   import { tip } from '../lib/tip';
   import { onMount, tick, untrack } from 'svelte';
@@ -214,7 +215,7 @@
       {#each TABS as [id, label]}
         <span use:tip={isDisabled(id) ? t(disabledTip) : undefined}>
           <button type="button" role="tab" aria-selected={tab === id} disabled={!res || isDisabled(id)} onclick={() => setTab(id)}>
-            {t(label)}{#if ext && id === 'ext' && tab !== 'ext'}<em class="badge">{t('tahmin')}</em>{/if}
+            {@html symHtml(t(label))}{#if ext && id === 'ext' && tab !== 'ext'}<em class="badge">{t('tahmin')}</em>{/if}
           </button>
         </span>
       {/each}

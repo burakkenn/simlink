@@ -1,3 +1,4 @@
+import { symHtml } from '../lib/sym';
 import type { AnalyzeResult } from '../lib/api';
 import { mpa } from '../lib/format';
 import { t } from '../lib/i18n.svelte';
@@ -49,8 +50,8 @@ export function engFigure(result: AnalyzeResult, range: [number, number], c: Cha
     data.push(lines(off[0], off[1], t('%0,2 offset'), c.s2, 1.5, 'dot'));
   }
   const pts = brittle ? [{ x: uts.strain * 100, y: uts.stress, t: 'UTS' }]
-    : [{ x: yld.strain * 100, y: yld.stress, t: 'Rp0.2' }, { x: uts.strain * 100, y: uts.stress, t: 'UTS' }];
-  data.push({ x: pts.map((p) => p.x), y: pts.map((p) => p.y), name: brittle ? 'UTS' : 'Rp0.2 / UTS', mode: 'markers',
+    : [{ x: yld.strain * 100, y: yld.stress, t: symHtml('Rp0.2') }, { x: uts.strain * 100, y: uts.stress, t: 'UTS' }];
+  data.push({ x: pts.map((p) => p.x), y: pts.map((p) => p.y), name: brittle ? 'UTS' : symHtml('Rp0.2 / UTS'), mode: 'markers',
     marker: dot(c), hoverinfo: 'none', showlegend: false });
 
   // Inset: elastic region, strain <= 3 x Rp strain (1 % when brittle).
@@ -88,7 +89,7 @@ export function engFigure(result: AnalyzeResult, range: [number, number], c: Cha
   layout.annotations = [
     ...(st !== null ? [{ x: st * 100, y: 1, xref: 'x', yref: 'paper', yanchor: 'bottom', showarrow: false,
       text: t('gerinim verisinin tahminî geçişi → travers yer değiştirmesi'), font: { family: SANS, size: 11, color: c.muted } }] : []),
-    ...(yld ? [leader(c, yld.strain * 100, yld.stress, label(t('Rp0,2'), yld.stress), 70, 40)] : []),
+    ...(yld ? [leader(c, yld.strain * 100, yld.stress, symHtml(label(t('Rp0,2'), yld.stress)), 70, 40)] : []),
     leader(c, uts.strain * 100, uts.stress, label('UTS', uts.stress), 0, -36),
     { xref: 'paper', yref: 'paper', x: 0.545, y: 0.525, xanchor: 'left', yanchor: 'top', showarrow: false,
       text: t('Yakın görünüm · elastik bölge'), font: { family: SANS, size: 11, color: c.muted } },

@@ -1,3 +1,4 @@
+import { symHtml } from '../lib/sym';
 import type { AnalyzeResult } from '../lib/api';
 import { num } from '../lib/format';
 import { t } from '../lib/i18n.svelte';
@@ -20,7 +21,7 @@ export function extFigure(result: AnalyzeResult, c: ChartColors): Figure | null 
     data.push({ x: [x.fracture[0]], y: [x.fracture[1]], name: t("Kopma (Z'den tahmin)"), mode: 'markers', marker: dot(c), hoverinfo: 'none' });
   }
   const layout = baseLayout(c);
-  layout.xaxis = axis(c, t('Gerçek plastik gerinim, εp (–)'), false);
+  layout.xaxis = axis(c, symHtml(t('Gerçek plastik gerinim, εp (–)')), false);
   layout.yaxis = axis(c, t('Gerçek gerilme, MPa'), true);
   layout.shapes = [{ type: 'line', x0: x.eps_end, x1: x.eps_end, yref: 'paper', y0: 0, y1: 1,
     line: { color: c.axis, width: 1, dash: 'dot' } }];

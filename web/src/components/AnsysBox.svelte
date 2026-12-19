@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { symInHtml } from '../lib/sym';
   import Icon from './Icon.svelte';
   import { rich, t, tr } from '../lib/i18n.svelte';
   import { app } from '../lib/store.svelte';
@@ -57,8 +58,8 @@
 
   {#if brittle && res}
     <p class="brittle">
-      {@html rich(t("Plastisite tablosu yok: Rp0,2 ya da pekleşme eğrisi belirlenemedi. Isotropic Elasticity: E = `{E} MPa`, ν = `{nu}`. ANSYS'te sadece E ve ν gir.",
-        { E: num(res.results.E, 0), nu: exact(res.nu ?? app.inputs.nu) }))}
+      {@html symInHtml(rich(t("Plastisite tablosu yok: Rp0,2 ya da pekleşme eğrisi belirlenemedi. Isotropic Elasticity: E = `{E} MPa`, ν = `{nu}`. ANSYS'te sadece E ve ν gir.",
+        { E: num(res.results.E, 0), nu: exact(res.nu ?? app.inputs.nu) })))}
     </p>
   {:else}
     <button class="primary btn" disabled={off} onclick={downloadCsv}><Icon name="download" size={16} /> {t('Workbench CSV indir')}</button>

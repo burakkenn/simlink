@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { symHtml } from '../lib/sym';
   import { tip } from '../lib/tip';
   import { untrack } from 'svelte';
   import { app } from '../lib/store.svelte';
@@ -101,12 +102,12 @@
     </div>
   {/if}
   {#if !app.file}
-    <p class="empty">{t('Dosya yükleyince E, Rp0,2, UTS, uzamalar ve Hollomon n burada çıkar.')}</p>
+    <p class="empty">{@html symHtml(t('Dosya yükleyince E, Rp0,2, UTS, uzamalar ve Hollomon n burada çıkar.'))}</p>
   {:else}
   {#each rows as row (row.key)}
     {#key gen}
       <div class="row" class:flash={flash.has(row.key)}>
-        <span class="label" use:tip={row.tip}>{row.label}{#if row.tag}<span class="tag">{row.tag}</span>{/if}</span>
+        <span class="label" use:tip={row.tip}>{@html symHtml(row.label)}{#if row.tag}<span class="tag">{row.tag}</span>{/if}</span>
         {#if r}
           <span class="val mono">{row.value}{#if row.pm}<span class="pm" use:tip={t('Duyarlılık: E hesap aralığı biraz kaydırılınca sonucun oynama payı; güven aralığı değildir.')}> ± {row.pm}</span>{/if}{#if row.unit}<small>{row.unit}</small>{/if}</span>
         {:else}

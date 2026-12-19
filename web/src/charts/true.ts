@@ -1,3 +1,4 @@
+import { symHtml } from '../lib/sym';
 import type { AnalyzeResult } from '../lib/api';
 import { t } from '../lib/i18n.svelte';
 import { axis, baseLayout, sdBand, type ChartColors } from './theme';
@@ -20,7 +21,7 @@ export function trueFigure(result: AnalyzeResult, c: ChartColors): Figure {
     data.push({ x: m.x, y: m.y, name: modelName(m.model), mode: 'lines', line: { color, width: 1.5, dash }, hoverinfo: 'none' });
   });
   const layout = baseLayout(c);
-  layout.xaxis = axis(c, t('Gerçek plastik gerinim, εp (–)'), false);
+  layout.xaxis = axis(c, symHtml(t('Gerçek plastik gerinim, εp (–)')), false);
   layout.yaxis = axis(c, t('Gerçek gerilme, MPa'), true);
   return { data, layout };
 }
