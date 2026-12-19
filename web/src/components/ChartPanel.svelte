@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { segPill } from '../lib/segPill';
   import { tip } from '../lib/tip';
   import { onMount, tick, untrack } from 'svelte';
   import Plotly from 'plotly.js-basic-dist-min';
@@ -209,7 +210,7 @@
 
 <div class="panel">
   <div class="head">
-    <div class="tabs" role="tablist" aria-label={t('Grafik sekmeleri')}>
+    <div class="tabs" role="tablist" aria-label={t('Grafik sekmeleri')} use:segPill={"button[aria-selected='true']"}>
       {#each TABS as [id, label]}
         <span use:tip={isDisabled(id) ? t(disabledTip) : undefined}>
           <button type="button" role="tab" aria-selected={tab === id} disabled={!res || isDisabled(id)} onclick={() => setTab(id)}>
@@ -254,9 +255,9 @@
   .panel { padding: 16px 18px 12px; position: relative; }
   .head { display: flex; justify-content: flex-end; margin-bottom: 6px; }
   .tabs { display: inline-flex; gap: 2px; padding: 4px; background: var(--field); border-radius: 999px; flex-wrap: wrap; }
-  .tabs button { background: transparent; color: var(--muted); font-weight: 600; font-size: 13px; padding: 0 14px; min-height: 34px; transition: background-color 120ms, color 120ms; }
+  .tabs button { background: transparent; color: var(--muted); font-weight: 600; font-size: 13px; padding: 0 14px; min-height: 34px; transition: color 150ms ease; }
   .tabs button:hover:not(:disabled):not([aria-selected='true']) { color: var(--ink); }
-  .tabs button[aria-selected='true'] { background: var(--tab-active); color: var(--tab-active-ink); }
+  .tabs button[aria-selected='true'] { color: var(--tab-active-ink); }
   .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .badge { font-style: normal; font: 600 10px var(--font-mono); margin-left: 6px; padding: 1px 5px; border-radius: 6px; background: var(--tint); color: var(--accent-ink); }
   .plot-box { position: relative; }

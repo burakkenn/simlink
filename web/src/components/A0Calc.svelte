@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { segPill } from '../lib/segPill';
   import { tip } from '../lib/tip';
   import Icon from './Icon.svelte';
   import { t } from '../lib/i18n.svelte';
@@ -40,7 +41,7 @@
   {#if open}
     <div class="pop card" role="dialog" aria-label={t('Kesit alanı')}>
       <h3>{t('Kesit alanı (A₀)')}</h3>
-      <div class="seg" role="group" aria-label={t('Kesit şekli')}>
+      <div class="seg" role="group" aria-label={t('Kesit şekli')} use:segPill={'button.on'}>
         <button class:on={shape === 'round'} onclick={() => (shape = 'round')}>{t('Yuvarlak')}</button>
         <button class:on={shape === 'flat'} onclick={() => (shape = 'flat')}>{t('Yassı')}</button>
       </div>
@@ -75,7 +76,7 @@
   h3 { margin: 0; font-size: 14px; }
   .seg { display: inline-flex; align-self: flex-start; gap: 4px; padding: 3px; border-radius: 999px; background: var(--field); }
   .seg button { background: transparent; padding: 4px 14px; }
-  .seg button.on { background: var(--tab-active); color: var(--tab-active-ink); }
+  .seg button.on { color: var(--tab-active-ink); }
   .ins { display: flex; align-items: flex-end; gap: 8px; }
   .ins label { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
   .ins span { font-size: 11px; font-weight: 600; color: var(--muted); }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { segPill } from '../lib/segPill';
   import { tip } from '../lib/tip';
   import Icon from './Icon.svelte';
   import { column, t, tr } from '../lib/i18n.svelte';
@@ -77,7 +78,7 @@
     <input bind:this={picker} type="file" accept={ACCEPT} multiple hidden onchange={picked} />
     <input bind:this={adder} type="file" accept={ACCEPT} multiple hidden onchange={added} />
 
-    <div class="seg" role="group" aria-label={t('Veri türü')}>
+    <div class="seg" role="group" aria-label={t('Veri türü')} use:segPill={'button.on'}>
       <button class:on={!force && !app.mixed('mode')} disabled={off} onclick={() => app.setInput('mode', 'stress_strain')}>{t('Gerilme–Gerinim')}</button>
       <button class:on={force && !app.mixed('mode')} disabled={off} onclick={() => app.setInput('mode', 'force_extension')}>{t('Kuvvet–Uzama')}</button>
     </div>
@@ -164,7 +165,7 @@
   @media (hover: hover) and (pointer: fine) { .quiet:hover:not(:disabled) { background: var(--field); color: var(--ink); } }
   .seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--field); }
   .seg button { background: transparent; padding: 5px 14px; }
-  .seg button.on { background: var(--tab-active); color: var(--tab-active-ink); }
+  .seg button.on { color: var(--tab-active-ink); }
   .fileerr { font-size: 12px; color: var(--warn); }
   .spacer { flex: 1; }
   .status { font-size: 12px; color: var(--muted); text-align: right; }

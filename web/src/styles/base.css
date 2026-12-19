@@ -55,6 +55,12 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 }
 :where(button):active:not(:disabled) { transform: scale(0.97); }
 
+/* sliding selection in segmented controls (lib/segPill.ts) */
+.has-pill { position: relative; }
+.has-pill > .seg-pill { position: absolute; left: 0; top: 0; border-radius: 999px; background: var(--tab-active); pointer-events: none; }
+.has-pill > .seg-pill.ready { transition: transform 200ms var(--ease-out), width 200ms var(--ease-out), height 200ms var(--ease-out), opacity 150ms ease; }
+.has-pill > :not(.seg-pill) { position: relative; }
+
 /* the app's tooltip bubble (lib/tip.ts) */
 .tip-bubble {
   position: fixed; z-index: 1000; max-width: 260px; padding: 6px 9px; border-radius: 7px;
