@@ -64,9 +64,9 @@ turns raw tensile-test data into the material input SimLink uses.
 
 | Template | Model | Main output | Reference | Tolerance |
 |---|---|---|---|---|
-| Plate with a hole | Quarter symmetry, PLANE183, plane stress, linear elastic | Kt_net | Heywood: 2 + (1 − d/W)³ | 3 % |
-| Tensile specimen, round | Axisymmetric PLANE183, multilinear isotropic hardening (MISO), large strain | F_max, force–elongation curve | Elastic range: F = E·A₀·ΔL/L₀; measured curve | 2 % |
-| Tensile specimen, flat (ASTM E8 type) | 3D one-eighth, SOLID185 enhanced strain, same plasticity and loading | F_max, force–elongation curve | Elastic range: F = E·W·t·ΔL/L₀; measured curve | 2 % |
+| Plate with a hole | Quarter symmetry, PLANE183, plane stress, linear elastic | K<sub>t,net</sub> | Heywood: 2 + (1 − d/W)³ | 3 % |
+| Tensile specimen, round | Axisymmetric PLANE183, multilinear isotropic hardening (MISO), large strain | F<sub>max</sub>, force–elongation curve | Elastic range: F = E·A₀·ΔL/L₀; measured curve | 2 % |
+| Tensile specimen, flat (ASTM E8 type) | 3D one-eighth, SOLID185 enhanced strain, same plasticity and loading | F<sub>max</sub>, force–elongation curve | Elastic range: F = E·W·t·ΔL/L₀; measured curve | 2 % |
 | Notched round tensile specimen | Axisymmetric PLANE183, same plasticity | Force–elongation curve, peak force | Mean peak force of the loaded notched tests | 5 % |
 
 The "How is the model built?" box of each template explains the model step by step.
@@ -113,7 +113,7 @@ simulated test matches the measured one. This was tried on two measured flat spe
 
 W = 50 mm, L = 200 mm, t = 5 mm:
 
-| d/W | Kt_net, ANSYS | Kt_net, Heywood | Difference |
+| d/W | K<sub>t,net</sub>, ANSYS | K<sub>t,net</sub>, Heywood | Difference |
 |---|---|---|---|
 | 0.1 | 2.716 | 2.729 | −0.5 % |
 | 0.2 | 2.516 | 2.512 | +0.2 % |
@@ -145,7 +145,7 @@ differ from each other by about 11 %.
 
 ### Crack initiation
 
-The crack is assumed to start when the largest plastic strain in the model reaches a critical value ε_f. ε_f was found
+The crack is assumed to start when the largest plastic strain in the model reaches a critical value ε<sub>f</sub>. ε<sub>f</sub> was found
 from the r = 3.18 mm tests (0.337) and then used to **predict** the other two notches:
 
 | Notch radius | Predicted elongation at cracking | Tests | Difference from the test mean |
@@ -255,7 +255,8 @@ The app starts in Turkish; click **EN** at the top right for English.
 3. **Enter the dimensions.** To run a study, select up to two parameters to sweep.
 4. **Press *Solve*.** Solving runs in the background; finished cases appear at once. *Stop* stops after the current
    case. A plate case takes seconds, a round specimen about a minute, a flat 3D specimen 10–20 minutes.
-5. **Check** the table, the curve, the mesh convergence and the contour plots.
+5. **Check** the curve, the table under it, the mesh convergence and the contour plots. *Open folder* shows the
+   run's files.
 6. **Optional:** refine the mesh once more, calibrate the hardening curve after necking, find the crack initiation, or
    save a PDF/Word report. *Run history* reopens earlier runs and overlays their curves.
 
@@ -288,7 +289,7 @@ Each run is saved in `Documents\SimLink\runs\<date-time>_<template>`:
 
 ## Methods
 
-**Mesh convergence.** Each case is solved on a coarse mesh, then refined until the main output (Kt, F_max or peak force)
+**Mesh convergence.** Each case is solved on a coarse mesh, then refined until the main output (K<sub>t</sub>, F<sub>max</sub> or peak force)
 changes by less than 2 %, with at most four meshes. The tensile templates also track the largest von Mises stress and
 plastic strain at peak force, which settle later than the force. If one of them still changes by more than 2 %, the app
 says so and offers further refinement, up to a sixth mesh, with a time estimate. Earlier results are kept. With three or
@@ -300,7 +301,7 @@ the parameter is located. The fit is accepted when the mean difference is below 
 first, and a curve that is worse than it is never offered. It needs a test with data after the force peak and takes
 about 10–20 minutes for round specimens and 1–2 hours for flat ones.
 
-**Crack initiation.** ε_f is either read from a solve pulled to the fracture elongation of the test, or entered by hand.
+**Crack initiation.** ε<sub>f</sub> is either read from a solve pulled to the fracture elongation of the test, or entered by hand.
 
 ## Limitations
 

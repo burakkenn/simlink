@@ -67,9 +67,9 @@ kullandığı malzeme girdisine dönüştürür.
 
 | Şablon | Model | Ana çıktı | Referans | Tolerans |
 |---|---|---|---|---|
-| Delikli plaka | Çeyrek simetri, PLANE183, düzlem gerilme, doğrusal elastik | Kt_net | Heywood: 2 + (1 − d/W)³ | %3 |
-| Çekme numunesi, yuvarlak | Eksenel simetrik PLANE183, çok doğrulu izotropik pekleşme (MISO), büyük şekil değiştirme | F_max, kuvvet–uzama eğrisi | Elastik bölge: F = E·A₀·ΔL/L₀; ölçülen eğri | %2 |
-| Çekme numunesi, yassı (ASTM E8 tipi) | 3B sekizde bir model, artırılmış gerinimli SOLID185, aynı plastisite ve yükleme | F_max, kuvvet–uzama eğrisi | Elastik bölge: F = E·W·t·ΔL/L₀; ölçülen eğri | %2 |
+| Delikli plaka | Çeyrek simetri, PLANE183, düzlem gerilme, doğrusal elastik | K<sub>t,net</sub> | Heywood: 2 + (1 − d/W)³ | %3 |
+| Çekme numunesi, yuvarlak | Eksenel simetrik PLANE183, çok doğrulu izotropik pekleşme (MISO), büyük şekil değiştirme | F<sub>max</sub>, kuvvet–uzama eğrisi | Elastik bölge: F = E·A₀·ΔL/L₀; ölçülen eğri | %2 |
+| Çekme numunesi, yassı (ASTM E8 tipi) | 3B sekizde bir model, artırılmış gerinimli SOLID185, aynı plastisite ve yükleme | F<sub>max</sub>, kuvvet–uzama eğrisi | Elastik bölge: F = E·W·t·ΔL/L₀; ölçülen eğri | %2 |
 | Çentikli yuvarlak çekme numunesi | Eksenel simetrik PLANE183, aynı plastisite | Kuvvet–uzama eğrisi, tepe kuvveti | Yüklenen çentikli testlerin ortalama tepe kuvveti | %5 |
 
 Her şablonun "Model nasıl kuruldu?" kutusu modeli adım adım açıklar.
@@ -117,7 +117,7 @@ kuvvet ve uzamadan doğrudan hesaplanamaz. SimLink, MaterialFit'in tahmininden b
 
 W = 50 mm, L = 200 mm, t = 5 mm:
 
-| d/W | Kt_net, ANSYS | Kt_net, Heywood | Fark |
+| d/W | K<sub>t,net</sub>, ANSYS | K<sub>t,net</sub>, Heywood | Fark |
 |---|---|---|---|
 | 0,1 | 2,716 | 2,729 | −%0,5 |
 | 0,2 | 2,516 | 2,512 | +%0,2 |
@@ -149,7 +149,7 @@ yaklaşık %11 farklıdır.
 
 ### Çatlak başlangıcı
 
-Çatlağın, modeldeki en büyük plastik gerinim kritik bir ε_f değerine ulaştığında başladığı varsayılır. ε_f,
+Çatlağın, modeldeki en büyük plastik gerinim kritik bir ε<sub>f</sub> değerine ulaştığında başladığı varsayılır. ε<sub>f</sub>,
 r = 3,18 mm testlerinden bulundu (0,337) ve ardından diğer iki çentiği **öngörmek** için kullanıldı:
 
 | Çentik yarıçapı | Öngörülen çatlama uzaması | Testler | Test ortalamasından fark |
@@ -257,7 +257,8 @@ Uygulama Türkçe açılır; İngilizce için sağ üstteki **EN** düğmesine t
 4. ***Çöz* düğmesine basın.** Çözüm arka planda çalışır; biten durumlar hemen görünür. *Durdur*, çözülmekte olan durum
    bitince çalışmayı durdurur. Bir plaka durumu saniyeler, yuvarlak numune yaklaşık bir dakika, 3B yassı numune 10–20
    dakika sürer.
-5. Tabloyu, eğriyi, ağ yakınsamasını ve kontur görüntülerini **kontrol edin**.
+5. Eğriyi, altındaki tabloyu, ağ yakınsamasını ve kontur görüntülerini **kontrol edin**. *Klasörü aç*,
+   çalışmanın dosyalarını gösterir.
 6. **İsteğe bağlı:** ağı bir adım daha sıklaştırın, boyun verme sonrası pekleşme eğrisini kalibre edin, çatlak
    başlangıcını bulun ya da PDF/Word raporu kaydedin. *Geçmiş*, önceki çalışmaları yeniden açar ve eğrilerini üst üste
    çizer.
@@ -291,7 +292,7 @@ Her çalışma `Documents\SimLink\runs\<date-time>_<template>` klasörüne kayde
 
 ## Yöntemler
 
-**Ağ yakınsaması.** Her durum önce kaba bir ağda çözülür, ardından ana çıktı (Kt, F_max ya da tepe kuvveti) %2'den az
+**Ağ yakınsaması.** Her durum önce kaba bir ağda çözülür, ardından ana çıktı (K<sub>t</sub>, F<sub>max</sub> ya da tepe kuvveti) %2'den az
 değişene kadar ağ sıklaştırılır; en fazla dört ağ denenir. Çekme şablonları, tepe kuvvetindeki en büyük von Mises
 gerilmesini ve plastik gerinimi de izler; bunlar kuvvetten daha geç oturur. Biri hâlâ %2'den fazla değişiyorsa uygulama
 bunu belirtir ve süre tahminiyle birlikte, altıncı ağa kadar ek sıklaştırma önerir. Önceki sonuçlar saklanır. Üç veya
@@ -303,7 +304,7 @@ bulunana kadar her denemede (en fazla 40) numuneyi çözer. Ortalama fark %2'nin
 MaterialFit'in kendi eğrisi çözülür ve ondan daha kötü bir eğri hiçbir zaman önerilmez. Tepe kuvvetinden sonra da veri
 içeren bir test gerektirir; yuvarlak numunelerde yaklaşık 10–20 dakika, yassı numunelerde 1–2 saat sürer.
 
-**Çatlak başlangıcı.** ε_f, ya testin kopma uzamasına kadar çekilen bir çözümden okunur ya da elle girilir.
+**Çatlak başlangıcı.** ε<sub>f</sub>, ya testin kopma uzamasına kadar çekilen bir çözümden okunur ya da elle girilir.
 
 ## Sınırlamalar
 
