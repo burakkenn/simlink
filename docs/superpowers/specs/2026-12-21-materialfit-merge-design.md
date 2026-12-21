@@ -56,9 +56,8 @@ A, "önce malzeme, sonra simülasyon" sırasını gösteriyor.
   dahil her numunenin kendi test eğrisi çizilir (bugünkü çoklu test eğrisi görünümüyle).
 - **Birden çok numune (benim kararım):** ortalama kapalıysa ekranda seçili numune, ölçüleri ve eğrisiyle birlikte
   gider. Ortalama açıksa model, ortalamaya dahil numunelerin **ortalama ölçüleriyle** kurulur. Her numunenin kuvvet–uzama
-  eğrisi karşılaştırmada modelin ölçülerine ölçeklenir: kuvvet A_model/A_numune ile, uzama L₀,model/L₀,numune ile.
-  Böylece aynı gerilme–gerinim aynı yere düşer. Grafiğin altında tek satır not yazar: "Numune eğrileri modelin
-  ölçülerine ölçeklendi." Ölçüler eşitse ölçekleme 1 olur ve not çıkmaz.
+  eğrisi karşılaştırmada çizilir. Çekme karşılaştırması mühendislik gerilme–gerinimi üzerinden yapıldığı için
+  farklı ölçülü numuneler ölçekleme gerekmeden doğru yere düşer (plan yazılırken koddan görüldü; not satırı gerekmez).
 - **Numune bilgisi her zaman görünür (benim kararım):** Malzeme adımında küçük bir "Numune bilgisi" bölümü (şekil,
   ölçüler, L₀) veri türünden bağımsız olarak hep durur. Kuvvet–uzama verisinde A₀ ve L₀ buradan okunur, ayrıca
   sorulmaz. Gerilme–gerinim verisinde ise yalnızca simülasyon için kullanılır ve boş bırakılabilir; boşsa
