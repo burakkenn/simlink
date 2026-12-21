@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from materialfit.io import load_table, to_engineering
 from materialfit.pipeline import analyze
-from webapi.material.main import create_app
+from webapi.main import create_app
 from material.synthetic import make_curve
 
 SAMPLE = Path(__file__).resolve().parents[2] / "samples" / "ornek_celik.csv"
@@ -20,7 +20,7 @@ def make_client(tmp_path):
 
 
 def sample_req(c):
-    j = c.post("/api/sample").json()
+    j = c.post("/api/mat/sample").json()
     xi, yi = j["guess"]
     return {"file_id": j["file_id"], "mode": j["mode_guess"], "x_col": j["columns"][xi],
             "y_col": j["columns"][yi], "A0": 78.5, "L0": 50}
@@ -28,14 +28,14 @@ def sample_req(c):
 
 def upload_stress_strain(c, strain, stress):
     csv = "Gerinim;Gerilme (MPa)\n" + "\n".join(f"{float(a)!r};{float(b)!r}" for a, b in zip(strain, stress))
-    j = c.post("/api/load", files={"file": ("a.csv", csv.encode("utf-8"))}).json()
+    j = c.post("/api/mat/load", files={"file": ("a.csv", csv.encode("utf-8"))}).json()
     return {"file_id": j["file_id"], "mode": "stress_strain", "x_col": "Gerinim", "y_col": "Gerilme (MPa)"}
 
 
 def test_sample_defaults(tmp_path):
     c = make_client(tmp_path)
     req = sample_req(c)
-    r = c.post("/api/analyze", json=req)
+    r = c.post("/api/mat/analyze", json=req)
     assert r.status_code == 200
     j = r.json()
     df = load_table(str(SAMPLE), SAMPLE.name)
@@ -55,13 +55,13 @@ def test_missing_a0_is_field_error(tmp_path):
     c = make_client(tmp_path)
     req = sample_req(c)
     req["A0"] = None
-    r = c.post("/api/analyze", json=req)
+    r = c.post("/api/mat/analyze", json=req)
     assert r.status_code == 422
     assert r.json()["error"]["field"] == "A0"
 
 
 def test_unknown_file(tmp_path):
-    r = make_client(tmp_path).post("/api/analyze", json={
+    r = make_client(tmp_path).post("/api/mat/analyze", json={
         "file_id": "nope", "mode": "stress_strain", "x_col": "a", "y_col": "b"})
     assert r.status_code == 422 and r.json()["error"]["field"] == "file"
 
@@ -70,7 +70,7 @@ def test_z_gives_fracture_and_source_z(tmp_path):
     c = make_client(tmp_path)
     req = sample_req(c)
     req["z_pct"] = 55
-    ext = c.post("/api/analyze", json=req).json()["charts"]["ext"]
+    ext = c.post("/api/mat/analyze", json=req).json()["charts"]["ext"]
     assert ext["alpha_source"] == "Z"
     assert ext["fracture"] is not None
     assert len(ext["x"]) == len(ext["swift"]) == len(ext["voce"]) == len(ext["used"])
@@ -80,16 +80,16 @@ def test_user_alpha(tmp_path):
     c = make_client(tmp_path)
     req = sample_req(c)
     req["alpha"] = 1.0
-    ext = c.post("/api/analyze", json=req).json()["charts"]["ext"]
+    ext = c.post("/api/mat/analyze", json=req).json()["charts"]["ext"]
     assert ext["alpha_source"] == "kullanıcı" and ext["alpha"] == 1.0
 
 
 def test_explicit_range_is_used(tmp_path):
     c = make_client(tmp_path)
     req = sample_req(c)
-    auto = c.post("/api/analyze", json=req).json()["auto_range"]
+    auto = c.post("/api/mat/analyze", json=req).json()["auto_range"]
     req["range"] = [auto[0], auto[1] * 0.8]
-    j = c.post("/api/analyze", json=req).json()
+    j = c.post("/api/mat/analyze", json=req).json()
     assert j["auto_range"] == auto
     assert j["charts"]["elastic"]["range"] == req["range"]
 
@@ -98,7 +98,7 @@ def test_brittle(tmp_path):
     c = make_client(tmp_path)
     e = np.linspace(0, 0.0015, 200)
     req = upload_stress_strain(c, e, 200000 * e - 3e6 * e**2)
-    r = c.post("/api/analyze", json=req)
+    r = c.post("/api/mat/analyze", json=req)
     assert r.status_code == 200
     j = r.json()
     assert j["brittle"] is True
@@ -114,7 +114,7 @@ def test_large_upload_fast_and_thinned(tmp_path):
     strain, stress = make_curve(n_points=100_000)
     req = upload_stress_strain(c, strain, stress)
     t0 = time.perf_counter()
-    r = c.post("/api/analyze", json=req)
+    r = c.post("/api/mat/analyze", json=req)
     dt = time.perf_counter() - t0
     assert r.status_code == 200
     assert dt < 2.0, dt

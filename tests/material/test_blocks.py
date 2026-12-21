@@ -79,7 +79,7 @@ def test_tiny_file_still_loads():
 def test_api_load_returns_the_other_blocks(tmp_path):
     from material.test_api_analyze import make_client
     c = make_client(tmp_path)
-    j = c.post("/api/load", files={"file": ("t.csv", shimadzu(3))}).json()
+    j = c.post("/api/mat/load", files={"file": ("t.csv", shimadzu(3))}).json()
     assert j["name"] == "t.csv #1" and j["rows"] == 120
     assert [m["name"] for m in j["more"]] == ["t.csv #2", "t.csv #3"]
     assert len({j["file_id"], *(m["file_id"] for m in j["more"])}) == 3
@@ -88,7 +88,7 @@ def test_api_load_returns_the_other_blocks(tmp_path):
 
 def test_api_single_block_has_no_more(tmp_path):
     from material.test_api_analyze import make_client
-    j = make_client(tmp_path).post("/api/sample").json()
+    j = make_client(tmp_path).post("/api/mat/sample").json()
     assert j["more"] == []
 
 
@@ -97,12 +97,12 @@ def _crash(*_a, **_k):
 
 
 def test_internal_error_is_readable(tmp_path, monkeypatch):
-    from webapi.material import main
+    from webapi.material import analysis as main
     from material.test_api_analyze import make_client, sample_req
     c = make_client(tmp_path)
     req = sample_req(c)
     monkeypatch.setattr(main, "analyze", _crash)
-    r = c.post("/api/analyze", json=req)
+    r = c.post("/api/mat/analyze", json=req)
     assert r.status_code == 422
     msg = r.json()["error"]["message"]
     assert msg.startswith("Bu veriyle hesap yapılamadı")
@@ -110,10 +110,10 @@ def test_internal_error_is_readable(tmp_path, monkeypatch):
 
 
 def test_average_skips_a_specimen_that_crashes(tmp_path, monkeypatch):
-    from webapi.material import main
+    from webapi.material import analysis as main
     from material.test_api_analyze import make_client
     c = make_client(tmp_path)
-    j = c.post("/api/load", files={"file": ("t.csv", shimadzu(3))}).json()
+    j = c.post("/api/mat/load", files={"file": ("t.csv", shimadzu(3))}).json()
     ids = [j["file_id"]] + [m["file_id"] for m in j["more"]]
     real = main.analyze_specimen.__wrapped__
 
@@ -125,7 +125,7 @@ def test_average_skips_a_specimen_that_crashes(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "analyze_specimen", flaky)
     sp = [{"file_id": i, "mode": "force_extension", "x_col": "Ext.1 (mm)", "y_col": "Force (N)",
            "A0": 10.25, "L0": 50, "included": True} for i in ids]
-    r = c.post("/api/average", json={"specimens": sp})
+    r = c.post("/api/mat/average", json={"specimens": sp})
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["members"][1]["error"].startswith("Bu veriyle hesap yapılamadı")

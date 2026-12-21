@@ -140,7 +140,7 @@ def test_scipy_errors_never_reach_the_screen():
 
 def test_sample_columns_are_translated_but_user_columns_are_not(tmp_path):
     c = make_client(tmp_path)
-    content = c.post("/api/export/summary", json={**sample_req(c), "lang": "en"}).content
+    content = c.post("/api/mat/export/summary", json={**sample_req(c), "lang": "en"}).content
     assert {"Force (N)", "Extension (mm)"} <= {v for r in cells(content) for v in r}
     assert i18n.column("en", "Kuvvet (N)") == "Kuvvet (N)"
 
@@ -154,10 +154,10 @@ def cells(content: bytes) -> list:
 def test_english_workbook_has_the_same_numbers_and_no_turkish(tmp_path, several):
     c = make_client(tmp_path)
     if several:
-        req, url = body(c), "/api/average/summary"
+        req, url = body(c), "/api/mat/average/summary"
         req["specimens"][1].update(mode="force_extension", A0=None, L0=50)  # one that cannot be calculated
     else:
-        req, url = {**sample_req(c), "E_fixed": 205_000}, "/api/export/summary"
+        req, url = {**sample_req(c), "E_fixed": 205_000}, "/api/mat/export/summary"
     tr, en = (cells(c.post(url, json={**req, "title": "B1", "lang": lang}).content) for lang in ("tr", "en"))
     numbers = lambda rows: [[v for v in r if isinstance(v, (int, float))] for r in rows]  # noqa: E731
     assert numbers(tr) == numbers(en)

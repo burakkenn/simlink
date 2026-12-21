@@ -41,23 +41,23 @@ def test_out_of_range_is_an_input_error(bad):
 def test_api_single_and_average(tmp_path):
     c = make_client(tmp_path)
     req = sample_req(c)
-    j = c.post("/api/analyze", json={**req, "E_fixed": 190_000}).json()
+    j = c.post("/api/mat/analyze", json={**req, "E_fixed": 190_000}).json()
     assert j["results"]["E"] == 190_000 and j["results"]["E_fixed"] is True
     assert j["results"]["E_measured"] and j["results"]["E_measured"] != 190_000
-    assert c.post("/api/analyze", json=req).json()["results"]["E_fixed"] is False
+    assert c.post("/api/mat/analyze", json=req).json()["results"]["E_fixed"] is False
 
     b = body(c)
-    avg = c.post("/api/average", json={**b, "E_fixed": 180_000}).json()
+    avg = c.post("/api/mat/average", json={**b, "E_fixed": 180_000}).json()
     assert avg["results"]["E"] == pytest.approx(180_000) and avg["results"]["E_fixed"] is True
     assert all(m["E"] == pytest.approx(180_000) for m in avg["members"])
-    bad = c.post("/api/average", json={**b, "E_fixed": 1})
+    bad = c.post("/api/mat/average", json={**b, "E_fixed": 1})
     assert bad.status_code == 422 and bad.json()["error"]["field"] == "E_fixed"
 
 
 def test_summary_says_E_was_fixed(tmp_path):
     from material.test_summary import sheet_rows
     c = make_client(tmp_path)
-    r = c.post("/api/export/summary", json={**sample_req(c), "E_fixed": 190_000})
+    r = c.post("/api/mat/export/summary", json={**sample_req(c), "E_fixed": 190_000})
     rows = sheet_rows(r.content, "Özet")
     assert rows["E sabit (GPa, elle girildi)"][0] == 190
     assert rows["E hesap aralığı seçimi"][0] == "kullanılmadı (E sabit)"

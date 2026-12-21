@@ -125,9 +125,9 @@ def test_api_auto_range_follows_the_unload_E_line(tmp_path):
     c = make_client(tmp_path)
     s, t = looped()
     csv = _df(s, t).to_csv(sep=";", index=False)
-    j = c.post("/api/load", files={"file": ("cu.csv", csv.encode("utf-8"))}).json()
+    j = c.post("/api/mat/load", files={"file": ("cu.csv", csv.encode("utf-8"))}).json()
     req = {"file_id": j["file_id"], "mode": "stress_strain", "x_col": "Strain (mm/mm)", "y_col": "Stress (MPa)"}
-    auto = c.post("/api/analyze", json=req).json()
-    manual = c.post("/api/analyze", json={**req, "range": [5.0, 30.0]}).json()
+    auto = c.post("/api/mat/analyze", json=req).json()
+    manual = c.post("/api/mat/analyze", json={**req, "range": [5.0, 30.0]}).json()
     assert auto["results"]["E"] == pytest.approx(E, rel=0.02)
     assert manual["auto_range"] == auto["auto_range"]

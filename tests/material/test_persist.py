@@ -48,5 +48,5 @@ def test_api_reopens_after_restart(tmp_path):
     c = make_client(tmp_path)
     req = sample_req(c)
     store._entries.clear()
-    r = c.post("/api/analyze", json=req)
+    r = c.post("/api/mat/analyze", json=req)
     assert r.status_code == 200

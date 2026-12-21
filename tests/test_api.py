@@ -20,10 +20,10 @@ def test_health(client):
 
 
 def test_settings_roundtrip(client):
-    assert client.get("/api/settings").json() == {"theme": "light", "lang": "tr"}
-    assert client.put("/api/settings", json={"theme": "dark"}).json() == {"theme": "dark", "lang": "tr"}
-    assert client.put("/api/settings", json={"lang": "en"}).json() == {"theme": "dark", "lang": "en"}
-    assert client.get("/api/settings").json() == {"theme": "dark", "lang": "en"}
+    assert client.get("/api/settings").json() == {"theme": "light", "lang": "tr", "step": "mat"}
+    assert client.put("/api/settings", json={"theme": "dark"}).json() == {"theme": "dark", "lang": "tr", "step": "mat"}
+    assert client.put("/api/settings", json={"lang": "en"}).json() == {"theme": "dark", "lang": "en", "step": "mat"}
+    assert client.get("/api/settings").json() == {"theme": "dark", "lang": "en", "step": "mat"}
 
 
 def test_templates_lists_both(client):
@@ -630,3 +630,24 @@ def test_calibrate_refuses_a_sweep(fake_client):
     wait_done(fake_client)
     r = fake_client.post("/api/calibrate")
     assert r.status_code == 422 and r.json()["error"]["message"] == "Ters çözüm için tarama olmadan tek durum çöz."
+
+
+def test_settings_accepts_step(client):
+    assert client.put("/api/settings", json={"step": "sim"}).json()["step"] == "sim"
+    assert client.get("/api/settings").json()["step"] == "sim"
+    assert client.put("/api/settings", json={"step": "x"}).status_code == 422
+
+
+def test_simlink_validation_error_shape_is_unchanged(client):
+    r = client.put("/api/settings", json={"theme": "blue"})
+    assert r.status_code == 422
+    assert r.json() == {"error": {"message": "Geçersiz istek.", "field": "theme"}}
+
+
+def test_simlink_unexpected_error_keeps_its_text(tmp_path, monkeypatch):
+    from webapi import settings
+    app = create_app(dist_dir=tmp_path / "nodist", settings_path=tmp_path / "s.json")
+    monkeypatch.setattr(settings, "load", lambda p: (_ for _ in ()).throw(RuntimeError("boom")))
+    r = TestClient(app, raise_server_exceptions=False).get("/api/settings")
+    assert r.status_code == 500
+    assert r.json() == {"error": {"message": "Beklenmeyen hata: boom", "field": "genel"}}

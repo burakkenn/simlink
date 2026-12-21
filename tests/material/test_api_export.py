@@ -10,7 +10,7 @@ def brittle_req(c):
 
 def test_csv_sample(tmp_path):
     c = make_client(tmp_path)
-    r = c.post("/api/export/csv", json=sample_req(c))
+    r = c.post("/api/mat/export/csv", json=sample_req(c))
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/csv")
     assert r.headers["content-disposition"] == 'attachment; filename="materialfit_ansys.csv"'
@@ -25,7 +25,7 @@ def test_csv_sample(tmp_path):
 
 def test_csv_brittle_is_409(tmp_path):
     c = make_client(tmp_path)
-    r = c.post("/api/export/csv", json=brittle_req(c))
+    r = c.post("/api/mat/export/csv", json=brittle_req(c))
     assert r.status_code == 409
     assert r.json() == {"error": {
         "message": "Plastisite tablosu yok: Rp0,2 ya da pekleşme eğrisi belirlenemedi. ANSYS'te yalnızca E ve ν gir.",
@@ -34,7 +34,7 @@ def test_csv_brittle_is_409(tmp_path):
 
 def test_apdl_sample(tmp_path):
     c = make_client(tmp_path)
-    r = c.post("/api/export/apdl", json=sample_req(c))
+    r = c.post("/api/mat/export/apdl", json=sample_req(c))
     assert r.status_code == 200
     text = r.json()["text"]
     assert "MP,EX" in text and "TB,PLAS" in text
@@ -42,5 +42,5 @@ def test_apdl_sample(tmp_path):
 
 def test_apdl_brittle(tmp_path):
     c = make_client(tmp_path)
-    text = c.post("/api/export/apdl", json=brittle_req(c)).json()["text"]
+    text = c.post("/api/mat/export/apdl", json=brittle_req(c)).json()["text"]
     assert "MP,EX" in text and "TB," not in text

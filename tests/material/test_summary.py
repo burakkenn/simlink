@@ -16,8 +16,8 @@ def sheet_rows(content: bytes, name: str) -> dict:
 def test_single_summary_matches_the_screen(tmp_path):
     c = make_client(tmp_path)
     req = sample_req(c)
-    screen = c.post("/api/analyze", json=req).json()
-    r = c.post("/api/export/summary", json={**req, "title": "Deneme çeliği"})
+    screen = c.post("/api/mat/analyze", json=req).json()
+    r = c.post("/api/mat/export/summary", json={**req, "title": "Deneme çeliği"})
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("application/vnd.openxmlformats")
     wb = load_workbook(io.BytesIO(r.content))
@@ -38,7 +38,7 @@ def test_single_summary_matches_the_screen(tmp_path):
 def test_manual_range_is_written(tmp_path):
     c = make_client(tmp_path)
     req = {**sample_req(c), "range": [40, 150]}
-    rows = sheet_rows(c.post("/api/export/summary", json=req).content, "Özet")
+    rows = sheet_rows(c.post("/api/mat/export/summary", json=req).content, "Özet")
     assert rows["E hesap aralığı seçimi"][0] == "elle"
     assert rows["E hesap aralığı"][0].startswith("40 – 150")
 
@@ -47,8 +47,8 @@ def test_average_summary_has_every_specimen(tmp_path):
     c = make_client(tmp_path)
     b = body(c)
     b["specimens"][2]["included"] = False
-    screen = c.post("/api/average", json=b).json()
-    r = c.post("/api/average/summary", json={**b, "title": "B serisi"})
+    screen = c.post("/api/mat/average", json=b).json()
+    r = c.post("/api/mat/average/summary", json={**b, "title": "B serisi"})
     assert r.status_code == 200
     assert load_workbook(io.BytesIO(r.content)).sheetnames == ["Özet", "Numuneler"]
     rows = sheet_rows(r.content, "Özet")
@@ -68,7 +68,7 @@ def test_specimen_that_failed_says_so(tmp_path):
     c = make_client(tmp_path)
     b = body(c)
     b["specimens"][1].update(mode="force_extension", A0=None, L0=50)
-    r = c.post("/api/average/summary", json=b)
+    r = c.post("/api/mat/average/summary", json=b)
     assert r.status_code == 200
     lines = list(load_workbook(io.BytesIO(r.content))["Numuneler"].iter_rows(values_only=True))
     assert lines[2][-1] == "hesaplanamadı"
@@ -79,7 +79,7 @@ def test_specimen_that_failed_says_so(tmp_path):
 def test_missing_file_is_a_readable_error(tmp_path):
     c = make_client(tmp_path)
     req = {**sample_req(c), "file_id": "0" * 32}
-    r = c.post("/api/export/summary", json=req)
+    r = c.post("/api/mat/export/summary", json=req)
     assert r.status_code == 422 and r.json()["error"]["field"] == "file"
 
 

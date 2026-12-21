@@ -1,4 +1,4 @@
-"""Persistent user settings (theme, language) stored as JSON."""
+"""Persistent user settings (theme, language, step) stored as JSON."""
 from __future__ import annotations
 
 import json
@@ -7,25 +7,49 @@ from pathlib import Path
 
 THEMES = ("light", "dark")
 LANGS = ("tr", "en")
-DEFAULT = {"theme": "light", "lang": "tr"}
+STEPS = ("mat", "sim")  # which step the app opens on: Malzeme or Simülasyon
+DEFAULT = {"theme": "light", "lang": "tr", "step": "mat"}
+_CHOICES = (("theme", THEMES), ("lang", LANGS), ("step", STEPS))
+_FROM_MATERIALFIT = ("theme", "lang")
+
+
+def _base() -> Path:
+    return Path(os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local"))
 
 
 def default_path() -> Path:
-    base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-    return Path(base) / "SimLink" / "settings.json"
+    return _base() / "SimLink" / "settings.json"
 
 
-def load(path: Path) -> dict:
-    """Every setting on its own: a missing or odd one (e.g. a file from before `lang`) takes its default."""
-    out = dict(DEFAULT)
+def materialfit_path() -> Path:
+    """The settings file of the old stand-alone MaterialFit app (read only, never written)."""
+    return _base() / "MaterialFit" / "settings.json"
+
+
+def _read(path: Path) -> dict:
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return out
-    if isinstance(data, dict):
-        for key, allowed in (("theme", THEMES), ("lang", LANGS)):
-            if data.get(key) in allowed:
-                out[key] = data[key]
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def load(path: Path) -> dict:
+    """Every setting on its own: a missing or odd one (e.g. a file from before `lang`) takes its default.
+
+    theme and lang that SimLink's own file does not have are taken from the old MaterialFit file, if there
+    is one. Once SimLink saves, its file has them and MaterialFit's is no longer looked at.
+    """
+    out = dict(DEFAULT)
+    data = _read(path)
+    old = None
+    for key, allowed in _CHOICES:
+        if data.get(key) in allowed:
+            out[key] = data[key]
+        elif key in _FROM_MATERIALFIT:
+            old = _read(materialfit_path()) if old is None else old
+            if old.get(key) in allowed:
+                out[key] = old[key]
     return out
 
 

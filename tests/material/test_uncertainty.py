@@ -32,12 +32,12 @@ def test_fixed_E_has_no_band():
 
 def test_api_single_average_and_summary(tmp_path):
     c = make_client(tmp_path)
-    r = c.post("/api/analyze", json=sample_req(c)).json()["results"]
+    r = c.post("/api/mat/analyze", json=sample_req(c)).json()["results"]
     assert r["E_unc"] is not None and r["E_unc"] >= 0
     assert "rp02_unc" in r
-    avg = c.post("/api/average", json=body(c)).json()["results"]
+    avg = c.post("/api/mat/average", json=body(c)).json()["results"]
     assert avg["E_unc"] is None and avg["rp02_unc"] is None
     from material.test_summary import sheet_rows
-    rows = sheet_rows(c.post("/api/export/summary", json=sample_req(c)).content, "Özet")
+    rows = sheet_rows(c.post("/api/mat/export/summary", json=sample_req(c)).content, "Özet")
     assert rows["Sonuç"][1] == "± duyarlılık"
     assert rows["E"][1] == pytest.approx(r["E_unc"] / 1000)

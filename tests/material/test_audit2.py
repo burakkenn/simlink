@@ -76,15 +76,15 @@ def test_poisson_keeps_its_digits(nu):
 @pytest.mark.parametrize("z", [-5, 0, 100])
 def test_impossible_Z_is_an_error(tmp_path, z):
     c = make_client(tmp_path)
-    r = c.post("/api/analyze", json={**sample_req(c), "z_pct": z})
+    r = c.post("/api/mat/analyze", json={**sample_req(c), "z_pct": z})
     assert r.status_code == 422 and r.json()["error"]["field"] == "Z"
 
 
 def test_summary_writes_the_alpha_that_was_used(tmp_path):
     c = make_client(tmp_path)
     req = {**sample_req(c), "alpha": 0.2, "z_pct": 40}
-    used = c.post("/api/analyze", json=req).json()["charts"]["ext"]
-    rows = sheet_rows(c.post("/api/export/summary", json=req).content, "Özet")
+    used = c.post("/api/mat/analyze", json=req).json()["charts"]["ext"]
+    rows = sheet_rows(c.post("/api/mat/export/summary", json=req).content, "Özet")
     assert used["alpha_source"] == "Z" and rows["α (Swift payı)"][0] == pytest.approx(used["alpha"])
     assert rows["α kaynağı"][0] == "Z'ye göre sınırlandı"
 
@@ -93,7 +93,7 @@ def test_summary_counts_only_specimens_in_the_mean(tmp_path):
     c = make_client(tmp_path)
     b = body(c)
     b["specimens"][1].update(mode="force_extension", A0=None, L0=50)
-    text = str(list(load_workbook(io.BytesIO(c.post("/api/average/summary", json=b).content))["Özet"].values))
+    text = str(list(load_workbook(io.BytesIO(c.post("/api/mat/average/summary", json=b).content))["Özet"].values))
     assert "3 numune seçildi, 2 numune ortalamada" in text and "MaterialFit — MaterialFit" not in text
 
 

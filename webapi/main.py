@@ -29,6 +29,7 @@ from simlink.templates.flat import TENSILE_KEYS, FlatTensileTemplate, make_flat
 from simlink.templates.tensile import TensileTemplate, make_tensile
 
 from . import calib, fake, jobs
+from .material import main as matfit
 from . import settings as settings_mod
 from . import store
 from .serialize import material_json
@@ -50,6 +51,7 @@ class SettingsBody(BaseModel):
     """Only what is sent changes; the other setting stays as it was."""
     theme: Literal["light", "dark"] | None = None
     lang: Literal["tr", "en"] | None = None
+    step: Literal["mat", "sim"] | None = None
 
 
 class SpecimenIn(BaseModel):
@@ -159,11 +161,17 @@ class SpaStaticFiles(StaticFiles):
 
     async def get_response(self, path, scope):
         try:
-            return await super().get_response(path, scope)
+            res = await super().get_response(path, scope)
         except StarletteHTTPException as exc:
             if exc.status_code == 404 and not path.startswith("api/"):
-                return await super().get_response("index.html", scope)
-            raise
+                res = await super().get_response("index.html", scope)
+            else:
+                raise
+        if not path.startswith("assets/"):
+            # the page itself is always checked again, so an update shows up on the next reload;
+            # files under assets/ carry a content hash in their name and may be cached
+            res.headers["Cache-Control"] = "no-cache"
+        return res
 
 
 def error_response(status: int, message: str, field: str) -> JSONResponse:
@@ -261,16 +269,22 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         return error_response(exc.status, str(exc), exc.field)
 
     @app.exception_handler(ValueError)
-    async def _value_error(_: Request, exc: ValueError):
+    async def _value_error(request: Request, exc: ValueError):
+        if matfit.owns(request):  # MaterialFit's routes keep MaterialFit's error JSON
+            return matfit.unexpected_response(exc)
         return error_response(422, str(exc), "genel")
 
     @app.exception_handler(RequestValidationError)
-    async def _validation_error(_: Request, exc: RequestValidationError):
+    async def _validation_error(request: Request, exc: RequestValidationError):
+        if matfit.owns(request):
+            return matfit.validation_response(exc)
         loc = exc.errors()[0].get("loc", ())
         return error_response(422, "Geçersiz istek.", str(loc[-1]) if loc else "genel")
 
     @app.exception_handler(Exception)
-    async def _unexpected(_: Request, exc: Exception):
+    async def _unexpected(request: Request, exc: Exception):
+        if matfit.owns(request):
+            return matfit.unexpected_response(exc)
         return error_response(500, f"Beklenmeyen hata: {exc}", "genel")
 
     @app.get("/api/health")
@@ -516,6 +530,8 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         if path is None or not path.exists():
             raise ApiError("Henüz bulunan bir eğri yok.", "calibrate", 404)
         return FileResponse(path, media_type="text/csv", filename="ters_cozum_egri.csv")
+
+    matfit.register(app, spath)  # MaterialFit's routes under /api/mat
 
     # ---- static front end: mounted last so the catch-all never shadows an API route
     if dist.exists():

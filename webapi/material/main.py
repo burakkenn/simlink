@@ -2,29 +2,23 @@
 from __future__ import annotations
 
 import logging
-from functools import lru_cache
+import os
+import shutil
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, File, Request, UploadFile
+from fastapi import APIRouter, FastAPI, File, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
-from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
-from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from materialfit.ansys_export import apdl_snippet, workbench_csv
-from materialfit.average import average
-from materialfit.elastic import auto_elastic_range, fixed_modulus
-from materialfit.io import (guess_columns, guess_continuation, guess_mode, load_table, load_tables,
-                           to_engineering)
-from materialfit.notes import InputError, Note
-from materialfit.pipeline import analyze, check_E_fixed, check_points
+from materialfit.io import guess_columns, guess_continuation, guess_mode, load_table, load_tables
+from materialfit.notes import InputError
 
-from . import settings as settings_mod
 from . import store
+from .analysis import AnalyzeIn, AverageIn, analyze_specimen, run_analysis, run_average
 from .i18n import column, t, tr
-from .serialize import analysis_json, average_json, member_json
+from .serialize import analysis_json, average_json
 from .summary import Specimen as SummarySpecimen
 from .summary import Summary, summary_xlsx
 
@@ -32,47 +26,8 @@ log = logging.getLogger("uvicorn.error")  # ends up in server.log
 REPO = Path(__file__).resolve().parents[2]
 SAMPLE_PATH = REPO / "samples" / "ornek_celik.csv"
 SAMPLE_DEFAULTS = {"A0": 78.5, "L0": 50}
-
-
-class SettingsBody(BaseModel):
-    """Only what is sent changes; the other setting stays as it was."""
-    theme: Literal["light", "dark"] | None = None
-    lang: Literal["tr", "en"] | None = None
-
-
-class AnalyzeIn(BaseModel):
-    file_id: str
-    mode: Literal["stress_strain", "force_extension"]
-    x_col: str
-    y_col: str
-    A0: float | None = None
-    L0: float | None = None
-    nu: float = 0.3
-    z_pct: float | None = None
-    alpha: float | None = None
-    range: tuple[float, float] | None = None
-    x2_col: str | None = None
-    E_fixed: float | None = None  # MPa; typed in by the user, replaces the measured E
-
-
-class SpecimenIn(BaseModel):
-    file_id: str
-    mode: Literal["stress_strain", "force_extension"]
-    x_col: str
-    y_col: str
-    A0: float | None = None
-    L0: float | None = None
-    range: tuple[float, float] | None = None
-    included: bool = True
-    x2_col: str | None = None
-
-
-class AverageIn(BaseModel):
-    specimens: list[SpecimenIn]
-    E_fixed: float | None = None  # MPa; the same for every specimen
-    nu: float = 0.3
-    z_pct: float | None = None
-    alpha: float | None = None
+PREFIX = "/api/mat"
+router = APIRouter(prefix=PREFIX)
 
 
 class SummaryIn(AnalyzeIn):
@@ -184,24 +139,6 @@ def xlsx_response(s: Summary) -> Response:
                     headers={"Content-Disposition": 'attachment; filename="materialfit_ozet.xlsx"'})
 
 
-class SpaStaticFiles(StaticFiles):
-    """Serve the built front end; unknown non-API paths fall back to index.html."""
-
-    async def get_response(self, path, scope):
-        try:
-            res = await super().get_response(path, scope)
-        except StarletteHTTPException as exc:
-            if exc.status_code == 404 and not path.startswith("api/"):
-                res = await super().get_response("index.html", scope)
-            else:
-                raise
-        if not path.startswith("assets/"):
-            # the page itself is always checked again, so an update shows up on the next reload;
-            # files under assets/ carry a content hash in their name and may be cached
-            res.headers["Cache-Control"] = "no-cache"
-        return res
-
-
 def error_response(status: int, message: str, field: str) -> JSONResponse:
     return JSONResponse({"error": {"message": message, "field": field}}, status_code=status)
 
@@ -235,82 +172,6 @@ def describe(df, name: str, is_sample: bool) -> dict:
     }
 
 
-def readable(exc: Exception) -> InputError:
-    """An unexpected numeric failure (e.g. LinAlgError) as a message the user can act on."""
-    log.error("analysis failed", exc_info=exc)
-    return InputError("Bu veriyle hesap yapılamadı. "
-                      "Sütun seçimini, veri türünü ve E hesap aralığını kontrol et.", "genel")
-
-
-def run_analysis(body: AnalyzeIn):
-    try:
-        return _run_analysis(body)
-    except InputError:
-        raise
-    except Exception as exc:  # noqa: BLE001 — shown to the user instead of a bare 500
-        raise readable(exc) from exc
-
-
-def _run_analysis(body: AnalyzeIn):
-    entry = store.get(body.file_id)
-    curve = to_engineering(entry.df, body.mode, body.x_col, body.y_col, A0=body.A0, L0=body.L0,
-                           x2_col=body.x2_col)
-    check_points(curve)
-    a = analyze(curve, stress_range=body.range, nu=body.nu, reduction_area=z_fraction(body), alpha=body.alpha,
-                E_fixed=body.E_fixed)
-    # the range the automatic analysis would use (with unloading loops: where the E line sits)
-    auto = a.elastic.stress_range if body.range is None or body.E_fixed is not None else (
-        fixed_modulus(curve.strain, curve.stress, curve.unload_E).stress_range if curve.unload_E
-        else auto_elastic_range(curve.strain, curve.stress))
-    return a, auto
-
-
-def z_fraction(body) -> float | None:
-    if body.z_pct is None:
-        return None
-    if not 0 < body.z_pct < 100:
-        raise InputError("Z 0 ile 100 arasında olmalı.", "Z")
-    return body.z_pct / 100
-
-
-@lru_cache(maxsize=128)
-def analyze_specimen(file_id, mode, x_col, y_col, A0, L0, stress_range, x2_col=None, E_fixed=None):
-    """Cached: ν, Z and α only affect the average, so changing them must not redo every specimen."""
-    curve = to_engineering(store.get(file_id).df, mode, x_col, y_col, A0=A0, L0=L0, x2_col=x2_col)
-    return analyze(curve, stress_range=stress_range, E_fixed=E_fixed)
-
-
-def run_average(body: AverageIn):
-    """(average, included analyses, one summary per specimen). Unusable specimens are skipped and noted."""
-    check_E_fixed(body.E_fixed)  # the same for every specimen: an input error, not a bad specimen
-    members, included, names, notes, first_error = [], [], [], [], None
-    for s in body.specimens:
-        try:
-            try:
-                a = analyze_specimen(s.file_id, s.mode, s.x_col, s.y_col, s.A0, s.L0, s.range, s.x2_col,
-                                     body.E_fixed)
-            except InputError:
-                raise
-            except Exception as exc:  # noqa: BLE001 — one bad specimen must not stop the average
-                raise readable(exc) from exc
-            name = store.get(s.file_id).name
-        except InputError as exc:
-            members.append({"E": None, "uts": None, "warn": True, "error": str(exc)})
-            if s.included:
-                first_error = first_error or exc
-                notes.append(Note(f"{len(members)}. numune hesaplanamadı, ortalamaya girmedi: {exc}"))
-            continue
-        members.append(member_json(a))
-        if s.included:
-            included.append(a)
-            names.append(name)
-    if not included:
-        raise first_error or InputError("En az bir numune seçili olmalı.", "genel")
-    avg = average(included, names, nu=body.nu, reduction_area=z_fraction(body), alpha=body.alpha)
-    avg.analysis.warnings[:0] = notes
-    return avg, included, members
-
-
 def csv_response(a) -> Response:
     if len(a.table) == 0:
         return error_response(
@@ -319,88 +180,96 @@ def csv_response(a) -> Response:
                     headers={"Content-Disposition": 'attachment; filename="materialfit_ansys.csv"'})
 
 
-def create_app(dist_dir: Path | None = None, settings_path: Path | None = None) -> FastAPI:
-    app = FastAPI(title="MaterialFit")
-    dist = Path(dist_dir) if dist_dir is not None else REPO / "_mf" / "web" / "dist"
-    spath = Path(settings_path) if settings_path is not None else settings_mod.default_path()
-    store.configure(spath.parent / "files")
+@router.post("/load")
+async def load(file: UploadFile = File(...)):
+    name = file.filename or "dosya"
+    return describe_all(load_tables(await file.read(), name), name)
+
+
+@router.post("/analyze")
+def analyze_endpoint(body: AnalyzeIn):
+    a, auto = run_analysis(body)
+    return analysis_json(a, auto)
+
+
+@router.post("/export/csv")
+def export_csv(body: AnalyzeIn):
+    return csv_response(run_analysis(body)[0])
+
+
+@router.post("/export/apdl")
+def export_apdl(body: AnalyzeIn):
+    a, _ = run_analysis(body)
+    return {"text": apdl_snippet(a.elastic.E, a.nu, a.table)}
+
+
+@router.post("/export/summary")
+def export_summary(body: SummaryIn):
+    return xlsx_response(single_summary(body))
+
+
+@router.post("/average/summary")
+def average_summary_endpoint(body: AverageSummaryIn):
+    return xlsx_response(average_summary(body))
+
+
+@router.post("/average")
+def average_endpoint(body: AverageIn):
+    return average_json(*run_average(body))
+
+
+@router.post("/average/csv")
+def average_csv(body: AverageIn):
+    return csv_response(run_average(body)[0].analysis)
+
+
+@router.post("/average/apdl")
+def average_apdl(body: AverageIn):
+    a = run_average(body)[0].analysis
+    return {"text": apdl_snippet(a.elastic.E, a.nu, a.table)}
+
+
+@router.post("/sample")
+def sample():
+    df = load_table(str(SAMPLE_PATH), SAMPLE_PATH.name)
+    return describe(df, SAMPLE_PATH.name, True)
+
+
+def owns(request: Request) -> bool:
+    """True for requests to MaterialFit's routes: they keep MaterialFit's error JSON."""
+    return request.url.path == PREFIX or request.url.path.startswith(PREFIX + "/")
+
+
+def validation_response(exc: RequestValidationError) -> JSONResponse:
+    loc = exc.errors()[0].get("loc", ())
+    return error_response(422, "Geçersiz istek.", str(loc[-1]) if loc else "genel")
+
+
+def unexpected_response(exc: Exception) -> JSONResponse:
+    log.error("unexpected error", exc_info=exc)
+    return error_response(500, "Beklenmeyen hata.", "genel")
+
+
+def copy_old_files(dest: Path) -> None:
+    """Uploads of the old MaterialFit app stay usable (recent works point at them): copy, never move."""
+    base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+    old = Path(base) / "MaterialFit" / "files"
+    if not old.is_dir() or old.resolve() == dest.resolve():
+        return
+    dest.mkdir(parents=True, exist_ok=True)
+    for f in old.iterdir():
+        if f.is_file() and not (dest / f.name).exists():
+            shutil.copy2(f, dest / f.name)
+
+
+def register(app: FastAPI, spath: Path) -> None:
+    """Serve MaterialFit under /api/mat; its uploads live next to SimLink's settings file."""
+    files = Path(spath).parent / "files"
+    store.configure(files)
+    copy_old_files(files)
 
     @app.exception_handler(InputError)
     async def _input_error(_: Request, exc: InputError):
         return error_response(422, str(exc), exc.field)
 
-    @app.exception_handler(RequestValidationError)
-    async def _validation_error(_: Request, exc: RequestValidationError):
-        loc = exc.errors()[0].get("loc", ())
-        return error_response(422, "Geçersiz istek.", str(loc[-1]) if loc else "genel")
-
-    @app.exception_handler(Exception)
-    async def _unexpected(_: Request, exc: Exception):
-        log.error("unexpected error", exc_info=exc)
-        return error_response(500, "Beklenmeyen hata.", "genel")
-
-    @app.get("/api/health")
-    def health():
-        return {"ok": True}
-
-    @app.get("/api/settings")
-    def get_settings():
-        return settings_mod.load(spath)
-
-    @app.put("/api/settings")
-    def put_settings(body: SettingsBody):
-        data = {**settings_mod.load(spath), **body.model_dump(exclude_none=True)}
-        settings_mod.save(spath, data)
-        return data
-
-    @app.post("/api/load")
-    async def load(file: UploadFile = File(...)):
-        name = file.filename or "dosya"
-        return describe_all(load_tables(await file.read(), name), name)
-
-    @app.post("/api/analyze")
-    def analyze_endpoint(body: AnalyzeIn):
-        a, auto = run_analysis(body)
-        return analysis_json(a, auto)
-
-    @app.post("/api/export/csv")
-    def export_csv(body: AnalyzeIn):
-        return csv_response(run_analysis(body)[0])
-
-    @app.post("/api/export/apdl")
-    def export_apdl(body: AnalyzeIn):
-        a, _ = run_analysis(body)
-        return {"text": apdl_snippet(a.elastic.E, a.nu, a.table)}
-
-    @app.post("/api/export/summary")
-    def export_summary(body: SummaryIn):
-        return xlsx_response(single_summary(body))
-
-    @app.post("/api/average/summary")
-    def average_summary_endpoint(body: AverageSummaryIn):
-        return xlsx_response(average_summary(body))
-
-    @app.post("/api/average")
-    def average_endpoint(body: AverageIn):
-        return average_json(*run_average(body))
-
-    @app.post("/api/average/csv")
-    def average_csv(body: AverageIn):
-        return csv_response(run_average(body)[0].analysis)
-
-    @app.post("/api/average/apdl")
-    def average_apdl(body: AverageIn):
-        a = run_average(body)[0].analysis
-        return {"text": apdl_snippet(a.elastic.E, a.nu, a.table)}
-
-    @app.post("/api/sample")
-    def sample():
-        df = load_table(str(SAMPLE_PATH), SAMPLE_PATH.name)
-        return describe(df, SAMPLE_PATH.name, True)
-
-    if dist.exists():
-        app.mount("/", SpaStaticFiles(directory=dist, html=True), name="static")
-    return app
-
-
-app = create_app()
+    app.include_router(router)

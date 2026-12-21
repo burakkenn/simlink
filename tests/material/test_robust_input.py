@@ -225,7 +225,7 @@ def _upload_machine_file(c, name="m.csv"):
     df, _, stress, _ = machine_file(junk="nan", x_unit=" (mm)", y_unit=" (N)")
     df = df.rename(columns={"Ext (mm)": "Extensometer (mm)"})
     csv = df.to_csv(sep=";", index=False, na_rep="")
-    return c.post("/api/load", files={"file": (name, csv.encode("utf-8"))}).json(), stress
+    return c.post("/api/mat/load", files={"file": (name, csv.encode("utf-8"))}).json(), stress
 
 
 def test_load_guesses_the_continuation_column(tmp_path):
@@ -241,8 +241,8 @@ def test_analyze_and_average_use_the_continuation_column(tmp_path):
     j, stress = _upload_machine_file(c)
     req = {"file_id": j["file_id"], "mode": "force_extension", "x_col": "Extensometer (mm)",
            "y_col": "Load (N)", "A0": A0, "L0": L0}
-    cut = c.post("/api/analyze", json=req).json()
-    full = c.post("/api/analyze", json={**req, "x2_col": "Crosshead (mm)"}).json()
+    cut = c.post("/api/mat/analyze", json=req).json()
+    full = c.post("/api/mat/analyze", json={**req, "x2_col": "Crosshead (mm)"}).json()
     assert cut["results"]["uts"] < 0.99 * stress.max()
     assert full["results"]["uts"] == pytest.approx(stress.max(), rel=1e-4)
     assert cut["charts"]["eng"]["stitch_strain"] is None
@@ -250,7 +250,7 @@ def test_analyze_and_average_use_the_continuation_column(tmp_path):
     j2, _ = _upload_machine_file(c, "m2.csv")
     sp = [{**req, "included": True, "x2_col": "Crosshead (mm)"},
           {**req, "file_id": j2["file_id"], "included": True, "x2_col": "Crosshead (mm)"}]
-    avg = c.post("/api/average", json={"specimens": sp}).json()
+    avg = c.post("/api/mat/average", json={"specimens": sp}).json()
     assert avg["results"]["uts"] == pytest.approx(stress.max(), rel=1e-4)
 
 

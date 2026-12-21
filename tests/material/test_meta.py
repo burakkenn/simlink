@@ -59,9 +59,9 @@ def test_nothing_known_gives_nothing():
 def test_api_uses_them_as_defaults(tmp_path):
     from material.test_api_analyze import make_client
     c = make_client(tmp_path)
-    j = c.post("/api/load", files={"file": ("t.csv", shimadzu(2))}).json()
+    j = c.post("/api/mat/load", files={"file": ("t.csv", shimadzu(2))}).json()
     assert j["defaults"] == {"A0": pytest.approx(10.25), "L0": pytest.approx(50.0)}
     assert j["defaults_from_file"] is True
     assert j["more"][0]["defaults"]["A0"] == pytest.approx(10.25)
-    plain = c.post("/api/sample").json()
+    plain = c.post("/api/mat/sample").json()
     assert plain["defaults_from_file"] is False
