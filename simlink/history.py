@@ -137,8 +137,9 @@ def load_run(folder: Path) -> dict:
         rows.append(case_json(res_i))
     status = {"state": "bitti", "i": len(rows), "n": len(rows), "rows": rows, "folder": str(folder), "error": None,
               "template": key, "stopping": False, "mode": "solve", "test_curve": inp.get("test_curve")}
-    if "test_curves" in inp:
-        status["test_curves"] = inp["test_curves"]
+    for k in ("test_curves", "specimen_curves"):
+        if k in inp:
+            status[k] = inp[k]
     if inp.get("fracture"):
         status["fracture"] = inp["fracture"]
     return status

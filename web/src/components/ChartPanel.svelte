@@ -77,6 +77,8 @@
       xt = t('Uzama (ölçüm boyu) [mm]'); yt = t('Kuvvet [kN]');
     } else if (ok[0]) {
       const tc = app.job?.test_curve;
+      (app.job?.specimen_curves ?? []).forEach((sp) => data.push({ x: sp.points.map((p) => p[0]), y: sp.points.map((p) => p[1]), mode: 'lines',
+        name: sp.name.replace(/\.[^.]+$/, ''), line: { color: c.muted, dash: 'dash', width: 1.2 }, hoverinfo: 'skip' }));
       if (tc) data.push({ x: tc.map((p) => p[0]), y: tc.map((p) => p[1]), mode: 'lines', name: t('Test'), line: ref, hoverinfo: 'skip' });
       ok.forEach((r, i) => {
         const e = r.outputs.eng_curve as [number, number][];

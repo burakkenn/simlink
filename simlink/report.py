@@ -394,6 +394,10 @@ def _main_series(key, folder, inp, res, cases):
     ok = [i for i, r in res.iterrows() if r["durum"] in ("tamam", *PARTIAL)]
     series: list[dict] = []
     if key in TENSILE_KEYS:
+        for t in inp.get("specimen_curves") or []:  # the other specimens of an average, grey
+            pts = np.asarray(t["points"], float)
+            series.append({"x": pts[:, 0], "y": pts[:, 1], "name": re.sub(r"\.[^.]+$", "", t["name"]), "own": True,
+                           "color": "#b5bcc6", "ls": "--", "lw": 1.0})
         tc = inp.get("test_curve")
         if tc:
             t = np.asarray(tc, float)

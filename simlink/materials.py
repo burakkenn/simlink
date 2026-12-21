@@ -19,6 +19,8 @@ class Material:
     eng_strain: np.ndarray | None  # measured engineering curve (None when loaded from CSV)
     eng_stress: np.ndarray | None
     source: str
+    # other specimens of an average, drawn grey beside the test: [{name, strain, stress}], engineering
+    extra: list[dict] | None = None
 
 
 def _readable(fn, *args, **kw):
@@ -43,15 +45,27 @@ def read_columns(path) -> list[str]:
     return list(_load(Path(path)).columns)
 
 
+def _need_plastic(a) -> None:
+    if a.yld is None or len(a.table) == 0:
+        raise ValueError("Bu veride akma noktası ya da kullanılabilir bir plastik bölge bulunamadı; çekme simülasyonu "
+                         "için ikisi de gerekli. Seçtiğin sütunları ve testin nereye kadar gittiğini kontrol et.")
+
+
+def material_from_fit(analysis, strain, stress, nu: float, source: str, extra: list[dict] | None = None) -> Material:
+    """The material of a MaterialFit analysis the Malzeme step already shows (E, table and curve as they are there)."""
+    _need_plastic(analysis)
+    return Material(E=float(analysis.elastic.E), nu=nu, table=analysis.table[COLS].reset_index(drop=True),
+                    eng_strain=np.asarray(strain, float), eng_stress=np.asarray(stress, float),
+                    source=source, extra=extra)
+
+
 def material_from_test(path, mode: str, x_col: str, y_col: str, nu: float,
                        A0: float | None = None, L0: float | None = None) -> Material:
     path = Path(path)
     df = _load(path)
     curve = _readable(to_engineering, df, mode, x_col, y_col, A0=A0, L0=L0)
     a = _readable(analyze, curve, nu=nu)
-    if a.yld is None or len(a.table) == 0:
-        raise ValueError("Bu veride akma noktası ya da kullanılabilir bir plastik bölge bulunamadı; çekme simülasyonu "
-                         "için ikisi de gerekli. Seçtiğin sütunları ve testin nereye kadar gittiğini kontrol et.")
+    _need_plastic(a)
     return Material(E=float(a.elastic.E), nu=nu, table=a.table[COLS].reset_index(drop=True),
                     eng_strain=np.asarray(curve.strain, float), eng_stress=np.asarray(curve.stress, float),
                     source=f"MaterialFit: {path.name}")

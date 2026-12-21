@@ -57,7 +57,9 @@
     "Malzeme hazır: E = `{E}` GPa, akma ≈ `{s}` MPa": "Material ready: E = `{E}` GPa, yield stress ≈ `{s}` MPa",
     "Bir dosya yükle.": "Upload a file.",
     "{*kaynak} + ters çözüm (w={#w})": "{kaynak} + inverse analysis (w={w})",
-    "Sütun {#n}": "Column {n}"
+    "Sütun {#n}": "Column {n}",
+    "Ortalama ({#n} numune)": "Average ({n} specimens)",
+    "Tek numune ya da ortalama: ikisinden tam biri gönderilmeli.": "Send exactly one of a single specimen or an average."
   },
   "Geometri ve yük kartı": {
     "Geometri ve yük": "Geometry and loading",

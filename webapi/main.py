@@ -30,6 +30,8 @@ from simlink.templates.tensile import TensileTemplate, make_tensile
 
 from . import calib, fake, jobs
 from .material import main as matfit
+from .material import store as matstore
+from .material.analysis import AnalyzeIn, AverageIn, run_analysis, run_average
 from . import settings as settings_mod
 from . import store
 from .serialize import material_json
@@ -103,6 +105,56 @@ def material_answer(m, spec: Specimen | None) -> dict:
     out["fills"], out["missing"] = {}, {}
     for key in ("plate", "tensile", "flat"):
         out["fills"][key], out["missing"][key] = prefill(key, spec, E=float(m.E), nu=float(m.nu))
+    return out
+
+
+class FitIn(BaseModel):
+    """What the Malzeme step already sends to its own analysis: exactly one of single / average."""
+    single: AnalyzeIn | None = None
+    average: AverageIn | None = None
+    specimen: SpecimenIn | None = None  # only prefills the model sizes
+
+
+def fit_material(body: FitIn):
+    """(material, specimen) from MaterialFit's own analysis of the request, so SimLink simulates what Malzeme shows."""
+    if (body.single is None) == (body.average is None):
+        raise ApiError("Tek numune ya da ortalama: ikisinden tam biri gönderilmeli.", "material")
+    try:
+        spec = None
+        if body.specimen is not None:
+            spec = Specimen(**body.specimen.model_dump())
+            reason = spec.validate()
+            if reason:
+                raise ValueError(reason)
+        if body.single is not None:
+            a, _ = run_analysis(body.single)
+            m = materials.material_from_fit(a, a.curve.strain, a.curve.stress, a.nu,
+                                            matstore.get(body.single.file_id).name)
+        else:
+            avg, included, _ = run_average(body.average)
+            a = avg.analysis
+            # one entry per included specimen that analysed (run_average skipped the others, in order)
+            extra = [{"name": n, "strain": [float(v) for v in i.curve.strain], "stress": [float(v) for v in i.curve.stress]}
+                     for n, i in zip(_included_names(body.average, included), included)]
+            m = materials.material_from_fit(a, a.curve.strain, a.curve.stress, a.nu,
+                                            f"Ortalama ({len(included)} numune)", extra=extra)
+    except ValueError as exc:  # MaterialFit's InputError is a ValueError: its message, in SimLink's error shape
+        raise ApiError(str(exc), "material") from exc
+    return m, spec
+
+
+def _included_names(body: AverageIn, included: list) -> list[str]:
+    """File names of the specimens run_average kept: included ones whose analysis did not fail."""
+    from .material.analysis import analyze_specimen
+    out = []
+    for s in body.specimens:
+        if not s.included:
+            continue
+        try:
+            analyze_specimen(s.file_id, s.mode, s.x_col, s.y_col, s.A0, s.L0, s.range, s.x2_col, body.E_fixed)
+        except Exception:  # noqa: BLE001 — the same specimens run_average skipped
+            continue
+        out.append(matstore.get(s.file_id).name)
     return out
 
 
@@ -319,6 +371,12 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         app.state.material = build_material(body)
         return material_answer(app.state.material, specimen_of(body))
 
+    @app.post("/api/material/fit")
+    def material_fit(body: FitIn):
+        m, spec = fit_material(body)
+        app.state.material = m
+        return {**material_answer(m, spec), "extra": None if m.extra is None else [e["name"] for e in m.extra]}
+
     @app.post("/api/compare")
     def compare(body: CompareIn):
         try:
@@ -355,6 +413,9 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
             extra = {"test_curve": material_json(m)["test_curve"] if m is not None else None}
             if body.template == "notched":
                 extra["test_curves"] = list(app.state.compare)
+            elif m is not None and m.extra is not None:  # the other specimens of an average, engineering
+                extra["specimen_curves"] = [{"name": e["name"], "points": [list(p) for p in zip(e["strain"], e["stress"])]}
+                                            for e in m.extra]
             if frac is not None:
                 extra["fracture"] = frac.to_json()
             app.state.job.start(t, cs, mapdl_factory, app.state.out_root, extra=extra,

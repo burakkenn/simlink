@@ -94,6 +94,8 @@ export interface JobStatus {
   test_curve?: [number, number][] | null;
   /** comparison tests of the run (notched) */
   test_curves?: TestCurve[];
+  /** the other specimens of an averaged material (tensile, flat): [strain, MPa] */
+  specimen_curves?: TestCurve[];
   /** Çatlak başlangıcı setting of this run; tests: where each test broke (strain, MPa) or (mm, N) */
   fracture?: { mode: 'test' | 'manual'; eps_f: number | null; tests: [number, number][] } | null;
   /** label of an old run opened from Geçmiş ("10 Ara 15:06"); null for the latest run */
