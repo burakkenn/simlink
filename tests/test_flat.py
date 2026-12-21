@@ -9,8 +9,8 @@ from simlink.materials import COLS, Material, material_from_test
 from simlink.references import elastic_force
 from simlink.templates.flat import make_flat
 
-SAMPLE = Path(__file__).resolve().parents[2] / "materialfit" / "samples" / "ornek_celik.csv"
-AL6061 = (Path(__file__).resolve().parents[2] / "materialfit" / "validation" / "raw" / "al6061"
+SAMPLE = Path(__file__).resolve().parents[1] / "samples" / "ornek_celik.csv"
+AL6061 = (Path(__file__).resolve().parents[1] / "validation" / "material" / "raw" / "al6061"
           / "T_020_A_1_001_022_03.csv")
 
 

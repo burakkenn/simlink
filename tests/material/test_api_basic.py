@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from server.main import create_app
+from webapi.material.main import create_app
 
 
 def make_client(tmp_path):
@@ -77,7 +77,7 @@ def test_static_index(tmp_path):
 
 def test_page_is_never_served_stale(tmp_path):
     """After an update the browser must fetch the new page instead of showing the old one."""
-    from tests.test_api_analyze import make_client
+    from material.test_api_analyze import make_client
     c = make_client(tmp_path)
     for path in ("/", "/index.html", "/bir/yol"):
         assert c.get(path).headers.get("cache-control") == "no-cache"

@@ -3,7 +3,7 @@ import pytest
 
 from materialfit.elastic import auto_elastic_range, fit_modulus, offset_yield
 from materialfit.tensile import plastic_true, tensile_props, true_curve
-from tests.synthetic import make_curve, necking_plastic_strain
+from material.synthetic import make_curve, necking_plastic_strain
 
 
 def _setup():

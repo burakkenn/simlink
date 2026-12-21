@@ -10,7 +10,7 @@ from simlink.runner import run_study
 from simlink.templates.base import ConvergenceError
 from simlink.templates.tensile import compare_to_test, make_tensile
 
-SAMPLE = Path(__file__).resolve().parents[2] / "materialfit" / "samples" / "ornek_celik.csv"
+SAMPLE = Path(__file__).resolve().parents[1] / "samples" / "ornek_celik.csv"
 
 
 def _mat(eng=True):

@@ -4,8 +4,8 @@ import io
 import pytest
 from openpyxl import load_workbook
 
-from tests.test_api_analyze import make_client, sample_req
-from tests.test_api_average import body
+from material.test_api_analyze import make_client, sample_req
+from material.test_api_average import body
 
 
 def sheet_rows(content: bytes, name: str) -> dict:
@@ -84,7 +84,7 @@ def test_missing_file_is_a_readable_error(tmp_path):
 
 
 def test_tiny_negative_is_written_as_zero():
-    from server.summary import _shown
+    from webapi.material.summary import _shown
     assert _shown(-0.0004, "0.0") == 0.0 and str(_shown(-0.0004, "0.0")) == "0.0"
     assert _shown(-0.4, "0.0") == -0.4
     assert _shown("x", "0.0") == "x"

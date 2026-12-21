@@ -77,7 +77,7 @@ def test_tiny_file_still_loads():
 # ---------------------------------------------------------------- API
 
 def test_api_load_returns_the_other_blocks(tmp_path):
-    from tests.test_api_analyze import make_client
+    from material.test_api_analyze import make_client
     c = make_client(tmp_path)
     j = c.post("/api/load", files={"file": ("t.csv", shimadzu(3))}).json()
     assert j["name"] == "t.csv #1" and j["rows"] == 120
@@ -87,7 +87,7 @@ def test_api_load_returns_the_other_blocks(tmp_path):
 
 
 def test_api_single_block_has_no_more(tmp_path):
-    from tests.test_api_analyze import make_client
+    from material.test_api_analyze import make_client
     j = make_client(tmp_path).post("/api/sample").json()
     assert j["more"] == []
 
@@ -97,8 +97,8 @@ def _crash(*_a, **_k):
 
 
 def test_internal_error_is_readable(tmp_path, monkeypatch):
-    from server import main
-    from tests.test_api_analyze import make_client, sample_req
+    from webapi.material import main
+    from material.test_api_analyze import make_client, sample_req
     c = make_client(tmp_path)
     req = sample_req(c)
     monkeypatch.setattr(main, "analyze", _crash)
@@ -110,8 +110,8 @@ def test_internal_error_is_readable(tmp_path, monkeypatch):
 
 
 def test_average_skips_a_specimen_that_crashes(tmp_path, monkeypatch):
-    from server import main
-    from tests.test_api_analyze import make_client
+    from webapi.material import main
+    from material.test_api_analyze import make_client
     c = make_client(tmp_path)
     j = c.post("/api/load", files={"file": ("t.csv", shimadzu(3))}).json()
     ids = [j["file_id"]] + [m["file_id"] for m in j["more"]]

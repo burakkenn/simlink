@@ -4,8 +4,9 @@ version = "0.1.0"
 requires-python = ">=3.14"
 
 [tool.setuptools]
-packages = ["simlink", "simlink.templates"]
+packages = ["simlink", "simlink.templates", "materialfit"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 markers = ["mapdl: needs a running MAPDL with license (set SIMLINK_MAPDL=1, İTÜ VPN on)"]

@@ -6,7 +6,7 @@ from materialfit.elastic import fit_modulus
 from materialfit.io import CurveData, load_table, to_engineering
 from materialfit.notes import InputError, Note
 from materialfit.pipeline import analyze
-from tests.synthetic import make_curve
+from material.synthetic import make_curve
 
 
 def _curve(mode="stress_strain", scale=1.0, **kw):

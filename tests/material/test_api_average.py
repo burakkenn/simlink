@@ -2,8 +2,8 @@ import json
 
 import numpy as np
 
-from tests.synthetic import make_curve
-from tests.test_api_analyze import make_client, upload_stress_strain
+from material.synthetic import make_curve
+from material.test_api_analyze import make_client, upload_stress_strain
 
 
 def body(c, n=3, **extra):
@@ -77,7 +77,7 @@ def test_sd_band_in_charts(tmp_path):
 
 
 def test_store_keeps_files_in_use():
-    from server import store
+    from webapi.material import store
     keep = store.put(None, "a", False)
     for _ in range(store.MAX_ENTRIES - 1):
         store.put(None, "x", False)

@@ -4,8 +4,8 @@ import pytest
 from materialfit.average import average
 from materialfit.io import CurveData
 from materialfit.pipeline import analyze
-from tests.synthetic import make_curve
-from tests.test_pipeline import _luders_curve
+from material.synthetic import make_curve
+from material.test_pipeline import _luders_curve
 
 
 def one(**kw):

@@ -3,9 +3,9 @@ import pytest
 
 from materialfit.io import CurveData
 from materialfit.pipeline import analyze
-from tests.synthetic import make_curve
-from tests.test_api_analyze import make_client, sample_req
-from tests.test_api_average import body
+from material.synthetic import make_curve
+from material.test_api_analyze import make_client, sample_req
+from material.test_api_average import body
 
 
 def run(**kw):
@@ -37,7 +37,7 @@ def test_api_single_average_and_summary(tmp_path):
     assert "rp02_unc" in r
     avg = c.post("/api/average", json=body(c)).json()["results"]
     assert avg["E_unc"] is None and avg["rp02_unc"] is None
-    from tests.test_summary import sheet_rows
+    from material.test_summary import sheet_rows
     rows = sheet_rows(c.post("/api/export/summary", json=sample_req(c)).content, "Özet")
     assert rows["Sonuç"][1] == "± duyarlılık"
     assert rows["E"][1] == pytest.approx(r["E_unc"] / 1000)

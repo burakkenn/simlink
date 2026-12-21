@@ -1,6 +1,6 @@
 import numpy as np
 
-from tests.test_api_analyze import make_client, sample_req, upload_stress_strain
+from material.test_api_analyze import make_client, sample_req, upload_stress_strain
 
 
 def brittle_req(c):

@@ -3,9 +3,9 @@ import pytest
 
 from materialfit.notes import InputError
 from materialfit.pipeline import analyze
-from tests.synthetic import make_curve
-from tests.test_api_analyze import make_client, sample_req
-from tests.test_api_average import body
+from material.synthetic import make_curve
+from material.test_api_analyze import make_client, sample_req
+from material.test_api_average import body
 from materialfit.io import CurveData
 
 
@@ -55,7 +55,7 @@ def test_api_single_and_average(tmp_path):
 
 
 def test_summary_says_E_was_fixed(tmp_path):
-    from tests.test_summary import sheet_rows
+    from material.test_summary import sheet_rows
     c = make_client(tmp_path)
     r = c.post("/api/export/summary", json={**sample_req(c), "E_fixed": 190_000})
     rows = sheet_rows(r.content, "Özet")
@@ -92,7 +92,7 @@ def test_curve_only_a_bit_soft_is_not_corrected():
     assert list(fixed.curve.strain) == list(s)
 
 
-RAW = __import__("pathlib").Path(__file__).resolve().parent.parent / "validation" / "raw" / "robust"
+RAW = __import__("pathlib").Path(__file__).resolve().parents[2] / "validation" / "material" / "raw" / "robust"
 
 
 @pytest.mark.skipif(not RAW.exists(), reason="real test files are kept out of the repository")

@@ -5,7 +5,7 @@ import pytest
 
 from simlink.materials import COLS, material_from_csv, material_from_test
 
-SAMPLE = Path(__file__).resolve().parents[2] / "materialfit" / "samples" / "ornek_celik.csv"
+SAMPLE = Path(__file__).resolve().parents[1] / "samples" / "ornek_celik.csv"
 
 
 def test_from_test_file():

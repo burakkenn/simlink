@@ -4,7 +4,7 @@ import math
 import pytest
 
 from materialfit.io import load_tables
-from tests.test_blocks import shimadzu
+from material.test_blocks import shimadzu
 
 DATA = "\n".join(f"{i * 0.1}\t{i * 0.05}\t{i * 0.2}" for i in range(40))
 
@@ -57,7 +57,7 @@ def test_nothing_known_gives_nothing():
 
 
 def test_api_uses_them_as_defaults(tmp_path):
-    from tests.test_api_analyze import make_client
+    from material.test_api_analyze import make_client
     c = make_client(tmp_path)
     j = c.post("/api/load", files={"file": ("t.csv", shimadzu(2))}).json()
     assert j["defaults"] == {"A0": pytest.approx(10.25), "L0": pytest.approx(50.0)}

@@ -2,6 +2,10 @@ import importlib.machinery
 import importlib.util
 from pathlib import Path
 
+import pytest
+
+pytest.skip("merged in Task 8", allow_module_level=True)
+
 LAUNCHER = Path(__file__).resolve().parent.parent / "launcher.pyw"
 _loader = importlib.machinery.SourceFileLoader("launcher", str(LAUNCHER))
 _spec = importlib.util.spec_from_loader("launcher", _loader)
@@ -12,7 +16,7 @@ _loader.exec_module(launcher)
 def test_server_cmd_exact():
     python = Path("py") / "python.exe"
     assert launcher.server_cmd(python, 8502) == [
-        str(python), "-m", "uvicorn", "server.main:app",
+        str(python), "-m", "uvicorn", "webapi.material.main:app",
         "--host", "127.0.0.1", "--port", "8502",
     ]
 

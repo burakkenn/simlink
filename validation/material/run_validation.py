@@ -1,7 +1,7 @@
 """Run MaterialFit's analysis on public real tensile datasets (see validation/README.md)."""
 import glob, os, sys
 import pandas as pd
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from materialfit.io import load_table, to_engineering
 from materialfit.pipeline import analyze
 

@@ -7,11 +7,11 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
-from server import i18n
-from tests.test_api_analyze import make_client, sample_req
-from tests.test_api_average import body
+from webapi.material import i18n
+from material.test_api_analyze import make_client, sample_req
+from material.test_api_average import body
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 TURKISH = re.compile(r"[çğıöşüÇĞİÖŞÜ]")
 MESSAGE_CALLS = {"Note", "InputError", "ValueError", "RuntimeError", "FitError", "_wrong_column", "message", "error_response"}
 SAMPLE = "7"  # stands for any value inside a message
@@ -34,7 +34,7 @@ def rendered(node) -> str | None:
 
 
 def source_texts():
-    files = [*ROOT.glob("materialfit/*.py"), *ROOT.glob("server/*.py"), ROOT / "launcher.pyw"]
+    files = [*ROOT.glob("materialfit/*.py"), *ROOT.glob("webapi/material/*.py"), ROOT / "_mf" / "launcher.pyw"]
     for path in files:
         if path.name in READER_FILES or path.name == "i18n.py":
             continue
@@ -123,7 +123,7 @@ def test_counts_pick_the_english_word():
 def test_turkish_messages_write_decimals_with_a_comma():
     """Numbers in the notes follow the rest of the Turkish screen; only units and ISO-like labels may differ."""
     from materialfit.pipeline import analyze
-    from tests.test_notes import _curve
+    from material.test_notes import _curve
     notes = [w for kw in ({}, {"E_fixed": 205_500.0}, {"reduction_area": 0.4}, {"alpha": 0.3})
              for w in analyze(_curve(), **kw).warnings]
     assert notes

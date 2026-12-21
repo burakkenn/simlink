@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
-DOCS = HERE.parents[1] / "docs"
+DOCS = HERE.parents[3] / "docs" / "img" / "material"
 INK, MUTED, GRID, MARK = "#1c2430", "#5f6b7a", "#e6e9ee", "#0f9d87"
 
 d = pd.read_csv(HERE / "results.csv")

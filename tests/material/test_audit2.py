@@ -10,10 +10,10 @@ from materialfit.ansys_export import apdl_snippet
 from materialfit.average import average
 from materialfit.io import CurveData, InputError, load_table, to_engineering
 from materialfit.pipeline import analyze
-from tests.synthetic import make_curve
-from tests.test_api_analyze import make_client, sample_req
-from tests.test_api_average import body
-from tests.test_summary import sheet_rows
+from material.synthetic import make_curve
+from material.test_api_analyze import make_client, sample_req
+from material.test_api_average import body
+from material.test_summary import sheet_rows
 
 
 def frame(x, y):

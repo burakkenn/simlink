@@ -3,7 +3,7 @@ import pytest
 
 from materialfit.io import to_engineering
 from materialfit.pipeline import analyze
-from tests.synthetic import make_curve, rp02_true_value
+from material.synthetic import make_curve, rp02_true_value
 
 
 def _curve(**kw):

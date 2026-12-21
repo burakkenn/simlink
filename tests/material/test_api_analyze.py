@@ -8,10 +8,10 @@ from fastapi.testclient import TestClient
 
 from materialfit.io import load_table, to_engineering
 from materialfit.pipeline import analyze
-from server.main import create_app
-from tests.synthetic import make_curve
+from webapi.material.main import create_app
+from material.synthetic import make_curve
 
-SAMPLE = Path(__file__).resolve().parent.parent / "samples" / "ornek_celik.csv"
+SAMPLE = Path(__file__).resolve().parents[2] / "samples" / "ornek_celik.csv"
 
 
 def make_client(tmp_path):

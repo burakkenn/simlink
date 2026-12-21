@@ -16,7 +16,7 @@ from simlink.materials import material_from_test  # noqa: E402
 from simlink.session import start_mapdl  # noqa: E402
 from simlink.templates.flat import make_flat  # noqa: E402
 
-RAW = ROOT.parent / "materialfit" / "validation" / "raw" / "al6061"
+RAW = ROOT / "validation" / "material" / "raw" / "al6061"
 OUT = ROOT / "validation" / "al6061"
 # ASTM E8 sheet specimen (mm). The grip width Wg is not given with the data: 20 mm is assumed.
 SPECIMEN = {"W": 12.7, "t": 3.175, "L0": 50.8, "Lc": 63.5, "R": 19.05, "Wg": 20.0, "defect": 0.001}

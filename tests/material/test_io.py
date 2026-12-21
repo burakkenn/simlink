@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from materialfit.io import load_table, to_engineering
-from tests.synthetic import make_curve
+from material.synthetic import make_curve
 
 
 def test_semicolon_decimal_comma_csv(tmp_path):

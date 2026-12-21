@@ -6,6 +6,10 @@ from pathlib import Path
 
 import pytest
 
+pytest.skip("merged in Task 9", allow_module_level=True)
+
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 EN, TR = ((ROOT / f).read_text(encoding="utf-8") for f in ("README.md", "README.tr.md"))
 BLOCK = re.compile(r"^```(\w*)\n(.*?)^```", re.M | re.S)

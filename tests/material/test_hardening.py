@@ -4,7 +4,7 @@ import pytest
 from materialfit.elastic import auto_elastic_range, fit_modulus, offset_yield
 from materialfit.hardening import fit_hollomon, fit_ludwik, fit_swift, fit_voce, predict
 from materialfit.tensile import plastic_true, tensile_props, true_curve
-from tests.synthetic import make_curve
+from material.synthetic import make_curve
 
 
 def _plastic(**kw):

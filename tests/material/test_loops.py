@@ -121,7 +121,7 @@ def test_manual_range_uses_the_loading_slope():
 
 
 def test_api_auto_range_follows_the_unload_E_line(tmp_path):
-    from tests.test_api_analyze import make_client
+    from material.test_api_analyze import make_client
     c = make_client(tmp_path)
     s, t = looped()
     csv = _df(s, t).to_csv(sep=";", index=False)

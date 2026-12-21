@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from materialfit.elastic import auto_elastic_range, fit_modulus, offset_yield
-from tests.synthetic import make_curve, rp02_true_value
+from material.synthetic import make_curve, rp02_true_value
 
 
 def _E(strain, stress):

@@ -1,6 +1,6 @@
 import numpy as np
 
-from tests.synthetic import make_curve, rp02_true_value
+from material.synthetic import make_curve, rp02_true_value
 
 
 def test_curve_is_monotonic_elastic_start():

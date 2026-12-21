@@ -29,7 +29,7 @@ from .summary import Specimen as SummarySpecimen
 from .summary import Summary, summary_xlsx
 
 log = logging.getLogger("uvicorn.error")  # ends up in server.log
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(__file__).resolve().parents[2]
 SAMPLE_PATH = REPO / "samples" / "ornek_celik.csv"
 SAMPLE_DEFAULTS = {"A0": 78.5, "L0": 50}
 
@@ -321,7 +321,7 @@ def csv_response(a) -> Response:
 
 def create_app(dist_dir: Path | None = None, settings_path: Path | None = None) -> FastAPI:
     app = FastAPI(title="MaterialFit")
-    dist = Path(dist_dir) if dist_dir is not None else REPO / "web" / "dist"
+    dist = Path(dist_dir) if dist_dir is not None else REPO / "_mf" / "web" / "dist"
     spath = Path(settings_path) if settings_path is not None else settings_mod.default_path()
     store.configure(spath.parent / "files")
 

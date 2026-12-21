@@ -8,7 +8,7 @@ from materialfit.io import to_engineering
 from materialfit.notes import InputError
 from materialfit.pipeline import analyze
 from materialfit.units import column_unit
-from tests.synthetic import make_curve
+from material.synthetic import make_curve
 
 E, A0, L0, LC = 200_000.0, 80.0, 50.0, 70.0  # LC: length the crosshead "sees" (parallel length)
 
@@ -229,14 +229,14 @@ def _upload_machine_file(c, name="m.csv"):
 
 
 def test_load_guesses_the_continuation_column(tmp_path):
-    from tests.test_api_analyze import make_client
+    from material.test_api_analyze import make_client
     j, _ = _upload_machine_file(make_client(tmp_path))
     assert j["columns"][j["guess_x2"]] == "Crosshead (mm)"
     assert j["columns"][j["guess"][0]] == "Extensometer (mm)"
 
 
 def test_analyze_and_average_use_the_continuation_column(tmp_path):
-    from tests.test_api_analyze import make_client
+    from material.test_api_analyze import make_client
     c = make_client(tmp_path)
     j, stress = _upload_machine_file(c)
     req = {"file_id": j["file_id"], "mode": "force_extension", "x_col": "Extensometer (mm)",

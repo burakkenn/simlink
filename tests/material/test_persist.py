@@ -2,7 +2,7 @@
 import pandas as pd
 import pytest
 
-from server import store
+from webapi.material import store
 
 
 @pytest.fixture
@@ -44,7 +44,7 @@ def test_disk_keeps_only_the_newest(disk, monkeypatch):
 
 
 def test_api_reopens_after_restart(tmp_path):
-    from tests.test_api_analyze import make_client, sample_req
+    from material.test_api_analyze import make_client, sample_req
     c = make_client(tmp_path)
     req = sample_req(c)
     store._entries.clear()

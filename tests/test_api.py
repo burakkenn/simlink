@@ -41,7 +41,7 @@ def test_spa_fallback_serves_index(client):
 
 
 SAMPLE_SPEC = {"shape": "round", "D": 10.0, "L0": 50.0}
-MF_FILE = Path(__file__).resolve().parents[2] / "materialfit" / "samples" / "ornek_celik.csv"
+MF_FILE = Path(__file__).resolve().parents[1] / "samples" / "ornek_celik.csv"
 
 
 def _upload(c, path=MF_FILE):

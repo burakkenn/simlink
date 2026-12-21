@@ -1,12 +1,12 @@
 """Robustness run: real public files of very different kinds, loaded the way a user would (see README)."""
 import glob, os, re, sys
 import numpy as np, pandas as pd
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path.insert(0, ROOT)
 from materialfit.io import load_table, load_tables, to_engineering
 from materialfit.pipeline import analyze
 
-RAW = os.path.join(ROOT, "validation", "raw", "robust")
+RAW = os.path.join(ROOT, "validation", "material", "raw", "robust")
 rows = []
 
 def run(name, path, mode, x, y, A0=None, L0=None, ref=None, Z=None, x2=None, block=0):
