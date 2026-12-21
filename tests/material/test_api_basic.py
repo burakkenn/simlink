@@ -121,3 +121,25 @@ def test_materialfit_files_copied_once(tmp_path, monkeypatch):
     assert (new / "a.pkl").read_bytes() == b"changed"  # copied once, not again
     assert sorted(p.name for p in old.iterdir()) == ["a.pkl", "b.pkl"]  # the old folder is untouched
     assert (old / "a.pkl").read_bytes() == b"old-a"
+
+
+def test_failed_copy_of_one_old_file_does_not_stop_startup(tmp_path, monkeypatch):
+    import shutil
+    local = tmp_path / "local"
+    old = local / "MaterialFit" / "files"
+    old.mkdir(parents=True)
+    for n in ("a.pkl", "b.pkl", "c.pkl"):
+        (old / n).write_bytes(n.encode())
+    monkeypatch.setenv("LOCALAPPDATA", str(local))
+    real = shutil.copy2
+
+    def flaky(src, dst, *a, **k):
+        if "b.pkl" in str(src):
+            raise PermissionError("locked")
+        return real(src, dst, *a, **k)
+
+    monkeypatch.setattr(shutil, "copy2", flaky)
+    c = TestClient(create_app(dist_dir=tmp_path, settings_path=local / "SimLink" / "settings.json"))
+    new = local / "SimLink" / "files"
+    assert (new / "a.pkl").exists() and (new / "c.pkl").exists() and not (new / "b.pkl").exists()
+    assert c.get("/api/health").json() == {"ok": True}

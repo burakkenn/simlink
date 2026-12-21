@@ -254,12 +254,20 @@ def copy_old_files(dest: Path) -> None:
     """Uploads of the old MaterialFit app stay usable (recent works point at them): copy, never move."""
     base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
     old = Path(base) / "MaterialFit" / "files"
-    if not old.is_dir() or old.resolve() == dest.resolve():
+    try:
+        if not old.is_dir() or old.resolve() == dest.resolve():
+            return
+        dest.mkdir(parents=True, exist_ok=True)
+        names = [f for f in old.iterdir() if f.is_file()]
+    except OSError:
+        log.warning("old MaterialFit files could not be listed", exc_info=True)
         return
-    dest.mkdir(parents=True, exist_ok=True)
-    for f in old.iterdir():
-        if f.is_file() and not (dest / f.name).exists():
-            shutil.copy2(f, dest / f.name)
+    for f in names:
+        try:
+            if not (dest / f.name).exists():
+                shutil.copy2(f, dest / f.name)
+        except OSError:  # a locked file must not stop the others, or the server from starting
+            log.warning("could not copy old MaterialFit file %s", f.name, exc_info=True)
 
 
 def register(app: FastAPI, spath: Path) -> None:

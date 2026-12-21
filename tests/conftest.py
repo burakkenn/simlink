@@ -1,10 +1,15 @@
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+# Test modules import webapi.main at collection time, and that builds the module-level app: it must
+# already see a throw-away LOCALAPPDATA, never the user's real SimLink / MaterialFit folders.
+os.environ["LOCALAPPDATA"] = tempfile.mkdtemp(prefix="simlink-test-localappdata-")
 
 
 def pytest_collection_modifyitems(config, items):
