@@ -183,7 +183,7 @@ test('language: instant, remembered, and nothing the user did is lost', async ({
   const range = () => page.evaluate(() => JSON.stringify((document.querySelector('.plot') as any)._fullLayout.xaxis.range));
   await page.waitForTimeout(600); // the curve animation of the new E range ends
   // zoom in: a language change must not throw the zoom away either
-  const box = (await page.locator('.plot').boundingBox())!;
+  const box = (await page.locator('.step .plot').boundingBox())!;
   await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5, { steps: 5 });
@@ -193,8 +193,8 @@ test('language: instant, remembered, and nothing the user did is lost', async ({
 
   await page.getByRole('button', { name: 'EN', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Results' })).toBeVisible();
-  await expect(page.locator('.plot')).toContainText('Engineering strain, %');
-  await expect(page.locator('.plot')).not.toContainText('Mühendislik');
+  await expect(page.locator('.step .plot')).toContainText('Engineering strain, %');
+  await expect(page.locator('.step .plot')).not.toContainText('Mühendislik');
   expect((await values()).map((v) => v?.replaceAll('.', ','))).toEqual(before.values.map((v) => v?.replaceAll('.', ',')));
   expect(await inputs()).toContain('0.3'); // ν: the decimal mark follows the language, the value stays
   expect((await inputs()).map((v) => v.replace('.', ','))).toEqual(before.inputs.map((v) => v.replace('.', ',')));
@@ -206,7 +206,7 @@ test('language: instant, remembered, and nothing the user did is lost', async ({
   await page.getByRole('button', { name: 'Show table' }).click();
   for (const tab of [/True/, /Post-UTS/]) {
     await page.getByRole('tab', { name: tab }).click();
-    await expect(page.locator('.plot')).toContainText('True plastic strain');
+    await expect(page.locator('.step .plot')).toContainText('True plastic strain');
     expect(await turkish()).toEqual([]);
   }
 
