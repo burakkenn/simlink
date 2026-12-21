@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { openMat } from './steps';
 
-// unskipped in Task 5 (needs the Malzeme step on screen)
 // MaterialFit's old e2e tests; they run against the merged app once the Malzeme step is shown.
-const ORIGIN = 'http://127.0.0.1:8599';
+const ORIGIN = 'http://127.0.0.1:8659';
 
-test.skip('smoke: sample → results → export → theme', async ({ page }) => {
+test('smoke: sample → results → export → theme', async ({ page }) => {
   const requests: string[] = [];
   const errors: string[] = [];
   page.on('request', (r) => requests.push(r.url()));
@@ -22,7 +22,7 @@ test.skip('smoke: sample → results → export → theme', async ({ page }) => 
       }),
     });
   });
-  await page.goto('/');
+  await openMat(page);
   await expect(page.getByText('Çekme deneyi dosyanı buraya bırak')).toBeVisible();
 
   await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
@@ -65,7 +65,7 @@ test.skip('smoke: sample → results → export → theme', async ({ page }) => 
   expect(outside).toEqual([]);
 });
 
-test.skip('several specimens: average → one specimen → back', async ({ page }) => {
+test('several specimens: average → one specimen → back', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const [head, ...rows] = (await readFile('../samples/ornek_celik.csv', 'utf8')).trim().split(/\r?\n/);
@@ -77,7 +77,7 @@ test.skip('several specimens: average → one specimen → back', async ({ page 
       .map((v, c) => (c === forceCol ? String(Number(v.replace(',', '.')) * k) : v)).join(sep))].join('\n')),
   }));
 
-  await page.goto('/');
+  await openMat(page);
   await page.locator('input[type=file]').first().setInputFiles(files);
   // Force data needs A₀ and L₀; typed once on the average screen, they apply to all three.
   await page.getByLabel('A₀ (mm²)').fill('78.5');
@@ -110,7 +110,7 @@ test.skip('several specimens: average → one specimen → back', async ({ page 
   expect(errors).toEqual([]);
 });
 
-test.skip('machine export: kN + extensometer taken off → continued with the crosshead', async ({ page }) => {
+test('machine export: kN + extensometer taken off → continued with the crosshead', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const [head, ...rows] = (await readFile('../samples/ornek_celik.csv', 'utf8')).trim().split(/\r?\n/);
@@ -128,7 +128,7 @@ test.skip('machine export: kN + extensometer taken off → continued with the cr
   const file = { name: 'makine.csv', mimeType: 'text/csv',
     buffer: Buffer.from(['Extensometer (mm);Load (kN);Crosshead (mm)', ...lines].join('\n')) };
 
-  await page.goto('/');
+  await openMat(page);
   await page.locator('input[type=file]').first().setInputFiles(file);
   await page.getByRole('button', { name: 'Kuvvet–Uzama' }).click();
   await page.getByLabel('A₀ (mm²)').fill('78.5');
@@ -141,7 +141,7 @@ test.skip('machine export: kN + extensometer taken off → continued with the cr
   expect(errors).toEqual([]);
 });
 
-test.skip('language: instant, remembered, and nothing the user did is lost', async ({ page }) => {
+test('language: instant, remembered, and nothing the user did is lost', async ({ page }) => {
   const errors: string[] = [];
   const analyses: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -154,18 +154,18 @@ test.skip('language: instant, remembered, and nothing the user did is lost', asy
     const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n; (n = w.nextNode());) {
       const s = (n.textContent ?? '').trim();
-      if (s && n.parentElement?.closest('option, script, style, .name') === null && (known.has(s) || /[çğıöşüÇĞİÖŞÜ]/.test(s))) out.push(s);
+      if (s && n.parentElement?.closest('option, script, style, .name') === null && (known.has(s) || /[çğıöşüÇĞİÖŞÜ]/.test(s.replace('İTÜ VPN', '')))) out.push(s); // the hidden Simülasyon screen names the VPN in English too
     }
     for (const e of document.querySelectorAll('[title],[aria-label],[aria-description],[placeholder]')) {
       for (const a of ['title', 'aria-label', 'aria-description', 'placeholder']) {
         const s = e.getAttribute(a) ?? '';
-        if (e.closest('.lang') === null && (known.has(s) || /[çğıöşüÇĞİÖŞÜ]/.test(s))) out.push(`${a}: ${s}`);
+        if (e.closest('.lang') === null && (known.has(s) || /[çğıöşüÇĞİÖŞÜ]/.test(s.replace('İTÜ VPN', '')))) out.push(`${a}: ${s}`);
       }
     }
     return out;
   }, keys);
 
-  await page.goto('/');
+  await openMat(page);
   await page.getByRole('button', { name: 'EN', exact: true }).click();
   await expect(page.getByText('Drop your tensile test file here')).toBeVisible();
   expect(await turkish()).toEqual([]);
@@ -177,7 +177,7 @@ test.skip('language: instant, remembered, and nothing the user did is lost', asy
   await page.getByLabel('Z (%)').fill('40');
   await page.getByLabel('Başlangıç (MPa)').fill('50');
   await page.getByLabel('Başlangıç (MPa)').press('Enter');
-  await expect(page.locator('.left')).not.toHaveClass(/dim/, { timeout: 3000 });
+  await expect(page.locator('.step .left')).not.toHaveClass(/dim/, { timeout: 3000 });
   const values = () => page.evaluate(() => [...document.querySelectorAll('.results .val')].map((e) => e.textContent));
   const inputs = () => page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>('header input:not([type=file]), header select, .range input')].map((e) => e.value));
   const range = () => page.evaluate(() => JSON.stringify((document.querySelector('.plot') as any)._fullLayout.xaxis.range));

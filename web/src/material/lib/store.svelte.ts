@@ -350,7 +350,7 @@ export class AppState {
   }
 
   /** Reopens a saved work; a work whose file the server no longer has is removed from the list. */
-  async open(id: string): Promise<void> {
+  async open(id: string, silent = false): Promise<void> {
     const w = this.recent.find((r) => r.id === id) ?? works.listWorks(this.kv).find((r) => r.id === id);
     if (!w) return;
     this.clearTimer();
@@ -374,14 +374,14 @@ export class AppState {
       works.dropWork(this.kv, w.id);
       this.recent = works.listWorks(this.kv);
       this.reset();
-      this.notice = `"${works.workLabel(w).title}" açılamadı: dosyası artık yok, tekrar yükle.`;
+      if (!silent) this.notice = `"${works.workLabel(w).title}" açılamadı: dosyası artık yok, tekrar yükle.`;
     }
   }
 
-  /** On page load: reopens the work that was open last. */
+  /** On page load: reopens the newest work (unless "Boş hâle dön" was the last thing done); a work whose file is gone just leaves the empty screen. */
   async restore(): Promise<void> {
-    const w = works.currentWork(this.kv);
-    if (w && !this.file) await this.open(w.id);
+    const w = works.currentWork(this.kv) ?? (works.startedEmpty(this.kv) ? null : this.recent[0] ?? null);
+    if (w && !this.file) await this.open(w.id, true);
   }
 
   reset() {

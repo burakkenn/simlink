@@ -11,6 +11,7 @@
   import MeshCard from './components/MeshCard.svelte';
   import InverseCard from './components/InverseCard.svelte';
   import FractureCard from './components/FractureCard.svelte';
+  import MaterialStep from './material/MaterialStep.svelte';
   import HistoryCard from './components/HistoryCard.svelte';
   import { app } from './lib/store.svelte';
   import { showLang, tr } from './lib/i18n.svelte';
@@ -18,7 +19,9 @@
   import { isTensile, solved } from './lib/view';
 
   let theme: Theme = $state('light');
-  loadSettings().then((s) => { theme = s.theme; showLang(s.lang); });
+  /** the saved step is known before anything is drawn, so a reload does not flash the other screen */
+  let ready = $state(false);
+  loadSettings().then((s) => { theme = s.theme; showLang(s.lang); app.step = s.step; ready = true; });
   void app.init();
 
   const rows = $derived(app.job && app.job.template === app.templateKey ? app.job.rows : []);
@@ -26,8 +29,13 @@
   const general = $derived(app.error?.field === 'genel' && !app.busy ? tr(app.error.message) : null);
 </script>
 
-<main>
+<div class="shell">
   <TopStrip bind:theme />
+</div>
+{#if ready}
+  <div class="step" style:display={app.step === 'mat' ? null : 'none'}><MaterialStep embedded /></div>
+{/if}
+<main class="sim" style:display={ready && app.step === 'sim' ? null : 'none'}>
   <div class="body">
     <div class="left">
       {#if app.historyOpen}<HistoryCard />{/if}
@@ -50,7 +58,9 @@
 </main>
 
 <style>
-  main { max-width: 1280px; margin: 0 auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; }
+  .shell { max-width: 1280px; margin: 0 auto; padding: 20px 24px 0; }
+  .step :global(main) { padding-top: 16px; }
+  main { max-width: 1280px; margin: 0 auto; padding: 16px 24px 20px; display: flex; flex-direction: column; gap: 16px; }
   .body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
   .left, .right { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
   .right { position: sticky; top: 16px; }

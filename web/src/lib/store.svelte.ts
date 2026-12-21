@@ -1,6 +1,7 @@
 import * as api from './api';
 import type { CaseCount, ErrorField, JobStatus, LoadInfo, MaterialInfo, Mode, Notch, PerTemplate, Specimen, Sweep, TemplateInfo, TemplateKey, TestCurve } from './api';
 import { isTensile, paramBadge, type Origin } from './view';
+import { saveStep, type Step } from './theme';
 
 export const POLL_MS = 500;
 export const DEBOUNCE_MS = 250;
@@ -53,6 +54,8 @@ export class AppState {
   frac = $state<{ mode: 'off' | 'test' | 'manual'; eps: number | null }>({ mode: 'off', eps: null });
   /** Geçmiş çalışmalar card */
   historyOpen = $state(false);
+  /** Which screen is open: Malzeme (MaterialFit) or Simülasyon. Both stay mounted, so a switch loses nothing. */
+  step = $state<Step>('mat');
   runs = $state<api.RunInfo[]>([]);
   /** another run's curves drawn grey on the chart (Karşılaştır) */
   overlay = $state<(api.RunCurves & { folder: string }) | null>(null);
@@ -89,6 +92,12 @@ export class AppState {
     // after a reload the "Çekme numunesi" tab opens the shape whose results the server still has
     if (this.job && isTensile(this.job.template)) this.tensileKey = this.job.template;
     await this.refreshCalib();
+  }
+
+  setStep(s: Step): void {
+    if (this.step === s) return;
+    this.step = s;
+    void saveStep(s);
   }
 
   selectTemplate(key: TemplateKey) {

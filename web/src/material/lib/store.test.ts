@@ -353,7 +353,34 @@ describe('recent works', () => {
     expect(again.recent).toHaveLength(1);
   });
 
-  it('a work whose file the server lost is dropped with a note', async () => {
+  it('a work whose file the server lost is dropped with a note when reopened by hand', async () => {
+    const kv = mem();
+    const s = new AppState(kv);
+    loadMock.mockResolvedValueOnce(info);
+    mocked.mockResolvedValue(res(1));
+    await s.loadFile(new File(['x'], 'x.csv'));
+    const again = new AppState(kv);
+    mocked.mockRejectedValue(new api.ApiError('Dosya bulunamadı, tekrar yükle.', 'file'));
+    await again.open(again.recent[0].id);
+    expect(again.file).toBeNull();
+    expect(again.recent).toHaveLength(0);
+    expect(again.notice).toContain('x.csv');
+  });
+
+  it('restore reopens newest work', async () => {
+    const kv = mem();
+    const s = new AppState(kv);
+    mocked.mockResolvedValue(res(1));
+    loadMock.mockResolvedValueOnce(info).mockResolvedValueOnce({ ...info, file_id: 'f2', name: 'y.csv' });
+    await s.loadFile(new File(['x'], 'x.csv'));
+    await s.loadFile(new File(['y'], 'y.csv'));
+    kv.removeItem('materialfit.current'); // nothing says which one was open: the newest one is taken
+    const again = new AppState(kv);
+    await again.restore();
+    expect(again.file?.file_id).toBe('f2');
+  });
+
+  it('restore with missing file shows empty state', async () => {
     const kv = mem();
     const s = new AppState(kv);
     loadMock.mockResolvedValueOnce(info);
@@ -363,8 +390,8 @@ describe('recent works', () => {
     mocked.mockRejectedValue(new api.ApiError('Dosya bulunamadı, tekrar yükle.', 'file'));
     await again.restore();
     expect(again.file).toBeNull();
-    expect(again.recent).toHaveLength(0);
-    expect(again.notice).toContain('x.csv');
+    expect(again.notice).toBeNull();
+    expect(again.error).toBeNull();
   });
 
   it('loading the same unnamed file again does not fill the list with copies', async () => {

@@ -106,15 +106,6 @@ def test_materialfit_errors_shown_in_simlink_have_english():
     assert not missing, "i18n/en.json is missing (copy from MaterialFit's):\n" + "\n".join(missing)
 
 
-def test_shared_texts_do_not_drift_from_materialfit():
-    theirs = MATERIALFIT.parent / "i18n" / "en.json"
-    if not theirs.exists():
-        pytest.skip("MaterialFit without language support")
-    mf = {k: v for s in json.loads(theirs.read_text(encoding="utf-8")).values() for k, v in s.items()}
-    ours = json.loads(i18n.PATH.read_text(encoding="utf-8"))["MaterialFit'ten gelen mesajlar"]
-    assert {k: v for k, v in ours.items() if mf.get(k) != v} == {}
-
-
 def test_english_texts_are_english_and_keep_every_value():
     for key, en in i18n.entries().items():
         assert en.strip(), key

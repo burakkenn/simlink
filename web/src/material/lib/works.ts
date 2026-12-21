@@ -74,8 +74,13 @@ export function currentWork(kv: KV | null): Work | null {
   return id ? listWorks(kv).find((w) => w.id === id) ?? null : null;
 }
 
+/** "Boş hâle dön": the empty string says the screen was emptied on purpose, so a reload keeps it empty. */
 export function clearCurrent(kv: KV | null): void {
-  kv?.removeItem(CURRENT);
+  kv?.setItem(CURRENT, '');
+}
+
+export function startedEmpty(kv: KV | null): boolean {
+  return kv?.getItem(CURRENT) === '';
 }
 
 /** What the recent list shows: the name, or the file name when the work has none. */
