@@ -1,0 +1,46 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"><style>*{box-sizing:border-box;margin:0;padding:0}body{width:1280px;height:700px;background:#f4f6f8;font:14px Manrope;color:#141a22;padding:26px;display:grid;grid-template-columns:repeat(3,1fr);gap:26px}
+.cap{margin-bottom:14px}.cap b{display:block;font-size:15px}.cap span{font-size:12px;color:#5f6b7a}
+.card{background:#fff;border-radius:14px;box-shadow:0 1px 2px #0000000d,0 6px 20px #0000000f;padding:18px 20px}
+label{display:block;font-size:12px;color:#5f6b7a;margin:0 0 5px}.inp{font:13px 'JetBrains Mono';padding:9px 11px;margin-bottom:12px;position:relative}
+.seg{display:flex;margin-bottom:14px}.seg span{flex:1;text-align:center;font-size:12.5px;padding:7px 6px;color:#5f6b7a}
+.rng{position:relative;height:22px}.tr,.fi{position:absolute;left:0;right:0;top:9px}.fi{left:18%;right:48%}.rng b{position:absolute;top:2px;margin-left:-9px;width:18px;height:18px;border-radius:50%;background:#fff}
+.rv{display:flex;justify-content:space-between;font:11px 'JetBrains Mono';color:#5f6b7a;margin-bottom:14px}
+.tabs{display:flex;gap:6px;margin-bottom:16px}.tabs span{font-size:12.5px;padding:6px 11px;color:#5f6b7a}
+.btns{display:flex;gap:8px;margin-bottom:14px}button{flex:1;font:700 13px Manrope;padding:10px;border:0;cursor:pointer}
+.tg{display:flex;justify-content:space-between;align-items:center;font-size:13px}.sw{width:40px;height:22px;border-radius:11px;position:relative;background:#0f9d87}.sw i{position:absolute;top:3px;left:21px;width:16px;height:16px;border-radius:50%;background:#fff}
+/* A dolgulu */ .a .inp{background:#f1f3f6;border-radius:9px;border:1.5px solid transparent}.a .focus{background:#fff;border-color:#0f9d87;box-shadow:0 0 0 4px #0f9d8722}
+.a .seg{background:#f1f3f6;border-radius:10px;padding:3px}.a .seg .on{background:#fff;border-radius:8px;color:#141a22;font-weight:700;box-shadow:0 1px 3px #0000001a}
+.a .tr{height:6px;border-radius:3px;background:#e4e8ee;top:8px}.a .fi{height:6px;top:8px;background:#0f9d87;border-radius:3px}.a .rng b{border:none;box-shadow:0 1px 4px #00000040}
+.a .tabs span{border-radius:999px}.a .tabs .on{background:#141a22;color:#fff;font-weight:700}
+.a button{border-radius:999px;background:#0f9d87;color:#fff}.a button.sec{background:#f1f3f6;color:#141a22}
+/* B cerceveli */ .b .inp{background:#fff;border:1px solid #d5dbe3;border-radius:9px}.b .focus{border-color:#0f9d87;box-shadow:0 0 0 3px #0f9d8726}
+.b .seg{border:1px solid #d5dbe3;border-radius:9px;overflow:hidden}.b .seg span+span{border-left:1px solid #d5dbe3}.b .seg .on{background:#e7f5f2;color:#0b7a69;font-weight:700}
+.b .tr{height:3px;background:#d5dbe3}.b .fi{height:3px;background:#0f9d87}.b .rng b{border:2px solid #0f9d87}
+.b .tabs{border-bottom:1px solid #e4e8ee;gap:2px}.b .tabs span{padding:7px 10px;border-bottom:2px solid transparent;margin-bottom:-1px}.b .tabs .on{border-color:#0f9d87;color:#141a22;font-weight:700}
+.b button{border-radius:9px;background:#0f9d87;color:#fff}.b button.sec{background:#fff;border:1px solid #d5dbe3;color:#141a22}
+/* C renkli yumusak */ .c .inp{background:#eef7f5;border-radius:12px;border:1.5px solid transparent;color:#0b4f45}.c .focus{background:#fff;border-color:#0f9d87}
+.c .seg{gap:6px}.c .seg span{border-radius:12px;background:#f1f3f6}.c .seg .on{background:#0f9d87;color:#fff;font-weight:700}
+.c .tr{height:10px;border-radius:5px;background:#eef7f5;top:6px}.c .fi{height:10px;top:6px;border-radius:5px;background:#0f9d87}.c .rng b{border:3px solid #0f9d87;width:20px;height:20px;top:1px;margin-left:-10px}
+.c .tabs span{border-radius:12px;background:#f1f3f6}.c .tabs .on{background:#e7f5f2;color:#0b7a69;font-weight:700}
+.c button{border-radius:12px;background:#0f9d87;color:#fff;box-shadow:0 4px 12px #0f9d8740}.c button.sec{background:#e7f5f2;color:#0b7a69;box-shadow:none}</style></head><body><div class="col a"><div class="cap"><b>A · Dolgulu</b><span>gri dolgulu kutular, hap şeklinde düğme ve sekme</span></div><div class="card">
+<label>A₀ (mm²)</label><div class="inp">78.50</div>
+<label>L₀ (mm) · seçili hâli</label><div class="inp focus">50.0<i></i></div>
+<label>Veri türü</label><div class="seg"><span class="on">Kuvvet–uzama</span><span>Gerilme–gerinim</span></div>
+<label>E aralığı (MPa)</label><div class="rng"><div class="tr"></div><div class="fi"></div><b style="left:18%"></b><b style="left:52%"></b></div><div class="rv"><span>81</span><span>182</span></div>
+<div class="tabs"><span class="on">Mühendislik</span><span>Gerçek σ–ε</span><span>UTS sonrası</span></div>
+<div class="btns"><button>CSV indir</button><button class="sec">APDL kopyala</button></div>
+<div class="tg"><span>Koyu tema</span><div class="sw"><i></i></div></div></div></div><div class="col b"><div class="cap"><b>B · Çerçeveli</b><span>ince çerçeveli kutular, altı çizili sekme</span></div><div class="card">
+<label>A₀ (mm²)</label><div class="inp">78.50</div>
+<label>L₀ (mm) · seçili hâli</label><div class="inp focus">50.0<i></i></div>
+<label>Veri türü</label><div class="seg"><span class="on">Kuvvet–uzama</span><span>Gerilme–gerinim</span></div>
+<label>E aralığı (MPa)</label><div class="rng"><div class="tr"></div><div class="fi"></div><b style="left:18%"></b><b style="left:52%"></b></div><div class="rv"><span>81</span><span>182</span></div>
+<div class="tabs"><span class="on">Mühendislik</span><span>Gerçek σ–ε</span><span>UTS sonrası</span></div>
+<div class="btns"><button>CSV indir</button><button class="sec">APDL kopyala</button></div>
+<div class="tg"><span>Koyu tema</span><div class="sw"><i></i></div></div></div></div><div class="col c"><div class="cap"><b>C · Renkli yumuşak</b><span>vurgu renginin açık tonu, iri ve yumuşak</span></div><div class="card">
+<label>A₀ (mm²)</label><div class="inp">78.50</div>
+<label>L₀ (mm) · seçili hâli</label><div class="inp focus">50.0<i></i></div>
+<label>Veri türü</label><div class="seg"><span class="on">Kuvvet–uzama</span><span>Gerilme–gerinim</span></div>
+<label>E aralığı (MPa)</label><div class="rng"><div class="tr"></div><div class="fi"></div><b style="left:18%"></b><b style="left:52%"></b></div><div class="rv"><span>81</span><span>182</span></div>
+<div class="tabs"><span class="on">Mühendislik</span><span>Gerçek σ–ε</span><span>UTS sonrası</span></div>
+<div class="btns"><button>CSV indir</button><button class="sec">APDL kopyala</button></div>
+<div class="tg"><span>Koyu tema</span><div class="sw"><i></i></div></div></div></div></body></html>

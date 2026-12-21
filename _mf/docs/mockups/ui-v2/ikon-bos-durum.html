@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MaterialFit · İkonlar ve boş durum</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f4f6f8;--card:#ffffff;--ink:#141a22;--muted:#5f6b7a;--line:#e4e8ee;--field:#f1f3f6;--field2:#e9edf2;
+  --accent:#0f9d87;--accent-ink:#0b7a69;--tint:#e7f5f2;--warn:#a35b00;--warn-bg:#fff4e0;--info-bg:#eef2fb;--info:#3a4fae;
+  --s1:#0f9d87;--axis:#c3cbd5;--grid:#e9edf2;
+  --shadow:0 1px 2px rgba(20,26,34,.04),0 6px 20px rgba(20,26,34,.06);
+  --sel-bg:#141a22;--sel-ink:#fff;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#eceff3;color:var(--ink);font-family:Manrope,system-ui,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 24px 64px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.top b{font-size:20px;font-weight:800}
+.top .sub{color:var(--muted);font-size:14px;font-weight:500;margin-left:10px}
+.intro{color:#4b5664;font-size:14px;line-height:1.6;margin:10px 0 22px;max-width:840px}
+.intro b{color:var(--ink)}
+h2.sec{font-size:15px;font-weight:800;margin:30px 0 12px;letter-spacing:-.01em}
+h2.sec span{color:var(--muted);font-weight:500;font-size:13.5px;margin-left:8px}
+.seg{display:inline-flex;background:var(--field);border-radius:999px;padding:4px;gap:2px;background:#fff;box-shadow:var(--shadow)}
+.seg button{font:600 13px Manrope,sans-serif;color:var(--muted);background:transparent;border:0;border-radius:999px;padding:0 14px;min-height:34px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--sel-bg);color:var(--sel-ink)}
+.seg-l{font-size:13px;font-weight:600;color:var(--muted);margin-right:8px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* icons: three families via data-icons on body */
+.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.i .f{fill:none}
+body[data-icons="2"] .i{stroke-width:2.2;stroke-linecap:square;stroke-linejoin:miter}
+body[data-icons="3"] .i{stroke-width:1.7}
+body[data-icons="3"] .i .f{fill:#c9ece3}
+body[data-icons="3"] .btn.primary .i .f{fill:rgba(255,255,255,.25)}
+body[data-icons="3"] .chip.warn .i .f{fill:#ffe3b5}
+body[data-icons="3"] .chip.info .i .f{fill:#d9e1f8}
+
+.iconsets{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media (max-width:900px){.iconsets{grid-template-columns:1fr}}
+.card{background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:16px}
+.iconcard{cursor:pointer;border:2px solid transparent;text-align:left;font:inherit;color:inherit}
+.iconcard[aria-pressed="true"]{border-color:var(--accent)}
+.iconcard h3{margin:0 0 4px;font-size:14.5px;font-weight:800}
+.iconcard p{margin:0 0 12px;font-size:12.5px;color:var(--muted);line-height:1.45}
+.igrid{display:grid;grid-template-columns:repeat(7,1fr);gap:10px 4px}
+.igrid div{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:10.5px;color:var(--muted);text-align:center}
+.igrid .i{width:22px;height:22px;color:var(--ink)}
+
+/* window mock */
+.win{background:var(--bg);border-radius:18px;padding:14px;margin-bottom:26px;box-shadow:0 0 0 1px #dfe4ea}
+.win-title{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:2px 4px 12px}
+.win-title h3{margin:0;font-size:16px;font-weight:800}
+.win-title h3 .tag{font:600 12px 'JetBrains Mono',monospace;color:var(--accent-ink);background:var(--tint);border-radius:6px;padding:2px 7px;margin-right:8px;vertical-align:2px}
+.win-title p{margin:5px 0 0;font-size:13px;color:var(--muted);max-width:640px;line-height:1.5}
+.strip{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:10px 12px;margin-bottom:12px}
+.btn{font:600 13px Manrope,sans-serif;color:var(--ink);background:var(--field);border:0;border-radius:999px;padding:0 14px;min-height:36px;display:inline-flex;align-items:center;gap:7px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--field2)}
+.btn.primary{background:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent-ink)}
+.btn.ghost{background:transparent;color:var(--accent-ink);padding:0 8px}
+.btn.ghost:hover{background:var(--tint)}
+.fileChip{display:inline-flex;align-items:center;gap:7px;background:var(--tint);color:var(--accent-ink);border-radius:999px;padding:0 12px;min-height:36px;font-size:13px;font-weight:700}
+.fld{display:flex;align-items:center;gap:6px}
+.fld label{font-size:12px;font-weight:700;color:var(--muted)}
+.fld input{width:64px;font:500 13px 'JetBrains Mono',monospace;color:var(--ink);background:var(--field);border:1.5px solid transparent;border-radius:9px;padding:7px 8px}
+.fld input:focus{border-color:var(--accent);box-shadow:0 0 0 4px var(--tint);outline:none}
+.fld input:disabled{opacity:.5}
+.segs{display:inline-flex;background:var(--field);border-radius:999px;padding:3px}
+.segs span{font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;color:var(--muted)}
+.segs span.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.disabled{opacity:.45;pointer-events:none}
+.sp{flex:1}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:12px}
+@media (max-width:820px){.main{grid-template-columns:1fr}}
+.stage{position:relative;height:360px}
+.res h4{margin:0 0 8px;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.row{display:flex;justify-content:space-between;align-items:baseline;padding:8px 0}
+.row span{font-size:13px;color:var(--muted);font-weight:600}
+.row b{font:600 15px 'JetBrains Mono',monospace}
+.row b small{font-size:11px;color:var(--muted);font-weight:500;margin-left:4px}
+.row .dash{color:#b3bcc7}
+.skel{height:10px;width:70px;border-radius:6px;background:var(--field)}
+.ansys{margin-top:10px;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.ansys .btn{justify-content:center}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 10px;font-size:12.5px;font-weight:600}
+.chip.warn{background:var(--warn-bg);color:var(--warn)}
+.chip.info{background:var(--info-bg);color:var(--info)}
+.chip .i{width:15px;height:15px}
+.hint{font-size:12.5px;color:var(--muted);line-height:1.5}
+
+/* empty A: drop zone */
+.drop{position:absolute;inset:0;border:2px dashed #c9d1db;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;transition:background .12s,border-color .12s}
+.drop.over{background:var(--tint);border-color:var(--accent)}
+.drop .big{width:52px;height:52px;border-radius:16px;background:var(--tint);color:var(--accent-ink);display:grid;place-items:center}
+.drop .big .i{width:26px;height:26px}
+.drop h5{margin:0;font-size:16px;font-weight:800}
+.drop p{margin:0;font-size:13px;color:var(--muted)}
+.drop .acts{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;justify-content:center}
+.fmt{font:500 11.5px 'JetBrains Mono',monospace;color:var(--muted)}
+/* empty B: steps */
+.steps{position:absolute;inset:0;display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:10px}
+@media (max-width:820px){.steps{grid-template-columns:1fr}.stage.tall{height:auto;min-height:560px}}
+.step{border-radius:12px;background:var(--bg);padding:16px;display:flex;flex-direction:column;gap:8px}
+.step .n{font:700 12px 'JetBrains Mono',monospace;color:var(--accent-ink);background:var(--tint);border-radius:999px;width:26px;height:26px;display:grid;place-items:center}
+.step h5{margin:0;font-size:14.5px;font-weight:800}
+.step p{margin:0;font-size:12.5px;color:var(--muted);line-height:1.5}
+.step.first{border:2px dashed #c9d1db;background:var(--card);transition:background .12s,border-color .12s}
+.step.first.over{background:var(--tint);border-color:var(--accent)}
+.step.dim{opacity:.6}
+/* empty C: ghost */
+.ghost-svg{position:absolute;inset:0;width:100%;height:100%}
+.pill{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--card);border-radius:16px;box-shadow:0 8px 30px rgba(20,26,34,.12);padding:16px 18px;display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center;border:2px dashed transparent;transition:border-color .12s,background .12s;min-width:300px}
+.pill.over{border-color:var(--accent);background:var(--tint)}
+.pill h5{margin:0;font-size:15px;font-weight:800}
+.pill p{margin:0;font-size:12.5px;color:var(--muted)}
+/* loaded */
+.loaded{position:absolute;inset:0;animation:fadeIn 160ms ease-out both}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.res .val{animation:fadeIn 160ms ease-out both}
+.toast{font-size:12.5px;color:var(--accent-ink);font-weight:700;display:inline-flex;gap:6px;align-items:center}
+</style>
+</head>
+<body data-icons="1">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="ic-upload" viewBox="0 0 24 24"><path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="ic-file" viewBox="0 0 24 24"><path class="f" d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+    <symbol id="ic-flask" viewBox="0 0 24 24"><path class="f" d="M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M9 3h6"/><path d="M7.5 15h9"/></symbol>
+    <symbol id="ic-chart" viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="m7 15 4-5 3 3 5-6"/></symbol>
+    <symbol id="ic-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></symbol>
+    <symbol id="ic-copy" viewBox="0 0 24 24"><rect class="f" x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="ic-table" viewBox="0 0 24 24"><rect class="f" x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 4v16"/></symbol>
+    <symbol id="ic-warn" viewBox="0 0 24 24"><path class="f" d="M12 3 2 20h20z"/><path d="M12 10v4"/><path d="M12 17h.01"/></symbol>
+    <symbol id="ic-info" viewBox="0 0 24 24"><circle class="f" cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></symbol>
+    <symbol id="ic-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+    <symbol id="ic-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="ic-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+    <symbol id="ic-moon" viewBox="0 0 24 24"><path class="f" d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+    <symbol id="ic-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+  </defs>
+</svg>
+<div class="wrap">
+  <div class="top">
+    <div><b>MaterialFit</b><span class="sub">Konu 5 · İkonlar ve boş durum</span></div>
+    <div><span class="seg-l">İkon seti</span><span class="seg" role="group" aria-label="İkon seti seç" id="iconseg">
+      <button type="button" data-set="1" aria-pressed="true">1 İnce</button><button type="button" data-set="2" aria-pressed="false">2 Kalın</button><button type="button" data-set="3" aria-pressed="false">3 Çift ton</button>
+    </span></div>
+  </div>
+  <p class="intro">İki şey seçeceğiz. <b>1) İkon seti:</b> sağ üstten değiştir, sayfadaki bütün ikonlar ona döner. <b>2) Boş durum:</b> program açıldığında, dosya yüklemeden önce ne görüyorsun. Aşağıdaki üç pencerede gerçekten deneyebilirsin: bilgisayarından bir dosyayı pencerenin üstüne <b>sürükle</b> (sadece adını okur, içine bakmaz) ya da <b>"Örnek veriyle dene"</b>ye bas. "Boş hâle dön" ile başa dönersin.</p>
+
+  <h2 class="sec">1 · İkon seti <span>hepsi aynı çizimler, sadece çizgi tarzı farklı</span></h2>
+  <div class="iconsets" id="iconsets"></div>
+
+  <h2 class="sec">2 · Boş durum <span>dosya yüklemeden önceki ekran</span></h2>
+  <div id="wins"></div>
+</div>
+<script>
+(function () {
+const D = {"curve": [[0.0, 0.18859490445859872], [0.000112, 0.6331171974522293], [0.000238, 12.845020382165606], [0.00035000000000000005, 23.81341146496815], [0.000476, 46.300963057324836], [0.000586, 70.11781146496816], [0.0007059999999999999, 92.20248662420381], [0.000814, 115.11160764331211], [0.0009339999999999999, 135.71416815286625], [0.001042, 159.22021401273886], [0.001162, 183.78090700636943], [0.0012820000000000002, 204.2665146496815], [0.0013900000000000002, 228.7814866242038], [0.00151, 251.48011210191083], [0.001618, 275.20965732484075], [0.0017399999999999998, 297.7316356687898], [0.0018479999999999998, 308.93212229299365], [0.001968, 315.4948305732484], [0.002076, 320.16883949044586], [0.002196, 321.91031719745223], [0.002304, 323.1312178343949], [0.002424, 327.56073375796177], [0.0025440000000000003, 330.99825095541405], [0.002652, 337.2312547770701], [0.002774, 333.00959745222934], [0.002882, 331.4366598726115], [0.0030020000000000003, 337.25559363057323], [0.00311, 339.3848152866242], [0.0032300000000000002, 340.33364713375795], [0.0047139999999999994, 354.569029299363], [0.006802, 366.1661872611465], [0.008683999999999999, 377.7014050955414], [0.010780000000000001, 385.1377044585987], [0.012882, 392.52219235668787], [0.014776000000000001, 399.30476815286625], [0.016884, 403.99596942675157], [0.018786, 408.44015923566883], [0.020904, 411.352723566879], [0.022812000000000002, 417.95548662420384], [0.024938, 421.6253197452229], [0.026856, 421.6574203821656], [0.028990000000000002, 426.6487987261146], [0.030914, 429.7878178343949], [0.033056, 433.5127643312102], [0.035204, 434.1286993630573], [0.03714, 437.45971464968153], [0.039293999999999996, 440.6966955414013], [0.041238000000000004, 444.62205732484074], [0.043402, 446.0546127388535], [0.045354, 448.05241146496815], [0.047526, 450.0673095541401], [0.049486, 451.27131974522297], [0.051666, 454.0393630573248], [0.053852000000000004, 456.2783401273885], [0.055824, 456.5130496815287], [0.058018, 458.98356305732483], [0.059996, 462.5145668789809], [0.062198, 464.15992484076435], [0.06418599999999999, 465.00716178343947], [0.066398, 468.1823541401274], [0.068392, 468.8647426751592], [0.07061200000000001, 468.4556420382165], [0.072614, 469.0896840764332], [0.074844, 469.20561019108277], [0.077078, 472.5088203821656], [0.079092, 476.37126369426755], [0.081334, 472.7180522292994], [0.083356, 475.7932535031847], [0.085608, 479.18289681528665], [0.087638, 476.9670700636943], [0.089898, 477.5114496815287], [0.09193799999999999, 480.09593248407646], [0.094206, 481.432029299363], [0.09625199999999999, 481.31260382165607], [0.098532, 482.9078815286624], [0.100814, 484.37408917197456], [0.102872, 483.80837070063694], [0.10516600000000001, 484.74069426751595], [0.10723200000000001, 484.98081910828023], [0.109534, 489.2563898089172], [0.111608, 486.64387006369424], [0.113918, 489.5547503184713], [0.116002, 486.93970445859867], [0.118322, 487.7629541401274], [0.120412, 490.8789974522293], [0.122742, 490.7992369426752], [0.12507400000000002, 489.2701694267516], [0.127178, 491.9781273885351], [0.129522, 490.8801363057325], [0.131634, 492.67572866242034], [0.133986, 495.9031515923567], [0.136106, 493.66470955414013], [0.138468, 495.2363248407643], [0.140596, 494.3582751592357], [0.14296799999999998, 494.2725477707006], [0.145104, 495.23397579617836], [0.147484, 497.12118089171975], [0.14987, 494.60574522292995], [0.15202, 495.109625477707], [0.154414, 495.994978343949], [0.15657400000000002, 496.20258726114656], [0.158976, 495.4193133757962], [0.161144, 496.8507375796178], [0.16355799999999998, 498.17651847133754], [0.165734, 497.9302114649682], [0.168156, 499.16207898089175], [0.17058399999999999, 499.093974522293], [0.172774, 500.1442025477707], [0.175212, 499.16320636942675], [0.17740999999999998, 501.4709566878981], [0.17985600000000002, 500.344229299363], [0.182062, 495.45040764331213], [0.18452000000000002, 499.8900675159236], [0.186734, 502.6840878980892], [0.189202, 500.28282802547767], [0.191426, 502.3201605095541], [0.193902, 501.90541019108275], [0.196382, 502.2055477707006], [0.19862, 500.6302993630573], [0.201112, 500.2743923566879], [0.20335799999999998, 500.9051210191083], [0.20585799999999999, 501.52663694267517], [0.208114, 503.1706560509555], [0.210624, 501.14075541401274], [0.21289000000000002, 503.3294458598726], [0.21541, 499.5960012738853], [0.21768200000000001, 504.03422165605093], [0.220214, 502.4564076433121], [0.22274999999999998, 502.52039872611465], [0.22503599999999999, 503.81533121019106], [0.22758199999999998, 499.4487477707006], [0.229878, 504.64853121019104], [0.232434, 499.45846878980893], [0.23474, 497.62777961783445], [0.237306, 497.93249681528664], [0.23962, 494.8963987261146], [0.242196, 493.39927643312103], [0.24452000000000002, 491.55422420382166], [0.247106, 485.59242802547766], [0.249698, 482.5489694267516], [0.25203600000000004, 481.2248980891719], [0.254638, 475.1968891719746], [0.256984, 475.1786292993631], [0.259596, 471.24231974522297], [0.261952, 469.47057961783435], [0.264574, 465.89061273885346], [0.26694, 463.4167617834395], [0.269572, 461.05323439490445], [0.271948, 456.6790853503185], [0.27459, 453.6640178343949], [0.27724, 452.15531719745223], [0.279628, 449.7926369426752], [0.282288, 445.0582089171975], [0.284686, 440.101952866242], [0.287356, 441.1976050955414], [0.289764, 437.57405732484074], [0.292444, 436.49143057324835], [0.294862, 430.5592152866242], [0.29755400000000004, 428.9739159235669], [0.30024999999999996, 426.129123566879]], "E": 200448.66707061592, "r2": 0.9972722187844439, "rp": 346.8155949068882, "erp": 0.003981279443051283, "uts": 506.25872484076433, "ag": 0.22633528932628005, "af": 0.29787304055658204, "table": [[0.0, 346.8156], [0.0015, 348.5016], [0.0023, 350.7219], [0.0028, 356.4113], [0.0035, 362.9712], [0.0043, 363.4513], [0.0053, 374.5667], [0.0066, 380.7706]], "n": 0.1455228109170811, "K": 759.2966414646811};
+const ic = (n, cls) => `<svg class="i${cls ? ' ' + cls : ''}" aria-hidden="true"><use href="#ic-${n}"/></svg>`;
+
+/* ---------- icon sets ---------- */
+const SETS = [
+  ['1', 'İnce yuvarlak', 'İnce çizgi, yuvarlak uçlar. Manrope yazı tipiyle aynı yumuşaklıkta; en sakin ve modern.'],
+  ['2', 'Kalın köşeli', 'Kalın çizgi, keskin köşeler. Teknik çizim / ölçüm cihazı hissi, ama yumuşak kartlarla biraz sert durabilir.'],
+  ['3', 'Çift ton', 'İnce çizgi + içi hafif renkli. Daha dikkat çekici ve "dolu"; ekran biraz daha renkli olur.']
+];
+const NAMES = [['upload', 'Yükle'], ['file', 'Dosya'], ['flask', 'Örnek'], ['chart', 'Grafik'], ['download', 'İndir'], ['copy', 'Kopyala'], ['table', 'Tablo'],
+  ['warn', 'Uyarı'], ['info', 'Bilgi'], ['check', 'Tamam'], ['undo', 'Geri al'], ['redo', 'İleri al'], ['moon', 'Tema'], ['reset', 'Sıfırla']];
+document.getElementById('iconsets').innerHTML = SETS.map(([k, n, d]) => `
+  <button type="button" class="card iconcard" data-set="${k}" aria-pressed="${k === '1'}" data-preview="${k}">
+    <h3>${k} · ${n}</h3><p>${d}</p>
+    <div class="igrid">${NAMES.map(([i, l]) => `<div>${ic(i)}<span>${l}</span></div>`).join('')}</div>
+  </button>`).join('');
+// each preview card shows its own family regardless of the global choice
+const style = document.createElement('style');
+style.textContent = `
+  .iconcard[data-preview="1"] .i{stroke-width:1.6!important;stroke-linecap:round!important;stroke-linejoin:round!important}
+  .iconcard[data-preview="1"] .i .f{fill:none!important}
+  .iconcard[data-preview="2"] .i{stroke-width:2.2!important;stroke-linecap:square!important;stroke-linejoin:miter!important}
+  .iconcard[data-preview="2"] .i .f{fill:none!important}
+  .iconcard[data-preview="3"] .i{stroke-width:1.7!important;stroke-linecap:round!important;stroke-linejoin:round!important}
+  .iconcard[data-preview="3"] .i .f{fill:#c9ece3!important}`;
+document.head.appendChild(style);
+function setIcons(k) {
+  document.body.dataset.icons = k;
+  document.querySelectorAll('[data-set]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.set === k)));
+}
+document.addEventListener('click', ev => { const b = ev.target.closest('[data-set]'); if (b) setIcons(b.dataset.set); });
+
+/* ---------- chart helpers (plain SVG) ---------- */
+const W = 600, H = 300, X0 = 54, X1 = 586, Y0 = 262, Y1 = 22;
+const eng = D.curve; let iu = 0; eng.forEach((p, i) => { if (p[1] > eng[iu][1]) iu = i; });
+const sx = e => X0 + (e / 0.30) * (X1 - X0), sy = s => Y0 - (s / 580) * (Y0 - Y1);
+const poly = eng.map(p => `${sx(p[0]).toFixed(1)},${sy(p[1]).toFixed(1)}`).join(' ');
+function axes(color, labels) {
+  let g = `<line x1="${X0}" y1="${Y0}" x2="${X1}" y2="${Y0}" stroke="${color}"/>`;
+  [100, 200, 300, 400, 500].forEach(v => { g += `<line x1="${X0}" x2="${X1}" y1="${sy(v)}" y2="${sy(v)}" stroke="#e9edf2"/>`;
+    if (labels) g += `<text x="${X0 - 8}" y="${sy(v) + 4}" text-anchor="end" font-family="JetBrains Mono" font-size="10.5" fill="#5f6b7a">${v}</text>`; });
+  if (labels) [0, 5, 10, 15, 20, 25, 30].forEach(v => g += `<text x="${sx(v / 100)}" y="${Y0 + 16}" text-anchor="middle" font-family="JetBrains Mono" font-size="10.5" fill="#5f6b7a">${v}</text>`);
+  return g;
+}
+function loadedSVG() {
+  const rx = sx(D.erp), ry = sy(D.rp), ux = sx(eng[iu][0]), uy = sy(D.uts);
+  const lab = (x, y, dx, dy, t) => `<line x1="${x}" y1="${y}" x2="${x + dx}" y2="${y + dy}" stroke="#5f6b7a" stroke-width="1.2"/>
+    <rect x="${x + dx - (dx < 0 ? 104 : 0)}" y="${y + dy - 11}" width="104" height="22" rx="4" fill="#fff" stroke="#e4e8ee"/>
+    <text x="${x + dx + (dx < 0 ? -52 : 52)}" y="${y + dy + 4}" text-anchor="middle" font-family="JetBrains Mono" font-size="11.5" fill="#141a22">${t}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Gerilme–gerinim grafiği">
+    ${axes('#c3cbd5', true)}
+    <text x="${(X0 + X1) / 2}" y="${H - 2}" text-anchor="middle" font-size="11.5" fill="#5f6b7a">Mühendislik gerinimi, %</text>
+    <polyline points="${poly}" fill="none" stroke="#0f9d87" stroke-width="2.5" stroke-linejoin="round"/>
+    ${lab(rx, ry, 40, 34, 'Rp0,2 ' + D.rp.toFixed(0) + ' MPa')}
+    ${lab(ux, uy, -30, -2 - 0, 'UTS ' + D.uts.toFixed(0) + ' MPa').replace('y2="' + (uy - 2) + '"', 'y2="' + (uy - 2) + '"')}
+    <circle cx="${rx}" cy="${ry}" r="5" fill="#141a22" stroke="#fff" stroke-width="2"/>
+    <circle cx="${ux}" cy="${uy}" r="5" fill="#141a22" stroke="#fff" stroke-width="2"/>
+  </svg>`;
+}
+function ghostSVG() {
+  const rx = sx(D.erp), ry = sy(D.rp), ux = sx(eng[iu][0]), uy = sy(D.uts);
+  const t = (x, y, s, a) => `<text x="${x}" y="${y}" text-anchor="${a || 'middle'}" font-size="12" font-weight="700" fill="#9aa5b3">${s}</text>`;
+  return `<svg class="ghost-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+    ${axes('#d5dbe3', false)}
+    <polyline points="${poly}" fill="none" stroke="#b9c3ce" stroke-width="2" stroke-dasharray="6 6"/>
+    <line x1="${sx(0)}" y1="${sy(0)}" x2="${sx(0.0028)}" y2="${sy(560)}" stroke="#c9d1db" stroke-width="1.5" stroke-dasharray="3 5"/>
+    ${t(sx(0.012), sy(200), 'E', 'start')}${t(rx + 10, ry + 22, 'Rp0,2', 'start')}${t(ux, uy - 12, 'UTS')}
+    <circle cx="${rx}" cy="${ry}" r="4.5" fill="none" stroke="#b9c3ce" stroke-width="2"/>
+    <circle cx="${ux}" cy="${uy}" r="4.5" fill="none" stroke="#b9c3ce" stroke-width="2"/>
+  </svg>`;
+}
+
+/* ---------- windows ---------- */
+const WINS = [
+  {id: 'A', name: 'Bırakma alanı', desc: 'Grafik alanının ortasında büyük, kesik çizgili bir kutu: "Dosyayı buraya bırak". En açık ve en yaygın çözüm; ne yapacağın hemen belli.'},
+  {id: 'B', name: 'Rehberli 3 adım', desc: 'Boş alanda programın nasıl kullanıldığı 3 adımda yazar; 1. adım aynı zamanda bırakma alanıdır. İlk kullanımda öğretici, alıştıktan sonra fazla gelebilir.'},
+  {id: 'C', name: 'Hayalet grafik', desc: 'Arkada soluk, kesik çizgili bir çekme eğrisi taslağı (E, Rp0,2, UTS nerede çıkacak) ve ortada küçük bir yükleme kutusu. Ne çıkacağını gösterir; en karakterli olanı.'}
+];
+
+function strip(w, loaded, name) {
+  return `<div class="strip">
+    ${loaded ? `<span class="fileChip">${ic('file')}${name}</span><button class="btn ghost" type="button" data-act="reset">${ic('reset')}Boş hâle dön</button>`
+             : `<button class="btn primary" type="button" data-act="pick">${ic('upload')}Dosya yükle</button><button class="btn ghost" type="button" data-act="sample">${ic('flask')}Örnek veri</button>`}
+    <span class="segs ${loaded ? '' : 'disabled'}"><span class="on">Kuvvet–uzama</span><span>Gerilme–gerinim</span></span>
+    <div class="fld ${loaded ? '' : 'disabled'}"><label>A₀</label><input value="${loaded ? '78.5' : ''}" ${loaded ? '' : 'disabled'} aria-label="A0"></div>
+    <div class="fld ${loaded ? '' : 'disabled'}"><label>L₀</label><input value="${loaded ? '50' : ''}" ${loaded ? '' : 'disabled'} aria-label="L0"></div>
+    <div class="fld ${loaded ? '' : 'disabled'}"><label>ν</label><input value="0.30" ${loaded ? '' : 'disabled'} aria-label="nu"></div>
+    <div class="fld ${loaded ? '' : 'disabled'}"><label>Z %</label><input value="" placeholder="—" ${loaded ? '' : 'disabled'} aria-label="Z"></div>
+    <span class="sp"></span>
+    <input type="file" hidden accept=".csv,.txt,.xlsx" data-file>
+  </div>`;
+}
+function results(loaded) {
+  const r = (l, v) => `<div class="row"><span>${l}</span>${loaded ? `<b class="val">${v}</b>` : '<span class="skel" aria-label="henüz yok"></span>'}</div>`;
+  return `<div class="card res"><h4>Sonuçlar</h4>
+    ${r('E', (D.E / 1000).toFixed(1).replace('.', ',') + '<small>GPa</small>')}
+    ${r('Rp0,2', D.rp.toFixed(0) + '<small>MPa</small>')}
+    ${r('UTS', D.uts.toFixed(0) + '<small>MPa</small>')}
+    ${r('Uniform uzama', (D.ag * 100).toFixed(1).replace('.', ',') + '<small>%</small>')}
+    ${r('Kopma uzaması', (D.af * 100).toFixed(1).replace('.', ',') + '<small>%</small>')}
+    ${r('Hollomon n', D.n.toFixed(3).replace('.', ','))}
+    <div class="ansys">
+      <button class="btn primary ${loaded ? '' : 'disabled'}" type="button">${ic('download')}Workbench CSV indir</button>
+      <button class="btn ${loaded ? '' : 'disabled'}" type="button">${ic('table')}Tabloyu göster</button>
+      <button class="btn ${loaded ? '' : 'disabled'}" type="button">${ic('copy')}APDL komutlarını kopyala</button>
+      ${loaded ? `<span class="chip info">${ic('info')}Birimler: MPa · mm-t-N-s</span>` : `<span class="hint">Dosya yükleyince ANSYS çıktıları burada hazır olur.</span>`}
+    </div></div>`;
+}
+function emptyStage(w) {
+  if (w.id === 'A') return `<div class="stage"><div class="drop" data-drop>
+      <div class="big">${ic('upload')}</div>
+      <h5>Çekme testi dosyanı buraya bırak</h5>
+      <p>ya da seçmek için tıkla</p>
+      <span class="fmt">CSV · TXT · XLSX</span>
+      <div class="acts"><button class="btn primary" type="button" data-act="pick">${ic('file')}Dosya seç</button><button class="btn" type="button" data-act="sample">${ic('flask')}Örnek veriyle dene</button></div>
+    </div></div>`;
+  if (w.id === 'B') return `<div class="stage tall"><div class="steps">
+      <div class="step first" data-drop><span class="n">1</span><h5>Dosyanı yükle</h5>
+        <p>Çekme cihazından aldığın CSV, TXT veya XLSX dosyasını buraya bırak ya da seç.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:auto"><button class="btn primary" type="button" data-act="pick">${ic('upload')}Dosya seç</button><button class="btn" type="button" data-act="sample">${ic('flask')}Örnek veriyle dene</button></div></div>
+      <div class="step dim"><span class="n">2</span><h5>Bilgileri kontrol et</h5>
+        <p>Sütunları, A₀ ve L₀'ı kontrol et. E aralığını gerekirse kaydırıcıyla ayarla.</p></div>
+      <div class="step dim"><span class="n">3</span><h5>ANSYS'e aktar</h5>
+        <p>Sonuçlara bak, Workbench CSV'yi indir ya da APDL komutlarını kopyala.</p></div>
+    </div></div>`;
+  return `<div class="stage">${ghostSVG()}
+    <div class="pill" data-drop><h5>${'Dosyanı bırak, eğri burada çizilsin'}</h5><p>CSV · TXT · XLSX</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="btn primary" type="button" data-act="pick">${ic('upload')}Dosya seç</button><button class="btn" type="button" data-act="sample">${ic('flask')}Örnek veriyle dene</button></div>
+    </div></div>`;
+}
+function loadedStage(name) {
+  return `<div class="stage"><div class="loaded">${loadedSVG()}</div></div>`;
+}
+function render(w) {
+  const s = w.state, el = document.getElementById('win-' + w.id);
+  el.querySelector('.body').innerHTML = strip(w, s.loaded, s.name) +
+    `<div class="main"><div class="card">${s.loaded ? `<div class="toast">${ic('check')}${s.note}</div>` : ''}${s.loaded ? loadedStage() : emptyStage(w)}</div>${results(s.loaded)}</div>`;
+}
+document.getElementById('wins').innerHTML = WINS.map(w => `<section class="win" id="win-${w.id}">
+  <div class="win-title"><div><h3><span class="tag">${w.id}</span>${w.name}</h3><p>${w.desc}</p></div></div>
+  <div class="body"></div></section>`).join('');
+WINS.forEach(w => { w.state = {loaded: false}; render(w); });
+
+function load(w, name, note) { w.state = {loaded: true, name, note}; render(w); }
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-act]'); if (!b) return;
+  const w = WINS.find(x => 'win-' + x.id === b.closest('.win').id);
+  if (b.dataset.act === 'sample') load(w, 'ornek-celik.csv', 'Örnek veri yüklendi');
+  else if (b.dataset.act === 'reset') { w.state = {loaded: false}; render(w); }
+  else if (b.dataset.act === 'pick') b.closest('.win').querySelector('[data-file]').click();
+});
+document.addEventListener('change', ev => {
+  if (!ev.target.matches('[data-file]') || !ev.target.files.length) return;
+  const w = WINS.find(x => 'win-' + x.id === ev.target.closest('.win').id);
+  load(w, ev.target.files[0].name, 'Dosya alındı (bu taslakta içi okunmaz, örnek eğri gösteriliyor)');
+});
+// drag & drop anywhere on a window; the drop target lights up
+document.addEventListener('dragover', ev => {
+  const win = ev.target.closest && ev.target.closest('.win'); if (!win) return;
+  ev.preventDefault();
+  const z = win.querySelector('[data-drop]'); if (z) z.classList.add('over');
+});
+document.addEventListener('dragleave', ev => {
+  const win = ev.target.closest && ev.target.closest('.win'); if (!win) return;
+  if (ev.relatedTarget && win.contains(ev.relatedTarget)) return;
+  const z = win.querySelector('[data-drop]'); if (z) z.classList.remove('over');
+});
+document.addEventListener('drop', ev => {
+  const win = ev.target.closest && ev.target.closest('.win'); ev.preventDefault(); if (!win) return;
+  const f = ev.dataTransfer.files[0]; if (!f) return;
+  const w = WINS.find(x => 'win-' + x.id === win.id);
+  load(w, f.name, 'Dosya alındı (bu taslakta içi okunmaz, örnek eğri gösteriliyor)');
+});
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,309 @@
+"""Elastic modulus, 0.2 % offset yield and yield-point (Lüders) detection."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from materialfit.notes import InputError, Note, dec
+
+E_MIN, E_MAX = 40_000.0, 450_000.0  # MPa — outside this E is suspicious
+# Too-low E almost always means the strain came from the machine's own travel (crosshead), which also
+# stretches the machine and grips. The plastic part is still usable once the right E is given.
+LOW_E = ("E çok düşük çıktı ({E:.0f} GPa). Uzama büyük ihtimalle traversin (makinenin hareketli başlığı) yer "
+         "değiştirmesinden ölçülmüş; makine ve çeneler de esnediği için eğim düşük görünür. Malzemenin E'sini "
+         "biliyorsan (el kitabı, ekstensometreli bir deney ya da modal test) üstteki 'E sabit' kutusuna yaz; "
+         "Rp0,2 ve ANSYS tablosu bu E ile hesaplanır. Ölçülen E girilenin yarısından azsa makinenin ve "
+         "çenelerin esnemesi de uzamadan çıkarılır. Uzamalar yine de ekstensometre kadar kesin olmaz. Malzemenin E'si gerçekten "
+         "bu kadar düşükse (ör. polimer) bu uyarıyı yok sayabilirsin.")
+OUT_OF_RANGE = ("E beklenen aralığın dışında ({E:.0f} GPa; metallerde yaklaşık 40–450 GPa). Olası nedenler: hatalı "
+                "gerinim ölçümü, yanlış birim, A₀ veya L₀ ya da uygun olmayan E hesap aralığı.")
+
+
+@dataclass
+class ElasticResult:
+    E: float
+    intercept: float
+    r2: float
+    stress_range: tuple[float, float]
+    warnings: list[Note] = field(default_factory=list)
+
+
+@dataclass
+class YieldResult:
+    rp02: float
+    strain_at_rp02: float
+    upper_yield: float | None
+    lower_yield: float | None
+    luders_end_strain: float | None = None  # engineering strain where the plateau ends
+
+
+def _linfit(x, y):
+    slope, icpt = np.polyfit(x, y, 1)
+    pred = slope * x + icpt
+    ss_res = float(np.sum((y - pred) ** 2))
+    ss_tot = float(np.sum((y - y.mean()) ** 2))
+    r2 = 1.0 - ss_res / ss_tot if ss_tot > 0 else 0.0
+    return float(slope), float(icpt), r2
+
+
+def _rising_part(stress):
+    """Indices of the initial loading branch: up to first point >= 60 % of max."""
+    smax = stress.max()
+    above = np.nonzero(stress >= 0.6 * smax)[0]
+    end = int(above[0]) + 1 if len(above) else len(stress)
+    return np.arange(end)
+
+
+def _window_search(s, t, ref):
+    """Best straight window lo..lo+0.2·ref for lo in 0.10..0.40·ref, or None."""
+    width = 0.2 * ref
+    cands = []
+    for lo in np.arange(0.10, 0.40 + 1e-9, 0.02) * ref:
+        m = (t >= lo) & (t <= lo + width)
+        if m.sum() < 8:
+            continue
+        slope, _, r2 = _linfit(s[m], t[m])
+        cands.append((slope, r2, lo))
+    if not cands:
+        return None
+    best_r2 = max(c[1] for c in cands)
+    good = [c for c in cands if c[1] >= best_r2 - 0.005]
+    lo = max(good, key=lambda c: c[0])[2]
+    return (float(lo), float(lo + width))
+
+
+def _rp_estimate(s, t, rng):
+    """0.2 % offset stress with the line fitted in rng; None if it can't be found.
+
+    The line is fitted on the first loading only: the drop at fracture passes through the same
+    stresses at large strain and would tilt it.
+    """
+    idx = _rising_part(t)
+    m = (t[idx] >= rng[0]) & (t[idx] <= rng[1])
+    if m.sum() < 2:
+        return None
+    E, icpt, _ = _linfit(s[idx][m], t[idx][m])
+    if E <= 0:
+        return None
+    neg = np.nonzero(t - (E * (s - 0.002) + icpt) < 0)[0]
+    return float(t[neg[0]]) if len(neg) and neg[0] > 0 else None
+
+
+def auto_elastic_range(strain, stress) -> tuple[float, float]:
+    """Stress window for the E fit.
+
+    First as a fraction of the peak; when that window reaches up to the yield (materials whose
+    Rp0.2 is far below the UTS, e.g. annealed copper), it is searched again as a fraction of the
+    estimated Rp0.2, so the fit never runs into plasticity.
+    """
+    strain, stress = np.asarray(strain, float), np.asarray(stress, float)
+    smax = float(stress.max())
+    idx = _rising_part(stress)
+    s, t = strain[idx], stress[idx]
+    ref = smax
+    rng = _window_search(s, t, ref) or (0.1 * smax, 0.3 * smax)
+    for _ in range(6):
+        rp = _rp_estimate(strain, stress, rng)
+        if rp is not None and rng[1] <= 0.75 * rp:
+            break
+        if rp is not None and rp < ref:
+            nxt = rp
+        else:
+            # no offset crossing: if a lower window is much steeper, this one sat on the plastic slope
+            lower = _window_search(s, t, 0.5 * ref)
+            if lower is None or _slope(s, t, lower) < 1.5 * _slope(s, t, rng):
+                break
+            nxt = 0.5 * ref
+        new = _window_search(s, t, nxt)
+        if new is None or new == rng:
+            break
+        rng, ref = new, nxt
+    return _rp_window(strain, stress, s, t, rng)
+
+
+RP_LO = (0.10, 0.40)  # window start, as a fraction of Rp0.2 (ISO 6892-1 Annex G: about 10–40 %)
+RP_WIDTH = 0.30
+
+
+def _rp_window(strain, stress, s, t, rng):
+    """Final E window placed by the estimated Rp0.2: the straightest 0.3·Rp wide window starting at
+    10–40 % of Rp. Alloys whose curve bends from the start (cast copper) need it low; the window
+    found from the peak stress alone can sit where the curve is already bending."""
+    for _ in range(4):
+        rp = _rp_estimate(strain, stress, rng)
+        if rp is None:
+            break
+        cands = []
+        for lo in np.arange(RP_LO[0], RP_LO[1] + 1e-9, 0.025) * rp:
+            m = (t >= lo) & (t <= lo + RP_WIDTH * rp)
+            if m.sum() >= 8:
+                slope, _, r2 = _linfit(s[m], t[m])
+                cands.append((slope, r2, lo))
+        if not cands:
+            break
+        best = max(c[1] for c in cands)
+        lo = max((c for c in cands if c[1] >= best - 0.005), key=lambda c: c[0])[2]
+        new = (float(lo), float(lo + RP_WIDTH * rp))
+        if new == rng:
+            break
+        rng = new
+    return rng
+
+
+def _slope(s, t, rng):
+    m = (t >= rng[0]) & (t <= rng[1])
+    return _linfit(s[m], t[m])[0] if m.sum() >= 2 else 0.0
+
+
+def fit_modulus(strain, stress, stress_range) -> ElasticResult:
+    strain, stress = np.asarray(strain, float), np.asarray(stress, float)
+    idx = _rising_part(stress)
+    s, t = strain[idx], stress[idx]
+    lo, hi = stress_range
+    m = (t >= lo) & (t <= hi)
+    if m.sum() < 2:
+        raise InputError("Seçilen aralıkta yeterli veri noktası yok.", "range")
+    E, icpt, r2 = _linfit(s[m], t[m])
+    warnings = []
+    if E < E_MIN:
+        warnings.append(Note(LOW_E.format(E=E / 1000)))
+    elif E > E_MAX:
+        warnings.append(Note(OUT_OF_RANGE.format(E=E / 1000)))
+    return ElasticResult(E=E, intercept=icpt, r2=r2,
+                         stress_range=(float(lo), float(hi)), warnings=warnings)
+
+
+SHIFT = 0.15  # the E window's ends are moved by this share of its width to test the result
+
+
+def sensitivity(strain, stress, el: ElasticResult) -> tuple[float, float | None] | None:
+    """(± E, ± Rp0.2): how much the results move when the E window is shifted a little.
+
+    Both ends of the window are moved by ±SHIFT of its width, one at a time and together; the
+    answer is half the spread of E and Rp0.2 over those windows (the window itself included).
+    None when no shifted window has enough points. ± Rp0.2 is None when no window reaches yield.
+    """
+    lo, hi = el.stress_range
+    d = SHIFT * (hi - lo)
+    Es, rps = [el.E], []
+    try:
+        rps.append(offset_yield(strain, stress, el).rp02)
+    except ValueError:
+        pass
+    for a, b in ((lo - d, hi), (lo + d, hi), (lo, hi - d), (lo, hi + d), (lo - d, hi - d), (lo + d, hi + d)):
+        if a < 0 or b <= a:
+            continue
+        try:
+            v = fit_modulus(strain, stress, (a, b))
+        except InputError:
+            continue
+        if v.E <= 0:
+            continue
+        Es.append(v.E)
+        try:
+            rps.append(offset_yield(strain, stress, v).rp02)
+        except ValueError:
+            pass
+    if len(Es) < 3:
+        return None
+    half = lambda xs: (max(xs) - min(xs)) / 2  # noqa: E731
+    return half(Es), (half(rps) if len(rps) >= 3 else None)
+
+
+def _steepest_window(s, t):
+    """Stress window (width 10 % of the peak) where the loading curve is steepest, or None."""
+    smax = float(t.max())
+    best = None
+    for lo in np.arange(0.0, 0.5 + 1e-9, 0.02) * smax:
+        m = (t >= lo) & (t <= lo + 0.1 * smax)
+        if m.sum() < 8:
+            continue
+        slope = _linfit(s[m], t[m])[0]
+        if best is None or slope > best[0]:
+            best = (slope, float(lo), float(lo + 0.1 * smax))
+    return None if best is None else best[1:]
+
+
+def fixed_modulus(strain, stress, E: float, stress_range: tuple[float, float] | None = None,
+                  note: str | None = None, note_area: str = "genel") -> ElasticResult:
+    """E known from elsewhere (unloading loops, or typed in by the user): only place the line.
+
+    The line goes through the steepest part of the first loading (or through stress_range when
+    given), so a slack toe at the start shifts it the same way a fitted line would.
+    """
+    strain, stress = np.asarray(strain, float), np.asarray(stress, float)
+    idx = _rising_part(stress)
+    s, t = strain[idx], stress[idx]
+    rng = stress_range or _steepest_window(s, t) or (0.0, 0.1 * float(t.max()))
+    m = (t >= rng[0]) & (t <= rng[1])
+    icpt = float(np.median(t[m] - E * s[m])) if m.any() else 0.0
+    res = t[m] - (E * s[m] + icpt)
+    ss = float(np.sum((t[m] - t[m].mean()) ** 2)) if m.any() else 0.0
+    r2 = 1.0 - float(np.sum(res ** 2)) / ss if ss > 0 else 0.0
+    warnings = [Note(note or (f"E = {E / 1000:.0f} GPa boşaltma eğimlerinden alındı (ilk yüklemedeki eğim yerine). "
+                              "E hesap aralığını elle seçersen ilk yüklemeden hesaplanır."), "bilgi", note_area)]
+    if not (E_MIN <= E <= E_MAX):
+        warnings.append(Note(OUT_OF_RANGE.format(E=E / 1000) if note is None else
+                             f"Girilen E ({dec(E / 1000, '.1f')} GPa) metaller için alışılmış aralığın (yaklaşık "
+                             "40–450 GPa) dışında; değeri ve birimini (GPa) kontrol et."))
+    return ElasticResult(E=float(E), intercept=icpt, r2=r2, stress_range=rng, warnings=warnings)
+
+
+def _median5(x):
+    pad = np.pad(x, 2, mode="edge")
+    return np.median(np.lib.stride_tricks.sliding_window_view(pad, 5), axis=1)
+
+
+def _luders(strain, stress, max_drop_strain=None):
+    """Upper/lower yield and plateau-end strain, or (None, None, None).
+
+    max_drop_strain: a yield drop must start before this strain (a dip later on, e.g. the
+    test paused to take the extensometer off, is not an upper yield point).
+    """
+    none = (None, None, None)
+    region = strain < 0.05
+    i_uts = int(np.argmax(stress))
+    n = min(int(region.sum()), i_uts + 1)
+    if n < 10:
+        return none
+    s = _median5(stress[:n])
+    run_max = np.maximum.accumulate(s)
+    # a yield drop only counts once the curve is well above toe/noise level
+    drop = np.nonzero((s < 0.98 * run_max) & (run_max > 0.3 * stress.max()))[0]
+    if not len(drop):
+        return none
+    j = int(drop[0])
+    if max_drop_strain is not None and strain[j] > max_drop_strain:
+        return none
+    upper = float(np.max(stress[:j + 1]))
+    # plateau = after the drop transient, until hardening rises clearly above it
+    tail = s[j:]
+    lo_guess = float(np.min(tail[: max(len(tail) // 2, 1)]))
+    mid = lo_guess + 0.5 * (upper - lo_guess)
+    below = np.nonzero(tail <= mid)[0]
+    if not len(below):
+        return none
+    k0 = j + int(below[0])
+    above = np.nonzero(s[k0:] > mid)[0]
+    end = k0 + int(above[0]) if len(above) else n
+    lower = float(np.min(s[k0:end]))
+    # plateau end = last point still near the lower yield before hardening resumes
+    near = np.nonzero(s[k0:end] <= lower + 0.1 * (upper - lower))[0]
+    last = k0 + int(near[-1]) if len(near) else end - 1
+    return upper, lower, float(strain[last])
+
+
+def offset_yield(strain, stress, elastic: ElasticResult, offset: float = 0.002) -> YieldResult:
+    strain, stress = np.asarray(strain, float), np.asarray(stress, float)
+    d = stress - (elastic.E * (strain - offset) + elastic.intercept)
+    neg = np.nonzero(d < 0)[0]
+    if not len(neg) or neg[0] == 0:
+        raise ValueError("%0,2 offset doğrusu eğriyi kesmiyor.")
+    i = int(neg[0])
+    t = d[i - 1] / (d[i - 1] - d[i])
+    rp = float(stress[i - 1] + t * (stress[i] - stress[i - 1]))
+    ep = float(strain[i - 1] + t * (strain[i] - strain[i - 1]))
+    upper, lower, end = _luders(strain, stress, max_drop_strain=ep + 0.01)
+    return YieldResult(rp02=rp, strain_at_rp02=ep, upper_yield=upper, lower_yield=lower,
+                       luders_end_strain=end)

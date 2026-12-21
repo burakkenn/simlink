@@ -1,0 +1,52 @@
+:root {
+  --bg: #f4f6f8;
+  --card: #ffffff;
+  --ink: #141a22;
+  --muted: #5f6b7a;
+  --line: #e4e8ee;
+  --field: #f1f3f6;
+  --accent: #0f9d87;
+  --accent-ink: #0b7a69;
+  --tint: #e7f5f2;
+  --tab-active: #141a22;
+  --tab-active-ink: #ffffff;
+  --series-1: #0f9d87;
+  --series-2: #c8741f;
+  --series-3: #4a5fc1;
+  /* warning and error text: --series-2 is too light for small text on white */
+  --warn: #9a5a12;
+  /* filled main button: white text needs a darker fill than --accent */
+  --accent-fill: #0b7a69;
+  --accent-fill-ink: #ffffff;
+  --grid: #e9edf2;
+  --axis: #c3cbd5;
+  --shadow-card: 0 1px 2px rgba(20, 26, 34, 0.04), 0 6px 20px rgba(20, 26, 34, 0.06);
+  --radius-card: 14px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --radius-input: 9px;
+  --font-ui: 'Manrope Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+[data-theme='dark'] {
+  --bg: #0f1216;
+  --card: #171b21;
+  --ink: #e6ebf1;
+  --muted: #9aa5b3;
+  --line: #262c35;
+  --field: #1f242c;
+  --accent: #3fd0b5;
+  --accent-ink: #3fd0b5;
+  --tint: #133029;
+  --tab-active: #e6ebf1;
+  --tab-active-ink: #0f1216;
+  --series-1: #26a891;
+  --series-2: #d1853a;
+  --series-3: #7488e0;
+  --warn: #e0954a;
+  --accent-fill: #3fd0b5;
+  --accent-fill-ink: #0f1216;
+  --grid: #242a33;
+  --axis: #3a424e;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
+}

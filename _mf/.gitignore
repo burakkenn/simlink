@@ -1,0 +1,19 @@
+﻿.venv/
+__pycache__/
+.superpowers/
+.pytest_cache/
+
+validation/raw/
+docs/mockups/ui-v2/plotly.min.js
+web/node_modules/
+web/test-results/
+web/playwright-report/
+
+# secrets, logs and editor files
+.env
+.env.*
+*.pem
+*.key
+*.log
+.vscode/
+.idea/

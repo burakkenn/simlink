@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MaterialFit · Animasyon seçenekleri</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="plotly.min.js"></script>
+<style>
+:root,.panel[data-theme="light"]{
+  --bg:#f4f6f8;--card:#ffffff;--ink:#141a22;--muted:#5f6b7a;--line:#e4e8ee;--field:#f1f3f6;
+  --accent:#0f9d87;--accent-ink:#0b7a69;--tint:#e7f5f2;
+  --s1:#0f9d87;--s2:#c8741f;--s3:#4a5fc1;--grid:#e9edf2;--axis:#c3cbd5;
+  --shadow:0 1px 2px rgba(20,26,34,.04),0 6px 20px rgba(20,26,34,.06);
+  --sel-bg:#141a22;--sel-ink:#ffffff;--flash:#bfe9df;
+}
+.panel[data-theme="dark"]{
+  --bg:#0f1216;--card:#171b21;--ink:#e6ebf1;--muted:#9aa5b3;--line:#262c35;--field:#1f242c;
+  --accent:#3fd0b5;--accent-ink:#3fd0b5;--tint:#133029;
+  --s1:#26a891;--s2:#d1853a;--s3:#7488e0;--grid:#242a33;--axis:#3a424e;
+  --shadow:0 1px 2px rgba(0,0,0,.3);
+  --sel-bg:#e6ebf1;--sel-ink:#141a22;--flash:#17453b;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#eceff3;color:#141a22;font-family:Manrope,system-ui,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 24px 64px}
+.top b{font-size:20px;font-weight:800}
+.top span{color:#5f6b7a;font-size:14px;font-weight:500;margin-left:10px}
+.intro{color:#4b5664;font-size:14px;line-height:1.6;margin:10px 0 26px;max-width:820px}
+.intro b{color:#141a22}
+
+/* each package is its own little app window with its own theme */
+.panel{background:var(--bg);color:var(--ink);border-radius:18px;padding:18px;margin-bottom:28px;
+  transition-property:background-color,color;transition-duration:var(--theme-ms,0ms)}
+.panel *{transition-duration:var(--theme-ms,0ms)}
+.p-head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start;margin-bottom:14px}
+.p-head h2{margin:0;font-size:18px;font-weight:800;letter-spacing:-.01em}
+.p-head h2 .tag{font:600 12px 'JetBrains Mono',monospace;color:var(--accent-ink);background:var(--tint);border-radius:6px;padding:2px 7px;margin-right:8px;vertical-align:2px}
+.p-head p{margin:6px 0 0;color:var(--muted);font-size:13.5px;line-height:1.5;max-width:640px}
+.spec{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:12.5px;margin-top:10px;color:var(--muted)}
+.spec dt{font-weight:700;color:var(--ink)}
+.spec dd{margin:0}
+.ctrl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:12px 14px;margin-bottom:14px;
+  transition-property:background-color,box-shadow}
+.ctrl label{font-size:13px;font-weight:600;color:var(--muted)}
+.ctrl .val{font:600 13px 'JetBrains Mono',monospace;min-width:44px}
+.btn{font:600 13px Manrope,sans-serif;color:var(--ink);background:var(--field);border:0;border-radius:999px;padding:0 16px;min-height:38px;
+  display:inline-flex;align-items:center;gap:8px;cursor:pointer;transition-property:background-color,color}
+.btn:hover{background:var(--line)}
+.btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.btn:focus-visible,.tabs button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sp{flex:1}
+input[type=range]{-webkit-appearance:none;appearance:none;width:200px;height:6px;border-radius:999px;
+  background:linear-gradient(to right,var(--accent) var(--p,50%),var(--field) var(--p,50%));cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--card);border:2px solid var(--accent)}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--card);border:2px solid var(--accent)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:14px}
+@media (max-width:820px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:14px;transition-property:background-color,box-shadow}
+.tabs{display:inline-flex;background:var(--field);border-radius:999px;padding:4px;gap:2px;margin-bottom:6px}
+.tabs button{font:600 13px Manrope,sans-serif;color:var(--muted);background:transparent;border:0;border-radius:999px;padding:0 14px;min-height:32px;cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--sel-bg);color:var(--sel-ink)}
+.stage{position:relative;height:300px;overflow:hidden}
+.stage .plot{position:absolute;inset:0}
+.res h3{margin:0 0 8px;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.row{display:flex;justify-content:space-between;align-items:baseline;padding:9px 8px;border-radius:8px;margin:0 -8px}
+.row span{font-size:13px;color:var(--muted);font-weight:600}
+.row b{font:600 15px 'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.row b small{font-size:11px;color:var(--muted);font-weight:500;margin-left:4px}
+.ansys{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.primary{background:var(--accent);color:#fff;width:100%;justify-content:center}
+.panel[data-theme="dark"] .primary{color:#0f1216}
+.primary:hover{background:var(--accent-ink)}
+.busy .res .row b{opacity:.45}
+.res .row b{transition:opacity 120ms}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px}
+.note{font-size:12.5px;color:#5f6b7a;margin-top:-14px;margin-bottom:28px}
+
+/* ---- B: ölçülü ---- */
+@keyframes flashB{from{background:var(--flash)}to{background:transparent}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.flash{animation:flashB 900ms ease-out}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><b>MaterialFit</b><span>Konu 4 · Animasyon ve geçişler</span></div>
+  <p class="intro">Üç paket var, her biri küçük bir uygulama penceresi gibi. Her pencerede şunları dene: <b>sekmeye bas</b>, <b>kaydırıcıyı oynat</b> (E aralığı değişince E ve Rp yeniden hesaplanır; mühendislik grafiği farkı görebilesin diye elastik bölgeye yakın gösteriliyor), <b>"Dosyayı yeniden yükle"</b>ye bas (sonuçların ilk gelişi), <b>tema düğmesine</b> bas. Grafik stili senin seçtiğin D.</p>
+  <p id="rm" style="display:none;background:#fff4e0;color:#7a4b00;border-radius:10px;padding:10px 14px;font-size:13.5px;line-height:1.5"></p>
+  <div id="panels"></div>
+</div>
+<script>
+window.addEventListener('error', ev => { const d = document.createElement('div'); d.style.cssText = 'background:#fdecea;color:#8a1f11;padding:10px 14px;border-radius:10px;margin:10px;font:13px sans-serif'; d.textContent = 'Hata: ' + ev.message; document.body.prepend(d); });
+(function () {
+const D = {"curve": [[0.0, 0.18859490445859872], [0.000112, 0.6331171974522293], [0.000238, 12.845020382165606], [0.00035000000000000005, 23.81341146496815], [0.000476, 46.300963057324836], [0.000586, 70.11781146496816], [0.0007059999999999999, 92.20248662420381], [0.000814, 115.11160764331211], [0.0009339999999999999, 135.71416815286625], [0.001042, 159.22021401273886], [0.001162, 183.78090700636943], [0.0012820000000000002, 204.2665146496815], [0.0013900000000000002, 228.7814866242038], [0.00151, 251.48011210191083], [0.001618, 275.20965732484075], [0.0017399999999999998, 297.7316356687898], [0.0018479999999999998, 308.93212229299365], [0.001968, 315.4948305732484], [0.002076, 320.16883949044586], [0.002196, 321.91031719745223], [0.002304, 323.1312178343949], [0.002424, 327.56073375796177], [0.0025440000000000003, 330.99825095541405], [0.002652, 337.2312547770701], [0.002774, 333.00959745222934], [0.002882, 331.4366598726115], [0.0030020000000000003, 337.25559363057323], [0.00311, 339.3848152866242], [0.0032300000000000002, 340.33364713375795], [0.0047139999999999994, 354.569029299363], [0.006802, 366.1661872611465], [0.008683999999999999, 377.7014050955414], [0.010780000000000001, 385.1377044585987], [0.012882, 392.52219235668787], [0.014776000000000001, 399.30476815286625], [0.016884, 403.99596942675157], [0.018786, 408.44015923566883], [0.020904, 411.352723566879], [0.022812000000000002, 417.95548662420384], [0.024938, 421.6253197452229], [0.026856, 421.6574203821656], [0.028990000000000002, 426.6487987261146], [0.030914, 429.7878178343949], [0.033056, 433.5127643312102], [0.035204, 434.1286993630573], [0.03714, 437.45971464968153], [0.039293999999999996, 440.6966955414013], [0.041238000000000004, 444.62205732484074], [0.043402, 446.0546127388535], [0.045354, 448.05241146496815], [0.047526, 450.0673095541401], [0.049486, 451.27131974522297], [0.051666, 454.0393630573248], [0.053852000000000004, 456.2783401273885], [0.055824, 456.5130496815287], [0.058018, 458.98356305732483], [0.059996, 462.5145668789809], [0.062198, 464.15992484076435], [0.06418599999999999, 465.00716178343947], [0.066398, 468.1823541401274], [0.068392, 468.8647426751592], [0.07061200000000001, 468.4556420382165], [0.072614, 469.0896840764332], [0.074844, 469.20561019108277], [0.077078, 472.5088203821656], [0.079092, 476.37126369426755], [0.081334, 472.7180522292994], [0.083356, 475.7932535031847], [0.085608, 479.18289681528665], [0.087638, 476.9670700636943], [0.089898, 477.5114496815287], [0.09193799999999999, 480.09593248407646], [0.094206, 481.432029299363], [0.09625199999999999, 481.31260382165607], [0.098532, 482.9078815286624], [0.100814, 484.37408917197456], [0.102872, 483.80837070063694], [0.10516600000000001, 484.74069426751595], [0.10723200000000001, 484.98081910828023], [0.109534, 489.2563898089172], [0.111608, 486.64387006369424], [0.113918, 489.5547503184713], [0.116002, 486.93970445859867], [0.118322, 487.7629541401274], [0.120412, 490.8789974522293], [0.122742, 490.7992369426752], [0.12507400000000002, 489.2701694267516], [0.127178, 491.9781273885351], [0.129522, 490.8801363057325], [0.131634, 492.67572866242034], [0.133986, 495.9031515923567], [0.136106, 493.66470955414013], [0.138468, 495.2363248407643], [0.140596, 494.3582751592357], [0.14296799999999998, 494.2725477707006], [0.145104, 495.23397579617836], [0.147484, 497.12118089171975], [0.14987, 494.60574522292995], [0.15202, 495.109625477707], [0.154414, 495.994978343949], [0.15657400000000002, 496.20258726114656], [0.158976, 495.4193133757962], [0.161144, 496.8507375796178], [0.16355799999999998, 498.17651847133754], [0.165734, 497.9302114649682], [0.168156, 499.16207898089175], [0.17058399999999999, 499.093974522293], [0.172774, 500.1442025477707], [0.175212, 499.16320636942675], [0.17740999999999998, 501.4709566878981], [0.17985600000000002, 500.344229299363], [0.182062, 495.45040764331213], [0.18452000000000002, 499.8900675159236], [0.186734, 502.6840878980892], [0.189202, 500.28282802547767], [0.191426, 502.3201605095541], [0.193902, 501.90541019108275], [0.196382, 502.2055477707006], [0.19862, 500.6302993630573], [0.201112, 500.2743923566879], [0.20335799999999998, 500.9051210191083], [0.20585799999999999, 501.52663694267517], [0.208114, 503.1706560509555], [0.210624, 501.14075541401274], [0.21289000000000002, 503.3294458598726], [0.21541, 499.5960012738853], [0.21768200000000001, 504.03422165605093], [0.220214, 502.4564076433121], [0.22274999999999998, 502.52039872611465], [0.22503599999999999, 503.81533121019106], [0.22758199999999998, 499.4487477707006], [0.229878, 504.64853121019104], [0.232434, 499.45846878980893], [0.23474, 497.62777961783445], [0.237306, 497.93249681528664], [0.23962, 494.8963987261146], [0.242196, 493.39927643312103], [0.24452000000000002, 491.55422420382166], [0.247106, 485.59242802547766], [0.249698, 482.5489694267516], [0.25203600000000004, 481.2248980891719], [0.254638, 475.1968891719746], [0.256984, 475.1786292993631], [0.259596, 471.24231974522297], [0.261952, 469.47057961783435], [0.264574, 465.89061273885346], [0.26694, 463.4167617834395], [0.269572, 461.05323439490445], [0.271948, 456.6790853503185], [0.27459, 453.6640178343949], [0.27724, 452.15531719745223], [0.279628, 449.7926369426752], [0.282288, 445.0582089171975], [0.284686, 440.101952866242], [0.287356, 441.1976050955414], [0.289764, 437.57405732484074], [0.292444, 436.49143057324835], [0.294862, 430.5592152866242], [0.29755400000000004, 428.9739159235669], [0.30024999999999996, 426.129123566879]], "E": 200448.66707061592, "r2": 0.9972722187844439, "rp": 346.8155949068882, "erp": 0.003981279443051283, "uts": 506.25872484076433, "ag": 0.22633528932628005, "af": 0.29787304055658204, "table": [[0.0, 346.8156], [0.0015, 348.5016], [0.0023, 350.7219], [0.0028, 356.4113], [0.0035, 362.9712], [0.0043, 363.4513], [0.0053, 374.5667], [0.0066, 380.7706]], "n": 0.1455228109170811, "K": 759.2966414646811};
+const eng = D.curve.map(p => ({e: p[0], s: p[1]}));
+let iu = 0; eng.forEach((p, i) => { if (p.s > eng[iu].s) iu = i; });
+const RP0 = D.rp, UTS = D.uts, AG = D.ag, N = D.n, K = D.K;
+
+function analyse(startPct) {
+  const lo = startPct / 100 * RP0, hi = (startPct + 35) / 100 * RP0;
+  const pts = eng.slice(0, iu).filter(p => p.s >= lo && p.s <= hi);
+  const n = pts.length, mx = pts.reduce((a, p) => a + p.e, 0) / n, my = pts.reduce((a, p) => a + p.s, 0) / n;
+  let sxy = 0, sxx = 0; pts.forEach(p => { sxy += (p.e - mx) * (p.s - my); sxx += (p.e - mx) ** 2; });
+  const E = sxy / sxx, b = my - E * mx;
+  let rp = null, erp = null;
+  for (let i = 1; i < iu; i++) {
+    const f0 = eng[i - 1].s - (E * (eng[i - 1].e - 0.002) + b), f1 = eng[i].s - (E * (eng[i].e - 0.002) + b);
+    if (eng[i].s > lo && f0 > 0 && f1 <= 0) { const t = f0 / (f0 - f1); erp = eng[i - 1].e + t * (eng[i].e - eng[i - 1].e); rp = eng[i - 1].s + t * (eng[i].s - eng[i - 1].s); break; }
+  }
+  return {E, b, rp, erp};
+}
+
+const PACKS = [
+  {id: 'A', name: 'Sessiz', theme: 0, tab: 0, chart: 0, num: 'none', appear: 'none',
+   desc: 'Neredeyse hiç hareket yok. Her şey anında değişir; sadece düğmelerin üzerine gelince renk değişir.',
+   spec: [['Sekme', 'anında'], ['Sayılar', 'anında değişir'], ['Grafik', 'anında yeniden çizilir'], ['İlk yükleme', 'hepsi birden belirir'], ['Tema', 'anında']]},
+  {id: 'B', name: 'Ölçülü (önerim)', theme: 150, tab: 120, chart: 220, num: 'flash', appear: 'fade',
+   desc: 'Kısa ve sakin geçişler; göz neyin değiştiğini fark eder ama beklemez. Değişen sayının arkası bir an hafif yeşil yanar.',
+   spec: [['Sekme', '0,12 sn yumuşak geçiş'], ['Sayılar', 'değişen sayı kısa yeşil ışık'], ['Grafik', 'çizgiler 0,22 sn içinde yeni yerine kayar'], ['İlk yükleme', 'kartlar sırayla, hızlıca belirir'], ['Tema', '0,15 sn renk geçişi']]},
+  {id: 'C', name: 'Canlı', theme: 300, tab: 240, chart: 420, num: 'count', appear: 'rise',
+   desc: 'Daha gösterişli: sekmeler kayarak gelir, sayılar sayarak yeni değere ulaşır, kartlar aşağıdan yükselir. Güzel ama sık kullanınca yorabilir.',
+   spec: [['Sekme', '0,24 sn kayarak geçiş'], ['Sayılar', 'sayarak değişir'], ['Grafik', 'çizgiler 0,42 sn içinde kayar'], ['İlk yükleme', 'kartlar aşağıdan yükselerek gelir'], ['Tema', '0,3 sn renk geçişi']]}
+];
+
+const ICON_SUN = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
+const ICON_MOON = '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>';
+
+function panelHTML(p) {
+  return `<section class="panel" id="pn-${p.id}" data-theme="light" style="--theme-ms:${p.theme}ms">
+    <div class="p-head"><div><h2><span class="tag">${p.id}</span>${p.name}</h2><p>${p.desc}</p>
+      <dl class="spec">${p.spec.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div></div>
+    <div class="ctrl">
+      <label for="r-${p.id}">E aralığı (Rp'nin yüzdesi)</label>
+      <input type="range" id="r-${p.id}" min="0" max="50" step="5" value="10" style="--p:20%">
+      <span class="val" id="rv-${p.id}">%10–%45</span>
+      <span class="sp"></span>
+      <button class="btn" type="button" data-act="load"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Dosyayı yeniden yükle</button>
+      <button class="btn" type="button" data-act="theme" aria-label="Temayı değiştir"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON_MOON}</svg><span>Koyu</span></button>
+    </div>
+    <div class="grid">
+      <div class="card" data-appear="0">
+        <div class="tabs" role="tablist" aria-label="Grafik sekmeleri">
+          <button type="button" role="tab" data-tab="eng" aria-selected="true">Mühendislik</button>
+          <button type="button" role="tab" data-tab="true" aria-selected="false">Gerçek σ–ε</button>
+        </div>
+        <div class="stage"><div class="plot" id="pl-${p.id}"></div></div>
+      </div>
+      <div class="card res" data-appear="1">
+        <h3>Sonuçlar</h3>
+        <div class="row"><span>E</span><b id="E-${p.id}">—</b></div>
+        <div class="row"><span>Rp0,2</span><b id="RP-${p.id}">—</b></div>
+        <div class="row"><span>UTS</span><b id="UTS-${p.id}">—</b></div>
+        <div class="row"><span>Uniform uzama</span><b id="AG-${p.id}">—</b></div>
+        <div class="row"><span>Hollomon n</span><b id="N-${p.id}">—</b></div>
+        <div class="ansys"><button class="btn primary" type="button">Workbench CSV indir</button></div>
+      </div>
+    </div>
+  </section>`;
+}
+
+const css = (el, n) => getComputedStyle(el).getPropertyValue(n).trim();
+const ST = {};
+
+function axis(el, title) {
+  return {title: {text: title, font: {family: 'Manrope', size: 12, color: css(el, '--muted')}, standoff: 8},
+    tickfont: {family: 'JetBrains Mono', size: 11, color: css(el, '--muted')}, gridcolor: css(el, '--grid'),
+    zeroline: false, showline: false, automargin: true};
+}
+function traces(p, el) {
+  const s = ST[p.id], a = s.res;
+  if (s.tab === 'eng') {
+    const eMax = 1.2 * RP0 / a.E * 100, offX = [0.2, (1.2 * RP0 / a.E + 0.002) * 100];
+    return [
+      {x: eng.map(q => q.e * 100), y: eng.map(q => q.s), mode: 'lines', line: {color: css(el, '--s1'), width: 2.5}, name: 'Ölçüm', hoverinfo: 'skip'},
+      {x: [0, eMax], y: [a.b, a.E * eMax / 100 + a.b], mode: 'lines', line: {color: css(el, '--s3'), width: 1.5, dash: 'dash'}, name: 'E doğrusu', hoverinfo: 'skip'},
+      {x: offX, y: offX.map(x => a.E * (x / 100 - 0.002) + a.b), mode: 'lines', line: {color: css(el, '--s2'), width: 1.5, dash: 'dot'}, name: '%0,2 offset', hoverinfo: 'skip'},
+      {x: [a.erp * 100, eng[iu].e * 100], y: [a.rp, UTS], mode: 'markers', marker: {size: 10, color: css(el, '--ink'), line: {width: 2, color: css(el, '--card')}}, showlegend: false, hoverinfo: 'skip'}
+    ];
+  }
+  const tp = [];
+  for (let i = 0; i <= iu; i++) { const {e, s: st} = eng[i]; const et = Math.log(1 + e), sg = st * (1 + e), ep = et - sg / a.E; if (sg >= a.rp && ep > 1e-4) tp.push([ep, sg]); }
+  const g = []; for (let i = 0; i <= 40; i++) g.push(tp[0][0] + (tp[tp.length - 1][0] - tp[0][0]) * i / 40);
+  return [
+    {x: tp.map(q => q[0]), y: tp.map(q => q[1]), mode: 'lines', line: {color: css(el, '--s1'), width: 2.5}, name: 'Gerçek plastik', hoverinfo: 'skip'},
+    {x: g, y: g.map(e => K * Math.pow(e, N)), mode: 'lines', line: {color: css(el, '--s2'), width: 1.5, dash: 'dash'}, name: 'Hollomon', hoverinfo: 'skip'}
+  ];
+}
+function layout(p, el) {
+  const s = ST[p.id];
+  const L = {paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', margin: {l: 56, r: 10, t: 30, b: 44},
+    font: {family: 'Manrope', color: css(el, '--ink')}, showlegend: true,
+    legend: {orientation: 'h', x: 0, y: 1.02, yanchor: 'bottom', font: {size: 12, color: css(el, '--muted')}},
+    xaxis: Object.assign(axis(el, s.tab === 'eng' ? 'Mühendislik gerinimi, %' : 'Gerçek plastik gerinim, εp (–)'), {showgrid: false, showline: true, linecolor: css(el, '--axis')}),
+    yaxis: Object.assign(axis(el, s.tab === 'eng' ? 'Gerilme, MPa' : 'Gerçek gerilme, MPa'), s.tab === 'eng' ? {range: [0, 450]} : {})};
+  if (s.tab === 'eng') L.xaxis.range = [0, 1.6];
+  return L;
+}
+const CFG = {displayModeBar: false, responsive: true, staticPlot: false};
+
+function plotFull(p) {
+  const el = document.getElementById('pl-' + p.id), pn = document.getElementById('pn-' + p.id);
+  return Plotly.react(el, traces(p, pn), layout(p, pn), CFG);
+}
+function plotUpdate(p) {
+  const el = document.getElementById('pl-' + p.id), pn = document.getElementById('pn-' + p.id);
+  if (!p.chart || ST[p.id].tab !== 'eng') return plotFull(p);
+  const tr = traces(p, pn);
+  return Plotly.animate(el, {data: tr.map(t => ({x: t.x, y: t.y})), traces: [0, 1, 2, 3]},
+    {transition: {duration: p.chart, easing: 'cubic-out'}, frame: {duration: p.chart, redraw: false}});
+}
+
+/* ---- numbers ---- */
+const FMT = {
+  E: v => `${(v / 1000).toFixed(1).replace('.', ',')}<small>GPa</small>`,
+  RP: v => `${v.toFixed(0)}<small>MPa</small>`,
+  UTS: v => `${v.toFixed(0)}<small>MPa</small>`,
+  AG: v => `${(v * 100).toFixed(1).replace('.', ',')}<small>%</small>`,
+  N: v => `${v.toFixed(3).replace('.', ',')}`
+};
+function setNum(p, key, v, prev) {
+  const el = document.getElementById(key + '-' + p.id), row = el.parentElement;
+  if (prev === undefined || p.num === 'none' || Math.abs(prev - v) < 1e-9) { el.innerHTML = FMT[key](v); return; }
+  if (p.num === 'flash') {
+    el.innerHTML = FMT[key](v);
+    row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
+    return;
+  }
+  const t0 = performance.now(), dur = 450;
+  (function step(now) {
+    const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    el.innerHTML = FMT[key](prev + (v - prev) * e);
+    if (k < 1) requestAnimationFrame(step);
+  })(t0);
+}
+function showNums(p, prev) {
+  const a = ST[p.id].res;
+  setNum(p, 'E', a.E, prev && prev.E); setNum(p, 'RP', a.rp, prev && prev.rp);
+  setNum(p, 'UTS', UTS); setNum(p, 'AG', AG); setNum(p, 'N', N);
+}
+
+/* ---- appear ---- */
+function appear(p) {
+  const pn = document.getElementById('pn-' + p.id);
+  const cards = pn.querySelectorAll('[data-appear]');
+  cards.forEach(c => { c.style.animation = 'none'; void c.offsetWidth; });
+  if (p.appear === 'none') { cards.forEach(c => c.style.animation = ''); return; }
+  cards.forEach((c, i) => {
+    const name = p.appear === 'fade' ? 'fadeIn' : 'rise', dur = p.appear === 'fade' ? 160 : 260, step = p.appear === 'fade' ? 50 : 90;
+    c.style.animation = `${name} ${dur}ms ease-out ${i * step}ms both`;
+  });
+}
+
+/* ---- tab switch ---- */
+function switchTab(p, tab) {
+  const s = ST[p.id]; if (s.tab === tab) return;
+  const el = document.getElementById('pl-' + p.id);
+  const dir = tab === 'true' ? 1 : -1;
+  if (!p.tab) { s.tab = tab; plotFull(p); return; }
+  const out = p.id === 'C' ? [{opacity: 1, transform: 'translateX(0)'}, {opacity: 0, transform: `translateX(${-24 * dir}px)`}] : [{opacity: 1}, {opacity: 0}];
+  const inn = p.id === 'C' ? [{opacity: 0, transform: `translateX(${24 * dir}px)`}, {opacity: 1, transform: 'translateX(0)'}] : [{opacity: 0}, {opacity: 1}];
+  el.animate(out, {duration: p.tab / 2, easing: 'ease-in', fill: 'forwards'}).finished.then(() => {
+    s.tab = tab; return plotFull(p);
+  }).then(() => { el.animate(inn, {duration: p.tab / 2, easing: 'ease-out', fill: 'forwards'}); });
+}
+
+/* ---- wire ---- */
+function init(p) {
+  const pn = document.getElementById('pn-' + p.id);
+  ST[p.id] = {tab: 'eng', up: 10, res: analyse(10), timer: null};
+  plotFull(p); showNums(p);
+  const r = document.getElementById('r-' + p.id);
+  r.addEventListener('input', () => {
+    const s = ST[p.id]; s.up = +r.value;
+    r.style.setProperty('--p', (r.value / 50 * 100) + '%');
+    document.getElementById('rv-' + p.id).textContent = '%' + r.value + '–%' + (+r.value + 35);
+    pn.classList.add('busy');
+    clearTimeout(s.timer);
+    s.timer = setTimeout(() => {
+      const prev = s.res; s.res = analyse(s.up);
+      pn.classList.remove('busy'); showNums(p, prev); plotUpdate(p);
+    }, 250);
+  });
+  pn.addEventListener('click', ev => {
+    const t = ev.target.closest('button'); if (!t) return;
+    if (t.dataset.tab) {
+      pn.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b === t)));
+      switchTab(p, t.dataset.tab);
+    } else if (t.dataset.act === 'load') {
+      appear(p); showNums(p);
+    } else if (t.dataset.act === 'theme') {
+      const dark = pn.dataset.theme !== 'dark';
+      pn.dataset.theme = dark ? 'dark' : 'light';
+      t.querySelector('svg').innerHTML = dark ? ICON_SUN : ICON_MOON;
+      t.querySelector('span').textContent = dark ? 'Açık' : 'Koyu';
+      if (p.theme) setTimeout(() => plotFull(p), p.theme * 0.5); else plotFull(p);
+    }
+  });
+}
+
+document.getElementById('panels').innerHTML = PACKS.map(panelHTML).join('');
+PACKS.forEach(init);
+if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { const rm = document.getElementById('rm'); rm.style.display = 'block'; rm.textContent = 'Not: cihazında "animasyonları azalt / kapat" ayarı açık görünüyor. Bu sayfa farkı göstermek için o ayarı yok sayıyor; gerçek uygulamada bu ayar açıksa animasyonlar kendiliğinden kapanacak.'; }
+})();
+</script>
+</body>
+</html>

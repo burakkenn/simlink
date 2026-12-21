@@ -1,0 +1,9 @@
+﻿numpy
+scipy
+pandas
+openpyxl
+pytest
+fastapi
+uvicorn
+python-multipart
+httpx

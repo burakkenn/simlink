@@ -1,0 +1,42 @@
+# Runs every test on each push and pull request, so a change that breaks something is caught on GitHub too.
+name: Testler
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    # Windows: same system as the real use, and Edge (used by the browser tests) is already installed.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+      - name: Python paketleri
+        run: pip install -r requirements.txt
+      - name: Python testleri
+        run: python -m pytest -q
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Web paketleri
+        working-directory: web
+        run: npm ci
+      - name: Arayüz testleri
+        working-directory: web
+        run: npm test
+      - name: Arayüz derlenebiliyor mu
+        working-directory: web
+        run: npm run build
+      - name: Tarayıcı testleri (Edge)
+        working-directory: web
+        env:
+          MF_PYTHON: python
+        run: npx playwright test

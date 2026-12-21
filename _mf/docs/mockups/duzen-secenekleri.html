@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<style>
+body{font-family:Segoe UI,Arial,sans-serif;background:#f4f3ef;margin:0;padding:16px;width:448px;color:#222;font-size:14px}
+h2{font-size:18px;font-weight:600;margin:6px 0 10px}
+.frame{background:#fff;border:1px solid #ccc;border-radius:10px;padding:10px;margin-bottom:22px}
+.muted{color:#666}.small{font-size:12px}
+.box{border:1px solid #ddd;border-radius:7px;padding:8px;margin-bottom:8px}
+.metric{background:#f1f0ec;border-radius:6px;padding:6px}
+.in{border:1px solid #ccc;border-radius:4px;padding:3px 6px;margin-top:3px;font-size:13px;color:#222}
+.tabs span{margin-right:14px}.on{color:#185FA5;border-bottom:2px solid #378ADD}
+</style></head><body>
+
+<h2>A — Yan panel + sekmeler</h2>
+<div class="frame" style="display:grid;grid-template-columns:130px 1fr;gap:10px;padding:0">
+ <div style="border-right:1px solid #ddd;padding:10px">
+  <b>MaterialFit</b>
+  <div class="box muted" style="border-style:dashed;text-align:center;margin-top:8px">⬆ Dosya yükle</div>
+  <div class="muted small">Veri türü<div class="in">Kuvvet–uzama</div></div><br>
+  <div class="muted small">A₀ (mm²)<div class="in">78.5</div></div><br>
+  <div class="muted small">L₀ (mm)<div class="in">50</div></div><br>
+  <div class="muted small">ν<div class="in">0.30</div></div>
+ </div>
+ <div style="padding:10px 10px 10px 0">
+  <div class="tabs small" style="border-bottom:1px solid #ddd;padding-bottom:5px;margin-bottom:8px"><span class="on">Sonuçlar</span><span class="muted">Modeller</span><span class="muted">ANSYS</span></div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px">
+   <div class="metric small"><span class="muted">E</span><br><b>207 GPa</b></div>
+   <div class="metric small"><span class="muted">Rp0.2</span><br><b>355 MPa</b></div>
+   <div class="metric small"><span class="muted">UTS</span><br><b>510 MPa</b></div>
+  </div>
+  <svg viewBox="0 0 200 110" style="width:100%;margin-top:6px"><line x1="15" y1="100" x2="195" y2="100" stroke="#999"/><line x1="15" y1="100" x2="15" y2="5" stroke="#999"/><path d="M15 100 L40 38 Q70 22 110 18 Q150 17 175 32" fill="none" stroke="#378ADD" stroke-width="2.5"/><line x1="22" y1="100" x2="47" y2="38" stroke="#D85A30" stroke-dasharray="4 3" stroke-width="1.5"/><text x="120" y="12" font-size="9" fill="#666">gerilme–gerinim</text></svg>
+  <div class="muted small">E aralığı: ━━●━━━●━━</div>
+ </div>
+</div>
+
+<h2>B — Adım adım tek sütun</h2>
+<div class="frame">
+ <b>MaterialFit</b>
+ <div class="box" style="margin-top:8px"><b>1. Veriyi yükle</b> <span style="color:#3B6D11">✓ deney1.csv</span><div class="muted small">Kuvvet–uzama · A₀ 78.5 · L₀ 50 · ν 0.30</div></div>
+ <div class="box"><b>2. Elastik bölgeyi kontrol et</b>
+  <svg viewBox="0 0 200 70" style="width:100%"><line x1="10" y1="65" x2="195" y2="65" stroke="#999"/><path d="M10 65 L35 22 Q70 10 110 8 Q150 8 175 18" fill="none" stroke="#378ADD" stroke-width="2.5"/><line x1="16" y1="65" x2="41" y2="22" stroke="#D85A30" stroke-dasharray="4 3" stroke-width="1.5"/></svg>
+  <div class="muted small">E = 207 GPa · aralık ━━●━━━●━━</div></div>
+ <div class="box"><b>3. Sonuçlar ve modeller</b><div class="muted small">Rp0.2 355 · UTS 510 · Hollomon n 0.21, R² 0.99</div></div>
+ <div class="box"><b>4. ANSYS'e aktar</b> <span style="color:#185FA5">⬇ CSV indir</span></div>
+</div>
+<div class="muted small">Sayılar örnektir, gerçek hesap değil.</div>
+</body></html>

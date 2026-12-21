@@ -1,0 +1,26 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"><style>*{box-sizing:border-box;margin:0;padding:0}body{width:1280px;height:640px;background:#f4f6f8;font:14px Manrope;color:#141a22;padding:26px;display:grid;grid-template-columns:repeat(4,1fr);gap:22px}
+.cap{margin-bottom:14px}.cap b{display:block;font-size:15px}.cap span{font-size:12px;color:#5f6b7a}
+.card{background:#fff;padding:14px 16px;margin-bottom:14px}.h{font-size:12px;font-weight:700;margin-bottom:8px}
+.row{display:flex;justify-content:space-between;align-items:baseline;padding:7px 0;border-bottom:1px solid #eef1f5}.row:last-child{border:0}
+.k{font-size:11px;color:#5f6b7a;text-transform:uppercase;letter-spacing:.06em}.v{font:500 20px 'JetBrains Mono'}.v small{font-size:11px;color:#8a94a3;margin-left:4px}
+label{display:block;font-size:12px;color:#5f6b7a;margin-bottom:4px}.inp{font:13px 'JetBrains Mono';padding:8px 10px;margin-bottom:12px;border:1px solid #d5dbe3;background:#f6f8fa}
+button{display:block;width:100%;font:700 13px Manrope;padding:10px;margin-top:8px;border:0;background:#0f9d87;color:#fff}button.sec{background:#fff;color:#141a22;border:1px solid #d5dbe3}
+/* 1 keskin */ .s1 .card{border:1px solid #d5dbe3;border-radius:2px}.s1 .inp,.s1 button{border-radius:2px}
+/* 2 yumusak */ .s2 .card{border-radius:14px;box-shadow:0 1px 2px #0000000d,0 6px 20px #0000000f}.s2 .inp{border-radius:9px;border-color:#e4e8ee}.s2 button{border-radius:10px}
+/* 3 cercevesiz */ .s3 .card{background:none;padding:0 0 14px;border-bottom:1px solid #141a22;margin-bottom:20px}.s3 .inp{background:none;border:0;border-bottom:1.5px solid #141a22;padding:6px 0}.s3 button{border-radius:0}.s3 button.sec{border:1.5px solid #141a22}
+/* 4 olcum paneli */ .s4 .card{border:1px solid #d5dbe3;border-radius:0;position:relative;padding-top:0}
+.s4 .card::before,.s4 .card::after{content:"";position:absolute;width:9px;height:9px;border:2px solid #0f9d87}.s4 .card::before{top:-2px;left:-2px;border-right:0;border-bottom:0}.s4 .card::after{bottom:-2px;right:-2px;border-left:0;border-top:0}
+.s4 .h{margin:0 -16px 8px;padding:7px 16px;border-bottom:1px solid #e4e8ee;font:500 11px 'JetBrains Mono';letter-spacing:.08em;text-transform:uppercase;color:#0b7a69;background:#f6f8fa}
+.s4 .inp{border-radius:0}.s4 button{border-radius:0}</style></head><body><div class="col"><div class="cap"><b>1 · Keskin</b><span>ince çerçeve, neredeyse köşesiz</span></div>
+<div class="s1"><div class="card"><div class="h">Sonuçlar</div><div class="row"><span class="k">E</span><span class="v">200.4<small>GPa</small></span></div><div class="row"><span class="k">Rp0.2</span><span class="v">347<small>MPa</small></span></div><div class="row"><span class="k">UTS</span><span class="v">506<small>MPa</small></span></div></div>
+<div class="card"><div class="h">Girişler</div><label>A₀ (mm²)</label><div class="inp">78.50</div>
+<button>Workbench CSV indir</button><button class="sec">APDL kopyala</button></div></div></div><div class="col"><div class="cap"><b>2 · Yumuşak</b><span>yuvarlak köşe, hafif gölge, çerçevesiz</span></div>
+<div class="s2"><div class="card"><div class="h">Sonuçlar</div><div class="row"><span class="k">E</span><span class="v">200.4<small>GPa</small></span></div><div class="row"><span class="k">Rp0.2</span><span class="v">347<small>MPa</small></span></div><div class="row"><span class="k">UTS</span><span class="v">506<small>MPa</small></span></div></div>
+<div class="card"><div class="h">Girişler</div><label>A₀ (mm²)</label><div class="inp">78.50</div>
+<button>Workbench CSV indir</button><button class="sec">APDL kopyala</button></div></div></div><div class="col"><div class="cap"><b>3 · Çerçevesiz</b><span>kutu yok, bölümler çizgiyle ayrılır</span></div>
+<div class="s3"><div class="card"><div class="h">Sonuçlar</div><div class="row"><span class="k">E</span><span class="v">200.4<small>GPa</small></span></div><div class="row"><span class="k">Rp0.2</span><span class="v">347<small>MPa</small></span></div><div class="row"><span class="k">UTS</span><span class="v">506<small>MPa</small></span></div></div>
+<div class="card"><div class="h">Girişler</div><label>A₀ (mm²)</label><div class="inp">78.50</div>
+<button>Workbench CSV indir</button><button class="sec">APDL kopyala</button></div></div></div><div class="col"><div class="cap"><b>4 · Ölçüm paneli</b><span>köşe işaretleri, etiket şeridi</span></div>
+<div class="s4"><div class="card"><div class="h">Sonuçlar</div><div class="row"><span class="k">E</span><span class="v">200.4<small>GPa</small></span></div><div class="row"><span class="k">Rp0.2</span><span class="v">347<small>MPa</small></span></div><div class="row"><span class="k">UTS</span><span class="v">506<small>MPa</small></span></div></div>
+<div class="card"><div class="h">Girişler</div><label>A₀ (mm²)</label><div class="inp">78.50</div>
+<button>Workbench CSV indir</button><button class="sec">APDL kopyala</button></div></div></div></body></html>
