@@ -12,6 +12,8 @@ import type { CalibStatus, CaseRow } from './api';
 const all = new Translator(catalogue).entries;
 const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
   e.isDirectory() ? files(join(dir, e.name)) : /\.(svelte|ts)$/.test(e.name) && !/\.test\.ts$/.test(e.name) ? [join(dir, e.name)] : []);
+/** The Malzeme step (src/material) has its own test, with its own allow-lists. */
+const shellFiles = () => files('src').filter((f) => !/[\\/]material[\\/]/.test(f));
 const unquote = (s: string) => s.slice(1, -1).replace(/\\(['"`\\])/g, '$1');
 /** Source without styles and comments. */
 const code = (f: string) => readFileSync(f, 'utf8').replace(/<style[\s\S]*?<\/style>/g, '')
@@ -25,7 +27,7 @@ const INTERNAL = ['Türkçe', 'boşta', 'ANSYS açılıyor', 'çözülüyor'];
 describe('translations are complete', () => {
   it('every t(…) text has its English', () => {
     const missing: string[] = [];
-    for (const f of files('src')) {
+    for (const f of shellFiles()) {
       for (const m of code(f).matchAll(/\bt\(\s*('(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")/g)) {
         if (!all.has(unquote(m[1]))) missing.push(`${f}: ${unquote(m[1])}`);
       }
@@ -36,7 +38,7 @@ describe('translations are complete', () => {
   it('no Turkish text is written outside t(…), unless the catalogue knows it', () => {
     const missing: string[] = [];
     const known = new Set([...all.keys(), ...INTERNAL]);
-    for (const f of files('src')) {
+    for (const f of shellFiles()) {
       if (f.endsWith('translate.ts')) continue; // the rule for automatic column names itself
       const rest = code(f).replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g, (s) =>
         (/[çğıöşüÇĞİÖŞÜ]/.test(s) && known.has(unquote(s)) ? "''" : s))

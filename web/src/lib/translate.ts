@@ -3,12 +3,17 @@ export type Lang = 'tr' | 'en';
 export type Params = Record<string, string | number>;
 type Catalogue = Record<string, Record<string, string>>;
 
-const HOLE = /\{([*@#]?)([^{}]+)\}/g;
+const HOLE = /\{([*@#~]?)([^{}]+)\}/g;
 const CONTEXT = / @@.*$/;
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** {name} is replaced by its value; {name|one|many} picks the English word for that count. */
 export const fill = (text: string, params: Params = {}): string =>
-  text.replace(HOLE, (all, _kind, name) => (name in params ? String(params[name]) : all));
+  text.replace(HOLE, (all, _kind, hole: string) => {
+    const [name, one, many] = hole.split('|');
+    if (!(name in params)) return all;
+    return one === undefined ? String(params[name]) : String(params[name]) === '1' ? one : many;
+  });
 
 interface Pattern { re: RegExp; holes: { kind: string; name: string }[]; en: string; size: number }
 
@@ -55,7 +60,8 @@ export class Translator {
       const params: Params = {};
       p.holes.forEach((h, i) => {
         const v = m[i + 1];
-        params[h.name] = h.kind === '*' ? this.tr(lang, v) : h.kind === '@' ? this.column(lang, v) : v;
+        params[h.name] = h.kind === '*' ? this.tr(lang, v) : h.kind === '@' ? this.column(lang, v)
+          : h.kind === '~' ? v.replace(',', '.') : v; // messages carry Turkish decimal commas
       });
       out = fill(p.en, params);
       break;

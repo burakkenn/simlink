@@ -120,7 +120,7 @@ def test_english_texts_are_english_and_keep_every_value():
         assert en.strip(), key
         left = i18n.HOLE.sub("", en).replace("İTÜ VPN", "")
         assert not TURKISH.search(left), f"Turkish left in: {en}"
-        assert sorted(m[2] for m in i18n.HOLE.finditer(key)) == sorted(m[2] for m in i18n.HOLE.finditer(en)), key
+        assert sorted(m[2] for m in i18n.HOLE.finditer(key)) == sorted(m[2] for m in i18n.HOLE.finditer(en) if "|" not in m[2]), key  # {n|one|many} is a plural
 
 
 @pytest.mark.parametrize("make", [TensileTemplate, FlatTensileTemplate, NotchedTemplate])

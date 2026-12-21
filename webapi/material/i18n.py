@@ -6,7 +6,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-PATH = Path(__file__).resolve().parents[2] / "_mf" / "i18n" / "en.json"
+PATH = Path(__file__).resolve().parents[2] / "i18n" / "en.json"
 LANGS = ("tr", "en")
 HOLE = re.compile(r"\{([*@#~]?)([^{}]+)\}")
 CONTEXT = re.compile(r" @@.*$")

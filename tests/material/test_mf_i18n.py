@@ -82,7 +82,7 @@ def test_every_turkish_text_in_the_code_has_english():
 def test_english_texts_are_english_and_keep_every_value():
     for key, en in i18n.entries().items():
         assert en.strip(), key
-        assert not TURKISH.search(i18n.HOLE.sub("", en)), f"Turkish left in: {en}"
+        assert not TURKISH.search(i18n.HOLE.sub("", en).replace("İTÜ VPN", "")), f"Turkish left in: {en}"  # SimLink's texts share the file
         assert sorted(m[2] for m in i18n.HOLE.finditer(key)) == sorted(m[2] for m in i18n.HOLE.finditer(en) if "|" not in m[2]), key
 
 

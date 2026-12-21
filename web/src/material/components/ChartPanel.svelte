@@ -1,0 +1,278 @@
+<script lang="ts">
+  import { symHtml } from '../../lib/sym';
+  import { segPill } from '../../lib/segPill';
+  import { tip } from '../../lib/tip';
+  import { onMount, tick, untrack } from 'svelte';
+  import Plotly from 'plotly.js-basic-dist-min';
+  import Icon from './Icon.svelte';
+  import { lang, t, tr } from '../../lib/i18n.svelte';
+  import Readout from './Readout.svelte';
+  import ZoomTools from './ZoomTools.svelte';
+  import { material as app } from '../lib/store.svelte';
+  import { num } from '../lib/format';
+  import { ZoomHistory } from '../lib/history';
+  import { chartColors } from '../charts/theme';
+  import { engFigure, type Figure } from '../charts/eng';
+  import { trueFigure } from '../charts/true';
+  import { extFigure } from '../charts/ext';
+
+  type Tab = 'eng' | 'true' | 'ext';
+  type Rng = { x: [number, number]; y: [number, number] };
+  const TABS: [Tab, string][] = [['eng', 'Mühendislik'], ['true', 'Gerçek σ–εp'], ['ext', 'UTS sonrası']];
+  const CONFIG = { displayModeBar: false, responsive: true, displaylogo: false, scrollZoom: false };
+  const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let tab = $state<Tab>('eng');
+  let themeTick = $state(0);
+  let box: HTMLDivElement;
+  let plot: HTMLDivElement & Record<string, any>;
+  let canUndo = $state(false);
+  let canRedo = $state(false);
+  let ro = $state({ show: false, x: '—', y: '—' });
+
+  const res = $derived(app.result);
+  const brittle = $derived(res?.brittle ?? false);
+  const ext = $derived(res?.charts.ext ?? null);
+  const range = $derived<[number, number]>(app.inputs.range ?? res?.auto_range ?? [0, 1]);
+  const extNotes = $derived((res?.notes ?? []).filter((n) => n.area === 'uzatma'));
+  const alpha = $derived((ext?.alpha_source === 'Z' ? ext.alpha : app.inputs.alpha ?? ext?.alpha) ?? 0.5);
+
+  const fig = $derived.by<Figure | null>(() => {
+    void themeTick;
+    if (!res) return null;
+    const c = chartColors();
+    if (tab === 'eng') return engFigure(res, range, c);
+    if (tab === 'true') return trueFigure(res, c);
+    return extFigure(res, c);
+  });
+
+  // Brittle samples have no plastic part: fall back to the first tab.
+  $effect(() => { if (brittle && tab !== 'eng') tab = 'eng'; });
+
+  let history: ZoomHistory<Rng> | null = null;
+  let busy = false; // our own relayout calls must not enter the history
+  let rendered = false;
+  let lastKey = '';
+  let lastCount = 0;
+  let lastLang = '';
+  let queue: Promise<unknown> = Promise.resolve();
+
+  const readRanges = (): Rng => ({
+    x: [...plot._fullLayout.xaxis.range] as [number, number],
+    y: [...plot._fullLayout.yaxis.range] as [number, number],
+  });
+  const sync = () => { canUndo = history?.canUndo ?? false; canRedo = history?.canRedo ?? false; };
+
+  async function relayout(update: Record<string, any>) {
+    busy = true;
+    try { await Plotly.relayout(plot, update); } finally { busy = false; }
+  }
+
+  const eqArr = (a: any, b: any) => {
+    if (a === b) return true;
+    if (!a || !b || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  };
+  function sameData(f: Figure): boolean {
+    const cur = plot.data as any[] | undefined;
+    if (!cur || cur.length !== f.data.length) return false;
+    return f.data.every((d, i) => eqArr(d.x, cur[i].x) && eqArr(d.y, cur[i].y) && (d.name ?? '') === (cur[i].name ?? ''));
+  }
+
+  async function draw(f: Figure | null, key: string) {
+    if (!f) {
+      if (rendered) { Plotly.purge(plot); rendered = false; lastKey = ''; }
+      history = null; sync();
+      return;
+    }
+    f.layout.uirevision = key; // same key keeps the user's zoom across data updates
+    const now = lang();
+    if (rendered && key === lastKey && now !== lastLang && history) {
+      // another language: every label is new, the zoom and its history stay
+      const r = readRanges();
+      Object.assign(f.layout.xaxis, { range: r.x, autorange: false });
+      Object.assign(f.layout.yaxis, { range: r.y, autorange: false });
+      busy = true;
+      try { await Plotly.react(plot, f.data, f.layout, CONFIG); } finally { busy = false; }
+      lastLang = now; lastCount = f.data.length;
+      return;
+    }
+    if (rendered && key === lastKey && f.data.length === lastCount && sameData(f)) {
+      // Only the band/annotations moved: no animation, just relayout.
+      const upd: Record<string, any> = { shapes: f.layout.shapes ?? [], annotations: f.layout.annotations ?? [] };
+      await relayout(upd);
+      return;
+    }
+    if (rendered && key === lastKey && f.data.length === lastCount && !reduced()) {
+      const unzoomed = !history?.canUndo;
+      await Plotly.animate(plot, { data: f.data.map((d) => ({ x: d.x, y: d.y })), traces: f.data.map((_, i) => i) },
+        { transition: { duration: 220, easing: 'cubic-out' }, frame: { duration: 220, redraw: false } });
+      const names = f.data.map((d) => d.name ?? '');
+      if (names.some((n, i) => n !== plot.data[i]?.name)) await Plotly.restyle(plot, { name: names });
+      const upd: Record<string, any> = { shapes: f.layout.shapes ?? [], annotations: f.layout.annotations ?? [] };
+      if (unzoomed) {
+        for (const a of ['xaxis', 'yaxis']) {
+          const r = f.layout[a].range;
+          if (r) upd[`${a}.range`] = r; else upd[`${a}.autorange`] = true;
+        }
+      }
+      await relayout(upd);
+      if (unzoomed) { history = new ZoomHistory(readRanges()); sync(); }
+      return;
+    }
+    busy = true;
+    try { await Plotly.react(plot, f.data, f.layout, CONFIG); } finally { busy = false; }
+    if (!rendered) hook();
+    rendered = true; lastKey = key; lastLang = now; lastCount = f.data.length;
+    history = new ZoomHistory(readRanges());
+    sync();
+  }
+
+  function hook() {
+    plot.on('plotly_hover', (ev: any) => {
+      const p = ev.points?.[0];
+      if (!p) return;
+      ro = tab === 'eng' ? { show: true, x: `${num(p.x, 2)} %`, y: `${num(p.y, 0)} MPa` }
+        : { show: true, x: num(p.x, 4), y: `${num(p.y, 0)} MPa` };
+    });
+    plot.on('plotly_unhover', () => { ro.show = false; });
+    plot.on('plotly_relayout', (ev: Record<string, unknown>) => {
+      if (busy || !history || !Object.keys(ev).some((k) => k.startsWith('xaxis') || k.startsWith('yaxis'))) return;
+      history.push(readRanges());
+      sync();
+    });
+  }
+
+  // Latest-wins: while a draw runs, only the newest requested state is kept.
+  let pending: { f: Figure | null; key: string } | null = null;
+  let pumping = false;
+  function schedule(f: Figure | null, key: string) {
+    pending = { f, key };
+    if (pumping) return;
+    pumping = true;
+    queue = (async () => {
+      try {
+        while (pending) {
+          const p = pending;
+          pending = null;
+          try { await draw(p.f, p.key); } catch { /* ignore */ }
+        }
+      } finally { pumping = false; }
+    })();
+  }
+
+  $effect(() => {
+    const f = fig;
+    const key = `${tab}|${themeTick}|${res?.stats ? 'avg' : 'one'}`;
+    untrack(() => schedule(f, key));
+  });
+
+  function go(r: Rng) {
+    void relayout({ 'xaxis.range': [...r.x], 'yaxis.range': [...r.y] }).then(sync);
+  }
+  const undo = () => { if (history?.canUndo) go(history.undo()); };
+  const redo = () => { if (history?.canRedo) go(history.redo()); };
+  function showAll() {
+    if (!history) return;
+    const first = history.initial;
+    if (history.current !== first) history.push(first);
+    go(first);
+  }
+
+  let fade: Animation | null = null;
+  let switchToken = 0;
+  async function setTab(t: Tab) {
+    if (t === tab) return;
+    if (reduced()) { tab = t; return; }
+    const mine = ++switchToken; // a newer click wins; older ones only set their tab and stop
+    fade?.cancel();
+    fade = box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 60, easing: 'ease-in', fill: 'forwards' });
+    await fade.finished.catch(() => {});
+    tab = t;
+    ro.show = false;
+    if (mine !== switchToken) return;
+    await tick();
+    await queue;
+    if (mine !== switchToken) return;
+    fade?.cancel();
+    fade = box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 60, easing: 'ease-out' });
+  }
+
+  onMount(() => {
+    const mo = new MutationObserver(() => { themeTick++; });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => { mo.disconnect(); if (rendered) Plotly.purge(plot); };
+  });
+
+  const disabledTip = 'Plastik bölge bu kayıttan belirlenemedi.';
+  const isDisabled = (t: Tab) => brittle && t !== 'eng';
+</script>
+
+<div class="panel">
+  <div class="head">
+    <div class="tabs" role="tablist" aria-label={t('Grafik sekmeleri')} use:segPill={"button[aria-selected='true']"}>
+      {#each TABS as [id, label]}
+        <span use:tip={isDisabled(id) ? t(disabledTip) : undefined}>
+          <button type="button" role="tab" aria-selected={tab === id} disabled={!res || isDisabled(id)} onclick={() => setTab(id)}>
+            {@html symHtml(t(label))}{#if ext && id === 'ext' && tab !== 'ext'}<em class="badge">{t('tahmin')}</em>{/if}
+          </button>
+        </span>
+      {/each}
+    </div>
+  </div>
+
+  <div class="plot-box" bind:this={box}>
+    <div class="plot" bind:this={plot} class:hidden={!fig}></div>
+    {#if !res}
+      <div class="skeleton" aria-hidden="true"></div>
+    {:else if !fig}
+      <p class="empty">{t('UTS sonrası ekstrapolasyon hesaplanamadı.')}</p>
+    {/if}
+    {#if fig}
+      <ZoomTools {canUndo} {canRedo} onundo={undo} onredo={redo} onreset={showAll} />
+      <Readout sym={tab === 'eng' ? 'ε' : 'εp'} show={ro.show} x={ro.x} y={ro.y} />
+    {/if}
+  </div>
+
+  {#if tab === 'ext' && res}
+    <div class="foot">
+      <label for="alpha">{t('α (Swift payı)')}</label>
+      <input id="alpha" type="range" min="0" max="1" step="0.05" value={alpha}
+        style="background: linear-gradient(to right, var(--accent) {alpha * 100}%, var(--field) {alpha * 100}%)"
+        disabled={!ext || ext.alpha_source === 'Z'}
+        oninput={(e) => app.setInput('alpha', parseFloat(e.currentTarget.value))} />
+      <span class="val">{num(alpha, 2)}</span>
+      {#if ext?.alpha_source === 'Z'}<span class="note">{ext.alpha_status === 'clipped' ? t("Z'ye göre sınırlandı") : ext.alpha_status === 'undetermined' ? t('varsayılan') : t("Z'den bulundu")}</span>
+      {:else if ext}<span class="note">{t('Kesikli çizgi = tahmin.')}</span>{/if}
+    </div>
+    {#each extNotes as n}
+      <p class="msg" class:warn={n.kind === 'uyarı'}><Icon name={n.kind === 'uyarı' ? 'warn' : 'info'} size={15} />{tr(n.text)}</p>
+    {/each}
+  {/if}
+</div>
+
+<style>
+  .panel { padding: 16px 18px 12px; position: relative; }
+  .head { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+  .tabs { display: inline-flex; gap: 2px; padding: 4px; background: var(--field); border-radius: 999px; flex-wrap: wrap; }
+  .tabs button { background: transparent; color: var(--muted); font-weight: 600; font-size: 13px; padding: 0 14px; min-height: 34px; transition: color 150ms ease; }
+  .tabs button:hover:not(:disabled):not([aria-selected='true']) { color: var(--ink); }
+  .tabs button[aria-selected='true'] { color: var(--tab-active-ink); }
+  .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .badge { font-style: normal; font: 600 10px var(--font-mono); margin-left: 6px; padding: 1px 5px; border-radius: 6px; background: var(--tint); color: var(--accent-ink); }
+  .plot-box { position: relative; }
+  .plot { height: 430px; }
+  .plot.hidden { visibility: hidden; }
+  .skeleton { position: absolute; inset: 0; background: var(--field); border-radius: 10px; opacity: 0.6; }
+  .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); margin: 0; }
+  .foot { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; min-height: 40px; margin-top: 6px; }
+  .foot label { font-size: 13px; font-weight: 600; color: var(--muted); }
+  .foot input[type='range'] { width: 220px; cursor: pointer; }
+  .foot input:disabled { opacity: 0.5; cursor: not-allowed; }
+  .val { font: 600 13px var(--font-mono); min-width: 40px; }
+  .note { font-size: 12.5px; color: var(--muted); }
+  .msg { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
+  .msg.warn { color: var(--warn); }
+  @media (max-width: 700px) { .plot { height: 340px; } }
+</style>
