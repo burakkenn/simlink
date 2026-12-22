@@ -5,7 +5,7 @@
   import type { CaseRow } from '../lib/api';
   import { app } from '../lib/store.svelte';
   import { rich, t, tr } from '../lib/i18n.svelte';
-  import { chartColors, baseLayout, axis, MONO } from '../charts/theme';
+  import { chartColors, baseLayout, axis, MONO, type ChartColors } from '../charts/theme';
   import { caseBits, caseLabel, heywood, isTensile, partial, solved, sweptKeys, testRow } from '../lib/view';
   import { fmt } from '../lib/format';
 
@@ -26,7 +26,6 @@
   const ov = $derived(app.overlay?.template === app.templateKey && app.overlay.curves.length ? app.overlay : null);
   /** a sweep compared no case to the tests: their size was not in the range */
   const noTestSize = $derived(swept.length > 0 && !cmp && !peak && (notched ? (app.job?.test_curves ?? []).length > 0 : !!app.job?.test_curve));
-  const PALETTE = ['#11a08a', '#2f6fd0', '#8e5bd0', '#d08a2f', '#c0392b', '#5a6b7d'];
   const labelOf = (k: string) => {
     const label = app.template?.params.find((p) => p.name === k)?.label;
     return label ? tr(label) : k;
@@ -38,7 +37,7 @@
   const plain = (r: CaseRow) => (rows.length > 1 ? `ANSYS ${caseBits(rows, rows.indexOf(r)) || caseLabel(rows, rows.indexOf(r))}` : 'ANSYS (SimLink)');
   const name = (r: CaseRow) => (partial(r) ? t('{*ad} — yarım eğri', { ad: plain(r) }) : plain(r));
   const cut = $derived([cmpHit, peakHit].some((h) => h && partial(h.row)));
-  const color = (i: number, c: { s1: string }) => (rows.length > 1 ? PALETTE[i % PALETTE.length] : c.s1);
+  const color = (i: number, c: ChartColors) => (rows.length > 1 ? c.cases[i % c.cases.length] : c.s1);
 
   onMount(() => {
     const mo = new MutationObserver(() => themeTick++);
@@ -97,7 +96,7 @@
       // the solve stops where the crack starts: its curve's last point
       const ends = hits.map((r) => (notched ? r.outputs.curve : r.outputs.eng_curve).at(-1) as [number, number]);
       if (ends.length) data.push({ x: ends.map((p) => p[0]), y: ends.map((p) => p[1] / kn), mode: 'markers',
-        name: t('ANSYS çatlak başlangıcı'), marker: { size: 14, symbol: 'x', color: '#c0392b' }, hovertemplate: `${unit}<extra>${t('çatlak başlangıcı')}</extra>` });
+        name: t('ANSYS çatlak başlangıcı'), marker: { size: 14, symbol: 'x', color: c.crack }, hovertemplate: `${unit}<extra>${t('çatlak başlangıcı')}</extra>` });
     }
     if (ov) {
       // Karşılaştır: another run of this template, grey and dotted under the current curves
@@ -124,8 +123,8 @@
       const lines = [...groups.entries()].map(([g, rs], i) => {
         const s = [...rs].sort((a, b) => a.params[k1] - b.params[k1]);
         return { x: s.map((r) => r.params[k1]), y: s.map((r) => (r.outputs.F_max as number) / 1000), mode: 'markers+lines',
-          name: g, line: { color: k2 ? PALETTE[i % PALETTE.length] : c.s1, width: 2.2 },
-          marker: { size: 9, color: k2 ? PALETTE[i % PALETTE.length] : c.s1, line: { width: 2, color: c.card } },
+          name: g, line: { color: k2 ? c.cases[i % c.cases.length] : c.s1, width: 2.2 },
+          marker: { size: 9, color: k2 ? c.cases[i % c.cases.length] : c.s1, line: { width: 2, color: c.card } },
           hovertemplate: `${symHtml(k1)} %{x}<br>${symHtml('F_max')} %{y:.2f} kN<extra></extra>` };
       });
       void Plotly.react(plot2, lines, { ...baseLayout(c), height: 280, showlegend: !!k2,

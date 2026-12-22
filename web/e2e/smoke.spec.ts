@@ -255,6 +255,19 @@ test('notched sweep: notch root sizes, one curve each, peak force chart, no inve
   const chart = page.locator('section', { hasText: 'Kuvvet–uzama' });
   await expect(chart.locator('.plot').first().locator('.scatterlayer .trace')).toHaveCount(5); // 2 tests + 3 cases
   await expect(chart.getByText('Tepe kuvveti – Çentik dibi çapı d')).toBeVisible();
+  // an open chart takes the colours of the other theme
+  const curves = () => chart.locator('.plot').first().locator('.scatterlayer .trace path.js-line')
+    .evaluateAll((all) => all.map((e) => getComputedStyle(e).stroke));
+  const before = await curves();
+  expect(new Set(before).size).toBe(5);
+  const theme = page.locator('html');
+  const was = await theme.getAttribute('data-theme');
+  await page.getByRole('button', { name: /temaya geç/ }).click();
+  await expect(theme).not.toHaveAttribute('data-theme', was ?? '');
+  await expect.poll(async () => (await curves()).filter((c) => before.includes(c))).toEqual([]);
+  expect(new Set(await curves()).size).toBe(5);
+  await page.getByRole('button', { name: /temaya geç/ }).click();
+  await expect.poll(curves).toEqual(before);
   await expect(chart.getByText(/^Durum 2 \(tarama öncesi ölçüler\): ANSYS tepe kuvveti/)).toBeVisible();
   await expect(page.getByText('Ters çözüm için tarama olmadan tek durum çöz.')).toHaveCount(0); // a Workbench table has no inverse card
 });

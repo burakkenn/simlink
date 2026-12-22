@@ -119,8 +119,8 @@
     width: 18px; height: 18px; border-radius: 50%;
     background: var(--accent); border: 3px solid var(--card); box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
   }
-  .slider input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--tint); }
-  .slider input[type='range']:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px var(--tint); }
+  .slider input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--ink); }
+  .slider input[type='range']:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--ink); }
   .slider input[type='range']:disabled::-webkit-slider-thumb { cursor: default; background: var(--muted); }
   .slider input[type='range']:disabled::-moz-range-thumb { cursor: default; background: var(--muted); }
 

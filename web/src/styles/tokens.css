@@ -16,6 +16,13 @@
   --series-1: #0b7a69;
   --series-2: #c2540f;
   --series-3: #3f54b8;
+  /* further ANSYS cases of a sweep; the first is --series-1 */
+  --case-2: #d4407c;
+  --case-3: #14346b;
+  --case-4: #8568c0;
+  --case-5: #6b4700;
+  --case-6: #6a2478;
+  --crack: #b00020; /* where the crack starts */
   --ok: #0b7a5c;
   --bad: #a82a2a;
   --warn: #854707;
@@ -49,6 +56,12 @@
   --series-1: #3fd0b5;
   --series-2: #f0a45c;
   --series-3: #9fb0ff;
+  --case-2: #f06ab8;
+  --case-3: #d6e06a;
+  --case-4: #a974f7;
+  --case-5: #5aa550;
+  --case-6: #efc2f9;
+  --crack: #ff6a5a;
   --ok: #5fd6b4;
   --bad: #ff9c93;
   --warn: #f3b26a;

@@ -259,7 +259,7 @@
   .tabs button { background: transparent; color: var(--muted); font-weight: 600; font-size: 13px; padding: 0 14px; min-height: 34px; transition: color 150ms ease; }
   .tabs button:hover:not(:disabled):not([aria-selected='true']) { color: var(--ink); }
   .tabs button[aria-selected='true'] { color: var(--tab-active-ink); }
-  .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tabs button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   .badge { font-style: normal; font: 600 10px var(--font-mono); margin-left: 6px; padding: 1px 5px; border-radius: 6px; background: var(--tint); color: var(--accent-ink); }
   .plot-box { position: relative; }
   .plot { height: 430px; }

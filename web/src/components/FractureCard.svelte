@@ -90,5 +90,5 @@
   .seg button.on { color: var(--tab-active-ink); } /* the sliding pill (lib/segPill.ts) is the dark box */
   .res { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
   .use { align-self: flex-start; background: var(--tint); color: var(--accent-ink); }
-  .x { color: #c0392b; font-weight: 700; }
+  .x { color: var(--crack); font-weight: 700; }
 </style>

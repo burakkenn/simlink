@@ -19,5 +19,5 @@
   button { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; background: transparent; border-radius: 999px; }
   button:hover:not(:disabled) { background: var(--card); }
   button:disabled { opacity: 0.45; cursor: default; }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 </style>

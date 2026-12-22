@@ -1,5 +1,9 @@
 export interface ChartColors {
   s1: string; s2: string; s3: string;
+  /** ANSYS cases of a sweep, in order */
+  cases: string[];
+  /** where the crack starts */
+  crack: string;
   ink: string; muted: string; grid: string; axis: string; card: string;
 }
 
@@ -9,6 +13,7 @@ export function chartColors(): ChartColors {
   const v = (n: string) => cs.getPropertyValue(n).trim();
   return {
     s1: v('--series-1'), s2: v('--series-2'), s3: v('--series-3'),
+    cases: ['--series-1', '--case-2', '--case-3', '--case-4', '--case-5', '--case-6'].map(v), crack: v('--crack'),
     ink: v('--ink'), muted: v('--muted'), grid: v('--grid'), axis: v('--axis'), card: v('--card'),
   };
 }
