@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from material.synthetic import make_curve
 from material.test_api_analyze import upload_stress_strain
-from simlink.materials import COLS, material_from_test
+from simlink.materials import COLS, material_from_csv, material_from_test
 from webapi.main import create_app
 
 AL6061 = (Path(__file__).resolve().parents[1] / "validation" / "material" / "raw" / "al6061"
@@ -91,6 +91,60 @@ def test_fit_rejects_both_or_neither(c):
     assert c.post("/api/material/fit", json={}).status_code == 422
     r = c.post("/api/material/fit", json={"single": a, "average": _avg_body(c)})
     assert r.status_code == 422 and r.json()["error"]["field"] == "material"
+
+
+AP50 = Path(__file__).resolve().parents[1] / "docs" / "veri" / "AP50" / "AP50_malzeme.csv"
+
+
+def _table_up(c, name=AP50.name, data=None):
+    return c.post("/api/material/table", files={"file": (name, data or AP50.read_bytes(), "text/csv")})
+
+
+def test_fit_table_source(c):
+    up = _table_up(c)
+    assert up.status_code == 200, up.text
+    u = up.json()
+    ref = material_from_csv(AP50, E=200000, nu=0.29)
+    assert u["name"] == AP50.name and np.allclose(u["rows"], ref.table.to_numpy())
+    r = c.post("/api/material/fit", json={"table": {"file_id": u["file_id"], "E": 200000, "nu": 0.29},
+                                          "specimen": {"shape": "round", "D": 12.7}})
+    assert r.status_code == 200, r.text
+    m, j = c.app.state.material, r.json()
+    assert m.E == 200000 and m.nu == 0.29 and np.allclose(m.table.to_numpy(), ref.table.to_numpy())
+    assert m.eng_strain is None and j["test_curve"] is None and j["extra"] is None
+    assert j["source"] == f"CSV: {AP50.name}"
+    assert j["fills"]["tensile"] == {"D": 12.7} and j["missing"]["tensile"]["L0"] == "varsayılan — testte yok"
+
+
+def test_table_is_still_there_after_a_restart(c, tmp_path):
+    u = _table_up(c).json()
+    again = TestClient(create_app(dist_dir=tmp_path, settings_path=tmp_path / "s.json", out_root=tmp_path / "runs"))
+    assert again.get(f"/api/material/table/{u['file_id']}").json() == u
+    r = again.post("/api/material/fit", json={"table": {"file_id": u["file_id"], "E": 70000, "nu": 0.3}})
+    assert r.status_code == 200, r.text
+    gone = again.get("/api/material/table/0123456789ab")
+    assert gone.status_code == 422 and gone.json()["error"]["field"] == "file"
+
+
+def test_table_rejects_bad_values(c):
+    u = _table_up(c).json()
+    r = c.post("/api/material/fit", json={"table": {"file_id": u["file_id"], "E": 0, "nu": 0.3}})
+    assert r.status_code == 422 and r.json()["error"]["field"] == "material"
+    bad = _table_up(c, "bos.csv", b"Plastic Strain [-],Stress [MPa]\n")
+    assert bad.status_code == 422 and bad.json()["error"]["field"] == "file"
+
+
+def test_fit_takes_exactly_one_source(c):
+    table = {"file_id": _table_up(c).json()["file_id"], "E": 200000, "nu": 0.3}
+    avg = _avg_body(c)
+    single = {k: v for k, v in avg["specimens"][0].items() if k != "included"}
+    for body in ({"table": table, "single": single}, {"table": table, "average": avg}, {"specimen": {"shape": "round"}}):
+        r = c.post("/api/material/fit", json=body)
+        assert r.status_code == 422 and r.json()["error"]["field"] == "material", r.text
+
+
+def test_the_material_card_route_is_gone(c):
+    assert c.post("/api/material", json={}).status_code in (404, 405)
 
 
 def test_fit_average_curves_reach_the_run(tmp_path, monkeypatch):

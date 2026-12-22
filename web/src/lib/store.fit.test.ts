@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('./api', async (orig) => {
   const real = await orig<typeof import('./api')>();
-  return { ...real, fitMaterial: vi.fn(), setMaterial: vi.fn(), loadFile: vi.fn(), applyCalib: vi.fn(),
+  return { ...real, fitMaterial: vi.fn(), applyCalib: vi.fn(), startCalib: vi.fn(),
     calibStatus: vi.fn(), countCases: vi.fn(), startRun: vi.fn() };
 });
 
@@ -26,7 +26,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 const sentE = (i: number) => (m(api.fitMaterial).mock.calls[i][0] as any).single.E_fixed;
 
 beforeEach(() => {
-  for (const f of [api.fitMaterial, api.setMaterial, api.loadFile, api.applyCalib, api.calibStatus, api.countCases, api.startRun]) m(f).mockReset();
+  for (const f of [api.fitMaterial, api.applyCalib, api.startCalib, api.calibStatus, api.countCases, api.startRun]) m(f).mockReset();
   m(api.calibStatus).mockResolvedValue({ state: 'boşta' });
   malzeme.file = { file_id: 'f1', name: 't.csv', rows: 3, columns: ['e', 's'], guess: [0, 1], guess_x2: null,
     mode_guess: 'stress_strain', is_sample: false, defaults: { A0: null, L0: null } };
@@ -34,6 +34,10 @@ beforeEach(() => {
   malzeme.result = { results: {} } as any;
   malzeme.pending = false;
   malzeme.error = null;
+  malzeme.table = null;
+  malzeme.tableE = null;
+  malzeme.restored = false;
+  Object.assign(malzeme.inputs, { shape: 'round', D: null, width: null, thickness: null, L0: null });
 });
 
 /** a simulation whose material already came from Malzeme */
@@ -93,7 +97,7 @@ describe('hand-off sequencing', () => {
     change(10); s.followMalzeme(); await flush();
     expect(s.fitPending).toBe(false);
     expect(s.material).toBeNull();
-    expect(malzeme.error).toEqual({ message: 'Olmadı.', field: 'genel' });
+    expect(s.fitError).toBe('Olmadı.');
   });
 
   it('a lost result releases Çöz, leaves no material, and drops the answer on its way', async () => {
@@ -107,22 +111,6 @@ describe('hand-off sequencing', () => {
     late.resolve(answer(10));
     await flush();
     expect(s.material).toBeNull();
-  });
-
-  it('the material card waits for a fit on its way, so the card material is the last one the server gets', async () => {
-    const s = await handedOff();
-    const fit = deferred<api.FitInfo>();
-    m(api.fitMaterial).mockReturnValueOnce(fit.promise);
-    change(10); s.followMalzeme(); await flush();
-    m(api.loadFile).mockResolvedValue({ file_id: 'c', name: 'c.csv', columns: ['a', 'b'], guess: [0, 1] });
-    m(api.setMaterial).mockResolvedValue(answer(99));
-    const loading = s.loadFile(new File(['x'], 'c.csv'));
-    await flush();
-    expect(m(api.setMaterial)).not.toHaveBeenCalled();
-    fit.resolve(answer(10));
-    await loading;
-    expect(s.material?.E).toBe(99);
-    expect(s.fromFit).toBe(false);
   });
 
   it('a fit waits for a found curve being applied', async () => {
@@ -140,24 +128,119 @@ describe('hand-off sequencing', () => {
   });
 });
 
-describe('after a reload', () => {
-  it('hands the restored Malzeme work over', async () => {
+describe('always one material', () => {
+  it('follows a restored work without any button', async () => {
     const s = new AppState();
     m(api.fitMaterial).mockResolvedValueOnce(answer(7));
-    await s.restoreFit();
-    expect(s.fromFit).toBe(true);
+    s.followMalzeme();
+    await flush();
     expect(s.material?.E).toBe(7);
   });
 
-  it('leaves a material loaded by the card, and an emptied Malzeme, alone', async () => {
-    const s = new AppState();
-    s.material = answer(9);
-    await s.restoreFit();
-    s.material = null;
+  it('nothing in Malzeme: nothing is sent and there is no material', async () => {
     malzeme.file = null;
     malzeme.result = null;
-    await s.restoreFit();
+    const s = new AppState();
+    s.followMalzeme();
+    await flush();
     expect(m(api.fitMaterial)).not.toHaveBeenCalled();
-    expect(s.fromFit).toBe(false);
+    expect(s.material).toBeNull();
+    expect(await s.useFitMaterial()).toBe(false);
+  });
+
+  it('nothing is sent before Malzeme has its own answer, and a refusal keeps its reason', async () => {
+    const s = new AppState();
+    malzeme.pending = true;
+    m(api.fitMaterial).mockRejectedValueOnce(new api.ApiError('Olmadı.', 'material', 422));
+    const going = s.useFitMaterial();
+    await flush();
+    expect(m(api.fitMaterial)).not.toHaveBeenCalled();
+    malzeme.pending = false;
+    expect(await going).toBe(false);
+    malzeme.error = null; // Malzeme's own success clears its errors
+    s.followMalzeme();
+    await flush();
+    expect(s.material).toBeNull();
+    expect(s.fitError).toBe('Olmadı.');
+    m(api.fitMaterial).mockResolvedValueOnce(answer(3));
+    change(10); s.followMalzeme(); await flush();
+    expect(s.fitError).toBeNull();
+  });
+
+  it('the button still hands over when Malzeme changes while the first request is in flight', async () => {
+    const s = new AppState();
+    const first = deferred<api.FitInfo>();
+    m(api.fitMaterial).mockReturnValueOnce(first.promise).mockResolvedValueOnce(answer(2));
+    const going = s.useFitMaterial();
+    await flush();
+    malzeme.pending = true;
+    change(10);
+    first.resolve(answer(1));
+    await flush();
+    malzeme.pending = false;
+    expect(await going).toBe(true);
+    expect(s.material?.E).toBe(2);
+  });
+
+  it('switching the specimen during the first analysis still ends with a material', async () => {
+    const s = new AppState();
+    const first = deferred<api.FitInfo>();
+    m(api.fitMaterial).mockReturnValueOnce(first.promise).mockResolvedValueOnce(answer(2));
+    s.followMalzeme();
+    await flush();
+    malzeme.result = null; malzeme.pending = true; // the other specimen is being analysed
+    s.followMalzeme();
+    first.resolve(answer(1));
+    await flush();
+    change(5); malzeme.result = { results: {} } as any; malzeme.pending = false;
+    s.followMalzeme();
+    await new Promise((r) => setTimeout(r, 120));
+    expect(s.material?.E).toBe(2);
+  });
+
+  it('a found curve survives until the Malzeme inputs really change', async () => {
+    const s = await handedOff();
+    m(api.applyCalib).mockResolvedValue({ E: 1, nu: 0.3, yield_stress: 250, source: 't.csv + ters çözüm (w=0.50)', test_curve: null });
+    await s.applyCalib();
+    s.followMalzeme();
+    expect(await s.useFitMaterial()).toBe(true); // the button does not undo it
+    expect(m(api.fitMaterial)).not.toHaveBeenCalled();
+    expect(s.material?.source).toContain('ters çözüm');
+    m(api.fitMaterial).mockResolvedValueOnce(answer(4));
+    change(10); s.followMalzeme(); await flush();
+    expect(s.material?.source).toBe('t.csv');
+  });
+
+  it('ters çözüm waits for a pending material, like Çöz', async () => {
+    const s = await handedOff();
+    malzeme.pending = true;
+    await s.startCalib();
+    expect(m(api.startCalib)).not.toHaveBeenCalled();
+  });
+
+  it('a table goes over with E in MPa; without E there is nothing to send', async () => {
+    malzeme.file = null;
+    malzeme.result = null;
+    malzeme.table = { file_id: 't1', name: 'al.csv', rows: [[0, 250]] };
+    const s = new AppState();
+    expect(s.fitBody()).toBeNull();
+    malzeme.tableE = 70.2;
+    expect(s.fitBody()).toEqual({ table: { file_id: 't1', E: 70200, nu: 0.3 },
+      specimen: { shape: 'round', D: null, width: null, thickness: null, L0: null, Lc: null, R: null, Dg: null } });
+  });
+
+  it('the model shape follows the test shape; the model alone never moves the test', async () => {
+    const s = new AppState();
+    malzeme.inputs.shape = 'flat';
+    m(api.fitMaterial).mockResolvedValue(answer(1));
+    s.followMalzeme(); await flush();
+    expect(s.modelShape).toBe('flat');
+    s.setModelShape('round');
+    change(10); s.followMalzeme(); await flush();
+    expect(s.modelShape).toBe('round'); // the test's shape did not change
+    expect(malzeme.inputs.shape).toBe('flat');
+    malzeme.inputs.shape = 'round'; s.followMalzeme(); await flush();
+    malzeme.inputs.shape = 'flat'; s.followMalzeme(); await flush();
+    expect(s.modelShape).toBe('flat');
   });
 });

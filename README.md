@@ -71,9 +71,9 @@ turns raw tensile-test data into the material input SimLink uses.
 
 The "How is the model built?" box of each template explains the model step by step.
 
-The material for the tensile templates comes from [MaterialFit](https://github.com/burakkenn/materialfit), either by
-analyzing a raw tensile-test file or from its Workbench CSV table. The CSV holds no test curve, so there is no curve
-comparison in that case.
+The material for the tensile templates comes from the *Material* step (the
+[MaterialFit](https://github.com/burakkenn/materialfit) analysis), either from a raw tensile-test file or from a ready
+Workbench CSV table. The table holds no test curve, so there is no curve comparison in that case.
 
 ## Validation & Verification
 
@@ -250,8 +250,9 @@ The app starts in Turkish; click **EN** at the top right for English.
 
 1. **Choose a template** at the top: *Plate with a hole*, *Tensile specimen* (round or flat) or *Notched tensile
    specimen*.
-2. **Load the material** (tensile templates): a raw test file, or MaterialFit's Workbench CSV with E and ν. Specimen
-   sizes found in the test are filled in; values that are not in the test are marked.
+2. **Load the material** (tensile templates) on the *Material* step: a raw test file, or a ready Workbench CSV table
+   with E and ν typed in. Specimen sizes are entered there once (A₀ and L₀ may come from the file); *Go to Simulation →*
+   fills them into the model, and values the test does not have are marked.
 3. **Enter the dimensions.** To run a study, select up to two parameters to sweep.
 4. **Press *Solve*.** Solving runs in the background; finished cases appear at once. *Stop* stops after the current
    case. A plate case takes seconds, a round specimen about a minute, a flat 3D specimen 10–20 minutes.
@@ -260,7 +261,7 @@ The app starts in Turkish; click **EN** at the top right for English.
 6. **Optional:** refine the mesh once more, calibrate the hardening curve after necking, find the crack initiation, or
    save a PDF/Word report. *Run history* reopens earlier runs and overlays their curves.
 
-For the flat/round choice: the setting in the material card is the shape of the **test** specimen, the one in the
+For the flat/round choice: the setting on the Material step is the shape of the **test** specimen, the one in the
 geometry card is the shape of the **model**. The model follows the test when the test changes, not the other way round.
 
 ### Reading the results

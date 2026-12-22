@@ -74,9 +74,10 @@ kullandığı malzeme girdisine dönüştürür.
 
 Her şablonun "Model nasıl kuruldu?" kutusu modeli adım adım açıklar.
 
-Çekme şablonlarının malzemesi [MaterialFit](https://github.com/burakkenn/materialfit/blob/main/README.tr.md)'ten gelir:
-ya ham çekme testi dosyası analiz edilir ya da MaterialFit'in Workbench CSV tablosu kullanılır. CSV'de test eğrisi
-bulunmadığı için o durumda eğri karşılaştırması yapılmaz.
+Çekme şablonlarının malzemesi *Malzeme* adımından
+([MaterialFit](https://github.com/burakkenn/materialfit/blob/main/README.tr.md) analizi) gelir: ya ham çekme testi
+dosyasından ya da hazır bir Workbench CSV tablosundan. Tabloda test eğrisi bulunmadığı için o durumda eğri
+karşılaştırması yapılmaz.
 
 ## Geçerleme ve Doğrulama
 
@@ -251,8 +252,9 @@ Ardından http://127.0.0.1:8651 adresini açın.
 Uygulama Türkçe açılır; İngilizce için sağ üstteki **EN** düğmesine tıklayın.
 
 1. Üstten **bir şablon seçin**: *Delikli plaka*, *Çekme numunesi* (yuvarlak ya da yassı) veya *Çentikli çekme*.
-2. **Malzemeyi yükleyin** (çekme şablonları): ham test dosyası ya da E ve ν ile birlikte MaterialFit'in Workbench CSV
-   dosyası. Testte bulunan numune ölçüleri kutulara doldurulur; testte olmayan değerler işaretlenir.
+2. **Malzemeyi yükleyin** (çekme şablonları), *Malzeme* adımında: ham test dosyası ya da E ve ν elle girilen hazır bir
+   Workbench CSV tablosu. Numune ölçüleri bir kez orada girilir (A₀ ve L₀ dosyadan gelebilir); *Simülasyona geç →*
+   bunları modele doldurur, testte olmayan değerler işaretlenir.
 3. **Ölçüleri girin.** Parametre çalışması yapmak için taranacak en fazla iki parametre seçin.
 4. ***Çöz* düğmesine basın.** Çözüm arka planda çalışır; biten durumlar hemen görünür. *Durdur*, çözülmekte olan durum
    bitince çalışmayı durdurur. Bir plaka durumu saniyeler, yuvarlak numune yaklaşık bir dakika, 3B yassı numune 10–20
@@ -263,7 +265,7 @@ Uygulama Türkçe açılır; İngilizce için sağ üstteki **EN** düğmesine t
    başlangıcını bulun ya da PDF/Word raporu kaydedin. *Geçmiş*, önceki çalışmaları yeniden açar ve eğrilerini üst üste
    çizer.
 
-Yassı/yuvarlak seçimi için: malzeme kartındaki ayar **test** numunesinin, geometri kartındaki ayar **modelin** şeklidir.
+Yassı/yuvarlak seçimi için: Malzeme adımındaki ayar **test** numunesinin, geometri kartındaki ayar **modelin** şeklidir.
 Test değişince model onu izler; tersi geçerli değildir.
 
 ### Sonuçları okumak

@@ -1,12 +1,14 @@
 import * as api from './api';
-import type { AnalyzeReq, AnalyzeResult, AverageReq, ErrorField, LoadInfo, Member, Mode, Req } from './api';
+import type { AnalyzeReq, AnalyzeResult, AverageReq, ErrorField, LoadInfo, Member, Mode, Req, TableInfo } from './api';
 import * as works from './works';
-import type { KV, Work } from './works';
+import type { KV, Sizes, Work } from './works';
+import { area, roundArea } from './area';
+import type { Specimen as TestSpecimen } from '../../lib/api';
 
 export const DEBOUNCE_MS = 250;
 export const MAX_FILES = 30;
 
-export interface Inputs {
+export interface Inputs extends Sizes {
   mode: Mode;
   x_col: string;
   y_col: string;
@@ -23,7 +25,7 @@ export interface Inputs {
 }
 
 /** Inputs that belong to one specimen; nu, z_pct, alpha and E_fixed are shared by all of them. */
-type OwnInputs = Pick<Inputs, 'mode' | 'x_col' | 'y_col' | 'A0' | 'L0' | 'range' | 'x2_col'>;
+type OwnInputs = Pick<Inputs, 'mode' | 'x_col' | 'y_col' | 'A0' | 'L0' | 'range' | 'x2_col' | keyof Sizes>;
 
 export interface Specimen {
   info: LoadInfo;
@@ -38,8 +40,27 @@ type InputKey = keyof Inputs;
 /** Changing these makes the old E range meaningless, so it returns to auto. */
 const RANGE_RESET: InputKey[] = ['mode', 'x_col', 'y_col', 'A0', 'L0', 'x2_col', 'E_fixed'];
 
+const emptySizes = (): Sizes => ({ shape: 'round', D: null, width: null, thickness: null, Lc: null, R: null, Dg: null });
+/** Changing these moves A₀ (which a typed value then loses). */
+const AREA_SIZES: InputKey[] = ['shape', 'D', 'width', 'thickness'];
+
+/**
+ * A₀ after a size or the shape changed: the area of the sizes; while they are incomplete only the file's
+ * own A₀ stays (a typed one and one from older sizes no longer describe this specimen).
+ */
+function areaOf(o: Sizes & { A0: number | null }, fileA0: number | null): number | null {
+  const a = o.shape === 'round' ? area('round', o.D) : area('flat', o.width, o.thickness);
+  if (a !== null) return roundArea(a);
+  return o.A0 === fileA0 ? o.A0 : null;
+}
+
+const ownOf = (i: Inputs): OwnInputs => ({
+  mode: i.mode, x_col: i.x_col, y_col: i.y_col, A0: i.A0, L0: i.L0, range: i.range ? [...i.range] : null, x2_col: i.x2_col,
+  shape: i.shape, D: i.D, width: i.width, thickness: i.thickness, Lc: i.Lc, R: i.R, Dg: i.Dg,
+});
+
 const defaultInputs = (): Inputs => ({
-  mode: 'stress_strain', x_col: '', y_col: '', A0: null, L0: null,
+  ...emptySizes(), mode: 'stress_strain', x_col: '', y_col: '', A0: null, L0: null,
   nu: 0.3, z_pct: null, alpha: null, range: null, x2_col: null, E_fixed: null,
 });
 
@@ -48,6 +69,7 @@ const mpaOf = (gpa: number | null) => (gpa === null ? null : gpa * 1000);
 function ownInputs(info: LoadInfo): OwnInputs {
   const [xi, yi] = info.guess;
   return {
+    ...emptySizes(),
     mode: info.mode_guess,
     x_col: info.columns[xi] ?? '',
     y_col: info.columns[yi] ?? '',
@@ -83,6 +105,12 @@ export class AppState {
   skipped = $state<string | null>(null);
   /** The user's name for this work; empty: none. */
   title = $state('');
+  /** A loaded Workbench table (instead of a test file): no curve analysis, E is typed in. */
+  table = $state<TableInfo | null>(null);
+  /** E of the table, GPa. */
+  tableE = $state<number | null>(null);
+  /** The open work was reopened by the page load. */
+  restored = false;
   /** Recent works for the empty screen, newest first. */
   recent = $state<Work[]>([]);
   /** Shown once when the last work could not be reopened. */
@@ -98,6 +126,8 @@ export class AppState {
     this.recent = works.listWorks(kv);
   }
 
+  /** Something is open: a test or a table. */
+  get hasWork(): boolean { return this.file !== null || this.table !== null; }
   get multi(): boolean { return this.specimens.length > 1; }
   /** The last calculation failed, so the results on screen belong to earlier inputs. */
   get stale(): boolean { return this.failed && this.result !== null; }
@@ -136,6 +166,27 @@ export class AppState {
     };
   }
 
+  /**
+   * The test's specimen for the model sizes. Average: the mean of each size over the included specimens; a size
+   * any of them lacks is left out, and specimens of different shapes send nothing.
+   */
+  specimenBody(): TestSpecimen | null {
+    if (!this.hasWork) return null;
+    const list: OwnInputs[] = this.isAverage
+      ? this.specimens.filter((s, k) => s.included && !this.members[k]?.error).map((s) => s.own)
+      : [this.inputs];
+    if (!list.length || list.some((o) => o.shape !== list[0].shape)) return null;
+    const mean = (k: 'D' | 'width' | 'thickness' | 'L0' | 'Lc' | 'R' | 'Dg'): number | null => {
+      if (list.some((o) => o[k] === null)) return null;
+      return Number((list.reduce((sum, o) => sum + (o[k] as number), 0) / list.length).toPrecision(12));
+    };
+    const round = list[0].shape === 'round';
+    return {
+      shape: list[0].shape, D: round ? mean('D') : null, width: round ? null : mean('width'),
+      thickness: round ? null : mean('thickness'), L0: mean('L0'), Lc: mean('Lc'), R: mean('R'), Dg: mean('Dg'),
+    };
+  }
+
   request(): Req | null {
     return this.averageBody() ?? this.requestBody();
   }
@@ -144,7 +195,31 @@ export class AppState {
     this.inputs[key] = value;
     if (RANGE_RESET.includes(key)) this.inputs.range = null;
     this.storeOwn(key, value);
-    if (!this.file) return;
+    if (AREA_SIZES.includes(key)) this.fillArea();
+    this.changed();
+  }
+
+  setTableE(v: number | null) {
+    this.tableE = v;
+    this.changed();
+  }
+
+  /** A₀ follows the sizes; on the average screen every specimen has its own (storeOwn has set them). */
+  private fillArea() {
+    const i = this.inputs;
+    let A0: number | null;
+    if (this.isAverage) {
+      A0 = this.specimens.every((s) => s.own.A0 === this.specimens[0].own.A0) ? this.specimens[0].own.A0 : null;
+    } else {
+      A0 = areaOf(i, this.file?.defaults.A0 ?? null);
+      if (this.multi) this.specimens[this.view].own.A0 = A0;
+    }
+    if (A0 !== i.A0 && i.mode === 'force_extension') i.range = null;
+    i.A0 = A0;
+  }
+
+  private changed() {
+    if (!this.hasWork) return;
     this.pending = true;
     this.clearTimer();
     this.timer = setTimeout(() => {
@@ -162,6 +237,11 @@ export class AppState {
         && !s.info.columns.includes(value as string)) continue;
       (s.own as Record<string, unknown>)[key] = value;
       if (RANGE_RESET.includes(key)) s.own.range = null;
+      if (this.isAverage && AREA_SIZES.includes(key)) {
+        const A0 = areaOf(s.own, s.info.defaults.A0);
+        if (A0 !== s.own.A0 && s.own.mode === 'force_extension') s.own.range = null;
+        s.own.A0 = A0;
+      }
     }
   }
 
@@ -171,7 +251,7 @@ export class AppState {
     const own: OwnInputs = { ...s.own, range: s.own.range ? [...s.own.range] : null };
     if (this.isAverage) {
       own.range = null;
-      for (const k of ['A0', 'L0', 'x2_col'] as const) {
+      for (const k of ['A0', 'L0', 'x2_col', 'D', 'width', 'thickness', 'Lc', 'R', 'Dg'] as const) {
         if (this.specimens.some((o) => o.own[k] !== own[k])) own[k] = null;
       }
     }
@@ -198,6 +278,11 @@ export class AppState {
 
   async runAnalyze(): Promise<void> {
     this.clearTimer();
+    if (this.table) { // nothing to calculate
+      this.pending = false;
+      this.remember();
+      return;
+    }
     const req = this.request();
     if (!req) return;
     const mine = ++this.seq;
@@ -250,6 +335,26 @@ export class AppState {
     if (ok && bad.length) this.skipped = `Okunamadı: ${bad.join(', ')}`;
   }
 
+  /** A ready Workbench table: a work like any other. */
+  async loadTable(f: File): Promise<void> {
+    const mine = ++this.loadSeq;
+    this.busy = true;
+    let table: TableInfo;
+    try {
+      table = await api.loadTable(f);
+    } catch (e) {
+      if (mine !== this.loadSeq) return;
+      this.error = toError(e);
+      this.busy = false;
+      return;
+    }
+    if (mine !== this.loadSeq) return;
+    this.clear();
+    this.workId = works.newId();
+    this.table = table;
+    this.remember();
+  }
+
   async loadSample(): Promise<void> {
     await this.adopt(async () => [await api.sample()]);
   }
@@ -261,10 +366,7 @@ export class AppState {
   async addFiles(files: File[]): Promise<void> {
     if (!this.file || !files.length) return;
     const i = this.inputs;
-    const base: Specimen[] = this.multi ? this.specimens : [{
-      info: this.file, included: true,
-      own: { mode: i.mode, x_col: i.x_col, y_col: i.y_col, A0: i.A0, L0: i.L0, range: i.range ? [...i.range] : null, x2_col: i.x2_col },
-    }];
+    const base: Specimen[] = this.multi ? this.specimens : [{ info: this.file, included: true, own: ownOf(i) }];
     if (base.length + files.length > MAX_FILES) {
       this.error = { message: `En fazla ${Math.max(0, MAX_FILES - base.length)} dosya daha ekleyebilirsin (şu an ${base.length} numune var).`, field: 'file' };
       return;
@@ -279,7 +381,8 @@ export class AppState {
       return;
     }
     const shared: Partial<OwnInputs> = {};
-    for (const k of ['mode', 'x_col', 'y_col', 'A0', 'L0', 'x2_col'] as const) {
+    // the other sizes are never copied: they describe one specimen
+    for (const k of ['mode', 'x_col', 'y_col', 'A0', 'L0', 'x2_col', 'shape'] as const) {
       if (base.every((s) => s.own[k] === base[0].own[k])) (shared as Record<string, unknown>)[k] = base[0].own[k];
     }
     const added = infos.map((info) => {
@@ -328,6 +431,10 @@ export class AppState {
     this.members = [];
     this.view = AVERAGE;
     this.notice = null;
+    this.table = null;
+    this.tableE = null;
+    this.failed = false;
+    this.restored = false;
     this.workId = works.newId();
     this.title = '';
     this.specimens = infos.length > 1 ? infos.map((info) => ({ info, own: ownInputs(info), included: true })) : [];
@@ -340,20 +447,21 @@ export class AppState {
 
   setTitle(t: string) {
     this.title = t;
-    if (this.result) this.remember();
+    if (this.result || this.table) this.remember();
   }
 
   /** Writes the open work to the recent list (after every successful calculation). */
   private remember() {
-    if (!this.file || !this.workId) return;
+    if (!this.hasWork || !this.workId) return;
     const i = this.inputs;
     const specimens = this.multi
       ? this.specimens.map(({ info, own, included }) => ({ info, own: { ...own }, included }))
-      : [{ info: this.file, included: true, own: {
-          mode: i.mode, x_col: i.x_col, y_col: i.y_col, A0: i.A0, L0: i.L0, range: i.range, x2_col: i.x2_col } }];
+      : [{ info: this.file ?? { file_id: this.table!.file_id, name: this.table!.name } as LoadInfo,
+          included: true, own: ownOf(i) }];
     works.saveWork(this.kv, $state.snapshot({
       id: this.workId, title: this.title.trim(), savedAt: Date.now(), specimens,
       shared: { nu: i.nu, z_pct: i.z_pct, alpha: i.alpha, E_fixed: i.E_fixed }, view: this.view,
+      ...(this.table ? { table: { E: this.tableE } } : {}),
     }) as Work);
     this.recent = works.listWorks(this.kv);
   }
@@ -364,37 +472,76 @@ export class AppState {
     if (!w) return;
     this.clearTimer();
     this.seq++;
-    this.loadSeq++;
+    const mine = ++this.loadSeq;
     this.notice = null;
     this.result = null;
     this.error = null;
     this.skipped = null;
     this.members = [];
+    this.table = null;
+    this.tableE = null;
+    this.failed = false;
+    this.restored = silent; // only the page load reopens silently
+    if (w.table) return this.openTable(w, mine, silent);
     this.workId = w.id;
     this.title = w.title;
     const multi = w.specimens.length > 1;
-    this.specimens = multi ? w.specimens.map((s) => ({ info: s.info, own: { ...s.own }, included: s.included })) : [];
+    this.specimens = multi
+      ? w.specimens.map((s) => ({ info: s.info, own: { ...emptySizes(), ...s.own }, included: s.included })) : [];
     this.view = multi && w.view >= 0 && w.view < w.specimens.length ? w.view : AVERAGE;
     this.file = w.specimens[0].info;
     this.inputs = { ...defaultInputs(), ...w.specimens[0].own, ...w.shared, E_fixed: w.shared.E_fixed ?? null };
     if (multi) this.syncInputs();
     await this.runAnalyze();
-    if (this.workId === w.id && (this.error as ErrorField | null)?.field === 'file') {
-      works.dropWork(this.kv, w.id);
-      this.recent = works.listWorks(this.kv);
-      this.reset();
-      if (!silent) this.notice = `"${works.workLabel(w).title}" açılamadı: dosyası artık yok, tekrar yükle.`;
+    if (this.workId === w.id && (this.error as ErrorField | null)?.field === 'file') this.forget(w, silent);
+  }
+
+  private async openTable(w: Work, mine: number, silent: boolean): Promise<void> {
+    this.busy = true;
+    let table: TableInfo;
+    try {
+      table = await api.getTable(w.specimens[0].info.file_id);
+    } catch (e) {
+      if (mine !== this.loadSeq) return;
+      const err = toError(e);
+      this.busy = false;
+      if (err.field === 'file') this.forget(w, silent);
+      else this.error = err;
+      return;
     }
+    if (mine !== this.loadSeq) return;
+    this.clear();
+    this.workId = w.id;
+    this.title = w.title;
+    this.restored = silent;
+    this.table = table;
+    this.tableE = w.table!.E;
+    this.inputs = { ...defaultInputs(), ...w.specimens[0].own, ...w.shared, E_fixed: null };
+    this.remember();
+  }
+
+  /** A work whose file the server no longer has leaves the list. */
+  private forget(w: Work, silent: boolean) {
+    works.dropWork(this.kv, w.id);
+    this.recent = works.listWorks(this.kv);
+    this.reset();
+    if (!silent) this.notice = `"${works.workLabel(w).title}" açılamadı: dosyası artık yok, tekrar yükle.`;
   }
 
   /** On page load: reopens the newest work (unless "Boş hâle dön" was the last thing done); a work whose file is gone just leaves the empty screen. */
   async restore(): Promise<void> {
     const w = works.currentWork(this.kv) ?? (works.startedEmpty(this.kv) ? null : this.recent[0] ?? null);
-    if (w && !this.file) await this.open(w.id, true);
+    if (!w || this.hasWork) return;
+    await this.open(w.id, true);
   }
 
   reset() {
     works.clearCurrent(this.kv);
+    this.clear();
+  }
+
+  /** The empty screen, without touching the saved works. */
+  private clear() {
     this.workId = null;
     this.title = '';
     this.notice = null;
@@ -402,12 +549,16 @@ export class AppState {
     this.seq++;
     this.loadSeq++;
     this.file = null;
+    this.table = null;
+    this.tableE = null;
+    this.restored = false;
     this.specimens = [];
     this.members = [];
     this.view = AVERAGE;
     this.skipped = null;
     this.result = null;
     this.error = null;
+    this.failed = false;
     this.busy = false;
     this.pending = false;
     this.inputs = defaultInputs();

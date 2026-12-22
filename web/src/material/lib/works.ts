@@ -1,13 +1,25 @@
 /** Recent works kept in the browser, so a page reload (or a later visit) reopens them. */
 import type { LoadInfo, Mode } from './api';
+import { roundArea } from './area';
 import { lang, t } from '../../lib/i18n.svelte';
+
+/** Numune bilgisi (mm), except A₀ and L₀ which the analysis reads too. Missing in works saved before it existed. */
+export interface Sizes {
+  shape: 'round' | 'flat';
+  D: number | null;
+  width: number | null;
+  thickness: number | null;
+  Lc: number | null;
+  R: number | null;
+  Dg: number | null;
+}
 
 export interface SavedSpecimen {
   info: LoadInfo;
   own: {
     mode: Mode; x_col: string; y_col: string; A0: number | null; L0: number | null;
     range: [number, number] | null; x2_col: string | null;
-  };
+  } & Partial<Sizes>;
   included: boolean;
 }
 
@@ -19,6 +31,8 @@ export interface Work {
   /** E_fixed is missing in works saved before it existed. */
   shared: { nu: number; z_pct: number | null; alpha: number | null; E_fixed?: number | null };
   view: number;
+  /** A Workbench table instead of tests: its one "specimen" holds the file and the sizes. E in GPa. */
+  table?: { E: number | null };
 }
 
 /** The part of Storage this needs; localStorage in the browser, a Map in tests. */
@@ -54,7 +68,7 @@ function write(kv: KV, works: Work[]) {
 
 /** Same files, no name: a repeated load of the same data, which replaces the older entry. */
 const sameFiles = (a: Work, b: Work) =>
-  a.specimens.map((s) => s.info.name).join('\n') === b.specimens.map((s) => s.info.name).join('\n');
+  !a.table === !b.table && a.specimens.map((s) => s.info.name).join('\n') === b.specimens.map((s) => s.info.name).join('\n');
 
 export function saveWork(kv: KV | null, work: Work): void {
   if (!kv) return;
@@ -88,10 +102,17 @@ export function workLabel(w: Work): { title: string; sub: string } {
   const names = w.specimens.map((s) => s.info.name);
   const files = names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0];
   const own = w.specimens[0].own;
+  if (w.table) {
+    const sub = t('Workbench tablosu');
+    return w.title ? { title: w.title, sub: [files, sub].join(' · ') } : { title: files, sub };
+  }
   const mode = own.mode === 'force_extension' ? t('Kuvvet–Uzama') : t('Gerilme–Gerinim');
   const parts = [mode];
   if (names.length > 1) parts.push(t('{n} numune', { n: names.length }));
-  else if (own.mode === 'force_extension' && own.A0 !== null) parts.push(`A₀ ${lang() === 'en' ? own.A0 : String(own.A0).replace('.', ',')} mm²`);
+  else if (own.mode === 'force_extension' && own.A0 !== null) {
+    const a = String(roundArea(own.A0));
+    parts.push(`A₀ ${lang() === 'en' ? a : a.replace('.', ',')} mm²`);
+  }
   return w.title
     ? { title: w.title, sub: [files, ...parts].join(' · ') }
     : { title: files, sub: parts.join(' · ') };

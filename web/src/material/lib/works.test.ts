@@ -15,6 +15,13 @@ describe('workLabel', () => {
   it('named: the name, with the file underneath', () => {
     expect(workLabel(w({ title: 'B serisi' })).sub).toBe('Tensile_B_01.lis · Kuvvet–Uzama · A₀ 19,68 mm²');
   });
+  it('a Workbench table: named as such, no mode and no A₀', () => {
+    expect(workLabel(w({ table: { E: 70 } }))).toEqual({ title: 'Tensile_B_01.lis', sub: 'Workbench tablosu' });
+  });
+  it('an A₀ filled from the sizes is shown rounded', () => {
+    const s = w().specimens[0];
+    expect(workLabel(w({ specimens: [{ ...s, own: { ...s.own, A0: 40.322500000000005 } }] })).sub).toContain('A₀ 40,32 mm²');
+  });
   it('several files: first one and the count', () => {
     const s = w().specimens[0];
     const many = w({ specimens: [s, { ...s, info: { name: 'B_02.lis' } as never }] });

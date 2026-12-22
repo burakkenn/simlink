@@ -5,7 +5,7 @@
   import { column, t, tr } from '../../lib/i18n.svelte';
   import Field from './Field.svelte';
   import NumberBox from './NumberBox.svelte';
-  import A0Calc from './A0Calc.svelte';
+  import SpecimenInfo from './SpecimenInfo.svelte';
   import { ACCEPT } from '../lib/files';
   import ThemeToggle from '../../components/ThemeToggle.svelte';
   import LangToggle from '../../components/LangToggle.svelte';
@@ -16,20 +16,15 @@
 
   let picker: HTMLInputElement;
   let adder: HTMLInputElement;
-  const off = $derived(!app.file);
+  const off = $derived(!app.hasWork);
   const force = $derived(app.inputs.mode === 'force_extension' || (app.mixed('mode') && app.specimens.some((s) => s.own.mode === 'force_extension')));
   const errFor = (...fields: string[]) =>
     app.error && fields.includes(app.error.field) ? tr(app.error.message) : null;
   const general = $derived(errFor('genel'));
-  /** "✓ dosyadan" while the box still holds the value read from the file's header. */
-  const fromFile = (k: 'A0' | 'L0') =>
-    app.file?.defaults_from_file && app.inputs[k] !== null && app.inputs[k] === app.file.defaults[k] ? t('✓ dosyadan') : null;
-
   /** The sample file is the app's own, so its column names are translated too. */
   const colName = (c: string) => (app.file?.is_sample ? tr(c) : column(c));
 
   const MIXED = '(mixed)'; // select value while the specimens differ
-  const varies = (k: 'A0' | 'L0') => (app.mixed(k) ? t('farklı') : undefined);
   const xHint = $derived(off || app.mixed('mode') ? null : force ? t('uzama ya da gerinim') : t('mühendislik gerinimi'));
   const yHint = $derived(off || app.mixed('mode') ? null : force ? t('kuvvet') : t('mühendislik gerilmesi'));
 
@@ -51,22 +46,27 @@
   <div class="row">
     {#if !embedded}<h1>MaterialFit</h1>{/if}
 
-    {#if app.file}
+    {#if app.hasWork}
       <label class="title" use:tip={t('Çalışmanın adı: son çalışmalar listesinde ve kaydedilen dosyaların adında görünür')}>
         <Icon name="pencil" size={14} />
         <input value={app.title} placeholder={t('adsız')} maxlength="60" aria-label={t('Çalışma adı')}
           oninput={(e) => app.setTitle(e.currentTarget.value)} />
       </label>
-      <span class="chip" use:tip={app.isAverage ? undefined : `${app.file.name} · ${t('{n} satır', { n: app.file.rows })}`}>
-        <Icon name="file" size={16} />
-        {#if app.isAverage}
-          <span class="name">{t('{n} numune', { n: app.specimens.length })}</span>
-        {:else}
-          <span class="name">{middle(app.file.name)}</span>
+      {#if app.table}
+        <span class="chip" use:tip={app.table.name}><Icon name="file" size={16} /><span class="name">{middle(app.table.name)}</span></span>
+        <span class="kind">{t('Workbench tablosu')}</span>
+      {:else if app.file}
+        <span class="chip" use:tip={app.isAverage ? undefined : `${app.file.name} · ${t('{n} satır', { n: app.file.rows })}`}>
+          <Icon name="file" size={16} />
+          {#if app.isAverage}
+            <span class="name">{t('{n} numune', { n: app.specimens.length })}</span>
+          {:else}
+            <span class="name">{middle(app.file.name)}</span>
+          {/if}
+        </span>
+        {#if !app.file.is_sample}
+          <button onclick={() => adder.click()} use:tip={t('Aynı malzemenin başka deneylerini ekle')}><Icon name="plus" size={16} /> {t('Numune ekle')}</button>
         {/if}
-      </span>
-      {#if !app.file.is_sample}
-        <button onclick={() => adder.click()} use:tip={t('Aynı malzemenin başka deneylerini ekle')}><Icon name="plus" size={16} /> {t('Numune ekle')}</button>
       {/if}
       <button class="quiet" onclick={() => app.reset()}><Icon name="reset" size={16} /> {t('Boş hâle dön')}</button>
     {:else}
@@ -74,14 +74,16 @@
       <button onclick={() => app.loadSample()}><Icon name="flask" size={16} /> {t('Örnek veri')}</button>
     {/if}
     <!-- with no file loaded the drop zone shows the file error itself -->
-    {#if (app.file && errFor('file')) || app.skipped}<span class="fileerr" role="alert">{(app.file && errFor('file')) || tr(app.skipped ?? '')}</span>{/if}
+    {#if (app.hasWork && errFor('file')) || app.skipped}<span class="fileerr" role="alert">{(app.hasWork && errFor('file')) || tr(app.skipped ?? '')}</span>{/if}
     <input bind:this={picker} type="file" accept={ACCEPT} multiple hidden onchange={picked} />
     <input bind:this={adder} type="file" accept={ACCEPT} multiple hidden onchange={added} />
 
-    <div class="seg" role="group" aria-label={t('Veri türü')} use:segPill={'button.on'}>
-      <button class:on={!force && !app.mixed('mode')} disabled={off} onclick={() => app.setInput('mode', 'stress_strain')}>{t('Gerilme–Gerinim')}</button>
-      <button class:on={force && !app.mixed('mode')} disabled={off} onclick={() => app.setInput('mode', 'force_extension')}>{t('Kuvvet–Uzama')}</button>
-    </div>
+    {#if !app.table}
+      <div class="seg" role="group" aria-label={t('Veri türü')} use:segPill={'button.on'}>
+        <button class:on={!force && !app.mixed('mode')} disabled={off} onclick={() => app.setInput('mode', 'stress_strain')}>{t('Gerilme–Gerinim')}</button>
+        <button class:on={force && !app.mixed('mode')} disabled={off} onclick={() => app.setInput('mode', 'force_extension')}>{t('Kuvvet–Uzama')}</button>
+      </div>
+    {/if}
 
     <span class="spacer"></span>
     <span class="status" aria-live="polite">{app.busy ? t('Hesaplanıyor…') : ''}</span>
@@ -91,7 +93,18 @@
     {/if}
   </div>
 
-  {#if !off}
+  {#if app.table}
+  <div class="row inputs">
+    <Field label="E (GPa)" hint={t('tabloda yazmaz, sen gir')} quiet>
+      <NumberBox value={app.tableE} onchange={(v) => app.setTableE(v)} />
+    </Field>
+    <Field label={t('Poisson ν')}>
+      <NumberBox value={app.inputs.nu} onchange={(v) => { if (v !== null) app.setInput('nu', v); }} />
+    </Field>
+    <p class="general" role={general ? 'alert' : undefined}>{general ?? ''}</p>
+  </div>
+  <SpecimenInfo force={false} />
+  {:else if app.file}
   <div class="row inputs">
     <Field label={t('X sütunu')} wide error={errFor('columns')} hint={xHint} quiet>
       <select disabled={off} value={app.mixed('x_col') ? MIXED : app.inputs.x_col} onchange={(e) => app.setInput('x_col', e.currentTarget.value)}>
@@ -114,15 +127,6 @@
         {#each app.file?.columns ?? [] as c}<option value={c}>{colName(c)}</option>{/each}
       </select>
     </Field>
-    {#if force}
-      <Field label="A₀ (mm²)" error={errFor('A0')} hint={fromFile('A0')}>
-        <NumberBox placeholder={varies('A0')} disabled={off} value={app.inputs.A0} onchange={(v) => app.setInput('A0', v)} />
-      </Field>
-      <A0Calc disabled={off} onapply={(v) => app.setInput('A0', v)} />
-      <Field label="L₀ (mm)" error={errFor('L0')} hint={fromFile('L0')}>
-        <NumberBox placeholder={varies('L0')} disabled={off} value={app.inputs.L0} onchange={(v) => app.setInput('L0', v)} />
-      </Field>
-    {/if}
     <Field label={t('Poisson ν')} error={errFor('nu')}>
       <!-- not type="number": the browser would write it in its own language, not the app's -->
       <NumberBox disabled={off} value={app.inputs.nu} onchange={(v) => { if (v !== null) app.setInput('nu', v); }} />
@@ -137,6 +141,7 @@
     </Field>
     <p class="general" role={general ? 'alert' : undefined}>{general ?? ''}</p>
   </div>
+  <SpecimenInfo {force} />
   {/if}
 </header>
 
@@ -144,6 +149,7 @@
   .strip { padding: 14px 18px 6px; display: flex; flex-direction: column; gap: 12px; }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
   .inputs { align-items: flex-start; }
+  .kind { font-size: 13px; color: var(--muted); }
   h1 { margin: 0 8px 0 0; font-size: 18px; }
   button { display: inline-flex; align-items: center; gap: 6px; }
   .title {

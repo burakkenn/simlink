@@ -1,5 +1,5 @@
 import * as api from './api';
-import type { CaseCount, ErrorField, JobStatus, LoadInfo, MaterialInfo, Mode, Notch, PerTemplate, Specimen, Sweep, TemplateInfo, TemplateKey, TestCurve } from './api';
+import type { CaseCount, ErrorField, JobStatus, LoadInfo, MaterialInfo, Notch, PerTemplate, Sweep, TemplateInfo, TemplateKey, TestCurve } from './api';
 import { isTensile, paramBadge, type Origin } from './view';
 import { saveStep, type Step } from './theme';
 import { material as malzeme } from '../material/lib/store.svelte';
@@ -8,18 +8,11 @@ export const POLL_MS = 500;
 export const DEBOUNCE_MS = 250;
 export const MAX_SWEPT = 2;
 
-export interface MatInputs {
-  source: 'test' | 'csv'; mode: Mode; x_col: string; y_col: string;
-  E: number | null; nu: number;
-}
-
 export interface CmpInputs { files: LoadInfo[]; x_col: string; y_col: string; notch: Notch }
 export const EMPTY_NOTCH: Notch = { D: null, d: null, r: null, Le: null };
-/** template boxes filled by the material card; the comparison card fills the notched template */
+/** template boxes filled by the material; the comparison card fills the notched template */
 const MATERIAL_KEYS = ['plate', 'tensile', 'flat'];
 const COMPARE_KEYS = ['notched'];
-
-export const EMPTY_SPEC: Specimen = { shape: 'round', D: null, width: null, thickness: null, L0: null, Lc: null, R: null, Dg: null };
 
 function toError(e: unknown): ErrorField {
   if (e instanceof api.ApiError) return { message: e.message, field: e.field };
@@ -37,12 +30,10 @@ export class AppState {
   sweeps = $state<Record<string, Sweep>>({});
   count = $state<CaseCount | null>(null);
 
-  file = $state<LoadInfo | null>(null);
-  mat = $state<MatInputs>({ source: 'test', mode: 'force_extension', x_col: '', y_col: '', E: 200000, nu: 0.3 });
-  spec = $state<Specimen>({ ...EMPTY_SPEC });
+  /** the server's material: always what the Malzeme step shows */
   material = $state<MaterialInfo | null>(null);
-  /** the material came from the Malzeme step ("Simülasyona geç →") and follows it; false: loaded by the material card */
-  fromFit = $state(false);
+  /** why there is no material although Malzeme has something (the server refused it) */
+  fitError = $state<string | null>(null);
   /** per template: boxes filled from the test ('test') or changed by the user ('elle') */
   origins = $state<PerTemplate<Origin>>({});
   /** per template: specimen boxes the test could not fill, with the reason */
@@ -70,14 +61,13 @@ export class AppState {
   #poll: ReturnType<typeof setTimeout> | null = null;
   #calibPoll: ReturnType<typeof setTimeout> | null = null;
   #countTimer: ReturnType<typeof setTimeout> | null = null;
-  #matTimer: ReturnType<typeof setTimeout> | null = null;
-  #matSeq = 0; // only the newest material answer may touch the boxes
   /** the Malzeme body the server's material answers to; null: none, or a request is on its way */
   #fitSettled = $state<string | null>(null);
   #fitRun: Promise<boolean> | null = null; // one fit request at a time
-  #fitEpoch = 0; // moves on when the card takes over: the answer on its way is not used
-  /** the other request that writes the server's material (card, found curve): a fit is sent after it */
+  /** the other request that writes the server's material (found curve): a fit is sent after it */
   #otherWrite: Promise<unknown> | null = null;
+  /** test file and shape the model shape last followed */
+  #testShape = '';
   #cmpTimer: ReturnType<typeof setTimeout> | null = null;
   #cmpSeq = 0;
 
@@ -215,80 +205,19 @@ export class AppState {
     }, DEBOUNCE_MS);
   }
 
-  // ---------------------------------------------------------------- material
-  async loadFile(f: File) { await this.#loaded(() => api.loadFile(f)); }
-
-  async #loaded(fn: () => Promise<LoadInfo>) {
-    this.#leaveFit();
-    try {
-      const info = await fn();
-      this.file = info;
-      const [xi, yi] = info.guess;
-      this.mat = { ...this.mat, x_col: info.columns[xi] ?? '', y_col: info.columns[yi] ?? '' };
-      // a new file is a new specimen: never carry the old sizes over under a "testten" label
-      this.spec = { ...EMPTY_SPEC };
-      if (this.mat.source === 'test') this.setModelShape(this.spec.shape); // a Workbench CSV has no test shape
-      this.error = null;
-      this.material = null;
-      await this.applyMaterial();
-    } catch (e) {
-      this.error = toError(e);
-    }
-  }
-
-  setMat<K extends keyof MatInputs>(k: K, v: MatInputs[K]) {
-    this.mat = { ...this.mat, [k]: v };
-    if (k === 'source') { this.#leaveFit(); this.file = null; this.material = null; this.applyFills({}, {}, MATERIAL_KEYS); return; }
-    this.#scheduleMaterial();
-  }
-
-  setSpec<K extends keyof Specimen>(k: K, v: Specimen[K]) {
-    this.spec = { ...this.spec, [k]: v };
-    if (k === 'shape') this.setModelShape(v as Specimen['shape']); // the model follows the test's shape
-    this.#scheduleMaterial();
-  }
-
-  #scheduleMaterial() {
-    if (this.#matTimer) clearTimeout(this.#matTimer);
-    this.#matTimer = setTimeout(() => this.applyMaterial(), DEBOUNCE_MS);
-  }
-
-  async applyMaterial() {
-    if (!this.file) return;
-    const m = this.mat;
-    this.#leaveFit(); // the card takes over
-    const seq = ++this.#matSeq;
-    const req: api.MaterialReq = m.source === 'test'
-      ? { source: 'test', file_id: this.file.file_id, mode: m.mode, x_col: m.x_col, y_col: m.y_col, specimen: { ...this.spec }, nu: m.nu }
-      : { source: 'csv', file_id: this.file.file_id, E: m.E, nu: m.nu };
-    try {
-      if (this.#fitRun) await this.#fitRun; // the server must get the card's material last
-      if (seq !== this.#matSeq) return;
-      const write = api.setMaterial(req);
-      this.#otherWrite = write;
-      const material = await write;
-      if (seq !== this.#matSeq) return;
-      this.material = material;
-      this.calibApplied = false; // a rebuilt material drops the found tail
-      void this.refreshCalib();
-      this.applyFills(material.fills, material.missing, MATERIAL_KEYS);
-      if (this.error?.field === 'material') this.error = null;
-    } catch (e) {
-      if (seq !== this.#matSeq) return;
-      this.material = null;
-      this.applyFills({}, {}, MATERIAL_KEYS);
-      this.error = toError(e);
-    }
-  }
-
   // ---------------------------------------------------------------- material from the Malzeme step
   /** What the Malzeme step shows, as the body of /api/material/fit; null: nothing usable there. */
   fitBody(): api.FitReq | null {
+    const table = malzeme.table;
+    if (table) {
+      if (malzeme.tableE === null) return null;
+      return { table: { file_id: table.file_id, E: malzeme.tableE * 1000, nu: malzeme.inputs.nu }, specimen: malzeme.specimenBody() };
+    }
     if (!malzeme.result || malzeme.stale) return null;
     const average = malzeme.averageBody();
-    if (average) return { average, specimen: null };
+    if (average) return { average, specimen: malzeme.specimenBody() };
     const single = malzeme.requestBody();
-    return single ? { single, specimen: null } : null;
+    return single ? { single, specimen: malzeme.specimenBody() } : null;
   }
 
   /**
@@ -296,7 +225,7 @@ export class AppState {
    * on screen, the material on the server and what Çöz solves are always the same material.
    */
   get fitPending(): boolean {
-    if (!this.fromFit || !malzeme.file || malzeme.stale) return false;
+    if (!malzeme.hasWork || malzeme.stale) return false;
     if (malzeme.pending) return true;
     const body = this.fitBody();
     return !!body && JSON.stringify(body) !== this.#fitSettled;
@@ -304,32 +233,30 @@ export class AppState {
 
   /** Changes whenever followMalzeme has something to look at. */
   get fitSignal(): string {
-    return JSON.stringify([!!malzeme.file, malzeme.pending, this.fitBody()]);
+    return JSON.stringify([malzeme.hasWork, malzeme.pending, this.fitBody()]);
   }
 
-  /** "Simülasyona geç →": the simulation material becomes what Malzeme shows. Returns false (and says why on Malzeme) if the server refuses. */
+  /**
+   * "Simülasyona geç →": waits until the simulation material is what Malzeme shows. Returns false (and says why)
+   * if there is nothing to hand over or the server refuses it.
+   */
   async useFitMaterial(): Promise<boolean> {
-    if (!this.fitBody()) return false;
-    this.fromFit = true;
-    this.#fitSettled = null; // the button always sends
+    if (!malzeme.pending && !this.fitBody()) return false;
+    // the button sends again, except where that would undo a found curve
+    if (!this.material || !this.calibApplied) this.#fitSettled = null;
     return this.#pump();
   }
 
-  /** After a reload: the work Malzeme reopened is handed over again, unless the card has loaded a material. */
-  async restoreFit(): Promise<void> {
-    if (this.fromFit || this.file || this.material) return;
-    await this.useFitMaterial();
-  }
-
-  /** While the material came from Malzeme, the simulation follows it, once Malzeme has its own answer. */
+  /** The simulation follows Malzeme, once Malzeme has its own answer. */
   followMalzeme(): void {
-    if (!this.fromFit || malzeme.pending) return; // Malzeme debounces and recalculates first
+    if (malzeme.pending) return; // Malzeme debounces and recalculates first
     if (this.fitBody()) { void this.#pump(); return; }
-    // no result there (emptied or failed): the summary is empty again and Çöz waits for a material
+    // nothing usable there (emptied, failed, E missing): no material, and Çöz waits for one
     this.#fitSettled = null;
+    this.fitError = null;
+    if (!this.material) return;
     this.material = null;
     this.applyFills({}, {}, MATERIAL_KEYS);
-    if (!malzeme.file) this.#leaveFit(); // "Boş hâle dön": the next test needs a new hand-off
   }
 
   #pump(): Promise<boolean> {
@@ -341,13 +268,13 @@ export class AppState {
   async #sendLatest(): Promise<boolean> {
     for (;;) {
       if (this.#otherWrite) await this.#otherWrite.catch(() => {});
-      const epoch = this.#fitEpoch;
-      const body = this.fromFit ? this.fitBody() : null;
+      // never send before Malzeme's own analysis has answered
+      while (malzeme.pending) await new Promise((r) => setTimeout(r, 50));
+      const body = this.fitBody();
       if (!body) return false;
       const key = JSON.stringify(body);
       if (key === this.#fitSettled) return !!this.material;
       this.#fitSettled = null;
-      ++this.#matSeq; // an older answer of the material card must not overwrite this one
       let info: api.FitInfo | null = null;
       let failed = '';
       try {
@@ -356,26 +283,33 @@ export class AppState {
         failed = toError(e).message;
       }
       const now = this.fitBody();
-      if (epoch !== this.#fitEpoch || !now || JSON.stringify(now) !== key) continue;
+      if (!now || JSON.stringify(now) !== key) continue;
       this.#fitSettled = key;
       this.material = info;
+      this.fitError = info ? null : failed;
       if (!info) {
         this.applyFills({}, {}, MATERIAL_KEYS);
-        malzeme.error = { message: failed, field: 'genel' }; // shown in Malzeme's own error line: that is where the cause is fixed
         return false;
       }
       this.calibApplied = false; // a rebuilt material drops the found tail
       void this.refreshCalib();
+      this.#followShape(body);
       this.applyFills(info.fills, info.missing, MATERIAL_KEYS);
-      if (malzeme.error?.field === 'genel') malzeme.error = null;
       return true;
     }
   }
 
-  #leaveFit() {
-    this.fromFit = false;
-    this.#fitSettled = null;
-    ++this.#fitEpoch;
+  /** The model takes the test's shape when the test or its shape changes; the model toggle alone stays. */
+  #followShape(body: api.FitReq): void {
+    const shape = body.specimen?.shape;
+    if (!shape) return; // an average of different shapes
+    const key = `${malzeme.table?.file_id ?? malzeme.file?.file_id}:${shape}`;
+    if (key === this.#testShape) return;
+    const first = this.#testShape === '';
+    this.#testShape = key;
+    // after a reload the tab keeps the shape whose results the server still has
+    if (first && malzeme.restored && isTensile(this.job?.template)) return;
+    this.setModelShape(shape);
   }
 
   // ---------------------------------------------------------------- comparison test (notched)
@@ -530,6 +464,7 @@ export class AppState {
 
   // ---------------------------------------------------------------- ters çözüm
   async startCalib() {
+    if (this.fitPending) return; // the server still has the older material
     if (this.error?.field === 'calibrate') this.error = null;
     try {
       this.calib = await api.startCalib();

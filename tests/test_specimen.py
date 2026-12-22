@@ -3,13 +3,6 @@ import pytest
 from simlink.specimen import FLAT, MISSING, ROUND, Specimen, prefill
 
 
-def test_area_round_and_flat():
-    assert Specimen(D=10).area() == pytest.approx(78.54, abs=0.01)
-    assert Specimen(shape="flat", width=20, thickness=5).area() == 100
-    assert Specimen(shape="flat", width=20).area() is None
-    assert Specimen().area() is None
-
-
 def test_validate_rejects_non_positive():
     assert Specimen(D=10, L0=50).validate() is None
     assert "D" in Specimen(D=-1).validate()

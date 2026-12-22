@@ -1,10 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
-import { openSim, openTensile } from './steps';
+import { AP50, goButton, openSim, openTensile, specimenBox, tableFromMalzeme } from './steps';
 
 const MF_FILE = path.resolve(process.cwd(), '../../materialfit/samples/ornek_celik.csv');
-const AP50 = (name: string) => path.resolve(process.cwd(), '../docs/veri/AP50', name);
 
 test('plate sweep solves and draws Kt against Heywood', async ({ page }) => {
   await openSim(page);
@@ -52,11 +51,15 @@ test('tensile with a test file compares to the test curve', async ({ page }) => 
   await expect(page.getByRole('button', { name: 'Çöz' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Örnek veri' })).toHaveCount(0);
   await openTensile(page);
-  const spec = (label: string) => page.locator('.grid .field', { hasText: label }).locator('input');
-  await spec('Ölçü bölgesi çapı D').fill('10');
-  await spec('Ölçü boyu L0').fill('50');
+  // the sizes are typed once, on the Malzeme step
+  await page.getByRole('button', { name: '1 · Malzeme' }).click();
+  await specimenBox(page, 'Çap D').locator('input').fill('10');
+  await specimenBox(page, 'Ölçü boyu').locator('input').fill('50');
+  await goButton(page).click();
   const box = (label: string) => page.locator('.grid .field', { hasText: label });
+  await expect(box('Ölçü bölgesi çapı D')).toContainText('testten');
   await expect(box('Ölçü bölgesi çapı D').locator('input')).toHaveValue('10');
+  await expect(box('Geçiş yarıçapı R')).toContainText('varsayılan — testte yok');
   await box('Ölçü bölgesi çapı D').locator('input').fill('10.5');
   await expect(box('Ölçü bölgesi çapı D')).toContainText('elle');
   await box('Ölçü bölgesi çapı D').locator('input').fill('10');
@@ -72,17 +75,15 @@ test('tensile with a test file compares to the test curve', async ({ page }) => 
     await expect(pics.getByRole('button', { name })).toBeVisible();
 });
 
-test('notched: AP50 material, two notched tests, notch sizes, solve and compare', async ({ page }) => {
+test('notched with a Workbench table from Malzeme', async ({ page }) => {
   await openSim(page);
   await page.getByRole('button', { name: 'Çentikli çekme' }).click();
   await expect(page.getByRole('button', { name: 'Çöz' })).toBeDisabled();
-  await page.getByRole('button', { name: 'Workbench CSV tablosu' }).click();
-  const files = page.locator('.sim input[type=file]');
-  await files.nth(0).setInputFiles(AP50('AP50_malzeme.csv'));
-  await page.locator('.field', { hasText: 'E (MPa)' }).locator('input').fill('200000');
-  await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
-  await expect(page.getByText(/karşılaştırma grafiği çizilmez/)).toHaveCount(0); // the notched tab compares via its own card
-  await files.nth(1).setInputFiles([AP50('AP50_r3.18_test1.csv'), AP50('AP50_r3.18_test2.csv')]);
+  await tableFromMalzeme(page);
+  await expect(page.getByRole('button', { name: 'Çentikli çekme' })).toHaveClass(/on/); // the last used analysis
+  await expect(page.locator('.sim .summary')).toContainText('Workbench tablosu');
+  await expect(page.locator('.sim .summary')).not.toContainText('UTS');
+  await page.locator('.sim input[type=file]').setInputFiles([AP50('AP50_r3.18_test1.csv'), AP50('AP50_r3.18_test2.csv')]);
   await expect(page.getByText('AP50_r3.18_test2.csv')).toBeVisible();
   const card = page.locator('section', { hasText: 'Karşılaştırma testi' });
   const size = (label: string) => card.locator('.field', { hasText: label }).locator('input');
@@ -126,7 +127,7 @@ test('tensile inverse: find the tail after a solve, apply it', async ({ page }) 
   await expect(card.locator('.plot').nth(1).locator('.scatterlayer .trace')).toHaveCount(3);
   await card.getByRole('button', { name: 'Bu eğriyi kullan' }).click();
   await expect(card.getByText('Bu eğri kullanılıyor')).toBeVisible();
-  await expect(page.getByText(/ters çözüm \(w=0\.\d\d\)/)).toBeVisible();  // material card shows the new source
+  await expect(page.getByText(/ters çözüm \(w=0\.\d\d\)/)).toBeVisible();  // the material summary shows the new source
   const download = page.waitForEvent('download');
   await card.getByText('Eğriyi indir (CSV)').click();
   expect((await download).suggestedFilename()).toBe('ters_cozum_egri.csv');
@@ -171,18 +172,24 @@ test('Raporu kaydet: Save-as window, Word then PDF', async ({ page }) => {
 test('flat: the test shape moves the model, flat boxes, solve, ters çözüm text', async ({ page }) => {
   await openTensile(page);
   const modelShape = page.getByRole('group', { name: 'Model şekli' });
-  // the specimen sizes are typed into the model boxes (Malzeme has no specimen section yet)
-  await modelShape.getByRole('button', { name: 'Yassı' }).click();
+  const testShape = page.getByRole('group', { name: 'Numune şekli', includeHidden: true });
+  await page.getByRole('button', { name: '1 · Malzeme' }).click();
+  await testShape.getByRole('button', { name: 'Yassı' }).click();
+  await specimenBox(page, 'Genişlik W').locator('input').fill('12.7');
+  await specimenBox(page, 'Kalınlık t').locator('input').fill('3.175');
+  await specimenBox(page, 'Ölçü boyu').locator('input').fill('50.8');
+  await expect(specimenBox(page, 'Kesit A₀').locator('input')).toHaveValue('40,32');
+  await goButton(page).click();
   const box = (label: string) => page.locator('.grid .field', { hasText: label });
-  await box('Ölçü bölgesi genişliği W').locator('input').fill('12.7');
-  await box('Kalınlık t').locator('input').fill('3.175');
-  await box('Ölçü boyu L0').locator('input').fill('50.8');
   await expect(modelShape.getByRole('button', { name: 'Yassı' })).toHaveClass(/on/);
   await expect(box('Ölçü bölgesi genişliği W').locator('input')).toHaveValue('12.7');
+  await expect(box('Ölçü bölgesi genişliği W')).toContainText('testten');
   await expect(page.getByText(/yassı numunenin 3B sekizde biri/)).toBeVisible();
-  // the model alone goes round
+  // the model alone goes round: the test stays flat, D cannot come from a flat test
   await modelShape.getByRole('button', { name: 'Yuvarlak' }).click();
-  await expect(box('Ölçü bölgesi çapı D')).toBeVisible();
+  await expect(testShape.getByRole('button', { name: 'Yassı', includeHidden: true })).toHaveClass(/on/);
+  await expect(box('Ölçü bölgesi çapı D')).toContainText('varsayılan — test yassı');
+  await expect(box('Ölçü boyu L0').locator('input')).toHaveValue('50.8');
   await modelShape.getByRole('button', { name: 'Yassı' }).click();
   // the tab button stays "on" and reopens flat after a visit elsewhere
   await page.getByRole('button', { name: 'Delikli plaka' }).click();
@@ -225,12 +232,9 @@ test('mesh: a local value not settled, refine one more mesh', async ({ page }) =
 test('notched sweep: notch root sizes, one curve each, peak force chart, no inverse', async ({ page }) => {
   await openSim(page);
   await page.getByRole('button', { name: 'Çentikli çekme' }).click();
-  await page.getByRole('button', { name: 'Workbench CSV tablosu' }).click();
+  await tableFromMalzeme(page);
   const files = page.locator('.sim input[type=file]');
-  await files.nth(0).setInputFiles(AP50('AP50_malzeme.csv'));
-  await page.locator('.field', { hasText: 'E (MPa)' }).locator('input').fill('200000');
-  await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
-  await files.nth(1).setInputFiles([AP50('AP50_r3.18_test1.csv'), AP50('AP50_r3.18_test2.csv')]);
+  await files.setInputFiles([AP50('AP50_r3.18_test1.csv'), AP50('AP50_r3.18_test2.csv')]);
   const card = page.locator('section', { hasText: 'Karşılaştırma testi' });
   const size = (label: string) => card.locator('.field', { hasText: label }).locator('input');
   await size('Dış çap D').fill('12.7');
@@ -311,15 +315,12 @@ test('fracture: find the limit from the tests, use it on another notch', async (
   await page.getByRole('button', { name: 'Çentikli çekme' }).click();
   const card = page.locator('section', { has: page.getByRole('heading', { name: 'Çatlak başlangıcı', exact: true }) });
   await expect(card.getByRole('button', { name: 'Kapalı' })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Workbench CSV tablosu' }).click();
+  await tableFromMalzeme(page);
   const files = page.locator('.sim input[type=file]');
-  await files.nth(0).setInputFiles(AP50('AP50_malzeme.csv'));
-  await page.locator('.field', { hasText: 'E (MPa)' }).locator('input').fill('200000');
-  await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
   await card.getByRole('button', { name: 'Testten bul' }).click();
   await page.getByRole('button', { name: /^Çöz/ }).click();
   await expect(page.getByText(/kopmaya kadar giden bir test eğrisi gerekli/)).toBeVisible();
-  await files.nth(1).setInputFiles([AP50('AP50_r3.18_test1.csv'), AP50('AP50_r3.18_test2.csv')]);
+  await files.setInputFiles([AP50('AP50_r3.18_test1.csv'), AP50('AP50_r3.18_test2.csv')]);
   await expect(page.getByText(/2 test eğrisi okundu/)).toBeVisible();
   await page.getByRole('button', { name: /^Çöz/ }).click();
   await expect(card.getByText(/Testten tahmin edilen sınır/)).toBeVisible();
@@ -410,16 +411,18 @@ test.describe('language', () => {
     expect(await turkish(page)).toEqual([]);
 
     await page.getByRole('button', { name: 'Notched tensile specimen' }).click();
-    await page.getByRole('button', { name: 'Workbench CSV table' }).click();
+    await tableFromMalzeme(page);
+    await page.getByRole('button', { name: '1 · Material' }).click();
+    await expect(page.getByRole('heading', { name: 'Values in the table' })).toBeVisible();
+    await expect(page.locator('.step .plot')).toContainText('True stress, MPa');
+    expect(await turkish(page)).toEqual([]);
+    await page.getByRole('button', { name: '2 · Simulation' }).click();
     const files = page.locator('.sim input[type=file]');
-    await files.nth(0).setInputFiles(AP50('AP50_malzeme.csv'));
-    await page.locator('.field', { hasText: 'E (MPa)' }).locator('input').fill('200000');
-    await expect(page.getByText(/Material ready/)).toBeVisible();
     await page.getByRole('button', { name: 'Determine from test' }).click();
     await page.getByRole('button', { name: /^Solve/ }).click();
     await expect(page.locator('.error, .msg.err, [role=alert]').first()).toBeVisible();
     expect(await turkish(page)).toEqual([]);
-    await files.nth(1).setInputFiles([AP50('AP50_r3.18_test1.csv'), AP50('AP50_r3.18_test2.csv')]);
+    await files.setInputFiles([AP50('AP50_r3.18_test1.csv'), AP50('AP50_r3.18_test2.csv')]);
     await expect(page.getByText(/2 test curve/)).toBeVisible();
     await page.getByRole('button', { name: /^Solve/ }).click();
     await expect(page.getByText(/εf = /).first()).toBeVisible();

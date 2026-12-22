@@ -4,7 +4,6 @@
   import { rich, t, tr } from '../../lib/i18n.svelte';
   import { tip } from '../../lib/tip';
   import { app as sim } from '../../lib/store.svelte';
-  import { isTensile } from '../../lib/view';
   import { material as app } from '../lib/store.svelte';
   import * as api from '../lib/api';
   import { exact, num } from '../lib/format';
@@ -12,7 +11,8 @@
 
   const res = $derived(app.result);
   const brittle = $derived(res?.brittle ?? false);
-  const off = $derived(!res || app.stale);
+  const off = $derived(app.table ? app.tableE === null : !res || app.stale);
+  const why_off = $derived(app.table ? t('E değerini gir.') : t('Önce bir test yükle ve sonucu gör.'));
   /** With Z the table goes on past the estimated fracture point. */
   const pastFracture = $derived(!!res?.charts.ext?.fracture && res.table.some((r) => r.eps > res.charts.ext.fracture[0]));
   let open = $state(false);
@@ -20,13 +20,14 @@
   let copied = $state(false);
   let err = $state<string | null>(null);
   let going = $state(false);
-  /** "Simülasyona geç →": the simulation takes what this step shows, then Çekme numunesi opens */
+  /** "Simülasyona geç →": the simulation takes what this step shows, then its analysis opens */
   async function goSimulate() {
     going = true;
     const ok = await sim.useFitMaterial();
     going = false;
     if (!ok) return; // the reason is shown on this step
-    if (!isTensile(sim.templateKey)) sim.selectTemplate(sim.tensileKey);
+    // the last used of Çekme / Çentikli stays; after Delikli plaka, Çekme
+    if (sim.templateKey === 'plate') sim.selectTemplate(sim.tensileKey);
     sim.setStep('sim');
   }
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -65,8 +66,12 @@
 <div class="ansys">
   <h2>{t("ANSYS'e aktar")}</h2>
   <button class="primary btn" disabled={off || going} onclick={goSimulate}
-    use:tip={off ? t('Önce bir test yükle ve sonucu gör.') : undefined}>{t('Simülasyona geç →')}</button>
-  {#if !app.file}
+    use:tip={off ? why_off : undefined}>{t('Simülasyona geç →')}</button>
+  {#if app.table && off}<p class="lock">{why_off}</p>{/if}
+  {#if sim.fitError}<p class="err" role="alert">{@html symInHtml(tr(sim.fitError))}</p>{/if}
+  {#if app.table}
+    <!-- the table is already the Workbench CSV: nothing more to export -->
+  {:else if !app.file}
     <p class="empty">{t('Sonuçlar hesaplanınca Workbench CSV ve APDL komutları burada hazır olur.')}</p>
   {:else}
   {#if app.stale}<p class="lock">{t('Sonuçlar güncellenince açılır.')}</p>{/if}

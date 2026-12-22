@@ -31,24 +31,22 @@ export type Mode = 'stress_strain' | 'force_extension';
 export interface LoadInfo {
   file_id: string; name: string; columns: string[]; guess: [number, number];
 }
-/** the tested specimen, entered once; it fills the template boxes (mm) */
+/** the tested specimen, entered once in the Malzeme step; it fills the template boxes (mm) */
 export interface Specimen {
   shape: 'round' | 'flat'; D: number | null; width: number | null; thickness: number | null;
   L0: number | null; Lc: number | null; R: number | null; Dg: number | null;
 }
 /** per template: box -> value (fills) or box -> why it stayed at its default (missing) */
 export type PerTemplate<T> = Record<string, Record<string, T>>;
-export interface MaterialReq {
-  source: 'test' | 'csv'; file_id: string; mode?: Mode; x_col?: string; y_col?: string;
-  specimen?: Specimen | null; E?: number | null; nu: number;
-}
 export interface MaterialInfo {
   E: number; nu: number; yield_stress: number; source: string; test_curve: [number, number][] | null;
   fills: PerTemplate<number>; missing: PerTemplate<string>;
 }
 
-/** What the Malzeme step sends to its own analysis (one specimen or the average), handed to the simulation. */
-export type FitReq = ({ single: AnalyzeReq; average?: undefined } | { average: AverageReq; single?: undefined })
+/** What the Malzeme step shows, handed to the simulation: its analysis request (one specimen or the average) or its table. */
+export type FitReq = ({ single: AnalyzeReq; average?: undefined; table?: undefined }
+  | { average: AverageReq; single?: undefined; table?: undefined }
+  | { table: { file_id: string; E: number; nu: number }; single?: undefined; average?: undefined })
   & { specimen?: Specimen | null };
 /** the material of the fit; `extra`: names of the specimens an average was made of */
 export type FitInfo = MaterialInfo & { extra: string[] | null };
@@ -144,7 +142,6 @@ export function loadFile(file: File): Promise<LoadInfo> {
   fd.append('file', file);
   return call<LoadInfo>('/api/material/load', { method: 'POST', body: fd });
 }
-export const setMaterial = (req: MaterialReq) => post<MaterialInfo>('/api/material', req);
 export const fitMaterial = (req: FitReq) => post<FitInfo>('/api/material/fit', req);
 export const setCompare = (req: CompareReq) => post<CompareInfo>('/api/compare', req);
 export const countCases = (req: StudyReq) => post<CaseCount>('/api/cases', req);

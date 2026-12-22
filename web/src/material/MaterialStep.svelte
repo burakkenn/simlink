@@ -9,7 +9,8 @@
   import Specimens from './components/Specimens.svelte';
   import AnsysBox from './components/AnsysBox.svelte';
   import { material as app } from './lib/store.svelte';
-  import { app as sim } from '../lib/store.svelte';
+  import TableChart from './components/TableChart.svelte';
+  import TableValues from './components/TableValues.svelte';
   import Icon from './components/Icon.svelte';
   import { num } from './lib/format';
   import { rich, showLang, t } from '../lib/i18n.svelte';
@@ -20,8 +21,8 @@
 
   let theme: Theme = $state('light');
   if (!untrack(() => embedded)) loadSettings().then((s) => { theme = s.theme; showLang(s.lang); });
-  // reopens the work that was open before the page was reloaded, and hands it to Simülasyon again
-  void app.restore().then(() => { if (embedded) void sim.restoreFit(); });
+  // reopens the work that was open before the page was reloaded; the simulation follows it by itself
+  void app.restore();
 
   const res = $derived(app.result);
   const rangeError = $derived(app.error?.field === 'range' ? app.error.message : null);
@@ -32,7 +33,9 @@
 
   <div class="body">
     <div class="left" class:dim={app.pending && !!app.file}>
-      {#if app.file}
+      {#if app.table}
+        <section class="card enter" style="--i:0"><TableChart /></section>
+      {:else if app.file}
         <Notes kind="uyarı" />
         {#if app.inputs.E_fixed !== null}
           <section class="card pad enter fixed" style="--i:0">
@@ -69,11 +72,11 @@
     </div>
     <aside class="right" class:dim={(app.pending || app.busy) && !!app.file && !!app.result}>
       {#if app.multi}<section class="card enter" style="--i:1"><Specimens /></section>{/if}
-      <section class="card enter" style="--i:2"><Results /></section>
+      <section class="card enter" style="--i:2">{#if app.table}<TableValues />{:else}<Results />{/if}</section>
       <section class="card enter" style="--i:3"><AnsysBox /></section>
     </aside>
   </div>
-  {#if app.file}<DropZone />{/if}
+  {#if app.hasWork}<DropZone />{/if}
 </main>
 
 <style>

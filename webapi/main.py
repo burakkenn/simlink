@@ -67,17 +67,6 @@ class SpecimenIn(BaseModel):
     Dg: float | None = None
 
 
-class MaterialIn(BaseModel):
-    source: Literal["test", "csv"]
-    file_id: str
-    mode: Literal["stress_strain", "force_extension"] | None = None
-    x_col: str | None = None
-    y_col: str | None = None
-    specimen: SpecimenIn | None = None
-    E: float | None = None
-    nu: float = 0.3
-
-
 def describe(path: Path) -> dict:
     from materialfit.io import guess_columns
     try:
@@ -86,17 +75,6 @@ def describe(path: Path) -> dict:
         raise ApiError(str(exc), "file") from exc
     xi, yi = guess_columns(cols)
     return {"file_id": store.put(path), "name": path.name, "columns": cols, "guess": [xi, yi]}
-
-
-def specimen_of(body: MaterialIn) -> Specimen | None:
-    """The tested specimen; only a raw test has one (a Workbench table carries no sizes)."""
-    if body.source != "test" or body.specimen is None:
-        return None
-    spec = Specimen(**body.specimen.model_dump())
-    reason = spec.validate()
-    if reason:
-        raise ValueError(reason)
-    return spec
 
 
 def material_answer(m, spec: Specimen | None) -> dict:
@@ -108,17 +86,45 @@ def material_answer(m, spec: Specimen | None) -> dict:
     return out
 
 
+class TableIn(BaseModel):
+    """A Workbench table loaded in the Malzeme step; the table has no E and no ν, the user types them."""
+    file_id: str
+    E: float  # MPa
+    nu: float = 0.3
+
+
 class FitIn(BaseModel):
-    """What the Malzeme step already sends to its own analysis: exactly one of single / average."""
+    """What the Malzeme step shows: exactly one of its analysis requests (single / average) or a loaded table."""
     single: AnalyzeIn | None = None
     average: AverageIn | None = None
+    table: TableIn | None = None
     specimen: SpecimenIn | None = None  # only prefills the model sizes
 
 
-def fit_material(body: FitIn):
-    """(material, specimen) from MaterialFit's own analysis of the request, so SimLink simulates what Malzeme shows."""
-    if (body.single is None) == (body.average is None):
-        raise ApiError("Tek numune ya da ortalama: ikisinden tam biri gönderilmeli.", "material")
+TABLE_ID = re.compile(r"^[0-9a-f]{12}$")
+
+
+def table_path(uploads: Path, file_id: str) -> Path:
+    """A table's file, found on disk: a saved work reopens it after a server restart too."""
+    files = list((uploads / file_id).glob("*")) if TABLE_ID.match(file_id) else []
+    if len(files) != 1:
+        raise ApiError("Dosya bulunamadı, tekrar yükle.", "file")
+    return files[0]
+
+
+def table_json(path: Path) -> dict:
+    """What the Malzeme step draws; E and ν do not matter here, they are typed afterwards."""
+    try:
+        m = materials.material_from_csv(path, E=1.0, nu=0.3)
+    except ValueError as exc:
+        raise ApiError(str(exc), "file") from exc
+    return {"file_id": path.parent.name, "name": path.name, "rows": m.table.to_numpy().tolist()}
+
+
+def fit_material(body: FitIn, uploads: Path):
+    """(material, specimen) from what the Malzeme step shows, so SimLink simulates exactly that."""
+    if sum(x is not None for x in (body.single, body.average, body.table)) != 1:
+        raise ApiError("Tek numune, ortalama ya da tablo: bunlardan tam biri gönderilmeli.", "material")
     try:
         spec = None
         if body.specimen is not None:
@@ -126,7 +132,10 @@ def fit_material(body: FitIn):
             reason = spec.validate()
             if reason:
                 raise ValueError(reason)
-        if body.single is not None:
+        if body.table is not None:
+            t = body.table
+            m = materials.material_from_csv(table_path(uploads, t.file_id), E=t.E, nu=t.nu)
+        elif body.single is not None:
             a, _ = run_analysis(body.single)
             m = materials.material_from_fit(a, a.curve.strain, a.curve.stress, a.nu,
                                             matstore.get(body.single.file_id).name)
@@ -156,25 +165,6 @@ def _included_names(body: AverageIn, included: list) -> list[str]:
             continue
         out.append(matstore.get(s.file_id).name)
     return out
-
-
-def build_material(body: MaterialIn):
-    try:
-        path = store.get(body.file_id)
-        if body.source == "test":
-            if not (body.mode and body.x_col and body.y_col):
-                raise ValueError("Veri türünü ve sütunları seç.")
-            spec = specimen_of(body)
-            if body.mode == "force_extension" and not (spec and spec.area() and spec.L0):
-                raise ValueError("Kuvvet–uzama verisi için Numune bilgisine çapı (yassıysa genişlik ve "
-                                 "kalınlığı) ve ölçü boyu L₀'ı gir.")
-            return materials.material_from_test(path, body.mode, body.x_col, body.y_col, nu=body.nu,
-                                                A0=spec.area() if spec else None, L0=spec.L0 if spec else None)
-        if body.E is None:
-            raise ValueError("E değerini gir.")
-        return materials.material_from_csv(path, E=body.E, nu=body.nu)
-    except ValueError as exc:
-        raise ApiError(str(exc), "material") from exc
 
 
 class NotchIn(BaseModel):
@@ -316,6 +306,13 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
             raise ApiError(str(exc), "sweep") from exc
     uploads = spath.parent / "uploads"
 
+    async def save_upload(file: UploadFile) -> Path:
+        folder = uploads / uuid.uuid4().hex[:12]  # own folder: a same-named upload never overwrites
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / Path(file.filename or "dosya.csv").name
+        path.write_bytes(await file.read())
+        return path
+
     @app.exception_handler(ApiError)
     async def _api_error(_: Request, exc: ApiError):
         return error_response(exc.status, str(exc), exc.field)
@@ -360,20 +357,19 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
 
     @app.post("/api/material/load")
     async def material_load(file: UploadFile = File(...)):
-        folder = uploads / uuid.uuid4().hex[:12]  # own folder: a same-named upload never overwrites
-        folder.mkdir(parents=True, exist_ok=True)
-        path = folder / Path(file.filename or "dosya.csv").name
-        path.write_bytes(await file.read())
-        return describe(path)
+        return describe(await save_upload(file))
 
-    @app.post("/api/material")
-    def material(body: MaterialIn):
-        app.state.material = build_material(body)
-        return material_answer(app.state.material, specimen_of(body))
+    @app.post("/api/material/table")
+    async def material_table(file: UploadFile = File(...)):
+        return table_json(await save_upload(file))
+
+    @app.get("/api/material/table/{file_id}")
+    def material_table_again(file_id: str):
+        return table_json(table_path(uploads, file_id))
 
     @app.post("/api/material/fit")
     def material_fit(body: FitIn):
-        m, spec = fit_material(body)
+        m, spec = fit_material(body, uploads)
         app.state.material = m
         return {**material_answer(m, spec), "extra": None if m.extra is None else [e["name"] for e in m.extra]}
 

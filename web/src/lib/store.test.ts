@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('./api', async (orig) => {
   const real = await orig<typeof import('./api')>();
   return { ...real, startRun: vi.fn(), runStatus: vi.fn(), stopRun: vi.fn(), countCases: vi.fn(),
-    loadFile: vi.fn(), setMaterial: vi.fn(), setCompare: vi.fn(), templates: vi.fn(),
+    loadFile: vi.fn(), setCompare: vi.fn(), templates: vi.fn(),
     startCalib: vi.fn(), calibStatus: vi.fn(), stopCalib: vi.fn(), applyCalib: vi.fn(), refineRun: vi.fn() };
 });
 
@@ -141,54 +141,6 @@ describe('specimen fills', () => {
 });
 
 
-describe('material loading', () => {
-  const info = (): api.LoadInfo => ({ file_id: 'f', name: 'a.csv', columns: ['x', 'y'], guess: [0, 1] });
-  const mat = (D: number): api.MaterialInfo => ({ E: 200000, nu: 0.3, yield_stress: 300, source: 's', test_curve: null,
-    fills: { tensile: { D }, plate: {} }, missing: { tensile: {}, plate: {} } });
-  function tensile(): AppState {
-    const s = new AppState();
-    s.templates = [{ key: 'tensile', title: 'Çekme', explanation_md: '', main_output: 'F_max',
-      params: [{ name: 'D', label: 'D', unit: 'mm', default: 12.5, min: 6, max: 20 }] }];
-    s.selectTemplate('tensile');
-    return s;
-  }
-  beforeEach(() => { for (const f of [api.loadFile, api.setMaterial]) m(f).mockReset(); });
-
-  it("a new file starts with an empty specimen", async () => {
-    const s = tensile();
-    s.spec = { ...s.spec, D: 10, L0: 50 };
-    m(api.setMaterial).mockResolvedValue(mat(10));
-    m(api.loadFile).mockResolvedValue(info());
-    await s.loadFile(new File(['x'], 'a.csv'));
-    expect(s.error).toBeNull();
-    expect(s.spec.D).toBeNull();
-    expect(s.spec.L0).toBeNull();
-  });
-
-  it('an older, slower answer never overwrites a newer one', async () => {
-    const s = tensile();
-    s.file = info();
-    let slow!: (v: api.MaterialInfo) => void;
-    m(api.setMaterial).mockReturnValueOnce(new Promise((r) => (slow = r))).mockResolvedValueOnce(mat(11));
-    const first = s.applyMaterial();
-    await s.applyMaterial();
-    slow(mat(9));
-    await first;
-    expect(s.base.D).toBe(11);
-    expect(s.material?.fills.tensile.D).toBe(11);
-  });
-
-  it('a failed material clears its fills', async () => {
-    const s = tensile();
-    s.file = info();
-    m(api.setMaterial).mockResolvedValueOnce(mat(10)).mockRejectedValueOnce(new api.ApiError('bozuk', 'material'));
-    await s.applyMaterial();
-    await s.applyMaterial();
-    expect(s.origins.tensile).toEqual({});
-    expect(s.base.D).toBe(12.5);
-  });
-});
-
 describe('sources of swept boxes', () => {
   it('a swept box is recorded as "tarama"', () => {
     const s = new AppState();
@@ -215,7 +167,7 @@ describe('comparison test card (notched)', () => {
   }
   const cmp = (r: number): api.CompareInfo => ({ curves: [{ name: 'a.csv', points: [[0, 0], [1, 10]] }], pull: 1,
     fills: { notched: { D: 12.7, r } }, missing: { notched: { Lc: 'varsayılan — testte yok' } } });
-  beforeEach(() => { m(api.setCompare).mockReset(); m(api.setMaterial).mockReset(); });
+  beforeEach(() => { m(api.setCompare).mockReset(); });
 
   it('compare fills do not touch tensile boxes', async () => {
     const s = three();
@@ -233,13 +185,10 @@ describe('comparison test card (notched)', () => {
     const s = three();
     m(api.setCompare).mockResolvedValue(cmp(1.52));
     await s.applyCompare();
-    s.file = { file_id: 'm', name: 'm.csv', columns: [], guess: [0, 1] };
-    m(api.setMaterial).mockResolvedValueOnce({ E: 200000, nu: 0.3, yield_stress: 300, source: 's', test_curve: null,
-      fills: { tensile: { D: 10 }, plate: {} }, missing: { tensile: {}, plate: {} } })
-      .mockRejectedValueOnce(new api.ApiError('bozuk', 'material'));
-    await s.applyMaterial();
+    const keys = ['plate', 'tensile', 'flat'];
+    s.applyFills({ tensile: { D: 10 }, plate: {} }, { tensile: {}, plate: {} }, keys);
     expect(s.bases.tensile.D).toBe(10);
-    await s.applyMaterial(); // a failed material clears only its own templates
+    s.applyFills({}, {}, keys); // a failed material clears only its own templates
     expect(s.bases.notched.r).toBe(1.52);
     expect(s.origins.notched.r).toBe('test');
   });
@@ -352,8 +301,6 @@ describe('model shape (Yuvarlak / Yassı)', () => {
     s.selectTemplate('tensile');
     return s;
   }
-  beforeEach(() => { m(api.setMaterial).mockReset(); m(api.loadFile).mockReset(); });
-
   it('switching the model shape keeps what was typed in each shape', () => {
     const s = pair();
     s.setParam('D', 9);
@@ -366,32 +313,6 @@ describe('model shape (Yuvarlak / Yassı)', () => {
     expect(s.base.D).toBe(9);
     s.setModelShape('flat');
     expect(s.base.W).toBe(10);
-  });
-
-  it("the test's shape moves the model; the model never moves the test", () => {
-    const s = pair();
-    s.setSpec('shape', 'flat');
-    expect(s.templateKey).toBe('flat');
-    s.setModelShape('round');
-    expect(s.spec.shape).toBe('flat');
-    expect(s.templateKey).toBe('tensile');
-  });
-
-  it('on another tab a test shape change is only remembered', () => {
-    const s = pair();
-    s.selectTemplate('notched');
-    s.setSpec('shape', 'flat');
-    expect(s.templateKey).toBe('notched');
-    expect(s.tensileKey).toBe('flat');
-  });
-
-  it('a new file puts the model back to round', async () => {
-    const s = pair();
-    s.setModelShape('flat');
-    m(api.loadFile).mockResolvedValue({ file_id: 'f', name: 'a.csv', columns: ['x', 'y'], guess: [0, 1] });
-    m(api.setMaterial).mockRejectedValue(new Error('x'));
-    await s.loadFile(new File(['x'], 'a.csv'));
-    expect(s.templateKey).toBe('tensile');
   });
 
   it('material fills reach the flat boxes too', () => {
@@ -410,19 +331,7 @@ describe('model shape: deferred fixes', () => {
     { key: 'notched', title: 'Çentikli', explanation_md: '', main_output: 'F_max', params: [P('d', 6)] },
     { key: 'flat', title: 'Yassı', explanation_md: '', main_output: 'F_max', params: [P('W', 12.5)] },
   ];
-  beforeEach(() => { for (const f of [api.setMaterial, api.loadFile, api.templates, api.runStatus, api.calibStatus, api.setCompare]) m(f).mockReset(); });
-
-  it('a Workbench CSV file has no test shape: loading one keeps the model shape', async () => {
-    const s = new AppState();
-    s.templates = TPL;
-    s.selectTemplate('tensile');
-    s.setMat('source', 'csv');
-    s.setModelShape('flat');
-    m(api.loadFile).mockResolvedValue({ file_id: 'f', name: 'a.csv', columns: ['x', 'y'], guess: [0, 1] });
-    m(api.setMaterial).mockRejectedValue(new Error('x'));
-    await s.loadFile(new File(['x'], 'a.csv'));
-    expect(s.templateKey).toBe('flat');
-  });
+  beforeEach(() => { for (const f of [api.templates, api.runStatus, api.calibStatus, api.setCompare]) m(f).mockReset(); });
 
   it('after a reload the tensile tab opens the shape of the last run', async () => {
     m(api.templates).mockResolvedValue(TPL);

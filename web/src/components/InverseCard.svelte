@@ -21,7 +21,7 @@
   const swept = $derived(!!job && job.template === app.templateKey && job.rows.length > 1);
   const old = $derived(!!job?.old && job.template === app.templateKey);
   const solvedHere = $derived(!swept && !old && !!job && job.template === app.templateKey && isTensile(job.template) && job.state === 'bitti' && job.rows[0]?.status === 'tamam');
-  const canStart = $derived(hasTest && postPeak && solvedHere && !app.busy && !app.calibBusy);
+  const canStart = $derived(hasTest && postPeak && solvedHere && !app.busy && !app.calibBusy && !app.fitPending);
   const last = $derived(c && c.trials.length ? c.trials[c.trials.length - 1].pct : null);
   const pct = $derived(c ? Math.round((c.i / c.max) * 100) : 0);
   const showPlots = $derived(!!c && !app.calibBusy && (c.new_fd.length > 0 || c.old_fd.length > 0));
@@ -93,6 +93,8 @@
         <span class="small">{t('Ters çözüm için tarama olmadan tek durum çöz.')}</span>
       {:else if !solvedHere}
         <span class="small">{t('Önce Çöz: numune ölçüleri ve ağ oradan alınır.')}</span>
+      {:else if app.fitPending}
+        <span class="small">{t('Malzeme güncelleniyor…')}</span>
       {:else if app.busy}
         <span class="small">{t('Çözüm sürüyor.')}</span>
       {:else}

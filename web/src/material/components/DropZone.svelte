@@ -9,6 +9,13 @@
   let dragging = $state(false);
   let depth = 0;
   let picker: HTMLInputElement;
+  let tablePicker: HTMLInputElement;
+
+  function tablePicked() {
+    const f = tablePicker.files?.[0];
+    if (f) void app.loadTable(f);
+    tablePicker.value = '';
+  }
 
   const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types?.includes('Files');
 
@@ -54,7 +61,7 @@
   }
 </script>
 
-{#if app.file}
+{#if app.hasWork}
   {#if dragging}
     <div class="overlay" aria-hidden="true"><Icon name="upload" size={32} /><p>{t('Yeni dosyayı bırak')}</p></div>
   {/if}
@@ -67,6 +74,10 @@
     <div class="actions">
       <button class="primary" onclick={() => picker.click()} disabled={app.busy}>{t('Dosya seç')}</button>
       <button onclick={() => app.loadSample()} disabled={app.busy}>{t('Örnek veriyle dene')}</button>
+    </div>
+    <div class="table">
+      <span class="hint">{t('Test eğrin yok, elinde hazır pekleşme tablosu mu var?')}</span>
+      <button onclick={() => tablePicker.click()} disabled={app.busy}>{t('Workbench tablosu yükle')}</button>
     </div>
     {#if app.error && app.error.field === 'file'}
       <p class="err" role="alert">{tr(app.error.message)}</p>
@@ -82,7 +93,7 @@
           {@const l = workLabel(w)}
           <li>
             <button class="item" disabled={app.busy} onclick={() => app.open(w.id)}>
-              <span class="ic"><Icon name={w.specimens.length > 1 ? 'layers' : 'file'} size={16} /></span>
+              <span class="ic"><Icon name={w.table ? 'table' : w.specimens.length > 1 ? 'layers' : 'file'} size={16} /></span>
               <span class="txt">
                 <span class="t">{l.title}</span>
                 <span class="s">{l.sub}</span>
@@ -97,6 +108,7 @@
   {/if}
 {/if}
 <input bind:this={picker} type="file" accept={ACCEPT} multiple hidden onchange={picked} />
+<input bind:this={tablePicker} type="file" accept=".csv" hidden data-testid="table-file" onchange={tablePicked} />
 
 <style>
   .zone {
@@ -111,6 +123,7 @@
   .hint { margin: 0; color: var(--muted); }
   .fmt { margin: 0; font-size: 12px; color: var(--muted); }
   .actions { display: flex; gap: 10px; margin-top: 14px; }
+  .table { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin-top: 16px; }
   .err { margin: 10px 0 0; color: var(--warn); }
   .recent { padding: 14px 18px; display: flex; flex-direction: column; gap: 6px; }
   h3 { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }

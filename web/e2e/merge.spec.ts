@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { openMat, openSim, openTensile } from './steps';
+import { AP50, goButton, openMat, openSim, openTensile, specimenBox, tableFromMalzeme } from './steps';
 
 test('first start opens Malzeme', async ({ page }) => {
   // a fresh settings file: no step saved yet, which means the default
@@ -168,7 +168,7 @@ test.describe('hand-off', () => {
     await page.getByRole('button', { name: '2 · Simülasyon' }).click();
     const solve = page.getByRole('button', { name: 'Çöz', exact: true });
     await expect(solve).toBeDisabled();
-    await expect(page.getByText('Malzeme güncelleniyor…')).toBeVisible();
+    await expect(page.getByRole('complementary').getByText('Malzeme güncelleniyor…')).toBeVisible();
     await expect(summary(page)).toHaveClass(/dim/);
     release();
     await expect(solve).toBeEnabled();
@@ -197,5 +197,91 @@ test.describe('hand-off', () => {
     await expect(page.locator('.step .results .row', { hasText: 'UTS' })).toContainText('≥', { timeout: 5000 });
     await page.getByRole('button', { name: 'Simülasyona geç →' }).click();
     await expect(summary(page).locator('.vals')).toContainText(/UTS ≥ \d/);
+  });
+});
+
+test.describe('Numune bilgisi and the Workbench table', () => {
+  const box = (page: Page, label: string) => page.locator('.grid .field', { hasText: label });
+  const solve = (page: Page) => page.getByRole('button', { name: 'Çöz', exact: true });
+
+  test('stress–strain without sizes gives default boxes', async ({ page }) => {
+    await openMat(page);
+    await page.locator('.step input[type=file]').first().setInputFiles(T020(1));
+    await expect(page.getByText('İsteğe bağlı. Boş bırakırsan simülasyon varsayılan ölçüleri kullanır.')).toBeVisible();
+    await goButton(page).click();
+    await page.getByRole('group', { name: 'Model şekli' }).getByRole('button', { name: 'Yuvarlak' }).click();
+    for (const label of ['Ölçü bölgesi çapı D', 'Ölçü boyu L0', 'Geçiş yarıçapı R'])
+      await expect(box(page, label)).toContainText('varsayılan — testte yok');
+    await expect(solve(page)).toBeEnabled();
+  });
+
+  test('A₀ comes from the sizes, a typed one stays until a size changes; force–extension needs it', async ({ page }) => {
+    await openMat(page);
+    await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
+    const a0 = specimenBox(page, 'Kesit A₀');
+    const d = specimenBox(page, 'Çap D').locator('input');
+    await expect(a0.locator('input')).toHaveValue('78,5');
+    await expect(page.getByText('Kuvvet–uzama için A₀ ve L₀ gerekli.')).toBeVisible();
+    await d.fill('10');
+    await expect(a0.locator('input')).toHaveValue('78,54');
+    await expect(a0).toContainText('çaptan, istersen elle yaz');
+    await a0.locator('input').fill('80');
+    await specimenBox(page, 'Ölçü boyu').locator('input').fill('40');
+    await expect(a0.locator('input')).toHaveValue('80');
+    await expect(a0).not.toContainText('çaptan');
+    await d.fill('12');
+    await expect(a0.locator('input')).toHaveValue('113,1');
+    await a0.locator('input').fill('');
+    await expect(a0.getByRole('alert')).toContainText('A₀ girilmeli');
+    await expect(goButton(page)).toBeDisabled();
+  });
+
+  test('a hand-typed A₀ invents no D', async ({ page }) => {
+    await openTensile(page);
+    await page.getByRole('button', { name: '1 · Malzeme' }).click();
+    await specimenBox(page, 'Kesit A₀').locator('input').fill('80');
+    await goButton(page).click();
+    await expect(box(page, 'Ölçü bölgesi çapı D')).toContainText('varsayılan — testte yok');
+    await expect(box(page, 'Ölçü boyu L0')).toContainText('testten'); // the sample carries L₀
+  });
+
+  test('a Workbench table: E is asked for, the summary invents nothing, and it comes back after a reload', async ({ page }) => {
+    await openMat(page);
+    await page.getByTestId('table-file').setInputFiles(AP50('AP50_malzeme.csv'));
+    await expect(page.getByRole('heading', { name: 'Tablodaki değerler' })).toBeVisible();
+    const values = page.locator('.step .values');
+    await expect(values.locator('.row', { hasText: 'Akma (ilk satır)' })).toContainText('344,7');
+    await expect(values.locator('.row', { hasText: 'Satır sayısı' })).toContainText('7');
+    await expect(page.locator('.step .plot .scatterlayer .trace')).toHaveCount(1);
+    await expect(goButton(page)).toBeDisabled();
+    await expect(page.locator('.step').getByText('E değerini gir.')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Workbench CSV indir|APDL/ })).toHaveCount(0);
+    await page.locator('.step .field', { hasText: 'E (GPa)' }).locator('input').fill('200');
+    await specimenBox(page, 'Ölçü boyu').locator('input').fill('25');
+    await goButton(page).click();
+    const vals = summary(page).locator('.vals');
+    await expect(vals).toContainText('Workbench tablosu');
+    await expect(vals).toContainText('E 200,0 GPa');
+    await expect(summary(page)).not.toContainText(/UTS|Rp|test eğrisi/);
+    await expect(box(page, 'Ölçü boyu L0')).toContainText('testten');
+    await expect(solve(page)).toBeEnabled();
+
+    await expect.poll(async () => (await (await page.request.get('/api/settings')).json()).step).toBe('sim');
+    await page.reload();
+    await page.getByRole('button', { name: 'Çekme numunesi' }).click();
+    await expect(summary(page).locator('.vals')).toContainText('E 200,0 GPa');
+    await page.getByRole('button', { name: '1 · Malzeme' }).click();
+    await expect(specimenBox(page, 'Ölçü boyu').locator('input')).toHaveValue('25');
+    await page.getByRole('button', { name: 'Boş hâle dön' }).click();
+    const recent = page.getByRole('region', { name: 'Son çalışmalar' });
+    await expect(recent).toContainText('Workbench tablosu');
+    await recent.getByRole('button', { name: /AP50_malzeme/ }).click();
+    await expect(page.locator('.step .field', { hasText: 'E (GPa)' }).locator('input')).toHaveValue('200');
+  });
+
+  test('after Delikli plaka the hand-off opens Çekme numunesi', async ({ page }) => {
+    await openSim(page);
+    await tableFromMalzeme(page);
+    await expect(page.getByRole('button', { name: 'Çekme numunesi' })).toHaveClass(/on/);
   });
 });

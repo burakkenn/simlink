@@ -1,13 +1,15 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import { symInHtml } from '../lib/sym';
   import { app } from '../lib/store.svelte';
   import { material } from '../material/lib/store.svelte';
   import { exact, gpa, mpa } from '../material/lib/format';
   import { t, tr } from '../lib/i18n.svelte';
 
   const res = $derived(material.result);
-  /** the material of this tab comes from Malzeme; what is shown is what that step shows */
-  const ready = $derived(app.fromFit && !!app.material && !!res && !material.stale);
+  /** the material comes from Malzeme; what is shown is what that step shows */
+  const table = $derived(material.table);
+  const ready = $derived(!!app.material && (!!table || (!!res && !material.stale)));
   const r = $derived(res?.results ?? null);
   /** the file name, or "Ortalama (n numune)"; a found tail (ters çözüm) is named too, because it changes the material */
   const name = $derived(material.isAverage || app.calibApplied ? tr(app.material?.source ?? '') : material.file?.name ?? '');
@@ -17,7 +19,14 @@
 </script>
 
 <section class="card pad summary" class:dim={app.fitPending}>
-  {#if ready && r}
+  {#if ready && table && app.material}
+    <div class="row">
+      <h2>{t('Malzeme')}</h2>
+      <span class="chip"><Icon name="file" size={16} /><span class="name">{table.name}</span></span>
+      <span class="vals">{t('Workbench tablosu')} · E <b class="mono">{gpa(app.material.E)}</b> GPa · ν <b class="mono">{exact(app.material.nu)}</b></span>
+      <button class="edit" onclick={() => app.setStep('mat')}>{t('Malzeme adımında düzenle')}</button>
+    </div>
+  {:else if ready && r}
     <div class="row">
       <h2>{t('Malzeme')}</h2>
       <span class="chip"><Icon name="file" size={16} /><span class="name">{name}</span></span>
@@ -31,6 +40,7 @@
       <span class="empty">{t('Önce Malzeme adımında bir test ya da tablo yükle')}</span>
       <button class="edit" onclick={() => app.setStep('mat')}>{t('Malzeme adımına git')}</button>
     </div>
+    {#if app.fitError}<p class="err" role="alert">{@html symInHtml(tr(app.fitError))}</p>{/if}
   {/if}
 </section>
 
@@ -46,5 +56,6 @@
   .vals b { color: var(--ink); font-weight: 600; }
   .empty { color: var(--muted); font-size: 13px; }
   .edit { margin-left: auto; }
+  .err { margin: 0; font-size: 13px; color: var(--bad); }
   .note { margin: 0; font-size: 12px; color: var(--muted); }
 </style>

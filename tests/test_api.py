@@ -1,3 +1,4 @@
+import math
 from pathlib import Path
 
 import pytest
@@ -49,33 +50,56 @@ def _upload(c, path=MF_FILE):
     return c.post("/api/material/load", files={"file": (path.name, path.read_bytes(), "text/csv")}).json()
 
 
+def _test_body(c, **spec):
+    """What the Simülasyon side gets from the Malzeme step for a force–extension test with these sizes."""
+    j = c.post("/api/mat/load", files={"file": (MF_FILE.name, MF_FILE.read_bytes(), "text/csv")}).json()
+    xi, yi = j["guess"]
+    s = {**SAMPLE_SPEC, **spec}
+    a0 = math.pi * s["D"] ** 2 / 4 if s["shape"] == "round" else s["width"] * s["thickness"]
+    single = {"file_id": j["file_id"], "mode": "force_extension", "x_col": j["columns"][xi],
+              "y_col": j["columns"][yi], "A0": a0, "L0": s["L0"], "nu": 0.3}
+    return {"single": single, "specimen": s}
+
+
+def _material(c, **spec):
+    body = _test_body(c, **spec)
+    r = c.post("/api/material/fit", json=body)
+    assert r.status_code == 200, r.text
+    return body
+
+
+def _table_material(c, name, data):
+    """A Workbench table loaded in Malzeme and handed over."""
+    up = c.post("/api/material/table", files={"file": (name, data, "text/csv")})
+    assert up.status_code == 200, up.text
+    r = c.post("/api/material/fit", json={"table": {"file_id": up.json()["file_id"], "E": 200000, "nu": 0.3}})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
 def test_sample_route_gone(client):
     assert client.post("/api/material/sample").status_code in (404, 405)
     info = _upload(client)
     assert set(info) == {"file_id", "name", "columns", "guess"}
 
 
-def test_upload_then_material_test_source(client):
-    info = _upload(client)
-    xi, yi = info["guess"]
-    body = {"source": "test", "file_id": info["file_id"], "mode": "force_extension",
-            "x_col": info["columns"][xi], "y_col": info["columns"][yi], "specimen": SAMPLE_SPEC, "nu": 0.3}
-    r = client.post("/api/material", json=body)
+def test_upload_then_material_of_a_test(client):
+    r = client.post("/api/material/fit", json=_test_body(client))
     assert r.status_code == 200, r.text
     m = r.json()
     assert 150000 < m["E"] < 250000 and m["yield_stress"] > 0 and len(m["test_curve"]) > 10
 
 
-def test_material_csv_missing_columns_422(client):
-    up = client.post("/api/material/load", files={"file": ("tablo.csv", b"a,b\n1,2\n", "text/csv")}).json()
-    r = client.post("/api/material", json={"source": "csv", "file_id": up["file_id"], "E": 200000, "nu": 0.3})
+def test_table_missing_columns_422(client):
+    r = client.post("/api/material/table", files={"file": ("tablo.csv", b"a,b\n1,2\n", "text/csv")})
     assert r.status_code == 422
-    assert r.json()["error"]["field"] == "material" and "CSV başlıkları" in r.json()["error"]["message"]
+    assert r.json()["error"]["field"] == "file" and "CSV başlıkları" in r.json()["error"]["message"]
 
 
-def test_material_bad_file_id_422(client):
-    r = client.post("/api/material", json={"source": "csv", "file_id": "yok", "E": 200000, "nu": 0.3})
-    assert r.status_code == 422 and r.json()["error"]["field"] == "material"
+def test_table_bad_file_id_422(client):
+    for file_id in ("yok", "0123456789ab", "../.."):
+        r = client.post("/api/material/fit", json={"table": {"file_id": file_id, "E": 200000, "nu": 0.3}})
+        assert r.status_code == 422 and r.json()["error"]["field"] == "file", r.text
 
 
 def test_case_json_converts_tuples_and_nan():
@@ -143,11 +167,7 @@ def test_run_tensile_without_material_422(fake_client):
 
 
 def test_run_tensile_fake_with_test_file(fake_client):
-    info = _upload(fake_client)
-    xi, yi = info["guess"]
-    fake_client.post("/api/material", json={"source": "test", "file_id": info["file_id"], "mode": "force_extension",
-                                            "x_col": info["columns"][xi], "y_col": info["columns"][yi],
-                                            "specimen": SAMPLE_SPEC, "nu": 0.3})
+    _material(fake_client)
     base = {p["name"]: p["default"] for p in fake_client.get("/api/templates").json()[1]["params"]}
     assert fake_client.post("/api/run", json={"template": "tensile", "base": base, "sweep": {}}).status_code == 200
     s = wait_done(fake_client)
@@ -191,17 +211,14 @@ def test_sweep_step_cap_422(fake_client):
 
 
 def test_job_keeps_test_curve_of_its_own_material(fake_client):
-    info = _upload(fake_client)
-    xi, yi = info["guess"]
-    body = {"source": "test", "file_id": info["file_id"], "mode": "force_extension",
-            "x_col": info["columns"][xi], "y_col": info["columns"][yi], "specimen": SAMPLE_SPEC, "nu": 0.3}
-    fake_client.post("/api/material", json=body)
+    body = _material(fake_client)
     base = {p["name"]: p["default"] for p in fake_client.get("/api/templates").json()[1]["params"]}
     fake_client.post("/api/run", json={"template": "tensile", "base": base, "sweep": {}})
     s = wait_done(fake_client)
     first = s["test_curve"]
     assert first and len(first) > 10
-    fake_client.post("/api/material", json={**body, "specimen": {**SAMPLE_SPEC, "D": 8.0}})  # material changed after the run
+    changed = {**body, "single": {**body["single"], "A0": 50.0}}  # material changed after the run
+    assert fake_client.post("/api/material/fit", json=changed).status_code == 200
     s = fake_client.get("/api/run").json()
     assert s["test_curve"] == first
 
@@ -243,48 +260,38 @@ def test_picture_of_an_older_run_is_404(fake_client):
     assert fake_client.get(f"/api/run/picture/{name}", params={"run": s["folder"] + "-eski"}).status_code == 404
 
 
-def _test_body(c, **spec):
-    info = _upload(c)
-    xi, yi = info["guess"]
-    return {"source": "test", "file_id": info["file_id"], "mode": "force_extension",
-            "x_col": info["columns"][xi], "y_col": info["columns"][yi], "nu": 0.3,
-            "specimen": {**SAMPLE_SPEC, **spec}}
-
-
 def test_material_test_fills_tensile(client):
-    m = client.post("/api/material", json=_test_body(client)).json()
+    m = client.post("/api/material/fit", json=_test_body(client)).json()
     assert m["fills"]["tensile"] == {"D": 10.0, "L0": 50.0}
     assert set(m["missing"]["tensile"]) == {"Lc", "R", "Dg"}
     assert m["fills"]["plate"] == {"E": m["E"], "nu": 0.3} and m["missing"]["plate"] == {}
 
 
-def test_material_flat_specimen_area(client):
+def test_material_flat_specimen_fills(client):
     body = _test_body(client, shape="flat", D=None, width=10.0, thickness=7.85)
-    r = client.post("/api/material", json=body)
+    r = client.post("/api/material/fit", json=body)
     assert r.status_code == 200, r.text
     m = r.json()
     assert m["missing"]["tensile"]["D"] == "varsayılan — test yassı" and m["fills"]["tensile"] == {"L0": 50.0}
-    round_E = client.post("/api/material", json=_test_body(client)).json()["E"]
-    assert abs(m["E"] - round_E) / round_E < 0.01  # A0 78.5 vs 78.54: same material
 
 
 def test_material_answer_has_flat(client):
     body = _test_body(client, shape="flat", D=None, width=12.7, thickness=3.175, L0=50.8)
-    m = client.post("/api/material", json=body).json()
+    m = client.post("/api/material/fit", json=body).json()
     assert m["fills"]["flat"] == {"W": 12.7, "t": 3.175, "L0": 50.8}
     assert m["missing"]["tensile"]["D"] == "varsayılan — test yassı"
 
 
 def test_material_bad_specimen_422(client):
-    r = client.post("/api/material", json=_test_body(client, D=-1.0))
+    body = _test_body(client)
+    body["specimen"]["D"] = -1.0
+    r = client.post("/api/material/fit", json=body)
     assert r.status_code == 422 and r.json()["error"]["field"] == "material"
     assert "D" in r.json()["error"]["message"]
 
 
-def test_csv_material_fills_only_E_nu(client):
-    csv = "Plastic Strain [-],Stress [MPa]\n0,300\n0.05,400\n0.1,450\n".encode()
-    up = client.post("/api/material/load", files={"file": ("t.csv", csv, "text/csv")}).json()
-    m = client.post("/api/material", json={"source": "csv", "file_id": up["file_id"], "E": 200000, "nu": 0.3}).json()
+def test_table_material_without_sizes_fills_only_E_nu(client):
+    m = _table_material(client, "t.csv", "Plastic Strain [-],Stress [MPa]\n0,300\n0.05,400\n0.1,450\n".encode())
     assert m["fills"] == {"plate": {"E": 200000.0, "nu": 0.3}, "tensile": {}, "flat": {}}
     assert m["missing"] == {"plate": {}, "tensile": {}, "flat": {}}
 
@@ -299,13 +306,6 @@ def test_run_writes_param_sources(fake_client):
     assert inputs["param_sources"] == src
 
 
-def test_force_mode_without_sizes_points_to_specimen(client):
-    r = client.post("/api/material", json=_test_body(client, D=None))
-    assert r.status_code == 422
-    msg = r.json()["error"]["message"]
-    assert "Numune bilgisi" in msg and "çap" in msg
-
-
 AP50 = Path(__file__).resolve().parents[1] / "docs" / "veri" / "AP50"
 NOTCH = {"D": 12.7, "d": 6.35, "r": 3.18, "Le": 25.4}
 
@@ -316,10 +316,7 @@ def _compare(c, names=("AP50_r3.18_test1.csv", "AP50_r3.18_test2.csv"), notch=NO
 
 
 def _ap50_material(c):
-    up = _upload(c, AP50 / "AP50_malzeme.csv")
-    r = c.post("/api/material", json={"source": "csv", "file_id": up["file_id"], "E": 200000, "nu": 0.3})
-    assert r.status_code == 200, r.text
-    return r.json()
+    return _table_material(c, "AP50_malzeme.csv", (AP50 / "AP50_malzeme.csv").read_bytes())
 
 
 def test_templates_lists_three(client):
@@ -415,11 +412,7 @@ def test_fake_plain_tensile_has_mesh_history(fake_client):
 
 
 def _tensile_run(c):
-    info = _upload(c)
-    xi, yi = info["guess"]
-    body = {"source": "test", "file_id": info["file_id"], "mode": "force_extension", "x_col": info["columns"][xi],
-            "y_col": info["columns"][yi], "specimen": SAMPLE_SPEC, "nu": 0.3}
-    assert c.post("/api/material", json=body).status_code == 200
+    _material(c)
     base = {p["name"]: p["default"] for p in c.get("/api/templates").json()[1]["params"]}
     c.post("/api/run", json={"template": "tensile", "base": base, "sweep": {}})
     return wait_done(c)
@@ -429,11 +422,7 @@ FLAT_SPEC = {**SAMPLE_SPEC, "shape": "flat", "D": None, "width": 12.5, "thicknes
 
 
 def _flat_run(c):
-    info = _upload(c)
-    xi, yi = info["guess"]
-    body = {"source": "test", "file_id": info["file_id"], "mode": "force_extension", "x_col": info["columns"][xi],
-            "y_col": info["columns"][yi], "specimen": FLAT_SPEC, "nu": 0.3}
-    assert c.post("/api/material", json=body).status_code == 200
+    _material(c, **FLAT_SPEC)
     base = {p["name"]: p["default"] for p in c.get("/api/templates").json()[3]["params"]}
     base.update({"W": 12.5, "t": 6.28})
     c.post("/api/run", json={"template": "flat", "base": base, "sweep": {}})

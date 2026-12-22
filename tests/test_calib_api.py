@@ -4,16 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from test_api import SAMPLE_SPEC, _ap50_material, _upload, fake_client, wait_done  # noqa: F401 — fixture
-
-
-def _material(c, **spec):
-    info = _upload(c)
-    xi, yi = info["guess"]
-    body = {"source": "test", "file_id": info["file_id"], "mode": "force_extension",
-            "x_col": info["columns"][xi], "y_col": info["columns"][yi], "specimen": {**SAMPLE_SPEC, **spec}, "nu": 0.3}
-    assert c.post("/api/material", json=body).status_code == 200
-    return body
+from test_api import _ap50_material, _material, fake_client, wait_done  # noqa: F401 — fixture
 
 
 def _solved(c):
@@ -107,7 +98,7 @@ def test_apply_stale_409(fake_client):
     body = _solved(fake_client)
     fake_client.post("/api/calibrate")
     calib_done(fake_client)
-    fake_client.post("/api/material", json=body)  # material rebuilt after the search
+    fake_client.post("/api/material/fit", json=body)  # material rebuilt after the search
     assert fake_client.get("/api/calibrate").json()["stale"]
     r = fake_client.post("/api/calibrate/apply")
     assert r.status_code == 409 and r.json()["error"]["message"] == "Malzeme değişti; ters çözümü yeniden çalıştır."

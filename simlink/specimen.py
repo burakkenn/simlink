@@ -1,11 +1,10 @@
-"""The tested specimen (entered once in the material card) and which template boxes it fills.
+"""The tested specimen (entered once in the Malzeme step) and which template boxes it fills.
 
 prefill() is the single place that says "this test value goes into that template parameter";
 a new template adds its own mapping here.
 """
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, fields
 from typing import Literal
 
@@ -13,7 +12,7 @@ MISSING = "varsayılan — testte yok"
 FLAT = "varsayılan — test yassı"
 ROUND = "varsayılan — test yuvarlak"
 
-# the card's names of the fields, for messages
+# the Numune bilgisi names of the fields, for messages
 LABELS = {"D": "çap D", "width": "genişlik", "thickness": "kalınlık", "L0": "ölçü boyu L₀", "Lc": "ince bölge Lc",
           "R": "geçiş R"}
 
@@ -34,11 +33,6 @@ class Specimen:
     Lc: float | None = None  # parallel length, mm
     R: float | None = None  # transition radius, mm
     Dg: float | None = None  # grip diameter, mm
-
-    def area(self) -> float | None:
-        if self.shape == "round":
-            return math.pi * self.D ** 2 / 4 if self.D else None
-        return self.width * self.thickness if self.width and self.thickness else None
 
     def validate(self) -> str | None:
         for f in fields(self):

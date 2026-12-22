@@ -1,6 +1,5 @@
 <script lang="ts">
   import TopStrip from './components/TopStrip.svelte';
-  import MaterialCard from './components/MaterialCard.svelte';
   import MaterialSummary from './components/MaterialSummary.svelte';
   import ParamsCard from './components/ParamsCard.svelte';
   import SweepCard from './components/SweepCard.svelte';
@@ -26,7 +25,7 @@
   loadSettings().then((s) => { theme = s.theme; showLang(s.lang); app.step = s.step; ready = true; });
   void app.init();
 
-  /** the simulation material follows Malzeme while it came from there */
+  /** the simulation material always follows Malzeme */
   const fitSignal = $derived(app.fitSignal);
   $effect(() => { void fitSignal; untrack(() => app.followMalzeme()); });
 
@@ -45,7 +44,7 @@
   <div class="body">
     <div class="left">
       {#if app.historyOpen}<HistoryCard />{/if}
-      {#if isTensile(app.templateKey)}<MaterialSummary />{:else if app.templateKey !== 'plate'}<MaterialCard />{/if}
+      {#if app.templateKey !== 'plate'}<MaterialSummary />{/if}
       {#if app.templateKey === 'notched'}<CompareCard />{/if}
       <ParamsCard />
       <SweepCard />

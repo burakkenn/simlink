@@ -35,6 +35,13 @@ export interface LoadInfo {
   more?: LoadInfo[];
 }
 
+/** A Workbench hardening table the server keeps: rows are [plastic strain, true stress MPa]. */
+export interface TableInfo {
+  file_id: string;
+  name: string;
+  rows: [number, number][];
+}
+
 /** Same field names as the server's AnalyzeIn model. */
 export interface AnalyzeReq {
   file_id: string;
@@ -156,6 +163,17 @@ export async function load(file: File): Promise<LoadInfo> {
 
 export async function sample(): Promise<LoadInfo> {
   return parse<LoadInfo>(await send('/api/mat/sample', { method: 'POST' }));
+}
+
+export async function loadTable(file: File): Promise<TableInfo> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  return parse<TableInfo>(await send('/api/material/table', { method: 'POST', body: form }));
+}
+
+/** The same table again, for a saved work. */
+export async function getTable(fileId: string): Promise<TableInfo> {
+  return parse<TableInfo>(await send(`/api/material/table/${encodeURIComponent(fileId)}`, { method: 'GET' }));
 }
 
 export async function analyze(req: Req): Promise<AnalyzeResult> {
