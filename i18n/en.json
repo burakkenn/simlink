@@ -261,6 +261,7 @@
     "fark ölçülemedi": "change not measured",
     "hesaplanmadı": "not calculated",
     "bulunamadı": "not found",
+    "değerlendirilemedi": "could not be assessed",
     "sınıra ulaşılamadı": "limit not reached",
     "{u} mm uzamada": "at {u} mm extension",
     "sürüyor · {i}/{n}": "running · {i}/{n}",

@@ -28,6 +28,7 @@ export function crackText(row: CaseRow | null, mode: 'test' | 'manual' | undefin
   if (!mode || !row) return good(t('hesaplanmadı'));
   const o = row.outputs;
   if (mode === 'test') return o.eps_f == null ? bad(t('bulunamadı')) : good(`ε_f = ${fmt(o.eps_f)}`);
+  if (o.crack_dl == null && o.eps_max === 0) return bad(t('değerlendirilemedi')); // the strain could not be read (as FractureCard)
   return o.crack_dl == null ? good(t('sınıra ulaşılamadı')) : good(t('{u} mm uzamada', { u: fmt(o.crack_dl) }));
 }
 

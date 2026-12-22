@@ -25,6 +25,9 @@ describe('rows of the result', () => {
     expect(crackText(row({}), 'test').bad).toBe(true);
     expect(crackText(row({ outputs: { crack_dl: 0.4 } }), 'manual').text).toBe('0.4 mm uzamada');
     expect(crackText(row({}), 'manual').text).toBe('sınıra ulaşılamadı');
+    // the solver's 0: the plastic strain could not be read, so nothing is known about the limit
+    expect(crackText(row({ outputs: { eps_max: 0 } }), 'manual')).toEqual({ text: 'değerlendirilemedi', bad: true });
+    expect(crackText(row({ outputs: { eps_max: 0.2 } }), 'manual')).toEqual({ text: 'sınıra ulaşılamadı', bad: false });
   });
   it('ters çözüm', () => {
     const c = (over: object, busy = false) => ({ calib: { state: 'bitti', i: 3, max: 40, best: null, ...over }, calibBusy: busy, calibApplied: false, error: null }) as never;
