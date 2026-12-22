@@ -9,7 +9,8 @@
   import Field from './Field.svelte';
   import NumberBox from './NumberBox.svelte';
 
-  let { rows }: { rows: CaseRow[] } = $props();
+  /** settings: false shows only what the last run found */
+  let { rows, settings = true }: { rows: CaseRow[]; settings?: boolean } = $props();
 
   const MODES = [['off', 'Kapalı'], ['test', 'Testten bul'], ['manual', 'Elle gir']] as const;
   const mode = $derived(app.frac.mode);
@@ -26,8 +27,8 @@
   }
 </script>
 
-<section class="card pad">
-  <h2>{t('Çatlak başlangıcı')}</h2>
+<div class="content">
+  {#if settings}
   <p class="small">{@html symInHtml(rich(t('Ölçüt: modeldeki en büyük eşdeğer plastik gerinim malzemenin sınırına (ε_f) ulaşınca çatlak başlar. SimLink çatlağın **nerede** ve **hangi uzamada** başladığını tahmin eder; çatlağın ilerlemesi modellenmez.')))}</p>
   <div class="seg" role="group" aria-label={t('Çatlak başlangıcı')} use:segPill={'button.on'}>
     {#each MODES as [k, label]}
@@ -46,9 +47,10 @@
   {#if app.templateKey === 'notched' && mode !== 'off'}
     <p class="small">{t('Yer, eşdeğer plastik gerinimin en büyük olduğu noktadır. Gerçek çatlak çentikli numunede çoğu zaman içeride başlar; yere temkinli bak.')}</p>
   {/if}
+  {/if}
 
   {#if done && ok.length}
-    <div class="res">
+    <div class="res" class:line={settings}>
       {#if found}
         <p>{@html symInHtml(rich(t('Testten tahmin edilen sınır: **`ε_f = {e}`**', { e: fmt(found.outputs.eps_f) })))}
           {#if found.outputs.eps_f_min != null && found.outputs.eps_f_max != null}<span class="muted">{t('(testlere göre {a}–{b})', { a: fmt(found.outputs.eps_f_min), b: fmt(found.outputs.eps_f_max) })}</span>{/if}
@@ -76,11 +78,10 @@
           : t('Kuvvetteki ilk ani düşüşten önceki son nokta alınır; düşüş yoksa kaydın sonu. Uzama, modelin L₀ değeriyle hesaplanır.')}</p>{/if}
     </div>
   {/if}
-</section>
+</div>
 
 <style>
-  .pad { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
-  h2 { margin: 0; font-size: 15px; }
+  .content { display: flex; flex-direction: column; gap: 12px; }
   p { margin: 0; font-size: 13px; }
   .small { font-size: 12px; color: var(--muted); }
   .small b { color: var(--ink); }
@@ -88,7 +89,8 @@
   .seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--field); align-self: flex-start; }
   .seg button { background: transparent; padding: 5px 14px; }
   .seg button.on { color: var(--tab-active-ink); } /* the sliding pill (lib/segPill.ts) is the dark box */
-  .res { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .res.line { border-top: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); padding-top: 12px; }
+  .res { display: flex; flex-direction: column; gap: 8px; }
   .use { align-self: flex-start; background: var(--tint); color: var(--accent-ink); }
   .x { color: var(--crack); font-weight: 700; }
 </style>

@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 export const AP50 = (name: string) => path.resolve(process.cwd(), '../docs/veri/AP50', name);
 
@@ -16,14 +16,46 @@ export const simButton = (page: Page) => page.getByRole('button', { name: /^(Sim
 
 const chooseLink = (page: Page) => page.getByRole('button', { name: /Numune seç|Choose specimen/ });
 const examine = (page: Page) => page.getByRole('button', { name: /^(Bunu incele|Examine this)$/ });
+/** the link back from an open row */
+const pageBack = (page: Page) => page.locator('.sim .page > .word');
+const sizesLink = (page: Page) => page.locator('.sim .here').getByRole('button', { name: /Ölçülere dön|Back to dimensions/ });
 /** Simülasyon is open: exactly one of these is on each of its screens, and none on Malzeme. */
-export const onSim = (page: Page) => chooseLink(page).or(examine(page));
+export const onSim = (page: Page) => chooseLink(page).or(examine(page)).or(pageBack(page));
+
+/** From any screen of Simülasyon to the sizes of the specimen that is chosen. */
+export async function toSizes(page: Page): Promise<void> {
+  await expect(onSim(page)).toBeVisible();
+  if (await pageBack(page).isVisible()) await pageBack(page).click();
+  if (await examine(page).isVisible()) await examine(page).click();
+  if (await sizesLink(page).isVisible()) await sizesLink(page).click();
+  await expect(page.locator('.sim .sizes')).toBeVisible();
+}
+/** From any screen of Simülasyon to the result. */
+export async function toResult(page: Page): Promise<void> {
+  await expect(onSim(page)).toBeVisible();
+  if (await sizesLink(page).isVisible()) return;
+  await toSizes(page);
+  await page.getByRole('button', { name: /^(Sonuç|Results) ›$/ }).click();
+  await expect(sizesLink(page)).toBeVisible();
+}
+/** From any screen of Simülasyon: the row `name` of the sizes is opened. Returns its page. */
+export async function openRow(page: Page, name: string): Promise<Locator> {
+  await toSizes(page);
+  await page.locator('.sim .row-link', { hasText: name }).click();
+  await expect(page.getByRole('heading', { name, exact: true })).toBeFocused();
+  return page.locator('.sim .page');
+}
+/** A size with its name, source and error: with a slider on the sizes, a plain box on "Diğer ölçüler". */
+export const size = (page: Page, label: string) => page.locator('.sizes .size, .page .grid .field', { hasText: label });
+/** Its number box. */
+export const sizeBox = (page: Page, label: string) => size(page, label).locator('input:not([type=range])');
 /** The specimen on screen, by its name on the sizes and the result. */
 export const analysis = (page: Page, name: string) => page.locator('.sim').getByRole('heading', { name, exact: true });
 
 /** From any screen of Simülasyon: the specimen `name` is picked and its sizes open. */
 export async function pick(page: Page, name: string): Promise<void> {
   await expect(onSim(page)).toBeVisible();
+  if (await pageBack(page).isVisible()) await pageBack(page).click();
   if (await chooseLink(page).isVisible()) await chooseLink(page).click();
   const specimen = page.getByRole('button', { name, exact: true });
   await expect(specimen).toBeVisible();
@@ -51,6 +83,7 @@ export async function openTensile(page: Page): Promise<void> {
   await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 3000 });
   await page.getByRole('button', { name: 'Simülasyona geç →' }).click();
   await expect(onSim(page)).toBeVisible();
+  await toSizes(page); // a run of an earlier test may be on screen
   await expect(page.locator('.sim .summary .vals')).toContainText('GPa');
   // the model shape stays as it was left (the last run of an earlier test may have been flat): start round
   await page.getByRole('group', { name: 'Model şekli' }).getByRole('button', { name: 'Yuvarlak' }).click();
@@ -67,5 +100,7 @@ export async function tableFromMalzeme(page: Page): Promise<void> {
   await page.getByTestId('table-file').setInputFiles(AP50('AP50_malzeme.csv'));
   await page.locator('.step .field', { hasText: 'E (GPa)' }).locator('input').fill('200');
   await goButton(page).click();
+  await expect(onSim(page)).toBeVisible();
+  await toSizes(page);
   await expect(page.locator('.sim .summary .vals')).toContainText('200');
 }

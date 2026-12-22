@@ -7,6 +7,7 @@ import { metal, shadowTexture, type Metal } from './shading';
 import { bodyLength, flatShape, plateShape, profile, type Params } from './shapes';
 
 const HEIGHT = 4.2; // scene units, of a specimen at the sizes it came with
+const WIDEST = 4; // a very wide one gets smaller, so it stays beside the panel
 
 /** where a specimen stands, in CSS pixels from the canvas's top left corner, without its floating */
 export interface Place { key: TemplateKey; x: number; y: number; width: number; height: number }
@@ -45,8 +46,9 @@ export class Specimen {
     this.motion = before ? { ...before.motion, restYaw, reveal: 0 } : newMotion(i, restYaw);
     this.params = { ...params };
     const length = bodyLength(key, params);
-    this.k = this.k0 = length > 0 && length < Infinity ? HEIGHT / length : 1;
+    this.k0 = length > 0 && length < Infinity ? HEIGHT / length : 1;
     this.plain = this.body = plainBody(key, params);
+    this.k = fit(this.k0, this.plain);
     this.mesh = new THREE.Mesh(this.plain.geometry, metal(common.ground));
     this.mesh.frustumCulled = false; // its points move without a new bounding sphere
     this.shadow = new THREE.Mesh(common.shadowPlane, new THREE.MeshBasicMaterial({
@@ -67,7 +69,7 @@ export class Specimen {
     }
     this.params = { ...params };
     // from k0 each time, so sizes typed on the way leave no trace
-    if (length > 0) this.k = clamp(this.k0, (0.7 * HEIGHT) / length, (1.1 * HEIGHT) / length);
+    if (length > 0) this.k = fit(clamp(this.k0, (0.7 * HEIGHT) / length, (1.1 * HEIGHT) / length), next);
     this.plain = next;
     if (this.body === old) this.show(this.plain);
     old.geometry.dispose();
@@ -111,6 +113,11 @@ export class Specimen {
     this.shadow.material.dispose();
   }
 }
+
+const fit = (k: number, b: Body): number => {
+  const wide = 2 * Math.max(b.halfX, b.halfZ);
+  return wide * k > WIDEST ? WIDEST / wide : k;
+};
 
 function plainBody(key: TemplateKey, p: Params): Body {
   return key === 'plate' ? planform(plateShape(p)) : key === 'flat' ? planform(flatShape(p)) : turned(profile(key, p));

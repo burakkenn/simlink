@@ -63,9 +63,9 @@ export function step(all: Motion[], s: Scenario, h: number): void {
     const front = detail && i === s.active, facing = front || (!detail && i === s.facing);
     const o = i - (all.length - 1) / 2;
     const pushed = spring(m.x, front ? side : detail ? side + o * (narrow ? 0.95 : 1.65) : o * gap, 75, 14.5, h, calm);
-    spring(m.y, front ? (narrow ? 1.5 : 0) : detail ? (narrow ? 1.75 : 0.25) : narrow ? 0.6 : 0.48, 75, 15, h, calm);
+    spring(m.y, front ? (narrow ? 1.32 : 0) : detail ? (narrow ? 1.35 : 0.25) : narrow ? 0.6 : 0.48, 75, 15, h, calm);
     spring(m.z, front ? 0.3 : detail ? -3 : facing ? 0.35 : 0, 75, 15, h, calm);
-    spring(m.scale, front ? (narrow ? 0.52 : 1.08) : facing ? size * 1.12 : size, 110, 17, h, calm);
+    spring(m.scale, front ? (narrow ? 0.43 : 1.08) : facing ? size * 1.12 : detail && narrow ? 0.5 : size, 110, 17, h, calm);
     spring(m.fade, detail && !front ? 0.84 : 0, 90, 18, h, calm);
     const still = s.mode === 'result';
     spring(m.float, still || calm ? 0 : front ? 0.6 : 1, 20, 9, h, calm);

@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { AP50, analysis, goButton, matButton, onSim, openMat, openSim, openTensile, pick, simButton, specimenBox, tableFromMalzeme } from './steps';
+import { AP50, analysis, goButton, matButton, onSim, openMat, openRow, openSim, openTensile, pick, simButton, size, specimenBox, tableFromMalzeme, toResult, toSizes } from './steps';
 
 test('first start opens Malzeme', async ({ page }) => {
   // a fresh settings file: no step saved yet, which means the default
@@ -87,7 +87,7 @@ test.describe('hand-off', () => {
     await expect(summary(page)).toContainText('Pekleşme tablosu, numune ölçüleri ve test eğrisi Malzeme adımından geldi.');
     await expect(page.getByText('Malzeme hazır')).toHaveCount(0); // no file loading on this tab
     await expect(page.getByRole('button', { name: 'Çöz', exact: true })).toBeEnabled();
-    await summary(page).getByRole('button', { name: 'Malzeme adımında düzenle' }).click();
+    await summary(page).getByRole('button', { name: 'değiştir' }).click();
     await expect(matButton(page)).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -102,6 +102,7 @@ test.describe('hand-off', () => {
     const rowsBefore = await page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody').innerText();
     const testCurve = async () => (await page.request.get('/api/run')).json().then((j) => JSON.stringify(j.test_curve));
     const curveBefore = await testCurve();
+    await toSizes(page);
     const eBefore = await summary(page).locator('.vals').innerText();
 
     await matButton(page).click();
@@ -116,6 +117,7 @@ test.describe('hand-off', () => {
     await expect.poll(async () => summary(page).locator('.vals').innerText()).not.toBe(eBefore); // the summary follows Malzeme
     await expect(summary(page).locator('.vals')).toContainText(`E ${(E / 1000).toFixed(1).replace('.', ',')} GPa`);
     await expect(page.getByRole('button', { name: 'Çöz', exact: true })).toBeEnabled();
+    await toResult(page);
     // the run on screen keeps the material it was solved with
     expect(await page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody').innerText()).toBe(rowsBefore);
     expect(await testCurve()).toBe(curveBefore);
@@ -140,7 +142,7 @@ test.describe('hand-off', () => {
     await expect(summary(page)).toContainText('Ortalama (2 numune)');
     await page.getByRole('button', { name: 'EN', exact: true }).click();
     await expect(summary(page)).toContainText('Average (2 specimens)');
-    await expect(summary(page).getByRole('button', { name: 'Edit in the Material step' })).toBeVisible();
+    await expect(summary(page).getByRole('button', { name: 'change', exact: true })).toBeVisible();
     await matButton(page).click();
     await expect(page.getByRole('button', { name: 'Go to Simulation →' })).toBeEnabled();
   });
@@ -240,7 +242,7 @@ test('a value refused in Malzeme is named on Simülasyon, not "load a test"', as
 });
 
 test.describe('Numune bilgisi and the Workbench table', () => {
-  const box = (page: Page, label: string) => page.locator('.grid .field', { hasText: label });
+  const box = size;
   const solve = (page: Page) => page.getByRole('button', { name: 'Çöz', exact: true });
 
   test('stress–strain without sizes gives default boxes', async ({ page }) => {
@@ -250,8 +252,11 @@ test.describe('Numune bilgisi and the Workbench table', () => {
     await expect(page.getByText('İsteğe bağlı. Boş bırakırsan simülasyon varsayılan ölçüleri kullanır.')).toBeVisible();
     await goButton(page).click();
     await page.getByRole('group', { name: 'Model şekli' }).getByRole('button', { name: 'Yuvarlak' }).click();
-    for (const label of ['Ölçü bölgesi çapı D', 'Ölçü boyu L0', 'Geçiş yarıçapı R'])
+    for (const label of ['Ölçü bölgesi çapı D', 'Geçiş yarıçapı R'])
       await expect(box(page, label)).toContainText('varsayılan — testte yok');
+    await openRow(page, 'Diğer ölçüler');
+    await expect(box(page, 'Ölçü boyu L0')).toContainText('varsayılan — testte yok');
+    await toSizes(page);
     await expect(solve(page)).toBeEnabled();
   });
 
@@ -282,6 +287,7 @@ test.describe('Numune bilgisi and the Workbench table', () => {
     await specimenBox(page, 'Kesit A₀').locator('input').fill('80');
     await goButton(page).click();
     await expect(box(page, 'Ölçü bölgesi çapı D')).toContainText('varsayılan — testte yok');
+    await openRow(page, 'Diğer ölçüler');
     await expect(box(page, 'Ölçü boyu L0')).toContainText('testten'); // the sample carries L₀
   });
 
@@ -311,7 +317,9 @@ test.describe('Numune bilgisi and the Workbench table', () => {
     await expect(vals).toContainText('Workbench tablosu');
     await expect(vals).toContainText('E 200,0 GPa');
     await expect(summary(page)).not.toContainText(/UTS|Rp|test eğrisi/);
+    await openRow(page, 'Diğer ölçüler');
     await expect(box(page, 'Ölçü boyu L0')).toContainText('testten');
+    await toSizes(page);
     await expect(solve(page)).toBeEnabled();
 
     await expect.poll(async () => (await (await page.request.get('/api/settings')).json()).step).toBe('sim');

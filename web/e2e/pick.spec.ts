@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { analysis, onSim, openMat, openTensile, simButton } from './steps';
+import { analysis, onSim, openMat, openRow, openTensile, simButton, size, sizeBox } from './steps';
 
 // The pick screen. No plate is solved here: the first smoke test expects a server without a plate run.
 const TEXT = {
@@ -102,7 +102,7 @@ test('Yuvarlak / Yassı belongs to the tensile specimen and is kept', async ({ p
   await specimen(page, 'Çekme numunesi').click();
   await expect(shape.getByRole('button', { name: 'Yassı' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Bunu incele' }).click();
-  await expect(page.locator('.grid .field', { hasText: 'Ölçü bölgesi genişliği W' })).toBeVisible();
+  await expect(size(page, 'Ölçü bölgesi genişliği W')).toBeVisible();
 });
 
 /** Everything the pick screen offers, without 3D. */
@@ -149,12 +149,15 @@ test('a finished run opens the result; Escape: picture, result, sizes, specimens
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape'); // only the picture
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  const box = page.locator('.grid .field', { hasText: 'Ölçü boyu L0' }).locator('input');
+  await page.keyboard.press('Escape'); // result → sizes
+  await expect(page.locator('.sizes')).toBeVisible();
+  const box = sizeBox(page, 'Geçiş yarıçapı R');
   await box.focus();
   for (let i = 0; i < 3; i++) await page.keyboard.press('Escape'); // a box keeps its own Escape
   await expect(onSizes).toBeVisible();
   await box.blur();
-  await page.keyboard.press('Escape'); // result → sizes
+  await openRow(page, 'Diğer ölçüler');
+  await page.keyboard.press('Escape'); // page → sizes
   await expect(onSizes).toBeVisible();
   await page.keyboard.press('Escape'); // sizes → specimens
   await expect(title(page)).toHaveText('Çekme numunesi');

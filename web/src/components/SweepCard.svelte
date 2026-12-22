@@ -14,8 +14,7 @@
 </script>
 
 {#if tpl}
-  <section class="card pad">
-    <h2>{t('Parametre taraması')}</h2>
+  <div class="content">
     <p class="hint">{t('En fazla {n} parametre seç; boş bırakırsan tek çözüm yapılır.', { n: MAX_SWEPT })}</p>
     <div class="chips">
       {#each tpl.params as p (p.name)}
@@ -45,19 +44,18 @@
         <p class="msg warn"><Icon name="warn" size={16} />{t('{n} durum geçersiz, çözülmeyecek: {neden}', { n: app.count.n_invalid, neden: tr(app.count.first_reason ?? '') })}</p>
       {/if}
     {/if}
-  </section>
+  </div>
 {/if}
 
 <style>
-  .pad { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
-  h2 { margin: 0; font-size: 15px; }
+  .content { display: flex; flex-direction: column; gap: 10px; }
   .hint { margin: 0; font-size: 12px; color: var(--muted); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .pick { padding: 5px 12px; font-size: 13px; }
   .pick.on { background: var(--tab-active); color: var(--tab-active-ink); }
   .pick.on::before { content: '✓' / ''; margin-right: 0.35em; }
   .row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; }
-  .pname { width: 176px; padding-top: 24px; font-weight: 600; }
+  .pname { flex-basis: 100%; padding-top: 6px; font-weight: 600; }
   .msg { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
   .msg b { color: var(--ink); }
   .msg.warn { color: var(--warn); }

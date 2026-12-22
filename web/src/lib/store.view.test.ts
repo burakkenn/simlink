@@ -4,7 +4,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./api', async (orig) => {
   const real = await orig<typeof import('./api')>();
   return { ...real, templates: vi.fn(), startRun: vi.fn(), runStatus: vi.fn(), countCases: vi.fn(), setCompare: vi.fn(),
-    calibStatus: vi.fn(), openRun: vi.fn(), refineRun: vi.fn() };
+    calibStatus: vi.fn(), openRun: vi.fn(), refineRun: vi.fn(), runCurves: vi.fn() };
 });
 vi.mock('./theme', () => ({ saveStep: vi.fn() }));
 
@@ -94,7 +94,59 @@ describe('a run finishes', () => {
   });
 });
 
+describe('a run finishes while a page of the sizes is open', () => {
+  it('the page stays, and closing it leads to the result', async () => {
+    const s = sizes();
+    expect(s.backTo).toBe('sizes');
+    await solve(s, job('bitti'), () => s.openPage('sweep'));
+    expect([s.view, s.page]).toEqual(['sizes', 'sweep']);
+    expect(s.backTo).toBe('result'); // what the link at the top says
+    s.closePage();
+    expect([s.view, s.page]).toEqual(['result', null]);
+    s.show('sizes'); // only once
+    s.openPage('more');
+    s.closePage();
+    expect(s.view).toBe('sizes');
+  });
+  it('Escape does the same', async () => {
+    const s = sizes();
+    await solve(s, job('bitti'), () => s.openPage('more'));
+    expect(s.back()).toBe(true);
+    expect([s.view, s.page]).toEqual(['result', null]);
+  });
+  it('a run that brought nothing leads back to the sizes', async () => {
+    const s = sizes();
+    await solve(s, job('hata'), () => s.openPage('more'));
+    s.closePage();
+    expect(s.view).toBe('sizes');
+  });
+  it('leaving by another way forgets it', async () => {
+    const s = sizes();
+    await solve(s, job('bitti'), () => s.openPage('more'));
+    s.show('pick');
+    s.show('sizes');
+    s.openPage('more');
+    s.closePage();
+    expect(s.view).toBe('sizes');
+  });
+});
+
+describe('Karşılaştır', () => {
+  it('from the sizes opens the result, where the grey curve is', async () => {
+    const s = sizes();
+    m(api.runCurves).mockResolvedValue({ template: 'plate', label: 'x', curves: [] });
+    await s.compareRun({ template: 'plate', folder: 'x' } as api.RunInfo);
+    expect(s.view).toBe('result');
+  });
+});
+
 describe('selectTemplate', () => {
+  it('the case count of another template is not shown for this one', () => {
+    const s = sizes();
+    s.count = { n: 3, n_invalid: 1, first_reason: 'x' };
+    s.selectTemplate('notched');
+    expect(s.count).toBeNull();
+  });
   it('another template opens its sizes and closes the page', () => {
     const s = sizes();
     s.show('result');

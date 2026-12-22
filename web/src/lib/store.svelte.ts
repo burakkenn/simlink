@@ -47,7 +47,7 @@ export class AppState {
   /** per template: specimen boxes the test could not fill, with the reason */
   missing = $state<PerTemplate<string>>({});
 
-  /** Karşılaştırma testi card (notched) */
+  /** Test karşılaştırması (notched) */
   cmp = $state<CmpInputs>({ files: [], x_col: '', y_col: '', notch: { ...EMPTY_NOTCH } });
   cmpCurves = $state<TestCurve[]>([]);
 
@@ -92,6 +92,8 @@ export class AppState {
   #cmpSeq = 0;
   /** the template came from the server's last run and the user has not been on Simülasyon since */
   #unseen = false;
+  /** a run ended while a page of the sizes was open: closing the page leads to the result */
+  #finished = $state(false);
 
   get template(): TemplateInfo | undefined { return this.templates.find((t) => t.key === this.templateKey); }
   get modelShape(): 'round' | 'flat' { return this.tensileKey === 'flat' ? 'flat' : 'round'; }
@@ -133,10 +135,13 @@ export class AppState {
   show(view: View): void {
     this.view = view;
     this.page = null;
+    this.#finished = false;
   }
 
   openPage(page: PageKey): void { this.page = page; }
-  closePage(): void { this.page = null; }
+  closePage(): void { if (this.page) this.show(this.backTo); }
+  /** where closing the page leads: the screen it was opened from, or the result of a run that ended meanwhile */
+  get backTo(): View { return this.#finished ? 'result' : this.view; }
 
   /** Escape: one step back. False: nothing to go back to. */
   back(): boolean {
@@ -162,6 +167,7 @@ export class AppState {
   /** Results stay as they are; another template on screen means its sizes come first. */
   selectTemplate(key: TemplateKey) {
     if (key !== this.templateKey && this.view !== 'pick') this.show('sizes');
+    if (key !== this.templateKey) this.count = null; // it was about the other sizes
     this.templateKey = key;
     const t = this.template;
     if (t && !this.bases[key]) this.bases[key] = Object.fromEntries(t.params.map((p) => [p.name, p.default]));
@@ -553,6 +559,7 @@ export class AppState {
   async compareRun(run: api.RunInfo) {
     try {
       this.overlay = { ...(await api.runCurves(run.folder)), folder: run.folder };
+      if (this.view === 'sizes') this.show('result'); // the chart is there
     } catch (e) {
       this.error = toError(e);
     }
@@ -582,10 +589,11 @@ export class AppState {
     this.#showFinished();
   }
 
-  /** Never pulls the user away from Malzeme, the pick screen or another specimen; an open page stays open. */
+  /** Never pulls the user away from Malzeme, the pick screen, another specimen or an open page. */
   #showFinished(): void {
     if (this.step === 'sim' && this.view === 'sizes' && this.job?.rows.length && this.job.template === this.templateKey) {
-      this.view = 'result';
+      if (this.page) this.#finished = true;
+      else this.view = 'result';
     }
   }
 

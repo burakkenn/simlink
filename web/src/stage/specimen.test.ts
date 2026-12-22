@@ -43,4 +43,13 @@ describe('specimen', () => {
     expect(s.setParams({ ...SIZES.notched, D: NaN })).toBe(false);
     expect(where(s)).toEqual(fresh);
   });
+
+  it('a very wide one gets smaller instead of reaching under the panel', () => {
+    const s = new Specimen(common, 'plate', SIZES.plate, 0), fresh = where(s);
+    s.setParams({ ...SIZES.plate, W: 1000 });
+    const eye = { x: 0, y: 0, z: 12 } as never;
+    expect(s.screen(eye, 1200, 1000, 700).width).toBeLessThan(450); // about 100 px a unit
+    s.setParams(SIZES.plate);
+    expect(where(s)).toEqual(fresh);
+  });
 });

@@ -19,12 +19,11 @@
   }
 </script>
 
-<section class="card pad">
-  <h2>{t('Karşılaştırma testi')}</h2>
+<div class="content">
   <p class="hint">{t('Çentikli numunenin kuvvet–uzama eğrisi. ANSYS sonucunun üstüne çizilir. Birden fazla dosya yükleyebilirsin. Sütun adında parantez içinde birim varsa (ör. [kN], [in]) N ve mm\'ye çevrilir; yoksa değerler N ve mm sayılır.')}</p>
 
   <div class="row">
-    <button class="primary" onclick={() => picker.click()}><Icon name="upload" size={16} /> {t('Test eğrisi yükle')}</button>
+    <button class="up" onclick={() => picker.click()}><Icon name="upload" size={16} /> {t('Test eğrisi yükle')}</button>
     {#each app.cmp.files as f, i (f.file_id)}
       <span class="chip"><Icon name="file" size={16} /><span class="name">{f.name}</span>
         <button class="x" aria-label={t('{ad} dosyasını kaldır', { ad: f.name })} onclick={() => app.removeCompareFile(i)}>×</button></span>
@@ -65,7 +64,7 @@
         <Field label={t('Ölçüm boyu (mm)')} wide><NumberBox value={app.cmp.notch.Le} onchange={(v) => app.setNotch('Le', v)} /></Field>
       </div>
     </div>
-    <p class="hint">{t('Buraya girdiklerin aşağıdaki şablon kutularına kendiliğinden geçer; "Çekme miktarı" test eğrilerinden gelir.')}</p>
+    <p class="hint">{t('Buraya girdiklerin numunenin ölçülerine kendiliğinden geçer; "Çekme miktarı" test eğrilerinden gelir.')}</p>
   </div>
 
   {#if err}
@@ -74,11 +73,12 @@
     <p class="msg ok"><Icon name="check" size={16} /> {@html symInHtml(rich(t('{n} test eğrisi okundu; tepe kuvvetleri `{a}–{b}` kN',
       { n: app.cmpCurves.length, a: fmt(Math.min(...peaks)), b: fmt(Math.max(...peaks)) })))}</p>
   {/if}
-</section>
+</div>
 
 <style>
-  .pad { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
-  h2 { margin: 0; font-size: 15px; }
+  .content { display: flex; flex-direction: column; gap: 10px; }
+  .up { background: var(--ink); color: var(--bg); font-weight: 700; }
+  .up:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 86%, var(--bg)); }
   h3 { margin: 0; font-size: 13px; }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
   .inputs { align-items: flex-start; }
@@ -88,14 +88,15 @@
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .x { background: transparent; color: var(--accent-ink); padding: 0 8px; font-size: 16px; line-height: 1; }
   .hint { margin: 0; font-size: 12px; color: var(--muted); }
-  .spec { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+  .spec { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); padding-top: 10px; }
+  .sizes svg { max-width: 100%; }
   .sizes { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
-  .body { fill: var(--field); stroke: var(--muted); stroke-width: 1.4; }
+  .body { fill: var(--card); stroke: var(--muted); stroke-width: 1.4; }
   .dim { stroke: var(--accent-ink); stroke-width: 1.3; }
   .dim2 { stroke: var(--series-2); stroke-width: 1.2; }
   .dim3 { stroke: var(--series-3); stroke-width: 1.3; }
   .dimt { fill: var(--accent-ink); font-size: 12px; font-weight: 600; }
-  .dimt2 { fill: var(--series-2); font-size: 12px; font-weight: 600; }
+  .dimt2 { fill: var(--warn); font-size: 12px; font-weight: 600; }
   .dimt3 { fill: var(--series-3); font-size: 12px; font-weight: 600; }
   .msg { margin: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
   .msg.ok { color: var(--ink); }

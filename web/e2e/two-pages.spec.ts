@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
-import { goButton, matButton, openMat, openTensile, pick, simButton } from './steps';
+import { goButton, matButton, openMat, openTensile, pick, simButton, toResult, toSizes } from './steps';
 
 // The server holds one material for every page. These run after smoke.spec.ts: the ters çözüm stays on the server,
 // and its charts would be on the tensile tab of the tests there.
@@ -12,6 +12,7 @@ test.describe('one server, two pages', () => {
   const status = async (page: Page) => (await page.request.get('/api/run')).json();
   /** Presses Çöz and waits for that run (an older one may still be on screen): the highest stress of the test curve it used. */
   const solveAndGetUts = async (page: Page) => {
+    await toSizes(page);
     const before = (await status(page)).folder;
     await solve(page).click();
     await expect.poll(async () => { const j = await status(page); return j.state === 'bitti' && j.folder !== before; }, { timeout: 10_000 }).toBe(true);
@@ -54,15 +55,19 @@ test.describe('one server, two pages', () => {
     const again = page.waitForResponse((r) => r.url().endsWith('/api/calibrate'));
     await goButton(page).click();
     expect((await (await again).json()).stale).toBe(false);
+    await toResult(page);
     await use.click();
+    await toSizes(page);
     await expect(summary(page)).toContainText('ters çözüm');
 
     const two = await secondPage(page);
+    await toSizes(page);
     const before = (await status(page)).folder;
     await solve(page).click();
     await expect(page.getByRole('complementary').getByRole('alert')).toContainText('Bulunan eğri artık kullanılmıyor');
     await expect(summary(page)).not.toContainText('ters çözüm');
     expect((await status(page)).folder).toBe(before); // nothing was solved
+    await toResult(page);
     await expect(use).toBeVisible(); // and the curve can be taken again
     await two.close();
   });
@@ -74,20 +79,25 @@ test.describe('one server, two pages', () => {
     await solveAndGetUts(page);
     await find.click();
     await page.getByRole('button', { name: 'Bu eğriyi kullan' }).click({ timeout: 20_000 });
+    await toSizes(page);
     await expect(summary(page)).toContainText('ters çözüm');
+    await toResult(page);
     const started = page.waitForResponse((r) => r.url().endsWith('/api/calibrate') && r.request().method() === 'POST');
     await find.click();
     expect((await started).ok()).toBe(true);
     await expect(find).toBeVisible({ timeout: 20_000 }); // finished
+    await toSizes(page);
     await expect(summary(page)).toContainText('ters çözüm');
     await matButton(page).click();
     await goButton(page).click();
+    await toSizes(page);
     await expect(summary(page)).toBeVisible();
     await expect(summary(page)).toContainText('ters çözüm');
     expect(await calib()).toMatchObject({ state: 'bitti', stale: false });
 
     // another page takes the server's material: Çöz does not go on with the plain curve
     const two = await secondPage(page);
+    await toSizes(page);
     const before = (await status(page)).folder;
     await solve(page).click();
     await expect(page.getByRole('complementary').getByRole('alert')).toContainText('Bulunan eğri artık kullanılmıyor');

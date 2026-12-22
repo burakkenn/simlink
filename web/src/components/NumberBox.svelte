@@ -2,11 +2,14 @@
   import { untrack } from 'svelte';
   import { parseNum } from '../lib/parse';
 
-  let { value, onchange, disabled = false, placeholder = '' }: {
+  let { value, onchange, disabled = false, placeholder = '', label, invalid = false }: {
     value: number | null;
     onchange: (v: number | null) => void;
     disabled?: boolean;
     placeholder?: string;
+    /** for a box without a <label> around it */
+    label?: string;
+    invalid?: boolean;
   } = $props();
 
   // The box keeps exactly what the user typed; only parseable numbers reach the store.
@@ -25,4 +28,4 @@
   }
 </script>
 
-<input class="mono" inputmode="decimal" {disabled} {placeholder} value={text} oninput={input} />
+<input class="mono" inputmode="decimal" {disabled} {placeholder} aria-label={label} aria-invalid={invalid || undefined} value={text} oninput={input} />

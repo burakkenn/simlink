@@ -58,4 +58,8 @@ describe.each(themes)('%s theme', (_, tokens) => {
     const ring = base.match(/:focus-visible \{ outline: 3px solid var\((--[\w-]+)\)/)?.[1] ?? '';
     for (const under of ['--bg', '--card', '--field']) expect(contrast(tokens, ring, under)).toBeGreaterThanOrEqual(3);
   });
+
+  it.each(['--ink', '--muted', '--bad', '--warn'])('%s text is at least 4.5:1 on the ground of the sizes', (name) => {
+    expect(contrast(tokens, name, '--bg')).toBeGreaterThanOrEqual(4.5);
+  });
 });
