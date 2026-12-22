@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { analysis, closeHistory, openHistory, openRow, openSim, pick, sizeBox, toSizes } from './steps';
+import { analysis, closeHistory, FILE_ROW, goOn, openHistory, openMat, openMatRow, openRow, openSim, openTensile, pick, sizeBox, specimenBox, toSizes } from './steps';
 
 // Geçmiş: the drawer with the runs of the past.
 const bar = (page: Page) => page.getByRole('button', { name: /^(Geçmiş|Run history)$/ });
@@ -92,6 +92,36 @@ test('a reload with an old run open: the way back still brings what was typed', 
   await page.reload(); // no old run is open any more: nothing of it is left behind
   await toSizes(page);
   expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+});
+
+test('the same with a tensile run and its test in Malzeme: the sizes stay those of the run', async ({ page }) => {
+  await openTensile(page);
+  await openMat(page);
+  await openMatRow(page, FILE_ROW);
+  await specimenBox(page, 'Çap D').locator('input').fill('10');
+  await goOn(page);
+  await toSizes(page);
+  const D = () => sizeBox(page, 'Ölçü bölgesi çapı D');
+  await expect(D()).toHaveValue('10'); // from the test
+  for (const d of ['9', '11']) {
+    await toSizes(page);
+    await D().fill(d);
+    await page.getByRole('button', { name: /^Çöz/ }).click();
+    await expect(scale(page)).toBeVisible();
+  }
+  await (await openHistory(page)).nth(1).getByRole('button', { name: 'Aç' }).click();
+  await expect(page.getByText(/^Eski çalışma açık: /)).toBeVisible();
+  await toSizes(page);
+  await expect(D()).toHaveValue('9');
+  const again = page.waitForResponse((r) => r.url().endsWith('/api/material/fit'));
+  await page.reload();
+  expect((await again).ok()).toBe(true);
+  await toSizes(page);
+  await expect(page.locator('.sim .summary .vals')).toContainText('GPa');
+  await expect(D()).toHaveValue('9');
+  await page.getByRole('button', { name: 'Son çözüme dön' }).click();
+  await toSizes(page);
+  await expect(D()).toHaveValue('11');
 });
 
 test('Son çözüme dön refused by the server: said on the screen, and the old run is gone', async ({ page }) => {

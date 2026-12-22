@@ -4,12 +4,13 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./api', async (orig) => {
   const real = await orig<typeof import('./api')>();
   return { ...real, templates: vi.fn(), startRun: vi.fn(), runStatus: vi.fn(), countCases: vi.fn(), setCompare: vi.fn(),
-    calibStatus: vi.fn(), openRun: vi.fn(), refineRun: vi.fn(), runCurves: vi.fn(), backRun: vi.fn(), listRuns: vi.fn() };
+    calibStatus: vi.fn(), openRun: vi.fn(), refineRun: vi.fn(), runCurves: vi.fn(), backRun: vi.fn(), listRuns: vi.fn(), fitMaterial: vi.fn() };
 });
 vi.mock('./theme', () => ({ saveStep: vi.fn() }));
 
 import * as api from './api';
 import { AppState, POLL_MS } from './store.svelte';
+import { material as malzeme } from '../material/lib/store.svelte';
 
 const m = (f: unknown) => f as ReturnType<typeof vi.fn>;
 const row = { params: { d: 7 }, status: 'tamam', outputs: {}, flags: [] } as unknown as api.CaseRow;
@@ -21,7 +22,7 @@ const ALL = (['plate', 'tensile', 'flat', 'notched'] as const).map(template);
 
 beforeEach(() => {
   vi.useFakeTimers();
-  for (const f of [api.templates, api.startRun, api.runStatus, api.countCases, api.setCompare, api.calibStatus, api.openRun, api.refineRun, api.runCurves, api.backRun, api.listRuns]) m(f).mockReset();
+  for (const f of [api.templates, api.startRun, api.runStatus, api.countCases, api.setCompare, api.calibStatus, api.openRun, api.refineRun, api.runCurves, api.backRun, api.listRuns, api.fitMaterial]) m(f).mockReset();
   m(api.templates).mockResolvedValue(ALL);
   m(api.runStatus).mockResolvedValue({ ...job('boşta'), template: null });
   m(api.calibStatus).mockResolvedValue({ state: 'boşta' });
@@ -646,6 +647,60 @@ describe('a reload while an old run is open', () => {
     fast.material = { id: 'm', fills: { tensile: { d: 21 } }, missing: {} } as unknown as api.MaterialInfo; // it was first
     await fast.init();
     expect([fast.bases.tensile.d, fast.origins.tensile?.d]).toEqual([21, 'test']);
+  });
+  describe('with a test in Malzeme', () => {
+    const had = { file: malzeme.file, result: malzeme.result, E: malzeme.inputs.E_fixed };
+    afterEach(() => { malzeme.file = had.file; malzeme.result = had.result; malzeme.inputs.E_fixed = had.E; });
+    /** Malzeme has its answer; the server's gives these sizes */
+    const fit = async (s: AppState, E: number, d: number) => {
+      malzeme.inputs.E_fixed = E;
+      m(api.fitMaterial).mockResolvedValue({ id: `m${E}`, fills: { tensile: { d }, plate: { d } }, missing: {} });
+      expect(await s.useFitMaterial()).toBe(true);
+    };
+    const boxes = (s: AppState) => (['tensile', 'plate'] as const).map((k) => [s.bases[k].d, s.origins[k]?.d]);
+    /** a test with d = 20 is loaded and an old run with d = 7 is opened, then the page is loaded again */
+    const reloaded = async (key: 'tensile' | 'plate') => {
+      malzeme.file = { file_id: 'f1', name: 't.csv', rows: 3, columns: ['e', 's'], guess: [0, 1], guess_x2: null,
+        mode_guess: 'stress_strain', is_sample: false, defaults: { A0: null, L0: null } };
+      malzeme.result = { results: {} } as any;
+      const kv = store(), run = { ...old(), template: key };
+      const s = new AppState(kv);
+      await s.init();
+      await fit(s, 200, 20);
+      m(api.openRun).mockResolvedValue(run);
+      await s.openRun({ template: key, folder: 'x' } as api.RunInfo);
+      const shown = boxes(s);
+      s.saveTyped();
+      return { kv, run, shown, n: await again(kv, run) };
+    };
+
+    it.each(['tensile', 'plate'] as const)('the %s keeps the sizes of the run when the same material is sent again', async (key) => {
+      const { shown, n } = await reloaded(key);
+      expect(shown).toContainEqual([7, 'run']);
+      await fit(n, 200, 20);
+      expect(boxes(n)).toEqual(shown);
+      m(api.backRun).mockResolvedValue(job('bitti', key));
+      await n.backToLatest();
+      expect(boxes(n)).toEqual([[20, 'test'], [20, 'malzeme']]);
+    });
+    it('also when the page is loaded twice before the material is back', async () => {
+      const { kv, run, shown, n } = await reloaded('tensile');
+      n.saveTyped();
+      const twice = await again(kv, run);
+      await fit(twice, 200, 20);
+      expect(boxes(twice)).toEqual(shown);
+    });
+    it('a later change in Malzeme fills them as always', async () => {
+      const { n } = await reloaded('tensile');
+      await fit(n, 200, 20);
+      await fit(n, 210, 20);
+      expect(boxes(n)[0]).toEqual([20, 'test']);
+    });
+    it('so does another test that is there after the reload', async () => {
+      const { n } = await reloaded('tensile');
+      await fit(n, 200, 21);
+      expect(boxes(n)[0]).toEqual([21, 'test']);
+    });
   });
   it.each([
     ['the server shows no old run any more', { old: null }],

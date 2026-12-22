@@ -19,6 +19,8 @@ export interface Typed {
 export interface Kept {
   folder: string;
   typed: Typed;
+  /** what the material had given the boxes (AppState.#filled) */
+  filled: string | null;
   /** the boxes as they are with the old run open */
   bases: Record<string, Record<string, number>>;
   origins: Record<string, Record<string, Origin>>;
@@ -61,7 +63,7 @@ function isKept(k: any, names: Record<string, string[]>): k is Kept {
   const origins = (x: unknown) => isMap(x, (o) => typeof o === 'string');
   const sweep = (x: unknown) => isMap(x, (r) => Array.isArray(r) && r.length === 3 && r.every(Number.isFinite));
   const t = k?.typed;
-  return !!t && typeof k.folder === 'string' && isMap(k.bases, base) && isMap(k.origins, (x, key) => known(key) && origins(x))
+  return !!t && typeof k.folder === 'string' && (k.filled === null || typeof k.filled === 'string') && isMap(k.bases, base) && isMap(k.origins, (x, key) => known(key) && origins(x))
     && isMap(k.sweeps, (x, key) => known(key) && sweep(x)) && isFrac(k.frac)
     && known(t.key) && typeof t.solved === 'boolean' && (t.frac === undefined || (isFrac(t.frac.kept) && isFrac(t.frac.put)))
     && isMap(t.boxes, (b: any, key) => base(b?.base, key) && origins(b.origins) && sweep(b.sweep) && some(b.put?.base) && sweep(b.put?.sweep));

@@ -91,6 +91,10 @@ export class AppState {
   #fitSettled = $state<string | null>(null);
   /** the material that came from Malzeme */
   #fitId = $state<string | null>(null);
+  /** what the material last gave the boxes, as text; kept over a reload */
+  #filled: string | null = null;
+  /** the page was loaded again with an old run open, and the material has not come back yet */
+  #reloaded = false;
   #fitRun: Promise<boolean> | null = null; // one fit request at a time
   /** the other request that writes the server's material (found curve): a fit is sent after it */
   #otherWrite: Promise<unknown> | null = null;
@@ -266,7 +270,8 @@ export class AppState {
   }
 
   /** Put the values into the boxes of the given templates (default: all), except those the user changed. */
-  applyFills(fills: PerTemplate<number>, missing: PerTemplate<string>, keys?: string[]) {
+  /** `keepRun`: the boxes of an opened run have been filled with these before, and the run came after them */
+  applyFills(fills: PerTemplate<number>, missing: PerTemplate<string>, keys?: string[], keepRun = false) {
     for (const t of this.templates) {
       const key = t.key;
       if (keys && !keys.includes(key)) continue;
@@ -279,7 +284,7 @@ export class AppState {
           base[name] = defaults[name]; // a dropped test value must not linger under a "varsayılan" label
         }
         for (const [name, v] of Object.entries(fills[key] ?? {})) {
-          if (own[name] === 'elle') continue;
+          if (own[name] === 'elle' || (keepRun && own[name] === 'run')) continue;
           base[name] = v;
           own[name] = key === 'plate' ? 'malzeme' : 'test'; // the plate only takes E and ν, which may have been typed
         }
@@ -414,7 +419,16 @@ export class AppState {
     this.fitError = null;
     if (!this.material) return;
     this.material = null;
+    this.#filled = null;
     this.applyFills({}, {}, MATERIAL_KEYS);
+  }
+
+  /** The material fills the boxes; after a reload the same material only comes back, and an old run keeps its sizes. */
+  #materialFills(info: Pick<api.FitInfo, 'fills' | 'missing'>): void {
+    const filled = JSON.stringify(info.fills);
+    this.applyFills(info.fills, info.missing, MATERIAL_KEYS, this.#reloaded && filled === this.#filled);
+    this.#filled = filled;
+    this.#reloaded = false;
   }
 
   #pump(): Promise<boolean> {
@@ -455,7 +469,7 @@ export class AppState {
       void this.refreshCalib();
       if (key === this.#resentKey) return true;
       this.#followShape(body);
-      this.applyFills(info.fills, info.missing, MATERIAL_KEYS);
+      this.#materialFills(info);
       return true;
     }
   }
@@ -651,7 +665,7 @@ export class AppState {
   saveTyped(): void {
     if (!this.started || !this.job) return; // what was kept has not been looked at yet
     const typed = this.#typed, folder = this.job.old ? this.job.folder : null;
-    writeKept(this.#kv, typed && folder ? { folder, typed, bases: this.bases, origins: this.origins, sweeps: this.sweeps, frac: this.frac } : null);
+    writeKept(this.#kv, typed && folder ? { folder, typed, filled: this.#filled, bases: this.bases, origins: this.origins, sweeps: this.sweeps, frac: this.frac } : null);
   }
 
   /** After a reload: the boxes as they were, if the server still shows the same old run. */
@@ -668,7 +682,10 @@ export class AppState {
     this.sweeps = kept.sweeps;
     this.#frac = kept.frac;
     // values of a test are not kept: they come from the material and the tests there are now
-    this.applyFills(this.material?.fills ?? {}, this.material?.missing ?? {}, MATERIAL_KEYS);
+    this.applyFills({}, {}, MATERIAL_KEYS);
+    this.#filled = kept.filled;
+    this.#reloaded = true;
+    if (this.material) this.#materialFills(this.material);
     this.applyFills({}, {}, COMPARE_KEYS);
   }
 
