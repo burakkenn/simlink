@@ -61,6 +61,30 @@ describe('profile', () => {
       expect(p.r.every((r) => r > 0 && Number.isFinite(r))).toBe(true);
     }
   });
+
+  it('stays usable while a size box passes through 0 or below', () => {
+    const finite = (v: number[]) => v.every(Number.isFinite);
+    const PLATE = { W: 50, L: 200, t: 5, d: 10 };
+    for (const [key, base] of [['plate', PLATE], ['tensile', TENSILE], ['flat', FLAT], ['notched', NOTCHED]] as const) {
+      for (const name of Object.keys(base)) for (const value of [0, -1, 1e-9]) {
+        const p: Record<string, number> = { ...base, [name]: value }, at = `${key} ${name}=${value}`;
+        expect(Number.isFinite(bodyLength(key, p)), at).toBe(true);
+        if (key === 'tensile' || key === 'notched') {
+          const { y, r } = profile(key, p);
+          expect(finite([...y, ...r]), at).toBe(true);
+        } else {
+          const s = key === 'plate' ? plateShape(p) : flatShape(p);
+          expect(finite([s.outline, ...s.holes].flat(2)), at).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('notched: r = 0 is a sharp slot down to the root', () => {
+    const p = profile('notched', { ...NOTCHED, r: 0 });
+    expect(at(p, 0)).toBeCloseTo(6.35 / 2, 2);
+    expect(at(p, 0.01)).toBeCloseTo(6.35, 6);
+  });
 });
 
 const area = (ring: [number, number][]) =>

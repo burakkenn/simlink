@@ -32,6 +32,7 @@ export class Specimen {
   /** the body on screen: `plain` or a result's */
   body: Body;
   private k: number; // scene units per mm
+  private readonly k0: number; // the same at the sizes it came with
   private root = new THREE.Group();
   private lean = new THREE.Group();
   private mesh: THREE.Mesh<THREE.BufferGeometry, Metal>;
@@ -43,7 +44,8 @@ export class Specimen {
     const restYaw = key === 'plate' ? Math.PI / 2 - 0.12 : key === 'flat' ? 0.95 : 0;
     this.motion = before ? { ...before.motion, restYaw, reveal: 0 } : newMotion(i, restYaw);
     this.params = { ...params };
-    this.k = HEIGHT / bodyLength(key, params);
+    const length = bodyLength(key, params);
+    this.k = this.k0 = length > 0 && length < Infinity ? HEIGHT / length : 1;
     this.plain = this.body = plainBody(key, params);
     this.mesh = new THREE.Mesh(this.plain.geometry, metal(common.ground));
     this.mesh.frustumCulled = false; // its points move without a new bounding sphere
@@ -53,16 +55,20 @@ export class Specimen {
     common.scene.add(this.root, this.shadow);
   }
 
-  /** Builds the plain shape anew; false when nothing changed. The scale stays, so a longer specimen looks longer,
-   *  unless it would no longer fit. */
+  /** Builds the plain shape anew; false when nothing changed or a size is no number (the last shape stays).
+   *  The scale stays, so a longer specimen looks longer, unless it would no longer fit. */
   setParams(params: Params): boolean {
     const keys = Object.keys(params);
     if (keys.length === Object.keys(this.params).length && keys.every((n) => params[n] === this.params[n])) return false;
+    const length = bodyLength(this.key, params), next = plainBody(this.key, params), old = this.plain;
+    if (![length, next.top, next.bottom, next.halfX, next.halfZ].every(Number.isFinite)) {
+      next.geometry.dispose();
+      return false;
+    }
     this.params = { ...params };
-    const length = bodyLength(this.key, params);
-    this.k = clamp(this.k, (0.7 * HEIGHT) / length, (1.1 * HEIGHT) / length);
-    const old = this.plain;
-    this.plain = plainBody(this.key, params);
+    // from k0 each time, so sizes typed on the way leave no trace
+    if (length > 0) this.k = clamp(this.k0, (0.7 * HEIGHT) / length, (1.1 * HEIGHT) / length);
+    this.plain = next;
     if (this.body === old) this.show(this.plain);
     old.geometry.dispose();
     return true;

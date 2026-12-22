@@ -10,30 +10,32 @@ export interface Planform { outline: [number, number][]; holes: [number, number]
 
 const ARC = 24; // points on a notch or fillet arc
 
-/** Upper half of the outline as [y, half width]. `wide`, `grip`: full widths of the gauge and of the grip. */
+/** Upper half of the outline as [y, half width]. `wide`, `grip`: full widths of the gauge and of the grip.
+ *  Finite for every finite size: a box being typed in passes through 0. */
 function half(p: Params, wide: number, grip: number, notch: boolean): [number, number][] {
   const ro = wide / 2, rg = grip / 2, rise = rg - ro;
+  const R = Math.max(p.R, 0), r = Math.max(p.r, 1e-3); // r = 0: a slot too narrow to see
   const out: [number, number][] = [];
   let hc = p.Lc / 2;
   const depth = notch ? ro - p.d / 2 : 0;
   if (depth > 0) {
-    const w = p.r <= depth ? p.r : Math.sqrt(p.r ** 2 - (p.r - depth) ** 2);
-    const end = Math.asin(Math.min(1, w / p.r));
+    const w = r <= depth ? r : Math.sqrt(r ** 2 - (r - depth) ** 2);
+    const end = Math.asin(Math.min(1, w / r));
     for (let i = 0; i <= ARC; i++) {
       const a = (end * i) / ARC;
-      out.push([p.r * Math.sin(a), p.d / 2 + p.r * (1 - Math.cos(a))]);
+      out.push([r * Math.sin(a), p.d / 2 + r * (1 - Math.cos(a))]);
     }
     out.push([w, ro]); // U notch: the straight flank; otherwise the arc is already there
     hc = Math.max(hc, w);
   } else out.push([0, ro * (1 - (p.defect ?? 0))]); // tapered from the small middle defect to the full size
   out.push([hc, ro]);
-  const end = rise <= 0 ? 0 : Math.acos(Math.max(0, 1 - rise / p.R));
+  const end = rise <= 0 ? 0 : Math.acos(Math.max(0, 1 - rise / R));
   for (let i = 1; end > 0 && i <= ARC; i++) {
     const a = (end * i) / ARC;
-    out.push([hc + p.R * Math.sin(a), ro + p.R * (1 - Math.cos(a))]);
+    out.push([hc + R * Math.sin(a), ro + R * (1 - Math.cos(a))]);
   }
   out.push([out[out.length - 1][0], rg]); // a shoulder higher than R ends in a step
-  out.push([hc + Math.max(p.R, rise) + grip, rg]);
+  out.push([hc + Math.max(R, rise) + grip, rg]);
   return rising(out);
 }
 

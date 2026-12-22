@@ -12,21 +12,23 @@ export interface Body {
   top: number; bottom: number; halfX: number; halfZ: number;
 }
 
+const FAR = 1e3;
 const TURN = 72; // facets around a full turn
 const SHARP = Math.cos((40 * Math.PI) / 180); // two faces meeting at more than 40° keep their edge
 const OPEN = Math.PI / 4; // half the opening of the cut-away view
 const MIDDLE = Math.PI / 2 - 0.24; // where it looks: at the viewer (+z), allowing for the turn a chosen specimen stands at
 
 /** Allocates the buffers for vertices that each follow one source point and wires up `pose`.
- *  `place` writes positions and normals from the displaced source points; `shade` darkens a vertex (1: not). */
+ *  `place` writes positions and normals from the displaced source points; `axis` is a vertex's distance
+ *  from the line where the two faces of a cut meet (FAR: not on such a face). */
 function body(points: Float32Array, source: Uint32Array, index: Uint32Array,
-  place: (q: Float32Array, P: Float32Array, N: Float32Array) => void, shade = new Float32Array(source.length).fill(1)): Body {
+  place: (q: Float32Array, P: Float32Array, N: Float32Array) => void, axis = new Float32Array(source.length).fill(FAR)): Body {
   const n = source.length, geometry = new BufferGeometry();
   const position = new BufferAttribute(new Float32Array(3 * n), 3), normal = new BufferAttribute(new Float32Array(3 * n), 3);
   const value = new BufferAttribute(new Float32Array(n), 1), along = new BufferAttribute(new Float32Array(n), 1);
   geometry.setAttribute('position', position).setAttribute('normal', normal);
   geometry.setAttribute('value', value).setAttribute('along', along);
-  geometry.setAttribute('shade', new BufferAttribute(shade, 1));
+  geometry.setAttribute('axis', new BufferAttribute(axis, 1));
   geometry.setIndex(new BufferAttribute(index, 1));
   let end = 0;
   for (let i = 1; i < points.length; i += 3) end = Math.max(end, Math.abs(points[i]));
@@ -107,7 +109,7 @@ export function spin(points: Float32Array, tris: Uint32Array, edges: Uint32Array
   const cos = Array.from({ length: w }, (_, j) => Math.cos(start + (sweep * j) / seg));
   const sin = Array.from({ length: w }, (_, j) => Math.sin(start + (sweep * j) / seg));
   const skinned = rows.length * w, source = new Uint32Array(skinned + (cut ? 2 * n : 0)), index: number[] = [];
-  const shade = new Float32Array(source.length).fill(1);
+  const axis = new Float32Array(source.length).fill(FAR);
   rows.forEach((r, i) => source.fill(r.point, i * w, (i + 1) * w));
   for (let e = 0; e < ends.length; e += 2) {
     for (let j = 0; j < seg; j++) {
@@ -116,9 +118,11 @@ export function spin(points: Float32Array, tris: Uint32Array, edges: Uint32Array
     }
   }
   if (cut) {
-    for (let i = 0; i < n; i++) source[skinned + i] = source[skinned + n + i] = i;
+    for (let i = 0; i < n; i++) {
+      source[skinned + i] = source[skinned + n + i] = i;
+      axis[skinned + i] = axis[skinned + n + i] = points[3 * i];
+    }
     faces(tris, skinned, skinned + n, index); // the turn ends at the first face and starts at the second
-    shade.fill(0.78, skinned, skinned + n); // two flat faces in the same colours would read as one
   }
   return body(points, source, new Uint32Array(index), (q, P, N) => {
     let o = 0;
@@ -135,7 +139,7 @@ export function spin(points: Float32Array, tris: Uint32Array, edges: Uint32Array
     for (const [j, way] of [[seg, 1], [0, -1]]) {
       for (let i = 0; i < n; i++) put(q[3 * i], q[3 * i + 1], cos[j], sin[j], -sin[j] * way, 0, cos[j] * way);
     }
-  }, shade);
+  }, axis);
 }
 
 /** A whole section in x-y given a thickness along z. */

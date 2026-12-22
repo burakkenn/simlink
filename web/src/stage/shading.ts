@@ -18,14 +18,15 @@ export function metal(ground: { value: THREE.Vector3 }): Metal {
   m.userData = { uReveal: { value: 0 }, uFade: { value: 0 } };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, m.userData, { uGround: ground, uBands: bands });
-    s.vertexShader = `attribute float value; attribute float along; attribute float shade;
-varying float vValue; varying float vAlong; varying float vShade;\n${s.vertexShader}`
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvValue = value; vAlong = along; vShade = shade;');
+    s.vertexShader = `attribute float value; attribute float along; attribute float axis;
+varying float vValue; varying float vAlong; varying float vAxis;\n${s.vertexShader}`
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvValue = value; vAlong = along; vAxis = axis;');
     s.fragmentShader = `uniform float uReveal, uFade; uniform vec3 uGround; uniform vec3 uBands[9];
-varying float vValue; varying float vAlong; varying float vShade;\n${s.fragmentShader}`
+varying float vValue; varying float vAlong; varying float vAxis;\n${s.fragmentShader}`
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
 float on = 1. - smoothstep(uReveal - .085, uReveal, vAlong);
-vec3 band = uBands[int(clamp(vValue * 9., 0., 8.))] * vShade;
+vec3 band = uBands[int(clamp(vValue * 9., 0., 8.))];
+if (vAxis < fwidth(vAxis)) band *= .3; // a pixel-wide line parts the two faces of a cut
 diffuseColor.rgb = mix(diffuseColor.rgb, band * .42, on);
 totalEmissiveRadiance += band * .52 * on;
 metalnessFactor = mix(metalnessFactor, 0., on);
