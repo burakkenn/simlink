@@ -173,6 +173,28 @@ test('no handles where there is no one range: a fixed E, the average, a table', 
   await expect(page.getByRole('slider')).toHaveCount(0);
 });
 
+test('R² stands beside E, follows the range, and is only there where E was fitted to one test', async ({ page }) => {
+  const answer = () => page.waitForResponse((r) => r.url().endsWith('/api/mat/analyze') && r.ok()).then((r) => r.json());
+  const first = answer();
+  await load(page);
+  const fit = page.locator('.step .results .fit'), text = (j: any) => `R² = ${j.results.r2.toFixed(4).replace('.', ',')}`;
+  await expect(fit).toHaveText(text(await first));
+  const [label, value] = [(await fit.boundingBox())!, (await page.locator('.step .results .row').first().locator('.val').boundingBox())!];
+  expect(label.x + label.width).toBeLessThan(value.x - 12);
+  const second = answer();
+  await hi(page).focus();
+  await page.keyboard.press('PageDown');
+  await expect(fit).toHaveText(text(await second));
+  await openMatRow(page, 'E hesap aralığı');
+  await page.getByLabel('E sabit (GPa)').fill('70');
+  await expect(page.getByText('E sabit: 70,0 GPa.')).toBeVisible();
+  await closeMatRow(page);
+  await expect(fit).toHaveCount(0); // typed, not measured
+  await openMat(page);
+  await three(page);
+  await expect(fit).toHaveCount(0); // the average has no single one
+});
+
 test('every row opens as a page and gives the keyboard back', async ({ page }) => {
   await load(page);
   for (const name of [FILE_ROW, 'E hesap aralığı', 'Numuneler', 'Workbench tablosu', 'Bütün sonuçlar']) {

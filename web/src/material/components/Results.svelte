@@ -43,6 +43,8 @@
   /** One specimen: ± from shifting the E window (shown small, after the value). */
   const unc = (v: number | null | undefined, fmt: (v: number | null) => string) =>
     !sd && v !== null && v !== undefined ? fmt(v) : undefined;
+  /** How straight the test is in the E range; only where E was fitted to one test's own range. */
+  const fit = $derived(r && !sd && !r.E_fixed && r.E_source !== 'unload' && r.r2 !== null ? `R² = ${num(r.r2, 4)}` : null);
   /** E this uncertain (share of E) gets a hint to type E in. */
   const E_WARN = 0.03;
   const meaning = $derived(sd && res!.stats!.n_specimens > 1 ? t('± numuneler arası standart sapma') : undefined);
@@ -110,7 +112,7 @@
   {#each rows as row (row.key)}
     {#key gen}
       <div class="row" class:flash={flash.has(row.key)}>
-        <span class="label" use:tip={row.tip}>{@html symHtml(row.label)}{#if row.tag}<span class="tag">{row.tag}</span>{/if}</span>
+        <span class="label" use:tip={row.tip}>{@html symHtml(row.label)}{#if row.tag}<span class="tag">{row.tag}</span>{/if}{#if row.key === 'E' && fit && !all}<span class="fit">{fit}</span>{/if}</span>
         {#if r}
           <span class="val" use:tip={sd && row.key !== 'n' ? meaning : undefined}>{row.value}{#if row.pm}<span class="pm" use:tip={t('Duyarlılık: E hesap aralığı biraz kaydırılınca sonucun oynama payı; güven aralığı değildir.')}> ± {row.pm}</span>{/if}{#if row.unit}<small>{row.unit}</small>{/if}</span>
         {:else}
@@ -141,6 +143,7 @@
   .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; padding: 0 2px;
     border-top: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); font-size: 16px; }
   .label { font-weight: 600; }
+  .fit { margin-left: 40px; font-size: 14px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .val { font-size: 18px; font-weight: 800; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .val small { margin-left: 4px; font-size: inherit; font-weight: inherit; }
   .pm { margin-left: 5px; font-size: 14px; font-weight: 600; color: var(--muted); }
