@@ -3,7 +3,7 @@ import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { AP50, goButton, openSim, openTensile, specimenBox, tableFromMalzeme } from './steps';
 
-const MF_FILE = path.resolve(process.cwd(), '../../materialfit/samples/ornek_celik.csv');
+const MF_FILE = path.resolve(process.cwd(), '../samples/ornek_celik.csv');
 
 test('plate sweep solves and draws Kt against Heywood', async ({ page }) => {
   await openSim(page);

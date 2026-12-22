@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { AP50, goButton, openMat, openSim, openTensile, specimenBox, tableFromMalzeme } from './steps';
@@ -57,12 +58,15 @@ test('Malzeme chart has the right width after a reload on Simülasyon', async ({
 });
 
 const T020 = (n: number) => path.resolve(process.cwd(), `../validation/material/raw/al6061/${n === 1 ? 'T_020_A_1_001_022_03' : 'T_020_A_2_002_024_04'}.csv`);
+// the raw test data is not in the repository (validation/material/raw), so a fresh checkout skips these
+const needRaw = () => test.skip(!existsSync(T020(1)), 'raw validation data not present');
 const summary = (page: Page) => page.locator('.sim .summary');
 
 test.describe('hand-off', () => {
   test.afterEach(async ({ request }) => { await request.put('/api/settings', { data: { lang: 'tr' } }); });
 
   test('Malzeme → Simülasyona geç → Çekme numunesi ready', async ({ page }) => {
+    needRaw();
     await openMat(page);
     const go = page.getByRole('button', { name: 'Simülasyona geç →' });
     await expect(go).toBeDisabled();
@@ -87,6 +91,7 @@ test.describe('hand-off', () => {
   });
 
   test('material change keeps the solved results as they were', async ({ page }) => {
+    needRaw();
     await openMat(page);
     await page.locator('.step input[type=file]').first().setInputFiles(T020(1));
     await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 5000 });
@@ -127,6 +132,7 @@ test.describe('hand-off', () => {
   });
 
   test('an average comes over as one material; its name is translated', async ({ page }) => {
+    needRaw();
     await openMat(page);
     await page.locator('.step input[type=file]').first().setInputFiles([T020(1), T020(2)]);
     await expect(page.getByText('Ortalama (2 numune)')).toBeVisible({ timeout: 5000 });
@@ -197,6 +203,7 @@ test.describe('hand-off', () => {
   });
 
   test('a record that stops early shows UTS as a lower bound, like Malzeme', async ({ page }) => {
+    needRaw();
     const [head, ...rows] = (await readFile(T020(1), 'utf8')).trim().split(/\r?\n/);
     const stress = rows.map((r) => Number(r.split(',')[1]));
     const cut = rows.slice(0, stress.indexOf(Math.max(...stress)) + 1);
@@ -213,6 +220,7 @@ test.describe('Numune bilgisi and the Workbench table', () => {
   const solve = (page: Page) => page.getByRole('button', { name: 'Çöz', exact: true });
 
   test('stress–strain without sizes gives default boxes', async ({ page }) => {
+    needRaw();
     await openMat(page);
     await page.locator('.step input[type=file]').first().setInputFiles(T020(1));
     await expect(page.getByText('İsteğe bağlı. Boş bırakırsan simülasyon varsayılan ölçüleri kullanır.')).toBeVisible();
