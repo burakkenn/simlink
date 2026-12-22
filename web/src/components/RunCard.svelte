@@ -7,14 +7,15 @@
   import { CSV_URL, reportBlob, reportReady, revealRun } from '../lib/api';
   import { reportStem, saveReport, savedText } from '../lib/save';
   import { fmt } from '../lib/format';
-  import { hasSavedResults, meshSummary, runCardError, stopText, TEMPLATE_NAMES } from '../lib/view';
+  import { hasSavedResults, isTensile, meshSummary, runCardError, stopText, TEMPLATE_NAMES } from '../lib/view';
 
   let { rows }: { rows: import('../lib/api').CaseRow[] } = $props();
 
   const job = $derived(app.job);
   const mine = $derived(!!job && job.template === app.templateKey);
   const otherBusy = $derived(app.busy && !mine);
-  const needMaterial = $derived(app.templateKey !== 'plate' && !app.material);
+  const fromMalzeme = $derived(isTensile(app.templateKey));
+  const needMaterial = $derived(app.templateKey !== 'plate' && (!app.material || (fromMalzeme && !app.fromFit)));
   const n = $derived(app.count ? app.count.n - app.count.n_invalid : 1);
   const pct = $derived(job && job.n ? Math.round((job.i / job.n) * 100) : 0);
   const nOk = $derived(rows.filter((r) => r.status === 'tamam').length);
@@ -78,7 +79,7 @@
     <button class="primary go" disabled={needMaterial || app.calibBusy} onclick={() => app.runStudy()}>
       <Icon name="play" size={16} /> {n > 1 ? t('Çöz ({n} durum)', { n }) : t('Çöz')}
     </button>
-    {#if needMaterial}<p class="small">{app.file ? t('Malzeme kartındaki eksikleri tamamla (⚠ işaretli satır).') : t('Önce malzemeyi yükle.')}</p>{/if}
+    {#if needMaterial}<p class="small">{fromMalzeme ? t('Önce Malzeme adımında bir test yükle.') : app.file ? t('Malzeme kartındaki eksikleri tamamla (⚠ işaretli satır).') : t('Önce malzemeyi yükle.')}</p>{/if}
     {#if app.calibBusy}<p class="small">{t('Ters çözüm sürüyor; bitince çözebilirsin.')}</p>{/if}
     <p class="small">{@html rich(t('ANSYS lisansı için **İTÜ VPN açık olmalı.**'))}</p>
   {/if}

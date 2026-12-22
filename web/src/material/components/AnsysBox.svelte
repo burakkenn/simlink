@@ -2,6 +2,9 @@
   import { symInHtml } from '../../lib/sym';
   import Icon from './Icon.svelte';
   import { rich, t, tr } from '../../lib/i18n.svelte';
+  import { tip } from '../../lib/tip';
+  import { app as sim } from '../../lib/store.svelte';
+  import { isTensile } from '../../lib/view';
   import { material as app } from '../lib/store.svelte';
   import * as api from '../lib/api';
   import { exact, num } from '../lib/format';
@@ -16,6 +19,16 @@
   let why = $state(false);
   let copied = $state(false);
   let err = $state<string | null>(null);
+  let going = $state(false);
+  /** "Simülasyona geç →": the simulation takes what this step shows, then Çekme numunesi opens */
+  async function goSimulate() {
+    going = true;
+    const ok = await sim.useFitMaterial();
+    going = false;
+    if (!ok) return; // the reason is shown on this step
+    if (!isTensile(sim.templateKey)) sim.selectTemplate(sim.tensileKey);
+    sim.setStep('sim');
+  }
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
 
   async function downloadCsv() {
@@ -51,6 +64,8 @@
 
 <div class="ansys">
   <h2>{t("ANSYS'e aktar")}</h2>
+  <button class="primary btn" disabled={off || going} onclick={goSimulate}
+    use:tip={off ? t('Önce bir test yükle ve sonucu gör.') : undefined}>{t('Simülasyona geç →')}</button>
   {#if !app.file}
     <p class="empty">{t('Sonuçlar hesaplanınca Workbench CSV ve APDL komutları burada hazır olur.')}</p>
   {:else}

@@ -420,3 +420,28 @@ describe('fixed E', () => {
     expect(s.inputs.range).toBeNull();
   });
 });
+
+describe('hand-off bodies', () => {
+  it('a single specimen: requestBody is what request() sends, averageBody is null', () => {
+    const s = loaded();
+    s.setInput('E_fixed', 70);
+    expect(s.requestBody()).toEqual(s.request());
+    expect((s.requestBody() as api.AnalyzeReq).E_fixed).toBe(70000);
+    expect(s.averageBody()).toBeNull();
+  });
+  it('nothing is open: both are null', () => {
+    const s = new AppState();
+    expect(s.requestBody()).toBeNull();
+    expect(s.averageBody()).toBeNull();
+  });
+  it('an average: averageBody is what request() sends', async () => {
+    const s = new AppState();
+    mocked.mockResolvedValue(res(1));
+    (api.load as any).mockResolvedValueOnce(info).mockResolvedValueOnce({ ...info, file_id: 'f2' });
+    await s.loadFiles([new File(['x'], 'a.csv'), new File(['x'], 'b.csv')]);
+    expect(s.isAverage).toBe(true);
+    const body = s.averageBody()!;
+    expect(body.specimens).toHaveLength(2);
+    expect(s.request()).toEqual(body);
+  });
+});

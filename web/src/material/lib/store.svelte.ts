@@ -1,5 +1,5 @@
 import * as api from './api';
-import type { AnalyzeResult, ErrorField, LoadInfo, Member, Mode, Req } from './api';
+import type { AnalyzeReq, AnalyzeResult, AverageReq, ErrorField, LoadInfo, Member, Mode, Req } from './api';
 import * as works from './works';
 import type { KV, Work } from './works';
 
@@ -107,20 +107,10 @@ export class AppState {
   }
   get isAverage(): boolean { return this.multi && this.view === AVERAGE; }
 
-  request(): Req | null {
+  /** What the analysis of one specimen (and the hand-off to Simülasyona) sends; null: no file open. */
+  requestBody(): AnalyzeReq | null {
     if (!this.file) return null;
     const i = this.inputs;
-    if (this.isAverage) {
-      return {
-        specimens: this.specimens.map(({ info, own, included }) => ({
-          file_id: info.file_id, mode: own.mode, x_col: own.x_col, y_col: own.y_col,
-          A0: own.mode === 'force_extension' ? own.A0 : null,
-          L0: own.mode === 'force_extension' ? own.L0 : null,
-          range: own.range ? [...own.range] : null, included, x2_col: own.x2_col,
-        })),
-        nu: i.nu, z_pct: i.z_pct, alpha: i.alpha, E_fixed: mpaOf(i.E_fixed),
-      };
-    }
     return {
       file_id: this.file.file_id,
       mode: i.mode, x_col: i.x_col, y_col: i.y_col,
@@ -129,6 +119,25 @@ export class AppState {
       nu: i.nu, z_pct: i.z_pct, alpha: i.alpha, range: i.range ? [...i.range] : null, x2_col: i.x2_col,
       E_fixed: mpaOf(i.E_fixed),
     };
+  }
+
+  /** The same for the average of the loaded specimens; null: not an average screen. */
+  averageBody(): AverageReq | null {
+    if (!this.file || !this.isAverage) return null;
+    const i = this.inputs;
+    return {
+      specimens: this.specimens.map(({ info, own, included }) => ({
+        file_id: info.file_id, mode: own.mode, x_col: own.x_col, y_col: own.y_col,
+        A0: own.mode === 'force_extension' ? own.A0 : null,
+        L0: own.mode === 'force_extension' ? own.L0 : null,
+        range: own.range ? [...own.range] : null, included, x2_col: own.x2_col,
+      })),
+      nu: i.nu, z_pct: i.z_pct, alpha: i.alpha, E_fixed: mpaOf(i.E_fixed),
+    };
+  }
+
+  request(): Req | null {
+    return this.averageBody() ?? this.requestBody();
   }
 
   setInput<K extends InputKey>(key: K, value: Inputs[K]) {

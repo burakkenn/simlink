@@ -2,6 +2,7 @@ import * as api from './api';
 import type { CaseCount, ErrorField, JobStatus, LoadInfo, MaterialInfo, Mode, Notch, PerTemplate, Specimen, Sweep, TemplateInfo, TemplateKey, TestCurve } from './api';
 import { isTensile, paramBadge, type Origin } from './view';
 import { saveStep, type Step } from './theme';
+import { material as malzeme } from '../material/lib/store.svelte';
 
 export const POLL_MS = 500;
 export const DEBOUNCE_MS = 250;
@@ -40,6 +41,8 @@ export class AppState {
   mat = $state<MatInputs>({ source: 'test', mode: 'force_extension', x_col: '', y_col: '', E: 200000, nu: 0.3 });
   spec = $state<Specimen>({ ...EMPTY_SPEC });
   material = $state<MaterialInfo | null>(null);
+  /** the material came from the Malzeme step ("Simülasyona geç →") and follows it; false: loaded by the material card */
+  fromFit = $state(false);
   /** per template: boxes filled from the test ('test') or changed by the user ('elle') */
   origins = $state<PerTemplate<Origin>>({});
   /** per template: specimen boxes the test could not fill, with the reason */
@@ -69,6 +72,8 @@ export class AppState {
   #countTimer: ReturnType<typeof setTimeout> | null = null;
   #matTimer: ReturnType<typeof setTimeout> | null = null;
   #matSeq = 0; // only the newest material answer may touch the boxes
+  #fitTimer: ReturnType<typeof setTimeout> | null = null;
+  #fitSeq = 0; // the same for the Malzeme hand-off
   #cmpTimer: ReturnType<typeof setTimeout> | null = null;
   #cmpSeq = 0;
 
@@ -208,6 +213,7 @@ export class AppState {
   async loadFile(f: File) { await this.#loaded(() => api.loadFile(f)); }
 
   async #loaded(fn: () => Promise<LoadInfo>) {
+    this.#leaveFit();
     try {
       const info = await fn();
       this.file = info;
@@ -226,7 +232,7 @@ export class AppState {
 
   setMat<K extends keyof MatInputs>(k: K, v: MatInputs[K]) {
     this.mat = { ...this.mat, [k]: v };
-    if (k === 'source') { this.file = null; this.material = null; this.applyFills({}, {}, MATERIAL_KEYS); return; }
+    if (k === 'source') { this.#leaveFit(); this.file = null; this.material = null; this.applyFills({}, {}, MATERIAL_KEYS); return; }
     this.#scheduleMaterial();
   }
 
@@ -250,6 +256,7 @@ export class AppState {
         ? { source: 'test', file_id: this.file.file_id, mode: m.mode, x_col: m.x_col, y_col: m.y_col, specimen: { ...this.spec }, nu: m.nu }
         : { source: 'csv', file_id: this.file.file_id, E: m.E, nu: m.nu });
       if (seq !== this.#matSeq) return;
+      this.fromFit = false;
       this.material = material;
       this.calibApplied = false; // a rebuilt material drops the found tail
       void this.refreshCalib();
@@ -261,6 +268,71 @@ export class AppState {
       this.applyFills({}, {}, MATERIAL_KEYS);
       this.error = toError(e);
     }
+  }
+
+  // ---------------------------------------------------------------- material from the Malzeme step
+  /** What the Malzeme step shows, as the body of /api/material/fit; null: nothing usable there. */
+  fitBody(): api.FitReq | null {
+    if (!malzeme.result || malzeme.stale) return null;
+    const average = malzeme.averageBody();
+    if (average) return { average, specimen: null };
+    const single = malzeme.requestBody();
+    return single ? { single, specimen: null } : null;
+  }
+
+  /** "Simülasyona geç →": the simulation material becomes what Malzeme shows. Returns false (and says why on Malzeme) if the server refuses. */
+  async useFitMaterial(): Promise<boolean> {
+    if (this.#fitTimer) clearTimeout(this.#fitTimer);
+    this.#fitTimer = null;
+    const body = this.fitBody();
+    if (!body) return false;
+    this.fromFit = true;
+    return this.#sendFit(body);
+  }
+
+  async #sendFit(body: api.FitReq): Promise<boolean> {
+    const seq = ++this.#fitSeq;
+    ++this.#matSeq; // an older answer of the material card must not overwrite this one
+    try {
+      const info = await api.fitMaterial(body);
+      if (seq !== this.#fitSeq) return false;
+      this.material = info;
+      this.calibApplied = false; // a rebuilt material drops the found tail
+      void this.refreshCalib();
+      this.applyFills(info.fills, info.missing, MATERIAL_KEYS);
+      if (malzeme.error?.field === 'genel') malzeme.error = null;
+      return true;
+    } catch (e) {
+      if (seq !== this.#fitSeq) return false;
+      this.material = null;
+      this.applyFills({}, {}, MATERIAL_KEYS);
+      malzeme.error = { message: toError(e).message, field: 'genel' }; // shown in Malzeme's own error line: that is where the cause is fixed
+      return false;
+    }
+  }
+
+  /** Called when what Malzeme shows changes: while the material came from it, the simulation follows (debounced). */
+  followMalzeme(): void {
+    if (!this.fromFit) return;
+    if (this.#fitTimer) clearTimeout(this.#fitTimer);
+    this.#fitTimer = null;
+    const body = this.fitBody();
+    if (!body) {
+      // no result there (emptied or failed): the summary is empty again and Çöz waits
+      ++this.#fitSeq;
+      this.material = null;
+      this.applyFills({}, {}, MATERIAL_KEYS);
+      if (!malzeme.file) this.fromFit = false; // "Boş hâle dön": the next test needs a new hand-off
+      return;
+    }
+    this.#fitTimer = setTimeout(() => { this.#fitTimer = null; void this.#sendFit(body); }, DEBOUNCE_MS);
+  }
+
+  #leaveFit() {
+    this.fromFit = false;
+    if (this.#fitTimer) clearTimeout(this.#fitTimer);
+    this.#fitTimer = null;
+    ++this.#fitSeq;
   }
 
   // ---------------------------------------------------------------- comparison test (notched)

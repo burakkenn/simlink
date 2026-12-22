@@ -928,5 +928,14 @@
   "Malzeme: Dosya adları": {
     "_ozet": "_summary",
     "_ortalama_{n}_numune": "_mean_{n}_specimens"
+  },
+  "Malzeme özeti kartı": {
+    "Simülasyona geç →": "Go to Simulation →",
+    "Önce bir test yükle ve sonucu gör.": "First load a test and look at its result.",
+    "Malzeme adımında düzenle": "Edit in the Material step",
+    "Pekleşme tablosu, numune ölçüleri ve test eğrisi Malzeme adımından geldi.": "The hardening table, specimen dimensions and test curve came from the Material step.",
+    "Önce Malzeme adımında bir test ya da tablo yükle": "First load a test or a table in the Material step",
+    "Malzeme adımına git": "Go to the Material step",
+    "Önce Malzeme adımında bir test yükle.": "First load a test in the Material step."
   }
 }

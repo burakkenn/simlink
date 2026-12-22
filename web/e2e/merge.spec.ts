@@ -1,5 +1,6 @@
-import { test, expect } from '@playwright/test';
-import { openMat, openSim } from './steps';
+import { test, expect, type Page } from '@playwright/test';
+import path from 'node:path';
+import { openMat, openSim, openTensile } from './steps';
 
 test('first start opens Malzeme', async ({ page }) => {
   // a fresh settings file: no step saved yet, which means the default
@@ -52,4 +53,101 @@ test('Malzeme chart has the right width after a reload on Simülasyon', async ({
     const svg = el.querySelector('.main-svg')!.getBoundingClientRect().width;
     return Math.abs(svg - el.getBoundingClientRect().width);
   }), { timeout: 3000 }).toBeLessThan(20);
+});
+
+const T020 = (n: number) => path.resolve(process.cwd(), `../validation/material/raw/al6061/${n === 1 ? 'T_020_A_1_001_022_03' : 'T_020_A_2_002_024_04'}.csv`);
+const summary = (page: Page) => page.locator('.sim .summary');
+
+test.describe('hand-off', () => {
+  test.afterEach(async ({ request }) => { await request.put('/api/settings', { data: { lang: 'tr' } }); });
+
+  test('Malzeme → Simülasyona geç → Çekme numunesi ready', async ({ page }) => {
+    await openMat(page);
+    const go = page.getByRole('button', { name: 'Simülasyona geç →' });
+    await expect(go).toBeDisabled();
+    await expect(go).toHaveAttribute('aria-description', 'Önce bir test yükle ve sonucu gör.');
+    await page.locator('.step input[type=file]').first().setInputFiles(T020(1));
+    await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 5000 });
+    await expect(go).toBeEnabled();
+    // what Malzeme shows is what the summary repeats
+    const shown = async (label: string) => (await page.locator('.step .results .row', { hasText: label }).first().locator('.val').innerText()).replace(/\s*(±.*)?(GPa|MPa)\s*$/s, '').trim();
+    const E = await shown('E'), uts = await shown('UTS');
+    await go.click();
+    await expect(page.getByText('Analiz:')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Çekme numunesi' })).toHaveClass(/on/);
+    await expect(summary(page)).toContainText('T_020_A_1');
+    await expect(summary(page).locator('.vals')).toContainText(`E ${E}`);
+    await expect(summary(page).locator('.vals')).toContainText(`UTS ${uts}`);
+    await expect(summary(page)).toContainText('Pekleşme tablosu, numune ölçüleri ve test eğrisi Malzeme adımından geldi.');
+    await expect(page.getByText('Malzeme hazır')).toHaveCount(0); // no file loading on this tab
+    await expect(page.getByRole('button', { name: 'Çöz', exact: true })).toBeEnabled();
+    await summary(page).getByRole('button', { name: 'Malzeme adımında düzenle' }).click();
+    await expect(page.getByRole('button', { name: '1 · Malzeme' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('material change keeps the solved results as they were', async ({ page }) => {
+    await openMat(page);
+    await page.locator('.step input[type=file]').first().setInputFiles(T020(1));
+    await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Simülasyona geç →' }).click();
+    await expect(summary(page)).toContainText('T_020_A_1');
+    await page.getByRole('button', { name: 'Çöz', exact: true }).click();
+    await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
+    const rowsBefore = await page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody').innerText();
+    const testCurve = async () => (await page.request.get('/api/run')).json().then((j) => JSON.stringify(j.test_curve));
+    const curveBefore = await testCurve();
+    const eBefore = await summary(page).locator('.vals').innerText();
+
+    await page.getByRole('button', { name: '1 · Malzeme' }).click();
+    const lo = page.getByLabel('Başlangıç (MPa)');
+    await lo.fill('60');
+    await lo.press('Enter');
+    await page.getByRole('button', { name: '2 · Simülasyon' }).click();
+    await expect.poll(async () => summary(page).locator('.vals').innerText()).not.toBe(eBefore); // the summary follows Malzeme
+    // the run on screen keeps the material it was solved with
+    expect(await page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody').innerText()).toBe(rowsBefore);
+    expect(await testCurve()).toBe(curveBefore);
+  });
+
+  test('empty Simülasyon points to Malzeme', async ({ page }) => {
+    await openSim(page);
+    await page.getByRole('button', { name: 'Çekme numunesi' }).click();
+    await expect(summary(page)).toContainText('Önce Malzeme adımında bir test ya da tablo yükle');
+    await expect(page.getByRole('button', { name: 'Çöz', exact: true })).toBeDisabled();
+    await expect(page.getByText('Önce Malzeme adımında bir test yükle.')).toBeVisible();
+    await summary(page).getByRole('button', { name: 'Malzeme adımına git' }).click();
+    await expect(page.getByRole('button', { name: '1 · Malzeme' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('an average comes over as one material; its name is translated', async ({ page }) => {
+    await openMat(page);
+    await page.locator('.step input[type=file]').first().setInputFiles([T020(1), T020(2)]);
+    await expect(page.getByText('Ortalama (2 numune)')).toBeVisible({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Simülasyona geç →' }).click();
+    await expect(summary(page)).toContainText('Ortalama (2 numune)');
+    await page.getByRole('button', { name: 'EN', exact: true }).click();
+    await expect(summary(page)).toContainText('Average (2 specimens)');
+    await expect(summary(page).getByRole('button', { name: 'Edit in the Material step' })).toBeVisible();
+    await page.getByRole('button', { name: '1 · Material' }).click();
+    await expect(page.getByRole('button', { name: 'Go to Simulation →' })).toBeEnabled();
+  });
+
+  test('emptying Malzeme empties the summary', async ({ page }) => {
+    await openTensile(page);
+    await page.getByRole('button', { name: '1 · Malzeme' }).click();
+    await page.getByRole('button', { name: 'Boş hâle dön' }).click();
+    await page.getByRole('button', { name: '2 · Simülasyon' }).click();
+    await expect(summary(page)).toContainText('Önce Malzeme adımında bir test ya da tablo yükle');
+    await expect(page.getByRole('button', { name: 'Çöz', exact: true })).toBeDisabled();
+  });
+
+  test('a refused hand-off says why and stays on Malzeme', async ({ page }) => {
+    await page.route('**/api/material/fit', (route) => route.fulfill({
+      status: 422, json: { error: { message: 'Bu eğriden malzeme kurulamadı.', field: 'material' } } }));
+    await openMat(page);
+    await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
+    await page.getByRole('button', { name: 'Simülasyona geç →' }).click();
+    await expect(page.locator('.step').getByRole('alert').filter({ hasText: 'Bu eğriden malzeme kurulamadı.' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '1 · Malzeme' })).toHaveAttribute('aria-pressed', 'true');
+  });
 });

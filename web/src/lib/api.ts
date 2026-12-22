@@ -1,4 +1,5 @@
 import { lang } from './i18n.svelte';
+import type { AnalyzeReq, AverageReq } from '../material/lib/api';
 
 export interface ErrorField { message: string; field: string }
 
@@ -45,6 +46,12 @@ export interface MaterialInfo {
   E: number; nu: number; yield_stress: number; source: string; test_curve: [number, number][] | null;
   fills: PerTemplate<number>; missing: PerTemplate<string>;
 }
+
+/** What the Malzeme step sends to its own analysis (one specimen or the average), handed to the simulation. */
+export type FitReq = ({ single: AnalyzeReq; average?: undefined } | { average: AverageReq; single?: undefined })
+  & { specimen?: Specimen | null };
+/** the material of the fit; `extra`: names of the specimens an average was made of */
+export type FitInfo = MaterialInfo & { extra: string[] | null };
 
 /** a comparison test: force–elongation, [mm, N] */
 export interface TestCurve { name: string; points: [number, number][] }
@@ -138,6 +145,7 @@ export function loadFile(file: File): Promise<LoadInfo> {
   return call<LoadInfo>('/api/material/load', { method: 'POST', body: fd });
 }
 export const setMaterial = (req: MaterialReq) => post<MaterialInfo>('/api/material', req);
+export const fitMaterial = (req: FitReq) => post<FitInfo>('/api/material/fit', req);
 export const setCompare = (req: CompareReq) => post<CompareInfo>('/api/compare', req);
 export const countCases = (req: StudyReq) => post<CaseCount>('/api/cases', req);
 export const startRun = (req: StudyReq) => post<JobStatus>('/api/run', req);

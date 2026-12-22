@@ -1,6 +1,7 @@
 <script lang="ts">
   import TopStrip from './components/TopStrip.svelte';
   import MaterialCard from './components/MaterialCard.svelte';
+  import MaterialSummary from './components/MaterialSummary.svelte';
   import ParamsCard from './components/ParamsCard.svelte';
   import SweepCard from './components/SweepCard.svelte';
   import RunCard from './components/RunCard.svelte';
@@ -13,6 +14,7 @@
   import FractureCard from './components/FractureCard.svelte';
   import MaterialStep from './material/MaterialStep.svelte';
   import HistoryCard from './components/HistoryCard.svelte';
+  import { untrack } from 'svelte';
   import { app } from './lib/store.svelte';
   import { showLang, tr } from './lib/i18n.svelte';
   import { loadSettings, type Theme } from './lib/theme';
@@ -23,6 +25,10 @@
   let ready = $state(false);
   loadSettings().then((s) => { theme = s.theme; showLang(s.lang); app.step = s.step; ready = true; });
   void app.init();
+
+  /** the simulation material follows Malzeme while it came from there */
+  const fitKey = $derived(JSON.stringify(app.fitBody()));
+  $effect(() => { void fitKey; untrack(() => app.followMalzeme()); });
 
   const rows = $derived(app.job && app.job.template === app.templateKey ? app.job.rows : []);
   const overlay = $derived(app.overlay?.template === app.templateKey && (app.overlay?.curves.length ?? 0) > 0);
@@ -39,7 +45,7 @@
   <div class="body">
     <div class="left">
       {#if app.historyOpen}<HistoryCard />{/if}
-      {#if app.templateKey !== 'plate'}<MaterialCard />{/if}
+      {#if isTensile(app.templateKey)}<MaterialSummary />{:else if app.templateKey !== 'plate'}<MaterialCard />{/if}
       {#if app.templateKey === 'notched'}<CompareCard />{/if}
       <ParamsCard />
       <SweepCard />

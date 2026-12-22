@@ -17,3 +17,15 @@ export async function openSim(page: Page): Promise<void> {
 export async function openMat(page: Page): Promise<void> {
   await openStep(page, 'mat');
 }
+
+/** The tensile specimen of the old tests: Malzeme with the sample test, then "Simülasyona geç →" (ends on Simülasyon › Çekme numunesi). */
+export async function openTensile(page: Page): Promise<void> {
+  await openStep(page, 'mat');
+  await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
+  await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 3000 });
+  await page.getByRole('button', { name: 'Simülasyona geç →' }).click();
+  await expect(page.getByText('Analiz:')).toBeVisible();
+  await expect(page.locator('.sim .summary .vals')).toContainText('GPa');
+  // the model shape stays as it was left (the last run of an earlier test may have been flat): start round
+  await page.getByRole('group', { name: 'Model şekli' }).getByRole('button', { name: 'Yuvarlak' }).click();
+}

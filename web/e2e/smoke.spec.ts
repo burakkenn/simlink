@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
-import { openSim } from './steps';
+import { openSim, openTensile } from './steps';
 
 const MF_FILE = path.resolve(process.cwd(), '../../materialfit/samples/ornek_celik.csv');
 const AP50 = (name: string) => path.resolve(process.cwd(), '../docs/veri/AP50', name);
@@ -51,15 +51,12 @@ test('tensile with a test file compares to the test curve', async ({ page }) => 
   await page.getByRole('button', { name: 'Çekme numunesi' }).click();
   await expect(page.getByRole('button', { name: 'Çöz' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Örnek veri' })).toHaveCount(0);
-  await page.locator('.sim input[type=file]').first().setInputFiles(MF_FILE);
-  const spec = (label: string) => page.locator('.spec .field', { hasText: label }).locator('input');
-  await spec('Çap D').fill('10');
-  await spec('Ölçü boyu').fill('50');
-  await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
+  await openTensile(page);
+  const spec = (label: string) => page.locator('.grid .field', { hasText: label }).locator('input');
+  await spec('Ölçü bölgesi çapı D').fill('10');
+  await spec('Ölçü boyu L0').fill('50');
   const box = (label: string) => page.locator('.grid .field', { hasText: label });
-  await expect(box('Ölçü bölgesi çapı D')).toContainText('testten');
   await expect(box('Ölçü bölgesi çapı D').locator('input')).toHaveValue('10');
-  await expect(box('Geçiş yarıçapı R')).toContainText('varsayılan — testte yok');
   await box('Ölçü bölgesi çapı D').locator('input').fill('10.5');
   await expect(box('Ölçü bölgesi çapı D')).toContainText('elle');
   await box('Ölçü bölgesi çapı D').locator('input').fill('10');
@@ -112,13 +109,10 @@ test('notched: AP50 material, two notched tests, notch sizes, solve and compare'
 });
 
 test('tensile inverse: find the tail after a solve, apply it', async ({ page }) => {
-  await openSim(page);
-  await page.getByRole('button', { name: 'Çekme numunesi' }).click();
-  await page.locator('.sim input[type=file]').first().setInputFiles(MF_FILE);
-  const spec = (label: string) => page.locator('.spec .field', { hasText: label }).locator('input');
-  await spec('Çap D').fill('10');
-  await spec('Ölçü boyu').fill('50');
-  await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
+  await openTensile(page);
+  const spec = (label: string) => page.locator('.grid .field', { hasText: label }).locator('input');
+  await spec('Ölçü bölgesi çapı D').fill('10');
+  await spec('Ölçü boyu L0').fill('50');
   const card = page.locator('section', { hasText: 'Boyun sonrası eğriyi testten bul (ters çözüm)' });
   const find = card.getByRole('button', { name: 'Boyun sonrası eğriyi testten bul' });
   await expect(find).toBeDisabled();
@@ -154,13 +148,10 @@ test('Raporu kaydet: Save-as window, Word then PDF', async ({ page }) => {
       }),
     });
   });
-  await openSim(page);
-  await page.getByRole('button', { name: 'Çekme numunesi' }).click();
-  await page.locator('.sim input[type=file]').first().setInputFiles(MF_FILE);
-  const spec = (label: string) => page.locator('.spec .field', { hasText: label }).locator('input');
-  await spec('Çap D').fill('10');
-  await spec('Ölçü boyu').fill('50');
-  await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
+  await openTensile(page);
+  const spec = (label: string) => page.locator('.grid .field', { hasText: label }).locator('input');
+  await spec('Ölçü bölgesi çapı D').fill('10');
+  await spec('Ölçü boyu L0').fill('50');
   await page.getByRole('button', { name: 'Çöz' }).click();
   await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
   const save = page.getByRole('button', { name: 'Raporu kaydet' });
@@ -178,27 +169,20 @@ test('Raporu kaydet: Save-as window, Word then PDF', async ({ page }) => {
 });
 
 test('flat: the test shape moves the model, flat boxes, solve, ters çözüm text', async ({ page }) => {
-  await openSim(page);
-  await page.getByRole('button', { name: 'Çekme numunesi' }).click();
-  await page.locator('.sim input[type=file]').first().setInputFiles(MF_FILE);
-  const testShape = page.getByRole('group', { name: 'Numune şekli' });
+  await openTensile(page);
   const modelShape = page.getByRole('group', { name: 'Model şekli' });
-  await testShape.getByRole('button', { name: 'Yassı' }).click();
-  const spec = (label: string) => page.locator('.spec .field', { hasText: label }).locator('input');
-  await spec('Genişlik').fill('12.7');
-  await spec('Kalınlık').fill('3.175');
-  await spec('Ölçü boyu').fill('50.8');
-  await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
+  // the specimen sizes are typed into the model boxes (Malzeme has no specimen section yet)
+  await modelShape.getByRole('button', { name: 'Yassı' }).click();
   const box = (label: string) => page.locator('.grid .field', { hasText: label });
+  await box('Ölçü bölgesi genişliği W').locator('input').fill('12.7');
+  await box('Kalınlık t').locator('input').fill('3.175');
+  await box('Ölçü boyu L0').locator('input').fill('50.8');
   await expect(modelShape.getByRole('button', { name: 'Yassı' })).toHaveClass(/on/);
   await expect(box('Ölçü bölgesi genişliği W').locator('input')).toHaveValue('12.7');
-  await expect(box('Ölçü bölgesi genişliği W')).toContainText('testten');
   await expect(page.getByText(/yassı numunenin 3B sekizde biri/)).toBeVisible();
-  // the model alone goes round: the test stays flat, D cannot come from a flat test
+  // the model alone goes round
   await modelShape.getByRole('button', { name: 'Yuvarlak' }).click();
-  await expect(testShape.getByRole('button', { name: 'Yassı' })).toHaveClass(/on/);
-  await expect(box('Ölçü bölgesi çapı D')).toContainText('varsayılan — test yassı');
-  await expect(box('Ölçü boyu L0').locator('input')).toHaveValue('50.8');
+  await expect(box('Ölçü bölgesi çapı D')).toBeVisible();
   await modelShape.getByRole('button', { name: 'Yassı' }).click();
   // the tab button stays "on" and reopens flat after a visit elsewhere
   await page.getByRole('button', { name: 'Delikli plaka' }).click();
@@ -214,13 +198,10 @@ test('flat: the test shape moves the model, flat boxes, solve, ters çözüm tex
 });
 
 test('mesh: a local value not settled, refine one more mesh', async ({ page }) => {
-  await openSim(page);
-  await page.getByRole('button', { name: 'Çekme numunesi' }).click();
-  await page.locator('.sim input[type=file]').first().setInputFiles(MF_FILE);
-  const spec = (label: string) => page.locator('.spec .field', { hasText: label }).locator('input');
-  await spec('Çap D').fill('10');
-  await spec('Ölçü boyu').fill('50');
-  await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
+  await openTensile(page);
+  const spec = (label: string) => page.locator('.grid .field', { hasText: label }).locator('input');
+  await spec('Ölçü bölgesi çapı D').fill('10');
+  await spec('Ölçü boyu L0').fill('50');
   await page.getByRole('button', { name: 'Çöz' }).click();
   await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
   const mesh = page.locator('section', { hasText: 'Ağ yakınsaması' });
@@ -275,13 +256,10 @@ test('notched sweep: notch root sizes, one curve each, peak force chart, no inve
 });
 
 test('round tensile sweep: every case drawn, inverse asks for a single case', async ({ page }) => {
-  await openSim(page);
-  await page.getByRole('button', { name: 'Çekme numunesi' }).click();
-  await page.locator('.sim input[type=file]').first().setInputFiles(MF_FILE);
-  const spec = (label: string) => page.locator('.spec .field', { hasText: label }).locator('input');
-  await spec('Çap D').fill('10');
-  await spec('Ölçü boyu').fill('50');
-  await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
+  await openTensile(page);
+  const spec = (label: string) => page.locator('.grid .field', { hasText: label }).locator('input');
+  await spec('Ölçü bölgesi çapı D').fill('10');
+  await spec('Ölçü boyu L0').fill('50');
   const sweep = page.locator('section', { hasText: 'Parametre taraması' });
   await sweep.getByRole('button', { name: 'Geçiş yarıçapı R' }).click();
   const boxes = sweep.locator('.row').locator('input');
@@ -388,13 +366,10 @@ test.describe('language', () => {
   test('tensile: switching keeps inputs, results and the inverse solution; kept after a reload', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await openSim(page);
-    await page.getByRole('button', { name: 'Çekme numunesi' }).click();
-    await page.locator('.sim input[type=file]').first().setInputFiles(MF_FILE);
-    const spec = (label: string) => page.locator('.spec .field', { hasText: label }).locator('input');
-    await spec('Çap D').fill('10');
-    await spec('Ölçü boyu').fill('50');
-    await expect(page.getByText(/Malzeme hazır/)).toBeVisible();
+    await openTensile(page);
+    const spec = (label: string) => page.locator('.grid .field', { hasText: label }).locator('input');
+    await spec('Ölçü bölgesi çapı D').fill('10');
+    await spec('Ölçü boyu L0').fill('50');
     await page.getByRole('button', { name: 'Çöz' }).click();
     await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Boyun sonrası eğriyi testten bul' }).click();
