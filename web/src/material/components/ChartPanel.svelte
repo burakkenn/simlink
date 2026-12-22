@@ -283,17 +283,17 @@
   .plot { position: absolute; inset: 0; transition: opacity 150ms; }
   .plot.dim { opacity: 0.55; }
   .plot.hidden { visibility: hidden; }
-  .skeleton { position: absolute; inset: 22px 14px 48px 46px; border: solid var(--muted); border-width: 0 0 1.2px 1.2px; opacity: 0.6; }
+  .skeleton { position: absolute; inset: 22px 14px 60px 56px; border: solid var(--muted); border-width: 0 0 1.2px 1.2px; opacity: 0.6; }
   .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); margin: 0; font-size: 16px; }
-  .foot { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; min-height: 40px; padding-left: 46px; font-size: 14px; }
+  .foot { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; min-height: 40px; padding-left: 56px; font-size: 14px; }
   .foot label { font-weight: 700; }
   .foot input { width: 200px; }
   .val { min-width: 36px; font-weight: 800; font-variant-numeric: tabular-nums; }
   .note { color: var(--muted); }
-  .msg { display: flex; align-items: center; gap: 8px; margin: 2px 0 0; padding-left: 46px; font-size: 13px; color: var(--muted); }
+  .msg { display: flex; align-items: center; gap: 8px; margin: 2px 0 0; padding-left: 56px; font-size: 13px; color: var(--muted); }
   .msg :global(svg) { flex: none; }
   .msg.warn { color: var(--warn); }
-  .under { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 20px; padding-left: 46px; }
+  .under { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 20px; padding-left: 56px; }
   .tabs { display: flex; flex-wrap: wrap; gap: 0 26px; }
   .tabs button { font-size: 16px; }
   @media (max-width: 1199px) { .tabs { gap: 0 16px; } .tabs button { font-size: 15px; } }

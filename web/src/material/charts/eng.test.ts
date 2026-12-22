@@ -55,6 +55,21 @@ describe('engFigure', () => {
     expect(texts(engFigure(r, colors))).toContain('<b>Ort. en yüksek 320 MPa</b>');
   });
 
+  it('the values stand on the ground colour, clear of every specimen and of the band', () => {
+    const r = sample(false); (r as any).stats = { n_specimens: 2, sd: {} };
+    (r.charts as any).others = [1.1, 0.9].map((k) => ({ strain, stress: stress.map((s) => s * k) }));
+    (r.charts.eng as any).sd = stress.map((s) => s * 0.12);
+    const all = engFigure(r, colors).layout.annotations as any[];
+    const top = all.find((a) => a.text.includes('en yüksek')), low = all.find((a) => a.text.includes('R<sub>'));
+    expect(top.y).toBeGreaterThanOrEqual(320 * 1.12 - 5); // over the upper edge of the band
+    expect(low.y).toBeLessThanOrEqual(300 * 0.88 + 5); // under its lower edge
+    for (const a of [top, low]) expect(a).toMatchObject({ bgcolor: colors.bg, borderpad: 3 });
+    // one specimen: beside its own mark, as before
+    const one = engFigure(sample(false), colors).layout.annotations as any[];
+    expect(one.find((a) => a.text.includes('en yüksek')).y).toBeCloseTo(Math.max(...stress), 0);
+    expect(one.find((a) => a.text.includes('R<sub>')).y).toBeCloseTo(300, 0);
+  });
+
   it('brittle: no offset line and no yield mark', () => {
     const f = engFigure(sample(true), colors);
     expect(f.data.map((t) => t.name)).not.toContain('%0,2 offset');

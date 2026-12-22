@@ -31,7 +31,7 @@ export function baseLayout(c: ChartColors): Record<string, any> {
     paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
     font: { family: SANS, color: c.ink },
     separators: lang() === 'en' ? '.,' : ',.', // decimal mark of the axis numbers
-    margin: { l: 46, r: 14, t: 22, b: 48 },
+    margin: { l: 56, r: 14, t: 22, b: 60 },
     hovermode: 'closest', dragmode: 'zoom',
     hoverdistance: 8, spikedistance: 8,
     // bottom right: the room under a stress curve
@@ -44,7 +44,7 @@ export function axis(c: ChartColors, extra: Record<string, any> = {}): Record<st
   return {
     tickfont: { family: SANS, size: 13, color: c.muted }, nticks: 7,
     showgrid: false, zeroline: false, showline: true, linecolor: c.muted, linewidth: 1.2,
-    ticks: '',
+    ticks: 'outside', ticklen: 14, tickcolor: 'rgba(0,0,0,0)', // room between the axis and its numbers: a handle of the E range stands on the axis
     showspikes: true, spikemode: 'across', spikesnap: 'data', spikethickness: 1, spikedash: 'solid', spikecolor: c.muted,
     ...extra,
   };
@@ -54,7 +54,7 @@ export function axis(c: ChartColors, extra: Record<string, any> = {}): Record<st
 export function axisNames(c: ChartColors, x: string, y: string): Record<string, any>[] {
   const base = { xref: 'paper', yref: 'paper', showarrow: false, font: { family: SANS, size: 14, color: c.muted } };
   return [{ ...base, text: y, x: 0, xanchor: 'left', xshift: 8, y: 1, yanchor: 'bottom', yshift: -2 },
-    { ...base, text: x, x: 1, xanchor: 'right', y: 0, yanchor: 'top', yshift: -22 }];
+    { ...base, text: x, x: 1, xanchor: 'right', y: 0, yanchor: 'top', yshift: -34 }];
 }
 
 /** ±1 sd band around a mean curve (two traces: lower edge, then upper edge filled down to it). */

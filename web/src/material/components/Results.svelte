@@ -124,7 +124,7 @@
     <p class="warn">{t('⚠ Numunelerin E değerleri birbirinden çok farklı (±%{v}). Bir numune hatalı olabilir; Numuneler listesinden tek tek bak.', { v: spread })}</p>
   {/if}
   {#if eWarn !== null}
-    <p class="warn">{t('⚠ E, hesap aralığına duyarlı (±%{v}): eğrinin başı doğrusal olmayabilir ya da gürültülü olabilir. E\'yi biliyorsan "E sabit" kutusuna yaz.', { v: eWarn })}</p>
+    <p class="warn">{t('⚠ E, hesap aralığına duyarlı (±%{v}): eğrinin başı doğrusal olmayabilir ya da gürültülü olabilir. E\'yi biliyorsan "E hesap aralığı" satırındaki "E sabit" kutusuna yaz.', { v: eWarn })}</p>
   {/if}
   {#if all}
   <button class="save" disabled={!res || app.stale} onclick={saveSummary}

@@ -2,17 +2,12 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { AP50, analysis, bigChart, closeHistory, FILE_ROW, goOn, matButton, openHistory, openInverse, openMatRow, openResultRow, openRow, openSim, openTensile, pick, simButton, size, sizeBox, specimenBox, tableFromMalzeme, tableRows, toResult, toSizes } from './steps';
+import { fresh } from './server';
 
 const MF_FILE = path.resolve(process.cwd(), '../samples/ornek_celik.csv');
 
-test('plate sweep solves and draws Kt against Heywood', async ({ page }) => {
-  // the server may still hold a run of an earlier test: until this test starts its own, nothing was solved
-  let started = false;
-  await page.route('**/api/run', async (r) => {
-    if (r.request().method() === 'POST') started = true;
-    if (started) return r.continue();
-    return r.fulfill({ json: { ...await (await r.fetch()).json(), state: 'boşta' } });
-  });
+fresh('plate sweep solves and draws Kt against Heywood', async ({ page }) => {
+  expect((await (await page.request.get('/api/run')).json()).state).toBe('boşta'); // what the server itself says
   await openSim(page);
   await expect(page.getByText('Boşta · çözümde İTÜ VPN gerekir')).toBeVisible();
   await openRow(page, 'Birden çok ölçü dene');
@@ -82,6 +77,7 @@ test('tensile with a test file compares to the test curve', async ({ page }) => 
   await expect(box('Elastisite modülü E')).toContainText('malzemeden');
   await pick(page, 'Çekme numunesi');
   await page.getByRole('button', { name: 'Çöz', exact: true }).click();
+  await expect(page.locator('.sim .sum')).toBeVisible(); // its own run is over: "Bitti" may still be that of an earlier one
   await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
   await expect(await tableRows(page)).toHaveCount(1);
   await expect((await bigChart(page)).getByText(/Test eğrisinden en büyük fark/)).toBeVisible();

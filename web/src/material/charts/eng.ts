@@ -60,20 +60,29 @@ export function engFigure(result: AnalyzeResult, c: ChartColors): Figure {
   const label = (ad: string, v: number) => `${result.stats ? t('Ort. {ad}', { ad }) : ad} ${mpa(v)} MPa`;
   /** a value written beside its mark */
   const mark = (x: number, y: number, text: string, size: number, more: Record<string, any>) =>
-    ({ x, y, xref: 'x', yref: 'y', text, showarrow: false, font: { family: SANS, size, color: c.ink }, ...more });
+    ({ x, y, xref: 'x', yref: 'y', text, showarrow: false, bgcolor: c.bg, borderpad: 3, font: { family: SANS, size, color: c.ink }, ...more });
+  /** the highest and the lowest of all curves and of the band over a part of the strain axis: a value stands clear of them */
+  const sd: number[] = ch.eng.sd ?? [];
+  const curves: { x: number[]; hi: number[]; lo: number[] }[] = [{ x: xs, hi: ys.map((v, i) => v + (sd[i] ?? 0)), lo: ys.map((v, i) => v - (sd[i] ?? 0)) },
+    ...others.map((o) => ({ x: o.x, hi: o.y, lo: o.y }))];
+  const limit = (side: 'hi' | 'lo', from: number, to: number, start: number) =>
+    curves.reduce((m, k) => k[side].reduce((n, v, i) => (k.x[i] < from || k.x[i] > to ? n : side === 'hi' ? Math.max(n, v) : Math.min(n, v)), m), start);
   const st: number | null = ch.eng.stitch_strain ?? null;
   if (st !== null) {
     layout.shapes.push({ type: 'line', xref: 'x', yref: 'paper', x0: st * 100, x1: st * 100, y0: 0, y1: 1,
       line: { color: c.muted, width: 1, dash: 'dash' } });
   }
   const far = (uts.strain * 100) / xEnd; // near an edge the text goes to the free side
+  const x = uts.strain * 100, side = far > 0.8 ? 'right' : far < 0.2 ? 'left' : 'center';
+  const w = 0.36 * xEnd; // about as wide as the text on the narrowest chart
+  const [from, to] = side === 'right' ? [x - w, x + w / 20] : side === 'left' ? [x - w / 20, x + w] : [x - w / 2, x + w / 2];
   layout.annotations = [
     ...axisNames(c, t('uzama, %'), 'MPa'),
     ...(st !== null ? [{ x: st * 100, y: 1, xref: 'x', yref: 'paper', yanchor: 'bottom', xanchor: st * 100 > xEnd / 2 ? 'right' : 'left', showarrow: false,
       text: t('gerinim verisinin tahminî geçişi → travers yer değiştirmesi'), font: { family: SANS, size: 12, color: c.muted } }] : []),
-    ...(yld ? [mark(yld.strain * 100, yld.stress, symHtml(label(t('Rp0,2'), yld.stress)), 14, { xanchor: 'left', yanchor: 'top', xshift: 12, yshift: -8 })] : []),
-    mark(uts.strain * 100, uts.stress, `<b>${label(t('en yüksek'), uts.stress)}</b>`, 16,
-      { xanchor: far > 0.8 ? 'right' : far < 0.2 ? 'left' : 'center', yanchor: 'bottom', yshift: 10 }),
+    ...(yld ? [mark(yld.strain * 100, limit('lo', yld.strain * 100, yld.strain * 100 + w, yld.stress), symHtml(label(t('Rp0,2'), yld.stress)), 14, { xanchor: 'left', yanchor: 'top', xshift: 12, yshift: -6 })] : []),
+    mark(x, limit('hi', from, to, uts.stress), `<b>${label(t('en yüksek'), uts.stress)}</b>`, 16,
+      { xanchor: side, yanchor: 'bottom', yshift: 9 }),
   ];
   return { data, layout };
 }

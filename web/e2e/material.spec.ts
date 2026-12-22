@@ -196,7 +196,7 @@ test('language: instant, remembered, and nothing the user did is lost', async ({
   await openMatRow(page, 'E hesap aralığı');
   await page.getByLabel('Başlangıç (MPa)').fill('50');
   await page.getByLabel('Başlangıç (MPa)').press('Enter');
-  await expect(page.locator('.step .left')).not.toHaveClass(/dim/, { timeout: 3000 });
+  await expect(page.locator('.step .pane')).not.toHaveClass(/waiting/, { timeout: 3000 });
   /** all of them; the sign of a percentage changes its side with the language */
   const values = async (row: string) => (await (await openMatRow(page, row)).locator('.results .val').allTextContents())
     .map((v) => v.replace(/^(.*?)%(.*)$/, '$1$2%'));

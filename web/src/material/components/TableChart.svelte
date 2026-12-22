@@ -45,5 +45,5 @@
   .chart { display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .plot-box { position: relative; flex: 1; min-height: 0; }
   .plot { position: absolute; inset: 0; }
-  h2 { margin: 0; padding-left: 46px; line-height: 44px; font-size: 16px; font-weight: 600; }
+  h2 { margin: 0; padding-left: 56px; line-height: 44px; font-size: 16px; font-weight: 600; }
 </style>

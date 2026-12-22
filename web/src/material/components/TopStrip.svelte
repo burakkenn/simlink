@@ -40,5 +40,4 @@
   h2 { margin: 0; font-size: 16px; font-weight: 700; outline: none; }
   .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .status { margin-left: auto; font-size: 14px; }
-  .status:empty { display: none; }
 </style>

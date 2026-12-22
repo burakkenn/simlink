@@ -140,7 +140,7 @@ test('the elastic part is one press away, and a handle can be set finely there',
   await page.mouse.move(m.x, m.y - 30, { steps: 3 });
   await page.mouse.up();
   expect(await now(hi(page))).toBeGreaterThan(before);
-  await expect(page.locator('.step .left')).not.toHaveClass(/dim/);
+  await expect(page.locator('.step .pane')).not.toHaveClass(/waiting/);
   expect(await top()).toBeLessThan(all / 3); // the new result does not throw the zoom away
   await page.getByRole('button', { name: 'Geri al' }).click();
   await expect.poll(top).toBeCloseTo(all, 1);
@@ -221,8 +221,11 @@ test('the empty screen: recent works, a file held over it, a bad file', async ({
   await drag(page, 'dragenter');
   await drag(page, 'dragover');
   await expect(page.locator('.overlay')).toBeVisible();
+  const analysed = page.waitForResponse((r) => /\/api\/mat\/analyze$/.test(r.url()) && r.ok());
   await drag(page, 'drop', 'T.csv', await readFile(TEST, 'utf8')); // another file over an open one: it takes its place
   await expect(page.locator('.step .from')).toContainText('T.csv');
+  await analysed;
+  await expect(page.locator('.step .pane')).not.toHaveClass(/waiting/); // a work is kept once it has a result
   await expect(page.locator('.overlay')).toHaveCount(0);
   await page.getByRole('button', { name: 'Boş hâle dön' }).click();
   await expect(recent.getByRole('listitem')).toHaveCount(2);
@@ -255,6 +258,123 @@ test('nothing is cut off or covered: four widths, two heights, two languages', a
     }
   } finally {
     await page.request.put('/api/settings', { data: { lang: 'tr' } });
+  }
+});
+
+test('the empty screen: the words stay over the axis at every size, with an error and recent works too', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openMat(page);
+  const check = async (where: string) => {
+    for (const width of [900, 1000, 1100, 1200, 1360, 1700]) for (const height of [765, 950]) {
+      await page.setViewportSize({ width, height });
+      const at = await page.evaluate(() => {
+        const say = document.querySelector('.say')!, words = document.createRange();
+        words.selectNodeContents(say);
+        const all = [...words.getClientRects(), ...[...say.querySelectorAll('button')].map((b) => b.getBoundingClientRect())];
+        const axes = document.querySelector('.empty .axes')!.getBoundingClientRect(), zone = document.querySelector('.zone')!.getBoundingClientRect();
+        const recent = document.querySelector('.recent')?.getBoundingClientRect();
+        const names = [...document.querySelectorAll('.empty .axis')].map((e) => ({ size: parseFloat(getComputedStyle(e).fontSize) * (e instanceof SVGElement ? e.getBoundingClientRect().height / (e as SVGGraphicsElement).getBBox().height : 1), top: e.getBoundingClientRect().top }));
+        const h = document.querySelector('.say h2')!.firstChild!, line = (i: number) => { const r = document.createRange(); r.setStart(h, i); r.setEnd(h, i + 1); return r.getBoundingClientRect().top; };
+        return { low: Math.max(...all.map((r) => r.bottom)), right: Math.max(...all.map((r) => r.right)), left: Math.min(...all.map((r) => r.left)), axis: axes.bottom, axisLeft: axes.left, zone: zone.right,
+          recent: recent && recent.left < zone.right - 1 ? recent.top - zone.bottom : 0, wide: document.documentElement.scrollWidth, names, under: names.at(-1)?.top,
+          lines: [line(0), ...['dosyanı', 'buraya'].map((w) => line(Math.max(0, h.textContent!.indexOf(w))))] };
+      });
+      const w = `${where} ${width}x${height}`;
+      expect(at.low, w).toBeLessThanOrEqual(at.axis - 8);
+      expect(at.left, w).toBeGreaterThan(at.axisLeft);
+      expect(at.right, w).toBeLessThanOrEqual(at.zone);
+      expect(at.recent, w).toBeGreaterThanOrEqual(0);
+      expect(at.wide, w).toBeLessThanOrEqual(width);
+      expect(at.names, w).toHaveLength(2);
+      for (const n of at.names) { expect(n.size, w).toBeGreaterThanOrEqual(13); expect(n.size, w).toBeLessThanOrEqual(14.1); }
+      expect(at.under, w).toBeGreaterThanOrEqual(at.axis);
+      if (where.startsWith('TR')) { expect(at.lines[1], w).toBe(at.lines[0]); expect(at.lines[2], w).toBeGreaterThan(at.lines[0]); } // "Çekme deneyi dosyanı / buraya bırak"
+    }
+  };
+  const bad = () => page.locator('.step input[type=file]').first().setInputFiles({ name: 'bozuk.csv', mimeType: 'text/csv', buffer: Buffer.from('merhaba') });
+  try {
+    for (const lang of ['TR', 'EN']) {
+      await page.evaluate(() => localStorage.removeItem('materialfit.works'));
+      await page.reload();
+      await page.getByRole('button', { name: lang, exact: true }).click();
+      await expect(page.locator('.recent')).toHaveCount(0);
+      await check(`${lang} plain`);
+      await bad();
+      await expect(page.locator('.say').getByRole('alert')).toBeVisible();
+      await check(`${lang} error`);
+      await page.getByRole('button', { name: /^(Örnek veriyle dene|Try with sample data)$/ }).click();
+      await expect(page.locator('.step .results .pm')).toHaveCount(2);
+      await page.getByRole('button', { name: /^(Boş hâle dön|Back to start)$/ }).click();
+      await expect(page.locator('.recent').getByText(/^(Kaldığın yerden devam|Pick|Select|Choose)/)).toBeVisible(); // the hint is a line, not only a tip
+      await check(`${lang} recent`);
+      await bad();
+      await expect(page.locator('.say').getByRole('alert')).toBeVisible();
+      await check(`${lang} recent and error`);
+    }
+  } finally {
+    await page.request.put('/api/settings', { data: { lang: 'tr' } });
+  }
+});
+
+test('while the answer is on its way the old values are dimmed, what the user works with is not', async ({ page }) => {
+  await load(page);
+  const seen = (s: string) => page.locator(s).first().evaluate((e) => { let o = 1; for (let n: Element | null = e; n; n = n.parentElement) o *= parseFloat(getComputedStyle(n).opacity); return o; });
+  await expect.poll(() => seen('.step .results .val')).toBe(1);
+  let release!: () => void;
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route('**/api/mat/analyze', async (r) => { await held; await r.continue(); });
+  const m = await middle(hi(page));
+  await page.mouse.move(m.x, m.y);
+  await page.mouse.down();
+  await page.mouse.move(m.x, m.y - 30, { steps: 3 });
+  await expect.poll(() => seen('.step .results .val')).toBeLessThan(0.7); // the handle is still in the hand
+  expect(await seen('.step .handle')).toBe(1);
+  await page.mouse.up();
+  expect(await seen('.step .row-link')).toBe(1);
+  expect(await seen('.step .go .primary')).toBe(1);
+  await openMatRow(page, 'Bütün sonuçlar');
+  await expect.poll(() => seen('.step .results .val')).toBeLessThan(0.7);
+  await openMatRow(page, 'Workbench tablosu');
+  await expect.poll(() => seen('.step .ansys button')).toBeLessThan(0.7);
+  await openMatRow(page, 'E hesap aralığı');
+  expect(await seen('.step .range input')).toBe(1);
+  await closeMatRow(page);
+  await expect(page.locator('.step .status')).toHaveText('Hesaplanıyor…');
+  release();
+  await expect.poll(() => seen('.step .results .val')).toBe(1);
+  await expect(page.locator('.step .status')).toHaveText('');
+  await expect(page.locator('.step .status')).not.toHaveCSS('display', 'none'); // a live region must be there before its text
+});
+
+test('no curve runs through a value, no knob covers a number of the axes', async ({ page }) => {
+  await load(page);
+  await page.setViewportSize({ width: 900, height: 765 });
+  const covered = () => page.evaluate(() => {
+    const over = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    const knobs = [...document.querySelectorAll('.step .knob')].map((e) => e.getBoundingClientRect());
+    return { knobs: knobs.length, hit: [...document.querySelectorAll('.step .plot :is(.xtick, .ytick) text')].filter((x) => knobs.some((k) => over(k, x.getBoundingClientRect()))).map((x) => x.textContent) };
+  });
+  await expect.poll(covered).toEqual({ knobs: 2, hit: [] });
+  await lo(page).focus();
+  await page.keyboard.press('Home');
+  await expect.poll(covered).toEqual({ knobs: 2, hit: [] });
+
+  await three(page);
+  for (const theme of ['Koyu temaya geç', 'Açık temaya geç']) {
+    await page.getByRole('button', { name: theme }).click();
+    for (const width of [900, 1000, 1360]) {
+      await page.setViewportSize({ width, height: 765 });
+      await expect.poll(() => page.locator('.step .plot').evaluate((e: any) => {
+        const l = e._fullLayout, box = e.getBoundingClientRect(), bg = getComputedStyle(document.body).backgroundColor;
+        const labels = [...e.querySelectorAll('.annotation')].filter((a: Element) => /Ort\./.test(a.textContent!)) as Element[];
+        const hit: string[] = [];
+        for (const d of e.data.filter((d: any) => d.mode === 'lines' && !/doğrusu|offset/.test(d.name))) for (let i = 0; i < d.x.length; i++) {
+          const x = box.x + l._size.l + l.xaxis.d2p(d.x[i]), y = box.y + l._size.t + l.yaxis.d2p(d.y[i]);
+          for (const a of labels) { const r = a.getBoundingClientRect(); if (x > r.left && x < r.right && y > r.top && y < r.bottom) hit.push(`${d.name || 'band'} ${a.textContent}`); }
+        }
+        return { labels: labels.length, hit: [...new Set(hit)], ground: labels.every((a) => getComputedStyle(a.querySelector('.bg')!).fill === bg) };
+      }), { message: `${theme} ${width}` }).toEqual({ labels: 2, hit: [], ground: true });
+    }
   }
 });
 

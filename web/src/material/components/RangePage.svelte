@@ -22,7 +22,7 @@
       {/if}
       {#if res?.results.E_measured && !app.stale}
         {@const m = res.results.E_measured / 1000}
-        <p>{t('Veriden ölçülen E (karşılaştırma için): {E} GPa · Fark %{v}',
+        <p class="measured">{t('Veriden ölçülen E (karşılaştırma için): {E} GPa · Fark %{v}',
           { E: num(m, 1), v: num(Math.abs((m - app.inputs.E_fixed) / app.inputs.E_fixed * 100), 0) })}</p>
       {/if}
     </div>

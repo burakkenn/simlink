@@ -67,7 +67,7 @@ def test_summary_says_E_was_fixed(tmp_path):
 def test_low_E_suggests_fixing_it():
     """Crosshead-only data: the note points to the 'E sabit' box; fixing E removes the note."""
     low = analyze(curve(E=8_000.0))
-    assert any("E sabit" in str(w) for w in low.warnings)
+    assert any("'E hesap aralığı' satırındaki 'E sabit' kutusuna" in str(w) for w in low.warnings)
     fixed = analyze(curve(E=8_000.0), E_fixed=200_000.0)
     assert not any("E çok düşük" in str(w) for w in fixed.warnings)
     assert not any("E sabit" in str(w) for w in analyze(curve()).warnings)

@@ -2,7 +2,6 @@
   /** Files come in here, dropped or picked. Without a material it is the whole screen: the axes that wait for a curve,
    *  and the recent works. */
   import { onMount } from 'svelte';
-  import { tip } from '../../lib/tip';
   import Icon from './Icon.svelte';
   import { t, tr } from '../../lib/i18n.svelte';
   import { material as app } from '../lib/store.svelte';
@@ -84,11 +83,12 @@
   <div class="empty" class:dragging>
     <section class="zone" aria-label={t('Dosya bırakma alanı')}>
       <div class="sheet">
-        <svg viewBox="0 0 790 640" aria-hidden="true">
+        <!-- the words set the height: the drawing stretches with them, its lines and names keep their size -->
+        <svg viewBox="30 30 750 560" preserveAspectRatio="none" aria-hidden="true">
           <path class="axes" d="M30 30V590H780" />
           <path class="curve" d="M30 590L58 190C62 160 90 155 130 145C260 112 400 98 520 98C610 98 660 120 710 152" />
-          <text x="42" y="38">MPa</text><text x="780" y="614" text-anchor="end">{t('uzama, %')}</text>
         </svg>
+        <span class="axis y" aria-hidden="true">MPa</span><span class="axis x" aria-hidden="true">{t('uzama, %')}</span>
         <div class="say">
           {#if dragging}<h2>{t('Bırak, eğriyi çizeyim')}</h2>
           {:else}
@@ -109,7 +109,7 @@
     </section>
     {#if app.recent.length}
       <section class="recent" aria-label={t('Son çalışmalar')}>
-        <h2 use:tip={t('Kaldığın yerden devam etmek için bir çalışma seç. Çalışma açıkken sayfayı yenilersen kendiliğinden geri açılır.')}>{t('Son çalışmalar')}</h2>
+        <h2>{t('Son çalışmalar')}</h2>
         <ul>
           {#each app.recent.slice(0, SHOWN) as w (w.id)}
             {@const l = workLabel(w)}
@@ -122,6 +122,7 @@
             </li>
           {/each}
         </ul>
+        <p class="hint">{t('Kaldığın yerden devam etmek için bir çalışma seç. Çalışma açıkken sayfayı yenilersen kendiliğinden geri açılır.')}</p>
       </section>
     {/if}
   </div>
@@ -133,16 +134,20 @@
 <style>
   .empty { display: grid; grid-template-columns: minmax(0, 1fr) var(--panel); min-height: calc(100vh - var(--bar)); }
   .zone { padding: 16px 12px 16px var(--edge); }
-  /* the drawing keeps its proportions, and the words their place in it */
-  .sheet { position: relative; width: min(100%, (100vh - var(--bar) - 32px) * 790 / 640); container-type: inline-size; }
-  .sheet svg { display: block; width: 100%; }
+  /* the proportions of the picture, taller when the words need it; under the axis there is room for its name */
+  .sheet { position: relative; width: min(100%, (100vh - var(--bar) - 32px) * 790 / 640); aspect-ratio: 790 / 640; container-type: inline-size; }
+  .sheet svg { position: absolute; inset: 30px 10px 44px 30px; width: calc(100% - 40px); height: calc(100% - 74px); overflow: visible; }
+  path { vector-effect: non-scaling-stroke; }
   .axes { fill: none; stroke: var(--muted); stroke-width: 1.2; }
   /* decoration: the words say the same */
   .curve { fill: none; stroke: color-mix(in srgb, var(--muted) 45%, var(--bg)); stroke-width: 5; stroke-dasharray: 2 13; stroke-linecap: round; transition: stroke 150ms; }
   .dragging .curve { stroke: var(--accent); }
-  text { font-size: 14px; fill: var(--muted); }
-  .say { position: absolute; left: 24%; top: 36.5%; width: 71%; }
-  h2 { margin: 0; font-size: clamp(27px, 5.3cqw, 52px); font-weight: 800; letter-spacing: -0.04em; line-height: 1.08; text-wrap: balance; outline: none; }
+  .axis { position: absolute; font-size: 14px; line-height: 18px; color: var(--muted); }
+  .axis.y { left: 42px; top: 24px; }
+  .axis.x { right: 10px; bottom: 20px; }
+  .say { position: relative; margin-left: 24%; padding: 29.6cqw 0 58px; width: 71%; }
+  h2 { margin: 0; font-size: clamp(27px, 5.3cqw, 52px); font-weight: 800; letter-spacing: -0.04em; line-height: 1.08; max-width: 12.6em; outline: none; }
+  :global([lang='en']) h2 { text-wrap: balance; } /* the Turkish one breaks as in the picture by itself */
   p { margin: 12px 0 0; font-size: 16px; line-height: 1.5; color: var(--muted); }
   .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: clamp(12px, 2.6cqw, 22px); }
   .actions button { min-height: 52px; padding: 8px 28px; border-radius: 14px; font-size: 16px; font-weight: 700; }
@@ -162,6 +167,7 @@
   .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   b, small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   b { font-size: 16px; font-weight: 700; }
+  .hint { margin-top: 10px; font-size: 13px; }
   small, .when { font-size: 14px; color: var(--muted); }
   .when, .item svg { flex: none; }
   @media (max-width: 999px) {

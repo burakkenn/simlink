@@ -27,6 +27,8 @@
   const rows = $derived(matPages(app));
   /** a loaded table has fewer rows than a test */
   const shown = $derived(app.hasWork && page && rows.includes(page) ? page : null);
+  /** a new answer is on its way: what the old one said is dimmed, the boxes and buttons in use are not */
+  const waiting = $derived((app.pending || app.busy) && !!app.file && !!app.result);
   let root: HTMLElement;
   let pane = $state<HTMLElement>();
   let zone: DropZone;
@@ -67,10 +69,10 @@
 
 <main bind:this={root}>
   {#if app.hasWork}
-    <div class="left" class:dim={app.pending && !!app.file}>
+    <div class="left">
       {#if app.table}<TableChart />{:else}<ChartPanel />{/if}
     </div>
-    <div class="pane" bind:this={pane}>
+    <div class="pane" class:waiting bind:this={pane}>
       <div class="inner">
         {#if shown}
           <PanelPage title={t(MAT_NAMES[shown])} back={t('Malzemeye dön')} onclose={close}>
@@ -109,6 +111,8 @@
   .overview { display: flex; flex-direction: column; gap: 10px; }
   .rows { border-top: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); }
   .rows :global(.row-link) { min-height: 42px; }
+  .pane :global(:is(.results, .ansys, .pick small, .measured, .messages .notes)) { transition: opacity 150ms; }
+  .pane.waiting :global(:is(.results, .ansys, .pick small, .measured, .messages .notes)) { opacity: 0.55; }
   /* boxes and buttons of the pages stand on the ground, not on a card */
   .pane :global(:is(.page input:not([type='checkbox']), .page select)) { background: var(--card); border-color: var(--muted); }
   .pane :global(input) { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
