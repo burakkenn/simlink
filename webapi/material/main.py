@@ -136,7 +136,7 @@ def average_summary(body: AverageSummaryIn) -> Summary:
 
 def xlsx_response(s: Summary) -> Response:
     return Response(summary_xlsx(s), media_type=XLSX,
-                    headers={"Content-Disposition": 'attachment; filename="materialfit_ozet.xlsx"'})
+                    headers={"Content-Disposition": 'attachment; filename="simlink_ozet.xlsx"'})
 
 
 def error_response(status: int, message: str, field: str) -> JSONResponse:
@@ -177,7 +177,7 @@ def csv_response(a) -> Response:
         return error_response(
             409, "Plastisite tablosu yok: Rp0,2 ya da pekleşme eğrisi belirlenemedi. ANSYS'te yalnızca E ve ν gir.", "genel")
     return Response(workbench_csv(a.table), media_type="text/csv",
-                    headers={"Content-Disposition": 'attachment; filename="materialfit_ansys.csv"'})
+                    headers={"Content-Disposition": 'attachment; filename="simlink_malzeme.csv"'})
 
 
 @router.post("/load")

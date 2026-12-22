@@ -238,8 +238,9 @@ def build(folder: Path, lang: str = "tr") -> Report:
     if mat:
         head("Malzeme")
         table = np.asarray(mat["table"], float)
+        source = mat.get("source", "").removeprefix("MaterialFit: ")  # runs saved before the two apps were merged
         rep.blocks.append(Table(["Özellik", "Değer"], [
-            ["Kaynak", mat.get("source", "")], ["E", f"{fmt(mat['E'])} MPa"], ["ν", fmt(mat["nu"])],
+            ["Kaynak", source], ["E", f"{fmt(mat['E'])} MPa"], ["ν", fmt(mat["nu"])],
             ["Akma gerilmesi", f"{fmt(table[0, 1])} MPa"]]))
         rep.blocks.append(Image(_chart([{"x": table[:, 0], "y": table[:, 1], "name": "Malzeme eğrisi (ANSYS'e giden)"}],
                                        "Plastik gerinim [-]", "Gerçek gerilme [MPa]", lang=lang), "Malzeme eğrisi"))

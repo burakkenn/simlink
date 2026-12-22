@@ -132,7 +132,7 @@
         {/if}
         {/if}
         <a class="dl" href={CALIB_CSV_URL} download="ters_cozum_egri.csv"><Icon name="download" size={16} /> {t('Eğriyi indir (CSV)')}</a>
-        <span class="small">{t('"Bu eğriyi kullan" deyince Çekme numunesi ve Çentikli çekme sekmelerinde malzeme bu eğri olur. MaterialFit dosyası değişmez.')}</span>
+        <span class="small">{t('"Bu eğriyi kullan" deyince Çekme numunesi ve Çentikli çekme sekmelerinde malzeme bu eğri olur. Malzeme adımındaki eğri değişmez.')}</span>
       </div>
     {/if}
   {/if}

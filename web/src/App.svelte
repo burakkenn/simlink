@@ -38,7 +38,7 @@
   <TopStrip bind:theme />
 </div>
 {#if ready}
-  <div class="step" style:display={app.step === 'mat' ? null : 'none'}><MaterialStep embedded /></div>
+  <div class="step" style:display={app.step === 'mat' ? null : 'none'}><MaterialStep /></div>
 {/if}
 <main class="sim" style:display={ready && app.step === 'sim' ? null : 'none'}>
   <div class="body">

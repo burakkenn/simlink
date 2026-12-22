@@ -77,7 +77,7 @@ def material_from_csv(path, E: float, nu: float) -> Material:
     missing = [c for c in COLS if c not in df.columns]
     if missing:
         raise ValueError(f"CSV başlıkları eksik: {', '.join(missing)}. Beklenen başlıklar: "
-                         f"'{COLS[0]}' ve '{COLS[1]}' (MaterialFit'in Workbench CSV çıktısı).")
+                         f"'{COLS[0]}' ve '{COLS[1]}' (Malzeme adımının Workbench CSV çıktısı).")
     if df.empty:
         raise ValueError("Tablo boş: başlıkların altında hiç satır yok.")
     table = df[COLS].apply(pd.to_numeric, errors="coerce").astype(float).reset_index(drop=True)

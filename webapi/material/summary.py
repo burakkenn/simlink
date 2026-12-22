@@ -112,7 +112,7 @@ def summary_xlsx(s: Summary, now: datetime | None = None) -> bytes:
     ws.title = t(w, "Özet")
     multi = len(s.specimens) > 1
     r = 1
-    ws.cell(row=r, column=1, value=t(w, "{ad} — MaterialFit sonuç özeti", ad=s.title) if s.title else t(w, "MaterialFit sonuç özeti")).font = Font(bold=True, size=13)
+    ws.cell(row=r, column=1, value=t(w, "{ad} — SimLink sonuç özeti", ad=s.title) if s.title else t(w, "SimLink sonuç özeti")).font = Font(bold=True, size=13)
     for c in range(1, 5):
         ws.cell(row=r, column=c).fill = HEAD_FILL
     r += 1

@@ -41,7 +41,7 @@ uzatılıyor. Çıktı kuvvet–uzama eğrisi; malzemeyi bir çekme testi dosyas
   aynı tepe kuvvetini daha hızlı verir); kalınlığın yarısında en az 3 katman var, boyun kalınlıkta da görünebilsin diye.
 - Ortada genişliği biraz daha dar bir "kusur" var (varsayılan %0.1, "Orta kusur" kutusundan değişir); boyun verme
   gerçek numunede olduğu gibi ortada başlasın diye.
-- Malzeme: MaterialFit'in çok-doğrulu sertleşme tablosu (MISO), **büyük şekil değiştirme** açık (NLGEOM).
+- Malzeme: Malzeme adımının çok-doğrulu sertleşme tablosu (MISO), **büyük şekil değiştirme** açık (NLGEOM).
 - Yükleme **yer değiştirme kontrollü**: tutucu ucu adım adım çekiliyor; eğri, kuvvetin tepe değerinin
   %98'inin altına indiği ilk noktada bitiyor. "Çatlak başlangıcı" açıkken ve ters çözümde daha uzağa çekilir.
 - Uzama, laboratuvardaki ekstensometre gibi L0 ölçü boyu üzerinden ölçülüyor.

@@ -322,3 +322,14 @@ def test_inverse_verdict_says_if_the_limit_was_met(tmp_path):
     (tmp_path / "ozet.json").write_text('{"eski_fark_yuzde": 6.16}', encoding="utf-8")
     assert rp._verdict(tmp_path, 3.92, "tr").endswith("yeterli uyum sağlanamadı. Eski tahminle fark %6.16.")
     assert rp._verdict(tmp_path, 7.0, "tr").endswith("eski tahmin kalıyor.")
+
+
+def test_a_run_saved_before_the_merge_opens_without_the_old_app_name(fake_client):
+    """Older runs stored their source as "MaterialFit: <file>"; the report names just the file, as for new runs."""
+    folder = Path(_tensile_run(fake_client)["folder"])
+    f = folder / "inputs.json"
+    inp = json.loads(f.read_text(encoding="utf-8"))
+    inp["material"]["source"] = "MaterialFit: çelik.csv"
+    f.write_text(json.dumps(inp, ensure_ascii=False), encoding="utf-8")
+    rows = [r for b in rp.build(folder).blocks if isinstance(b, rp.Table) for r in b.rows]
+    assert ["Kaynak", "çelik.csv"] in rows

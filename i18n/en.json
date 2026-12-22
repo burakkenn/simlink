@@ -103,7 +103,7 @@
     "**Ne çözülüyor?** Yuvarlak bir çekme numunesi, laboratuvardaki çekme testi gibi yavaş yavaş uzatılıyor. Çıktı kuvvet–uzama eğrisi; malzemeyi bir çekme testi dosyasından yüklediysen bu eğri testle karşılaştırılır.": "**What is solved?** A round tensile specimen is stretched slowly, as in a laboratory tensile test. The output is the force–extension curve; if you loaded the material from a tensile test file, this curve is compared with the test.",
     "Numune bir eksen etrafında dönen şekil olduğu için sadece yarım kesiti çiziliyor (**eksenel simetri**, PLANE183). Boyda da yarısı modelleniyor: ortada simetri sınır koşulu var.": "The specimen is a body of revolution, so only half of its cross-section is modeled (**axisymmetric**, PLANE183). Only half of the length is modeled as well, with a symmetry boundary condition at mid-length.",
     "Ortada çapı biraz daha ince bir \"kusur\" var (varsayılan %0.1, \"Orta kusur\" kutusundan değişir); boyun verme (necking) gerçek numunede olduğu gibi ortada başlasın diye.": "The diameter is slightly smaller at mid-length (an intentional imperfection, 0.1% by default, set in the \"Central imperfection\" box) so that necking starts in the middle, as in a real specimen.",
-    "Malzeme: MaterialFit'in çok-doğrulu sertleşme tablosu (MISO), **büyük şekil değiştirme** açık (NLGEOM), yani numune incelirken geometri güncelleniyor.": "Material: the multilinear isotropic hardening table (MISO) from MaterialFit, with **large deflection** on (NLGEOM), so the geometry is updated as the specimen thins.",
+    "Malzeme: Malzeme adımının çok-doğrulu sertleşme tablosu (MISO), **büyük şekil değiştirme** açık (NLGEOM), yani numune incelirken geometri güncelleniyor.": "Material: the multilinear isotropic hardening table (MISO) from the Material step, with **large deflection** on (NLGEOM), so the geometry is updated as the specimen thins.",
     "Yükleme **yer değiştirme kontrollü**: tutucu ucu adım adım çekiliyor; eğri, kuvvetin tepe değerinin %98'inin altına indiği ilk noktada bitiyor. \"Çatlak başlangıcı\" açıkken ve ters çözümde daha uzağa çekilir.": "Loading is **displacement controlled**: the grip end is pulled in steps, and the curve ends at the first point where the force is below 98% of its peak. With \"Crack initiation\" on and in the inverse analysis the specimen is pulled further.",
     "Uzama, laboratuvardaki ekstensometre gibi L0 ölçü boyu üzerinden ölçülüyor.": "Extension is measured over the gauge length L0, like a laboratory extensometer.",
     "**Kontroller:** Elastik bölgede kuvvet, el hesabı F = E·A0·ΔL/L0 ile karşılaştırılır; test eğrisi varsa iki eğri akma ile UTS arasında karşılaştırılır.": "**Checks:** In the elastic region the force is compared with the hand calculation F = E·A0·ΔL/L0; if there is a test curve, the two curves are compared between yield and UTS."
@@ -114,12 +114,12 @@
     "Yassı numune bir eksen etrafında dönen şekil değil: çekince genişliği ve kalınlığı farklı incelir, boyun hem enden hem kalınlıktan oluşur. Bu yüzden model **3B**. Numune genişlikte, boyda ve kalınlıkta simetrik olduğu için **sekizde biri** çiziliyor; üç simetri düzlemi gerisini tamamlıyor.": "A flat specimen is not a body of revolution: its width and thickness contract differently, and the neck forms in both directions. The model is therefore **3D**. The specimen is symmetric in width, length and thickness, so only **one eighth** is modeled; three symmetry planes account for the rest.",
     "Elemanlar katı tuğla elemanlar (**SOLID185**, artırılmış gerinimli; 20 düğümlü SOLID186 ile hemen hemen aynı tepe kuvvetini daha hızlı verir); kalınlığın yarısında en az 3 katman var, boyun kalınlıkta da görünebilsin diye.": "The elements are solid brick elements (**SOLID185** with enhanced strain, which gives practically the same peak force as the 20-node SOLID186 in less time). There are at least 3 element layers through half the thickness, so that necking through the thickness is captured.",
     "Ortada genişliği biraz daha dar bir \"kusur\" var (varsayılan %0.1, \"Orta kusur\" kutusundan değişir); boyun verme gerçek numunede olduğu gibi ortada başlasın diye.": "The width is slightly smaller at mid-length (an intentional imperfection, 0.1% by default, set in the \"Central imperfection\" box) so that necking starts in the middle, as in a real specimen.",
-    "Malzeme: MaterialFit'in çok-doğrulu sertleşme tablosu (MISO), **büyük şekil değiştirme** açık (NLGEOM).": "Material: the multilinear isotropic hardening table (MISO) from MaterialFit, with **large deflection** on (NLGEOM).",
+    "Malzeme: Malzeme adımının çok-doğrulu sertleşme tablosu (MISO), **büyük şekil değiştirme** açık (NLGEOM).": "Material: the multilinear isotropic hardening table (MISO) from the Material step, with **large deflection** on (NLGEOM).",
     "**Kontroller:** Elastik bölgede kuvvet, el hesabı F = E·W·t·ΔL/L0 ile karşılaştırılır; test eğrisi varsa iki eğri akma ile UTS arasında karşılaştırılır.": "**Checks:** In the elastic region the force is compared with the hand calculation F = E·W·t·ΔL/L0; if there is a test curve, the two curves are compared between yield and UTS."
   },
   "Model açıklaması: çentikli çekme": {
     "**Ne çözülüyor?** Ortasında çepeçevre bir çentik olan yuvarlak çekme numunesi yavaş yavaş uzatılıyor. Çıktı kuvvet–uzama eğrisi; bunu yüklediğin çentikli test eğrileriyle karşılaştırıyoruz.": "**What is solved?** A round tensile specimen with a circumferential notch at mid-length is stretched slowly. The output is the force–extension curve, which is compared with the notched test curves you upload.",
-    "Çekme numunesiyle aynı: **eksenel simetri** (PLANE183), boyda yarısı, MaterialFit'in sertleşme tablosu (MISO), **büyük şekil değiştirme** (NLGEOM), yer değiştirme kontrolü.": "Same as the tensile specimen: **axisymmetric** (PLANE183), half the length, the hardening table from MaterialFit (MISO), **large deflection** (NLGEOM) and displacement control.",
+    "Çekme numunesiyle aynı: **eksenel simetri** (PLANE183), boyda yarısı, Malzeme adımının sertleşme tablosu (MISO), **büyük şekil değiştirme** (NLGEOM), yer değiştirme kontrolü.": "Same as the tensile specimen: **axisymmetric** (PLANE183), half the length, the hardening table from the Material step (MISO), **large deflection** (NLGEOM) and displacement control.",
     "Çentik: dibi d çaplı, r yarıçaplı bir yay. r çentik derinliğinden küçükse çentik **U şeklinde** (yuvarlak dip + düz yanaklar).": "Notch: an arc of radius r with a root diameter d. If r is smaller than the notch depth, the notch is **U-shaped** (round root with straight flanks).",
     "Orta kusur yok: boyun verme zaten çentikte başlıyor.": "There is no central imperfection, because necking starts at the notch anyway.",
     "Uzama, laboratuvardaki ekstensometre gibi çentiğin iki yanını kapsayan **ölçüm boyu** üzerinden.": "Extension is measured over the **extensometer gauge length**, which spans the notch as in the laboratory.",
@@ -289,7 +289,7 @@
     "Bu eğri kullanılıyor": "This curve is in use",
     "Bu eğriyi kullan": "Use this curve",
     "Eğriyi indir (CSV)": "Download curve (CSV)",
-    "\"Bu eğriyi kullan\" deyince Çekme numunesi ve Çentikli çekme sekmelerinde malzeme bu eğri olur. MaterialFit dosyası değişmez.": "After you select \"Use this curve\", it becomes the material in the Tensile specimen and Notched tensile specimen tabs. The MaterialFit file is not changed.",
+    "\"Bu eğriyi kullan\" deyince Çekme numunesi ve Çentikli çekme sekmelerinde malzeme bu eğri olur. Malzeme adımındaki eğri değişmez.": "After you select \"Use this curve\", it becomes the material in the Tensile specimen and Notched tensile specimen tabs. The curve in the Material step is not changed.",
     "Bulunan eğri eski tahminden daha iyi değil (ikisinin de testle farkı yaklaşık %{v}); eski tahmin kalıyor.": "The determined curve is no better than the original estimate (both differ from the test by about {v}%); the original estimate is kept.",
     "! Bulunan eğri eski tahminden iyi değil (fark %{v}, eskisi %{u}); eski tahmin kalıyor.": "! The determined curve is no better than the original estimate (difference {v}%, original {u}%); the original estimate is kept.",
     "Durduruldu: {n} denemede en iyi ortalama fark %{v}.": "Stopped: best mean difference after {n} trials: {v}%.",
@@ -460,7 +460,7 @@
     "Dosya bulunamadı, tekrar yükle.": "File not found. Upload it again.",
     "Dosya okunamadı veya analiz edilemedi ({hata}). Dosyanın bozuk olmadığını ve doğru sütunları seçtiğini kontrol et.": "The file could not be read or analyzed ({hata}). Check that the file is not corrupted and that you have selected the correct columns.",
     "Bu veride akma noktası ya da kullanılabilir bir plastik bölge bulunamadı; çekme simülasyonu için ikisi de gerekli. Seçtiğin sütunları ve testin nereye kadar gittiğini kontrol et.": "No yield point or no usable plastic region was found in this data; the tensile simulation needs both. Check the selected columns and how far the test went.",
-    "CSV başlıkları eksik: {a}. Beklenen başlıklar: '{b}' ve '{c}' (MaterialFit'in Workbench CSV çıktısı).": "Missing CSV headers: {a}. Expected headers: '{b}' and '{c}' (the Workbench CSV exported from MaterialFit).",
+    "CSV başlıkları eksik: {a}. Beklenen başlıklar: '{b}' ve '{c}' (Malzeme adımının Workbench CSV çıktısı).": "Missing CSV headers: {a}. Expected headers: '{b}' and '{c}' (the Workbench CSV exported from the Material step).",
     "Tabloda boş ya da sonsuz (inf/nan) bir hücre var; her satırda iki sayı olmalı.": "The table contains an empty or non-finite (inf/nan) cell; every row must have two numbers.",
     "Tablodaki gerinim ve gerilme değerleri satır satır kesin artan olmalı.": "The strain and stress values in the table must be strictly increasing from row to row.",
     "Tablo boş: başlıkların altında hiç satır yok.": "The table is empty: there are no rows below the headers.",
@@ -598,7 +598,7 @@
     "Eski tahminle fark %{v}.": "Difference with the original estimate: {v}%.",
     "Fark: tepeden sonra, aynı gerinimlerde mühendislik gerilmesi farklarının mutlak yüzde ortalaması.": "Difference: mean absolute percentage difference in engineering stress at equal strains after the peak."
   },
-  "MaterialFit'ten gelen mesajlar": {
+  "Malzeme adımının mesajları": {
     "Dosyada sayısal veri bulunamadı. Sütunlarda sayı olduğundan ve ayraç olarak ; , veya sekme kullanıldığından emin ol.": "No numeric data found in the file. Make sure the columns contain numbers and are separated by ; , or tabs.",
     "Seçilen sütunlarda sayısal veri yok.": "The selected columns contain no numeric data.",
     "Seçilen Y sütunu kuvvet ({birim}); bu dosya için üstteki 'Kuvvet–Uzama' modunu seç.": "The selected Y column is force ({birim}); select 'Force–extension' above for this file.",
@@ -847,12 +847,10 @@
     "En fazla {n} dosya daha ekleyebilirsin (şu an {m} numune var).": "You can add up to {n} more {n|file|files} (currently {m} {m|specimen|specimens}).",
     "Okunamadı: {dosyalar}": "Could not be read: {dosyalar}",
     "\"{ad}\" açılamadı: dosyası artık yok, tekrar yükle.": "\"{ad}\" could not be opened: its file is no longer available. Upload it again.",
-    "MaterialFit başlatılamadı. Ayrıntı: {yol}": "MaterialFit could not be started. Details: {yol}",
-    "MaterialFit açılırken hata oluştu. Ayrıntı: {yol}": "An error occurred while opening MaterialFit. Details: {yol}",
     "Z 0 ile 100 arasında olmalı.": "Z must be between 0 and 100."
   },
   "Malzeme: Excel raporu": {
-    "{ad} — MaterialFit sonuç özeti": "{ad} — MaterialFit results summary",
+    "{ad} — SimLink sonuç özeti": "{ad} — SimLink results summary",
     "Özet": "Summary",
     "Tarih": "Date",
     "Dosyalar": "Files",
@@ -884,7 +882,7 @@
     "Excel dosyası": "Excel file",
     "dosya": "file",
     "Rp0,2 (MPa)": "Rp0.2 (MPa)",
-    "MaterialFit sonuç özeti": "MaterialFit results summary",
+    "SimLink sonuç özeti": "SimLink results summary",
     "± duyarlılık": "± sensitivity",
     "± duyarlılık: E hesap aralığı biraz kaydırılınca sonucun oynama payı; güven aralığı değildir.": "± sensitivity: how much the result changes when the elastic fit range is shifted slightly; not a confidence interval.",
     "E doğrusunun aralığı / R²": "Elastic line range / R²",

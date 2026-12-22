@@ -7,12 +7,7 @@
   import NumberBox from './NumberBox.svelte';
   import SpecimenInfo from './SpecimenInfo.svelte';
   import { ACCEPT } from '../lib/files';
-  import ThemeToggle from '../../components/ThemeToggle.svelte';
-  import LangToggle from '../../components/LangToggle.svelte';
   import { material as app } from '../lib/store.svelte';
-  import type { Theme } from '../../lib/theme';
-
-  let { theme = $bindable('light'), embedded = false }: { theme?: Theme; embedded?: boolean } = $props();
 
   let picker: HTMLInputElement;
   let adder: HTMLInputElement;
@@ -44,8 +39,6 @@
 
 <header class="strip card">
   <div class="row">
-    {#if !embedded}<h1>MaterialFit</h1>{/if}
-
     {#if app.hasWork}
       <label class="title" use:tip={t('Çalışmanın adı: son çalışmalar listesinde ve kaydedilen dosyaların adında görünür')}>
         <Icon name="pencil" size={14} />
@@ -87,10 +80,6 @@
 
     <span class="spacer"></span>
     <span class="status" aria-live="polite">{app.busy ? t('Hesaplanıyor…') : ''}</span>
-    {#if !embedded}
-      <LangToggle />
-      <ThemeToggle bind:theme />
-    {/if}
   </div>
 
   {#if app.table}
@@ -150,7 +139,6 @@
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
   .inputs { align-items: flex-start; }
   .kind { font-size: 13px; color: var(--muted); }
-  h1 { margin: 0 8px 0 0; font-size: 18px; }
   button { display: inline-flex; align-items: center; gap: 6px; }
   .title {
     display: inline-flex; align-items: center; gap: 6px; width: 96px;

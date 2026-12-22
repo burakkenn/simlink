@@ -13,7 +13,7 @@ def test_csv_sample(tmp_path):
     r = c.post("/api/mat/export/csv", json=sample_req(c))
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/csv")
-    assert r.headers["content-disposition"] == 'attachment; filename="materialfit_ansys.csv"'
+    assert r.headers["content-disposition"] == 'attachment; filename="simlink_malzeme.csv"'
     lines = r.text.strip().splitlines()
     assert lines[0] == "Plastic Strain [-],Stress [MPa]"
     assert "Kaynak" not in r.text

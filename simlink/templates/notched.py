@@ -17,7 +17,7 @@ EXPLANATION = """
 uzatılıyor. Çıktı kuvvet–uzama eğrisi; bunu yüklediğin çentikli test eğrileriyle karşılaştırıyoruz.
 
 **Model nasıl kuruluyor?**
-- Çekme numunesiyle aynı: **eksenel simetri** (PLANE183), boyda yarısı, MaterialFit'in sertleşme
+- Çekme numunesiyle aynı: **eksenel simetri** (PLANE183), boyda yarısı, Malzeme adımının sertleşme
   tablosu (MISO), **büyük şekil değiştirme** (NLGEOM), yer değiştirme kontrolü.
 - Çentik: dibi d çaplı, r yarıçaplı bir yay. r çentik derinliğinden küçükse çentik **U şeklinde**
   (yuvarlak dip + düz yanaklar).

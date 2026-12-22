@@ -23,7 +23,8 @@ def test_single_summary_matches_the_screen(tmp_path):
     wb = load_workbook(io.BytesIO(r.content))
     assert wb.sheetnames == ["Özet"]  # one specimen: no specimen sheet
     rows = sheet_rows(r.content, "Özet")
-    assert any(str(k).startswith("Deneme çeliği") for k in rows)
+    assert "Deneme çeliği — SimLink sonuç özeti" in rows
+    assert r.headers["content-disposition"] == 'attachment; filename="simlink_ozet.xlsx"'
     res = screen["results"]
     assert rows["E"][0] == pytest.approx(res["E"] / 1000)
     assert rows["UTS"][0] == pytest.approx(res["uts"]) and rows["UTS"][2] == "MPa"

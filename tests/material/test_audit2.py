@@ -94,7 +94,7 @@ def test_summary_counts_only_specimens_in_the_mean(tmp_path):
     b = body(c)
     b["specimens"][1].update(mode="force_extension", A0=None, L0=50)
     text = str(list(load_workbook(io.BytesIO(c.post("/api/mat/average/summary", json=b).content))["Özet"].values))
-    assert "3 numune seçildi, 2 numune ortalamada" in text and "MaterialFit — MaterialFit" not in text
+    assert "3 numune seçildi, 2 numune ortalamada" in text and "SimLink — SimLink" not in text
 
 
 def test_transition_mark_moves_with_the_compliance_correction():

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
   import TopStrip from './components/TopStrip.svelte';
   import DropZone from './components/DropZone.svelte';
   import RangeControl from './components/RangeControl.svelte';
@@ -13,14 +12,8 @@
   import TableValues from './components/TableValues.svelte';
   import Icon from './components/Icon.svelte';
   import { num } from './lib/format';
-  import { rich, showLang, t } from '../lib/i18n.svelte';
-  import { loadSettings, type Theme } from '../lib/theme';
+  import { rich, t } from '../lib/i18n.svelte';
 
-  /** embedded: the SimLink shell owns the app name, the TR/EN switch and the theme, so they are hidden here. */
-  let { embedded = false }: { embedded?: boolean } = $props();
-
-  let theme: Theme = $state('light');
-  if (!untrack(() => embedded)) loadSettings().then((s) => { theme = s.theme; showLang(s.lang); });
   // reopens the work that was open before the page was reloaded; the simulation follows it by itself
   void app.restore();
 
@@ -29,7 +22,7 @@
 </script>
 
 <main>
-  <TopStrip bind:theme {embedded} />
+  <TopStrip />
 
   <div class="body">
     <div class="left" class:dim={app.pending && !!app.file}>

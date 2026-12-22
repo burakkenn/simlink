@@ -25,7 +25,7 @@ yüklediysen bu eğri testle karşılaştırılır.
   (**eksenel simetri**, PLANE183). Boyda da yarısı modelleniyor: ortada simetri sınır koşulu var.
 - Ortada çapı biraz daha ince bir "kusur" var (varsayılan %0.1, "Orta kusur" kutusundan değişir);
   boyun verme (necking) gerçek numunede olduğu gibi ortada başlasın diye.
-- Malzeme: MaterialFit'in çok-doğrulu sertleşme tablosu (MISO), **büyük şekil değiştirme**
+- Malzeme: Malzeme adımının çok-doğrulu sertleşme tablosu (MISO), **büyük şekil değiştirme**
   açık (NLGEOM), yani numune incelirken geometri güncelleniyor.
 - Yükleme **yer değiştirme kontrollü**: tutucu ucu adım adım çekiliyor; eğri, kuvvetin tepe değerinin
   %98'inin altına indiği ilk noktada bitiyor. "Çatlak başlangıcı" açıkken ve ters çözümde daha uzağa çekilir.

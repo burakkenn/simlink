@@ -114,6 +114,14 @@ def test_english_texts_are_english_and_keep_every_value():
         assert sorted(m[2] for m in i18n.HOLE.finditer(key)) == sorted(m[2] for m in i18n.HOLE.finditer(en) if "|" not in m[2]), key  # {n|one|many} is a plural
 
 
+def test_the_old_app_name_is_not_on_the_screen():
+    """MaterialFit is now SimLink's Malzeme step; no text of the app may still call it by the old name."""
+    texts = [x for section, pairs in json.loads(i18n.PATH.read_text(encoding="utf-8")).items()
+             for x in (section, *pairs, *pairs.values())]
+    texts += [t.explanation_md for t in report.TEMPLATES.values()]
+    assert [x for x in texts if "materialfit" in x.lower()] == []
+
+
 @pytest.mark.parametrize("make", [TensileTemplate, FlatTensileTemplate, NotchedTemplate])
 def test_every_crack_place_has_english(make):
     p = {s.name: s.default for s in make.params}

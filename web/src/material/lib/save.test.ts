@@ -22,7 +22,9 @@ describe('csvName', () => {
     expect(csvName('x.csv', undefined, '   ')).toBe('x_ansys.csv');
   });
   it('no name falls back to a fixed one', () => {
-    expect(csvName('')).toBe('materialfit_ansys.csv');
+    expect(csvName('')).toBe('simlink_malzeme.csv');
+    expect(summaryName('')).toBe('simlink_ozet.xlsx');
+    expect(csvName('', 3)).toBe('simlink_ortalama_3_numune_malzeme.csv');
   });
 });
 

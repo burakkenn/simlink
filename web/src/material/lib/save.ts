@@ -37,9 +37,10 @@ function exportName(end: string, fileName: string, averageOf?: number, title = '
     if (oneOfGroup && fileStem(fileName)) stem += `_${fileStem(fileName)}`;
     return stem + end;
   }
-  stem = fileStem(fileName) || 'materialfit';
-  if (averageOf && averageOf > 1) stem += t('_ortalama_{n}_numune', { n: averageOf });
-  return stem + end;
+  stem = fileStem(fileName);
+  const mean = averageOf && averageOf > 1 ? t('_ortalama_{n}_numune', { n: averageOf }) : '';
+  if (!stem) return `simlink${mean}${end === '_ansys.csv' ? '_malzeme.csv' : end}`;
+  return stem + mean + end;
 }
 
 const TYPES: Record<string, { description: string; accept: Record<string, string[]> }> = {
