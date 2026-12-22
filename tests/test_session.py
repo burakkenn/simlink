@@ -9,6 +9,15 @@ def _raises(exc):
     return launcher
 
 
+@pytest.fixture
+def ansys_exe(tmp_path, monkeypatch):
+    """An ANSYS program that is there, so the test also runs on a computer without ANSYS (GitHub)."""
+    exe = tmp_path / "ANSYS261.exe"
+    exe.write_bytes(b"")
+    monkeypatch.setenv("SIMLINK_ANSYS_EXE", str(exe))
+
+
+@pytest.mark.usefixtures("ansys_exe")
 @pytest.mark.parametrize("exc", [RuntimeError("No license available (-5)"), TimeoutError("timed out")])
 def test_start_failure_mentions_vpn(exc):
     with pytest.raises(MapdlUnavailable) as e:
@@ -16,6 +25,7 @@ def test_start_failure_mentions_vpn(exc):
     assert "VPN" in str(e.value)
 
 
+@pytest.mark.usefixtures("ansys_exe")
 def test_launcher_gets_timeout_and_cleanup():
     seen = {}
 

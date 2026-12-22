@@ -91,6 +91,16 @@ def test_api_open_an_old_run_and_go_back(fake_client):
     wait_done(fake_client)
 
 
+def test_an_opened_run_has_the_path_of_the_list(fake_client, tmp_path):
+    """The output folder may be reached by an alias (a link, a short 8.3 name): the page compares the two paths."""
+    (tmp_path / "x").mkdir()
+    fake_client.app.state.out_root = tmp_path / "x" / ".." / "runs"
+    _plate_sweep(fake_client)
+    listed = fake_client.get("/api/runs").json()[0]["folder"]
+    assert ".." in listed
+    assert fake_client.post("/api/runs/open", json={"folder": listed}).json()["folder"] == listed
+
+
 def test_api_new_solve_closes_the_old_view(fake_client):
     first = _tensile_run(fake_client)
     _tensile_run(fake_client)

@@ -527,7 +527,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         p = Path(folder).resolve()
         if p.parent != root or not (p / "results.csv").is_file() or not (p / "inputs.json").is_file():
             raise ApiError("Bu çalışma bulunamadı.", "history", 404)
-        return p
+        return runs_root() / p.name  # written as in the list: the page finds the open run by this path
 
     @app.get("/api/runs")
     def runs_list():

@@ -1,4 +1,7 @@
+import pytest
+
 from simlink import cleanup
+from test_session import ansys_exe  # noqa: F401 — fixture
 
 
 def test_record_and_kill_only_ansys(tmp_path):
@@ -22,6 +25,7 @@ def test_garbage_lines_ignored(tmp_path):
     assert killed == [333]
 
 
+@pytest.mark.usefixtures("ansys_exe")
 def test_start_mapdl_records_pid(tmp_path, monkeypatch):
     from simlink import session
 
@@ -45,6 +49,7 @@ def test_forget_pid(tmp_path):
     cleanup.forget_pid(5, tmp_path / "missing")  # no error
 
 
+@pytest.mark.usefixtures("ansys_exe")
 def test_failed_start_kills_spawned_ansys():
     from simlink import session
     killed = []
@@ -52,7 +57,6 @@ def test_failed_start_kills_spawned_ansys():
     def bad(**kw):
         raise RuntimeError("license")
 
-    import pytest
     with pytest.raises(session.MapdlUnavailable):
         session.start_mapdl(launcher=bad, kill_children=lambda: killed.append(1))
     assert killed == [1]
