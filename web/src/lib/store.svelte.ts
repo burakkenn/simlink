@@ -587,12 +587,14 @@ export class AppState {
     const key = run.template;
     if (isTensile(key)) this.tensileKey = key;
     this.selectTemplate(key);
-    const first = this.job.rows[0]?.params;
+    // a run from before `inputs` was kept only knows its cases
+    const asked = this.job.inputs, first = asked?.base ?? this.job.rows[0]?.params;
     if (first) {
       this.bases[key] = { ...this.base, ...first };
       this.origins[key] = Object.fromEntries(Object.keys(first).map((k) => [k, 'run' as Origin]));
     }
-    this.sweeps[key] = {};
+    this.sweeps[key] = { ...asked?.sweep };
+    if (asked && key !== 'plate') this.frac = { mode: (asked.fracture?.mode ?? 'off') as 'off' | 'test' | 'manual', eps: asked.fracture?.eps_f ?? null };
     if (this.overlay && this.overlay.template !== key) this.overlay = null;
     this.show(this.rows.length ? 'result' : 'sizes');
     if (!this.rows.length && !this.job.error) this.error = { message: 'Bu çalışmada kayıtlı sonuç yok.', field: 'run' };
@@ -619,8 +621,14 @@ export class AppState {
 
   /** Karşılaştır: that run's curves go grey onto the chart (one run at a time). */
   async compareRun(run: api.RunInfo) {
+    if (this.error?.field === 'run') this.error = null;
     try {
-      this.overlay = { ...(await api.runCurves(run.folder)), folder: run.folder };
+      const got = await api.runCurves(run.folder);
+      if (!got.curves.length) {
+        this.error = { message: 'Bu çalışmada karşılaştırılacak eğri yok.', field: 'run' };
+        return;
+      }
+      this.overlay = { ...got, folder: run.folder };
       if (this.view === 'sizes' && this.hasOverlay) this.show('result'); // the chart is there
     } catch (e) {
       this.error = toError(e);

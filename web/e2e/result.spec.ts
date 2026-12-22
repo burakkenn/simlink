@@ -202,6 +202,102 @@ test('the scrubber moves the specimen and the reading, by mouse and by keyboard'
   expect(files).toBe(1); // the file is not fetched again
 });
 
+test('half way along the curve the specimen is less strained and shorter than at the end', async ({ page }) => {
+  await openTensile(page);
+  await solve(page);
+  await kinds(page).getByRole('button', { name: 'Plastik gerinim' }).click();
+  await page.getByRole('button', { name: 'İçini göster' }).click(); // the highest strain is on the axis
+  await expect(scale(page)).toBeVisible();
+  const red = async () => { const c = await colours(page); return (c[0] ?? 0) + (c[12] ?? 0) + (c[1] ?? 0); };
+  const end = await red();
+  const slider = page.getByRole('slider', { name: 'Eğri üzerinde gez' });
+  await slider.fill(String(Math.round(Number(await slider.getAttribute('max')) / 2)));
+  expect(end).toBeGreaterThan(1000);
+  expect(await red()).toBeLessThan(end * 0.2);
+  await expect(page.getByText(/3D kaydı/)).toHaveCount(0); // the file covers the whole curve
+});
+
+test('a 3D file that ends before the curve: said, not shown as the end', async ({ page }) => {
+  await page.route('**/api/run/scene/**', async (r) => {
+    const answer = await r.fetch(), file = await answer.json();
+    file.frames = file.frames.slice(0, -1);
+    await r.fulfill({ json: file });
+  });
+  await openTensile(page);
+  await solve(page);
+  const gap = page.getByText(/^Eğrinin bu kısmının 3D kaydı yok; son kayıtlı an gösteriliyor \(gerinim 0,\d+, \d+ MPa\)\.$/);
+  await expect(gap).toBeVisible();
+  await page.getByRole('slider', { name: 'Eğri üzerinde gez' }).focus();
+  await page.keyboard.press('Home');
+  await expect(gap).toHaveCount(0);
+});
+
+test('an opened run belongs to its sizes again; one without cases has no result to go to', async ({ page }) => {
+  await openTensile(page);
+  await solve(page);
+  await toSizes(page);
+  await sizeBox(page, 'Geçiş yarıçapı R').fill('12');
+  await solve(page);
+  await page.getByRole('button', { name: 'Geçmiş' }).click();
+  await page.locator('.history tbody tr').nth(1).getByRole('button', { name: 'Aç' }).click();
+  await expect(page.getByText(/^Eski çalışma açık: /)).toBeVisible();
+  await toSizes(page);
+  await expect(page.getByRole('button', { name: 'Sonuç ›' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sonucu göster' })).toBeVisible();
+  await page.route('**/api/runs/open', async (r) => { const a = await r.fetch(); await r.fulfill({ json: { ...(await a.json()), rows: [] } }); });
+  await page.locator('.history tbody tr').first().getByRole('button', { name: 'Aç' }).click();
+  await expect(page.getByText('Bu çalışmada kayıtlı sonuç yok.')).toBeVisible();
+  await expect(page.locator('.history tbody tr').first()).toContainText('şu an açık');
+  await expect(page.getByRole('button', { name: 'Sonucu göster' })).toHaveCount(0);
+});
+
+test('an averaged material: three specimens are three tests, the mean has its own name', async ({ page }) => {
+  await changed(page, (job) => {
+    job.specimen_curves = [1, 0.98, 1.02].map((k, i) => ({ name: `${i}.csv`, points: job.test_curve.map(([x, y]: number[]) => [x, y * k]) }));
+  });
+  await openTensile(page);
+  await solve(page);
+  await expect(page.locator('.sum svg .key')).toHaveText(['kalın çizgi: ANSYS', 'gri kesikli: 3 gerçek test', 'renkli kesikli: testlerin ortalaması']);
+  await expect(page.locator('.sum svg .test')).toHaveCount(4);
+});
+
+test('rows that go on behind the buttons are hinted at, and the hint goes at the end', async ({ page }) => {
+  await notched(page);
+  await sweepD(page, '5.35', '7.35', '2');
+  await solve(page);
+  await toSizes(page);
+  await solve(page);
+  await page.getByRole('button', { name: 'Geçmiş' }).click();
+  await page.locator('.history tbody tr').nth(1).getByRole('button', { name: 'Karşılaştır' }).click();
+  await page.getByRole('button', { name: 'Geçmiş' }).click();
+  await page.setViewportSize({ width: 1360, height: 765 });
+  const acts = page.locator('.sum .acts');
+  await expect(acts).toHaveClass(/more/);
+  await page.locator('.sim .panel').evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  await expect(acts).not.toHaveClass(/more/);
+  const last = (await page.locator('[data-row=table]').boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual((await acts.boundingBox())!.y + 1);
+});
+
+test('the inverse page shows a run on its way, its Durdur and its failure', async ({ page }) => {
+  await openTensile(page);
+  await solve(page);
+  await page.locator('.row-link', { hasText: 'Ters çözüm' }).click();
+  let state = 'çözülüyor';
+  await page.route('**/api/run', async (r) => {
+    if (r.request().method() !== 'GET') return r.continue();
+    const a = await r.fetch(), job = await a.json();
+    await r.fulfill({ json: { ...job, state, error: state === 'hata' ? 'Deneme hatası.' : null } });
+  });
+  await page.reload();
+  await page.locator('.row-link', { hasText: 'Ters çözüm' }).click();
+  const at = page.locator('.sim .page');
+  await expect(at.getByRole('button', { name: 'Durdur' })).toBeVisible();
+  await expect(at.getByRole('progressbar', { name: 'Çözüm' })).toBeVisible();
+  state = 'hata';
+  await expect(at.getByRole('alert')).toHaveText('Deneme hatası.');
+});
+
 test('the kind changes the colours and the scale; İçini göster cuts a round body', async ({ page }) => {
   await openTensile(page);
   await solve(page);
@@ -277,12 +373,15 @@ test('a report on its way survives going to the sizes', async ({ page }) => {
 
 test('a broken 3D file falls back to the picture', async ({ page }) => {
   await page.route('**/api/run/scene/**', (r) => r.fulfill({ json: { v: 1, frames: [] } }));
+  const warned: string[] = [];
+  page.on('console', (c) => { if (c.type() === 'warning') warned.push(c.text()); });
   await openTensile(page);
   await solve(page);
   await expect(page.getByText('3D sonuç açılamadı; ANSYS görüntüsü gösteriliyor.')).toBeVisible();
   await expect(picture(page)).toBeVisible();
   await expect(stage(page)).toBeHidden();
   await expect(verdict(page)).toContainText('Tepe kuvvet'); // nothing else is lost
+  expect(warned.join()).toContain('case_001_scene.json'); // the reason can be found
   const big = page.getByRole('button', { name: 'Görüntüyü büyüt' });
   await big.click();
   await expect(page.getByRole('dialog', { name: /von Mises/ })).toBeVisible();
@@ -309,10 +408,10 @@ test('no WebGL: the picture, and everything else still works', async ({ page }) 
 });
 
 test('a partial curve and a failed case say so at the top', async ({ page }) => {
-  let kind: 'partial' | 'failed' = 'partial';
+  let kind: 'partial' | 'loading' | 'failed' = 'partial';
   await changed(page, (job) => {
-    Object.assign(job.rows[0], { pictures: {}, scene: null, mesh: [], mesh_level: null, flags: [],
-      ...(kind === 'partial' ? { status: 'yakınsamadı', message: 'Çözüm yakınsamadı; eğrinin çözülebilen kısmı kaydedildi.' } : { status: 'hata', message: 'Çözüm hatası.', outputs: {} }) });
+    Object.assign(job.rows[0], { pictures: {}, ...(kind === 'loading' ? {} : { scene: null }), mesh: [], mesh_level: null, flags: [],
+      ...(kind !== 'failed' ? { status: 'yakınsamadı', message: 'Çözüm yakınsamadı; eğrinin çözülebilen kısmı kaydedildi.' } : { status: 'hata', message: 'Çözüm hatası.', outputs: {} }) });
   });
   await openTensile(page);
   await solve(page);
@@ -320,6 +419,17 @@ test('a partial curve and a failed case say so at the top', async ({ page }) => 
   await expect(verdict(page)).toContainText('Bu eğri yarım kaldı; karşılaştırma yalnızca çözülen kısım içindir.');
   await expect(verdict(page)).not.toContainText('Tepe kuvvet ');
   await expect(stage(page)).toBeVisible();
+  await expect(page.getByText('Bu durumun 3D sonucu ve ANSYS görüntüsü yok; numune renksiz gösteriliyor.')).toBeVisible();
+  await expect(page.getByText('ANSYS görüntüsü gösteriliyor.')).toHaveCount(0);
+  // a 3D file on its way is said without a picture too
+  let release!: () => void;
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route('**/api/run/scene/**', async (r) => { await held; await r.fulfill({ status: 404, json: {} }); });
+  kind = 'loading';
+  await page.reload();
+  await expect(page.getByText('3D sonuç yükleniyor…')).toBeVisible();
+  release();
+  await expect(page.getByText('3D sonuç açılamadı; bu durumun ANSYS görüntüsü de yok.')).toBeVisible();
   kind = 'failed';
   await page.reload();
   await expect(verdict(page)).toContainText('Bu durumun sonucu yok.');
@@ -390,7 +500,7 @@ test('nothing overlaps or runs out of the window: both themes and languages, 136
         const bad: string[] = [];
         for (const e of document.querySelectorAll('.sum p, .sum .state, .sum .name, .sum .said, .sum .link, .sum h2, .kinds button, .kinds p, .ends span')) if (ratio(getComputedStyle(e).color) < 4.5) bad.push(e.textContent!.slice(0, 40));
         for (const e of document.querySelectorAll('.sum svg text')) if (ratio(getComputedStyle(e).fill) < 4.5) bad.push(e.textContent!);
-        for (const e of document.querySelectorAll('.sum svg .ansys, .sum svg .test')) if (ratio(getComputedStyle(e).stroke) < 3) bad.push(e.getAttribute('class')!);
+        for (const e of document.querySelectorAll('.sum svg .ansys, .sum svg .test, .sum svg .axis')) if (ratio(getComputedStyle(e).stroke) < 3) bad.push(e.getAttribute('class')!);
         return bad;
       });
       expect(low).toEqual([]);

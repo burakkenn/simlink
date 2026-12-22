@@ -120,3 +120,20 @@ describe('the 3D file', () => {
     expect([s.look.sceneState, s.look.kinds]).toEqual(['none', ['vonmises', 'deform']]);
   });
 });
+
+describe('why a 3D file did not open', () => {
+  it('is in the console; a request that was dropped is not', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const asked = held(), s = shown();
+    void s.look.load();
+    s.look.i = 1;
+    const second = s.look.load();
+    asked[0].no();
+    asked[1].no();
+    await second;
+    expect(s.look.sceneState).toBe('failed');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0].map(String).join(' ')).toMatch(/case_002_scene\.json.*x/);
+    warn.mockRestore();
+  });
+});

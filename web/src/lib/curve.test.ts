@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CaseRow } from './api';
-import { linePath, readout, shownCurve, stageLoad, ticks } from './curve';
+import type { JobStatus } from './api';
+import { linePath, readout, sceneGap, shownCurve, stageLoad, testLines, ticks } from './curve';
 import { showLang } from './i18n.svelte';
 
 const row = (outputs: Record<string, unknown>) => ({ params: {}, status: 'tamam', outputs, flags: [] }) as unknown as CaseRow;
@@ -22,13 +23,49 @@ describe('the curve on the result', () => {
   it('the scrubber drives the 3D by the index of outputs.curve', () => {
     const r = row({ curve: [[0, 0], [1, 1], [2, 2]], eng_curve: [[0, 0], [1, 1], [2, 2]] });
     expect(stageLoad(r, 'tensile', 1)).toBe(1);
-    expect(stageLoad(r, 'tensile', null)).toBe(Infinity);
+    expect(stageLoad(r, 'tensile', null)).toBe(2);
+    expect(stageLoad(row({}), 'tensile', null)).toBe(Infinity);
     // curves of different length: the same share of the way
     expect(stageLoad(row({ curve: [[0, 0], [1, 1], [2, 2]], eng_curve: [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4]] }), 'tensile', 2)).toBe(1);
   });
   it('the plate has a load from 0 to 100 %', () => {
     expect(stageLoad(row({}), 'plate', 40)).toBe(0.4);
     expect(stageLoad(row({}), 'plate', null)).toBe(1);
+  });
+});
+
+describe('the real tests beside the curve', () => {
+  const line = (n: number): [number, number][] => [[0, 0], [n, n]];
+  const job = (over: Partial<JobStatus>) => over as JobStatus;
+  it('an averaged material: every specimen counts, the mean is not one of them', () => {
+    const three = [1, 2, 3].map((n) => ({ name: `${n}.csv`, points: line(n) }));
+    expect(testLines(job({ test_curve: line(9), specimen_curves: three }), 'tensile')).toEqual({ tests: [line(1), line(2), line(3)], mean: line(9) });
+  });
+  it('one test is one test', () => {
+    expect(testLines(job({ test_curve: line(1) }), 'flat')).toEqual({ tests: [line(1)], mean: null });
+    expect(testLines(job({ test_curve: line(1), specimen_curves: [] }), 'flat')).toEqual({ tests: [line(1)], mean: null });
+    expect(testLines(job({ test_curve: null }), 'tensile')).toEqual({ tests: [], mean: null });
+    expect(testLines(null, 'tensile')).toEqual({ tests: [], mean: null });
+  });
+  it('a notched run has its comparison tests, in kN', () => {
+    expect(testLines(job({ test_curves: [{ name: 'a', points: [[0, 0], [1, 2000]] }] }), 'notched')).toEqual({ tests: [[[0, 0], [1, 2]]], mean: null });
+  });
+});
+
+describe('a 3D file that does not cover the curve', () => {
+  const r = row({ curve: [[0, 0], [1, 1000], [2, 2000], [3, 1500]] });
+  const upTo = (i: number) => ({ frames: [{ i: 1 }, { i }] });
+  it('says nothing while it does', () => {
+    expect(sceneGap(r, 'notched', null, upTo(3))).toBeNull();
+    expect(sceneGap(r, 'notched', 1, upTo(3))).toBeNull();
+    expect(sceneGap(row({ kt_net: 2 }), 'plate', null, { frames: [{ i: 0 }] })).toBeNull();
+  });
+  it('ends early: past its last moment that moment stays, and it is said', () => {
+    expect(sceneGap(r, 'notched', 2, upTo(2))).toBeNull();
+    expect(sceneGap(r, 'notched', null, upTo(2))).toContain('2 mm, 2 kN');
+  });
+  it('is longer than the curve: said all the time', () => {
+    expect(sceneGap(r, 'notched', 1, upTo(9))).toContain('uyuşmuyor');
   });
 });
 

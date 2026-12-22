@@ -142,6 +142,8 @@ def load_run(folder: Path) -> dict:
     for k in ("test_curves", "specimen_curves"):
         if k in inp:
             status[k] = inp[k]
+    if inp.get("asked"):  # kept since 2026-12-22
+        status["inputs"] = inp["asked"]
     if inp.get("fracture"):
         status["fracture"] = inp["fracture"]
     return status

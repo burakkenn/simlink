@@ -72,7 +72,10 @@ export class Look {
     this.#asking = null;
     if (!name || this.scene) return Promise.resolve();
     const stop = new AbortController();
-    const done = runScene(name, this.#folder, this.row?.mesh_level ?? 0, stop.signal).then(decodeScene).catch(() => null).then((scene) => {
+    const done = runScene(name, this.#folder, this.row?.mesh_level ?? 0, stop.signal).then(decodeScene).catch((e: unknown) => {
+      if (!stop.signal.aborted) console.warn(`3D result ${name} did not open:`, e);
+      return null;
+    }).then((scene) => {
       if (stop.signal.aborted) return;
       this.#asking = null;
       this.#got = { of, scene };

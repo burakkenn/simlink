@@ -111,7 +111,7 @@ export interface JobStatus {
   specimen_curves?: TestCurve[];
   /** Çatlak başlangıcı setting of this run; tests: where each test broke (strain, MPa) or (mm, N) */
   fracture?: { mode: 'test' | 'manual'; eps_f: number | null; tests: [number, number][] } | null;
-  /** what the run was asked for (material: its digest); absent for a run opened from Geçmiş */
+  /** what the run was asked for (material: its digest); absent for a run opened from Geçmiş that did not keep it */
   inputs?: { base: Record<string, number>; sweep: Sweep; fracture: { mode: string; eps_f: number | null } | null; material: string | null };
   /** label of an old run opened from Geçmiş ("10 Ara 15:06"); null for the latest run */
   old?: string | null;

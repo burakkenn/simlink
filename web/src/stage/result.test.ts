@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { SceneFile } from '../lib/api';
+import type { CaseRow, SceneFile } from '../lib/api';
+import { stageLoad } from '../lib/curve';
 import { decodeScene, frameAt, poseAt, type Scene3D } from './result';
 
 const b64 = (a: Float32Array | Uint32Array) =>
@@ -42,6 +43,26 @@ describe('decodeScene', () => {
     expect(() => decodeScene(file({ v: 2 as 1 }))).toThrow();
     expect(() => decodeScene(file({ frames: [] }))).toThrow();
     expect(() => decodeScene(file({ tris: u32(0, 1, 9) }))).toThrow();
+  });
+});
+
+describe('curve and 3D file belong together', () => {
+  // 65 points; the moments saved in between, elongation (mm) and stress as a round specimen has them
+  const curve = Array.from({ length: 65 }, (_, i): [number, number] => [(7.1 * i) / 64, 1000 * Math.min(1, i / 8)]);
+  const saved = [[1, 0.02, 97], [18, 0.28, 382], [30, 1.7, 488], [47, 5.1, 587], [64, 7.1, 662]];
+  const s = decodeScene(file({ max: { vonmises: 662, deform: 7.1 }, frames: saved.map(([i, dl, mpa]) => (
+    { i, u: f32(0, 0, 0, 0, 0, 0, 0, dl, 0), vonmises: f32(mpa, mpa / 2, 0), deform: f32(0, 0, dl) })) }));
+  const row = { params: {}, status: 'tamam', outputs: { curve }, flags: [] } as unknown as CaseRow;
+  const at = (pos: number | null) => pose(s, 'vonmises', stageLoad(row, 'notched', pos));
+  it('the scrubber in the middle shows a lower stress and a shorter specimen than at the end', () => {
+    const middle = at(32), end = at(null);
+    expect(end.v[0]).toBe(1);
+    expect(end.u[7]).toBeCloseTo(7.1);
+    expect(middle.v[0]).toBeGreaterThan(0.7);
+    expect(middle.v[0]).toBeLessThan(0.8);
+    expect(middle.u[7]).toBeLessThan(0.35 * end.u[7]);
+    expect(at(63).u[7]).toBeLessThan(end.u[7]); // not one point too early
+    expect(at(64)).toEqual(end);
   });
 });
 

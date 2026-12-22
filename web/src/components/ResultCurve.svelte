@@ -3,7 +3,7 @@
   import type { CaseRow } from '../lib/api';
   import { app } from '../lib/store.svelte';
   import { t, tr } from '../lib/i18n.svelte';
-  import { inUnits, linePath, readout, shownCurve, ticks, type Point } from '../lib/curve';
+  import { inUnits, linePath, readout, shownCurve, testLines, ticks, type Point } from '../lib/curve';
   import { short } from '../lib/format';
   import { heywood, isTensile, solved } from '../lib/view';
 
@@ -18,17 +18,14 @@
   const points = $derived(row ? shownCurve(row, key) : []);
 
   /** dashed: the tests; for the plate the hand formula */
-  const tests = $derived.by((): Point[][] => {
-    if (plate) return [Array.from({ length: 60 }, (_, i) => 0.02 + (0.88 * i) / 59).map((x): Point => [x, heywood(x)])];
-    if (!mine) return [];
-    if (key === 'notched') return (mine.test_curves ?? []).map((c) => inUnits(c.points, key));
-    return [...(mine.test_curve ? [mine.test_curve] : []), ...(mine.specimen_curves ?? []).map((c) => c.points)];
-  });
+  const real = $derived(testLines(mine, key));
+  const mean = $derived(real.mean);
+  const tests = $derived<Point[][]>(plate ? [Array.from({ length: 60 }, (_, i) => 0.02 + (0.88 * i) / 59).map((x): Point => [x, heywood(x)])] : real.tests);
   const old = $derived(app.hasOverlay ? app.overlay!.curves.map((c) => inUnits(c.points, key)) : []);
   /** the plate: one point per case */
   const dots = $derived(plate ? solved(app.rows).map((r) => ({ r, at: [r.params.d / r.params.W, r.outputs.kt_net] as Point })) : []);
 
-  const all = $derived([points, ...tests, ...old, dots.map((d) => d.at)].flat());
+  const all = $derived([points, ...tests, mean ?? [], ...old, dots.map((d) => d.at)].flat());
   const x1 = $derived(all.reduce((m, p) => Math.max(m, p[0]), 0) || 1);
   const y0 = $derived(plate ? Math.floor(all.reduce((m, p) => Math.min(m, p[1]), 2) * 2) / 2 : 0);
   const y1 = $derived((all.reduce((m, p) => Math.max(m, p[1]), y0) || 1) * (plate ? 1 : 1.04));
@@ -39,14 +36,15 @@
   const pos = $derived(Math.min(look.pos ?? end, end));
   const said = $derived(plate ? t('%{v}', { v: pos }) : points.length ? readout(points[pos], key) : '');
   const slides = $derived(plate ? look.sceneState === 'ready' : points.length > 1);
-  const nTests = $derived(plate ? 0 : tests.length);
+  const nTests = $derived(real.tests.length);
   /** where the lines leave room: under a pull curve, above the falling Kt */
   const keyAt = $derived([L + (width - L - R) * (plate ? 0.45 : 0.32), plate ? T + 10 : H - B - 14]);
   const thick = $derived(plate ? t('nokta: ANSYS') : t('kalın çizgi: ANSYS'));
   /** what the lines are; another run changes the scale, so then it stands under the drawing */
   const keys = $derived([...(points.length || dots.length ? [thick] : []),
-    ...(plate ? [t('kesikli: Heywood (el hesabı)')] : nTests ? [t('kesikli: {#n} gerçek test', { n: nTests })] : [])]);
-  const colour = (i: number) => (key === 'notched' ? ['var(--series-2)', 'var(--series-3)'][i] ?? 'var(--muted)' : i ? 'var(--muted)' : 'var(--series-2)');
+    ...(plate ? [t('kesikli: Heywood (el hesabı)')] : !nTests ? [] : mean ? [t('gri kesikli: {#n} gerçek test', { n: nTests }), t('renkli kesikli: testlerin ortalaması')]
+      : [t('kesikli: {#n} gerçek test', { n: nTests })])]);
+  const colour = (i: number) => (key === 'notched' ? ['var(--series-2)', 'var(--series-3)'][i] ?? 'var(--muted)' : i || mean ? 'var(--muted)' : 'var(--series-2)');
 </script>
 
 <figure>
@@ -57,8 +55,12 @@
       {#each ticks(0, x1) as v (v)}{#if x(v) < width - 100}<text class="tick" x={x(v)} y={H - 8} text-anchor="middle">{short(v)}</text>{/if}{/each}
       <text class="tick" x={L + 7} y={T - 5}>{plate ? 'Kt' : key === 'notched' ? 'kN' : 'MPa'}</text>
       <text class="tick" x={width - R} y={H - 8} text-anchor="end">{plate ? 'd/W' : key === 'notched' ? t('uzama, mm') : t('gerinim')}</text>
-      {#each old as c, i (i)}<path class="old" d={linePath(c, x, y)} />{/each}
+      {#each old as c, i (i)}
+        <path class="old" d={linePath(c, x, y)} />
+        {#if plate}{#each c as p, k (k)}<circle class="old-case" cx={x(p[0])} cy={y(p[1])} r="5" />{/each}{/if}
+      {/each}
       {#each tests as c, i (i)}<path class="test" style:stroke={plate ? 'var(--muted)' : colour(i)} d={linePath(c, x, y)} />{/each}
+      {#if mean}<path class="test" style:stroke="var(--series-2)" d={linePath(mean, x, y)} />{/if}
       {#if points.length}
         <path class="ansys" d={linePath(points, x, y)} />
         <circle class="dot" cx={x(points[pos][0])} cy={y(points[pos][1])} r="6.5" />
@@ -88,12 +90,13 @@
   figure { margin: 0; }
   svg { display: block; width: 100%; }
   path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
-  .axis { stroke: color-mix(in srgb, var(--ink) 40%, transparent); }
+  .axis { stroke: var(--muted); }
   .ansys { stroke: var(--ink); stroke-width: 3.5; }
   .test { stroke-width: 2; stroke-dasharray: 7 5; }
   .old { stroke: var(--muted); stroke-width: 2.2; stroke-dasharray: 1 5; }
   .dot { fill: var(--accent); stroke: var(--ink); stroke-width: 2; }
   .case { fill: var(--ink); }
+  .old-case { fill: var(--muted); }
   .tick { font-size: 12.5px; fill: var(--muted); }
   .key { font-size: 13px; font-weight: 700; fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
   .key.thin { font-weight: 500; fill: var(--muted); }

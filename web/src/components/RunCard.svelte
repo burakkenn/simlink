@@ -15,13 +15,24 @@
     if (folder) reportReady().then((r) => { can = r; }).catch(() => {});
   });
 
+  /** the end of the panel is out of sight: rows go on behind the buttons */
+  let end = $state<HTMLElement>();
+  let more = $state(false);
+  $effect(() => {
+    if (!end) return;
+    const seen = new IntersectionObserver(([e]) => { more = !e.isIntersecting; },
+      { root: end.closest('.panel'), rootMargin: '0px 0px 20px' }); // a few pixels hide no row
+    seen.observe(end);
+    return () => seen.disconnect();
+  });
+
   async function reveal() {
     revealErr = null;
     try { await revealRun(folder!); } catch (e) { revealErr = e instanceof Error ? e.message : String(e); }
   }
 </script>
 
-<div class="acts">
+<div class="acts" class:more>
   <div class="two">
     {#if folder}
       <button class="primary" disabled={report.saving} onclick={() => report.save(folder, can)}
@@ -40,11 +51,16 @@
     {#if revealErr}<p class="err" role="alert">{tr(revealErr)}</p>{/if}
   {/if}
 </div>
+<div class="end" bind:this={end}></div>
 
 <style>
   .acts { display: flex; flex-direction: column; gap: 8px; }
   /* the buttons stay in sight when warnings make the panel longer than the window */
-  @media (min-width: 1000px) { .acts { position: sticky; bottom: 0; padding: 6px 0 4px; background: var(--bg); transition: background-color 150ms; } }
+  @media (min-width: 1000px) { .acts { position: sticky; bottom: 0; padding: 6px 0 4px; background: var(--bg); transition: background-color 150ms; }
+    .more::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 44px; pointer-events: none;
+      background: linear-gradient(to top, var(--bg) 8%, transparent); }
+  }
+  .end { height: 1px; margin-top: -1px; }
   .two { display: flex; gap: 12px; }
   .two button { flex: 1; min-height: 46px; border-radius: 12px; font-size: 16px; font-weight: 800; }
   .back { border: 1.5px solid var(--ink); background: none; }

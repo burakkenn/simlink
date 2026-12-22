@@ -309,6 +309,38 @@ describe('opening the app', () => {
   });
 });
 
+describe('Geçmiş', () => {
+  const asked = { base: { d: 10, W: 50 }, sweep: { d: [5, 15, 2] as [number, number, number] }, fracture: { mode: 'manual', eps_f: 0.4 }, material: 'm1' };
+  it('a run that kept what it was asked for matches again after it is opened', async () => {
+    const s = sizes();
+    s.material = { id: 'x', digest: 'm1' } as api.MaterialInfo;
+    m(api.openRun).mockResolvedValue({ ...job('bitti', 'tensile', [{ ...row, params: { d: 5, W: 50 } } as api.CaseRow]), inputs: asked });
+    await s.openRun({ template: 'tensile', folder: 'x' } as api.RunInfo);
+    expect([s.base.d, s.sweep, s.frac]).toEqual([10, asked.sweep, { mode: 'manual', eps: 0.4 }]);
+    expect(s.offersResult).toBe(true);
+    s.material = { id: 'y', digest: 'm2' } as api.MaterialInfo;
+    expect(s.offersResult).toBe(false);
+  });
+  it('an older run fills the boxes as before', async () => {
+    const s = sizes();
+    s.frac = { mode: 'manual', eps: 0.4 };
+    m(api.openRun).mockResolvedValue(job('bitti', 'tensile', [{ ...row, params: { d: 5 } } as api.CaseRow]));
+    await s.openRun({ template: 'tensile', folder: 'x' } as api.RunInfo);
+    expect([s.base.d, s.sweep, s.frac.mode, s.offersResult]).toEqual([5, {}, 'manual', false]);
+  });
+  it('comparing a run without a curve says so and keeps the comparison there was', async () => {
+    const s = sizes(), had = { template: 'plate', label: 'a', folder: 'a', curves: [{ name: 'Kt', points: [[0.2, 2.5]] }] };
+    s.overlay = had as unknown as typeof s.overlay;
+    m(api.runCurves).mockResolvedValue({ template: 'plate', label: 'b', curves: [] });
+    await s.compareRun({ template: 'plate', folder: 'b' } as api.RunInfo);
+    expect([s.overlay?.folder, s.view, s.error?.field]).toEqual(['a', 'sizes', 'run']);
+    expect(s.error?.message).toContain('karşılaştırılacak eğri yok');
+    m(api.runCurves).mockResolvedValue({ template: 'plate', label: 'c', curves: had.curves } as unknown as api.RunCurves);
+    await s.compareRun({ template: 'plate', folder: 'c' } as api.RunInfo);
+    expect([s.overlay?.folder, s.error]).toEqual(['c', null]);
+  });
+});
+
 describe('the result is never empty', () => {
   it('an old run without cases: the sizes, and it is said', async () => {
     const s = sizes();

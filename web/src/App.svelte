@@ -27,7 +27,8 @@
   import { loadSettings, type Theme } from './lib/theme';
   import { PAGE_NAMES, type SizesPage } from './lib/mainSizes';
   import { RESULT_NAMES, type ResultPage } from './lib/resultRows';
-  import { stageLoad } from './lib/curve';
+  import { sceneGap, stageLoad } from './lib/curve';
+  import { solved } from './lib/view';
 
   let theme: Theme = $state('light');
   /** the saved step is known before anything is drawn, so a reload does not flash the other screen */
@@ -56,15 +57,20 @@
   /** The 3D file of the case on screen: asked for when the case, its mesh or the run changes. */
   const wanted = $derived(sim && shown && solid ? app.look.sceneKey : '');
   $effect(() => { void wanted; if (sim && app.view === 'result' && solid) untrack(() => void app.look.load()); });
-  /** why the ANSYS picture stands in for the 3D; null: it does not */
-  const instead = $derived.by(() => {
-    if (!shown || !Object.keys(shown.pictures ?? {}).length) return null;
-    if (!solid) return t('3D görüntü bu ekranda çizilemiyor; ANSYS görüntüsü gösteriliyor.');
-    if (app.look.sceneState === 'failed') return t('3D sonuç açılamadı; ANSYS görüntüsü gösteriliyor.');
-    if (app.look.sceneState === 'none') return t('Bu durumun 3D sonucu yok; ANSYS görüntüsü gösteriliyor.');
+  const pictured = $derived(!!shown && Object.keys(shown.pictures ?? {}).length > 0);
+  /** why a solved case has no 3D on screen; null: it has, or it is on its way */
+  const why = $derived.by(() => {
+    if (!shown || !solved([shown]).length) return null;
+    const state = app.look.sceneState;
+    if (!solid) return pictured ? t('3D görüntü bu ekranda çizilemiyor; ANSYS görüntüsü gösteriliyor.') : t('3D görüntü bu ekranda çizilemiyor; bu durumun ANSYS görüntüsü de yok.');
+    if (state === 'failed') return pictured ? t('3D sonuç açılamadı; ANSYS görüntüsü gösteriliyor.') : t('3D sonuç açılamadı; bu durumun ANSYS görüntüsü de yok.');
+    if (state === 'none') return pictured ? t('Bu durumun 3D sonucu yok; ANSYS görüntüsü gösteriliyor.') : t('Bu durumun 3D sonucu ve ANSYS görüntüsü yok; numune renksiz gösteriliyor.');
     return null;
   });
+  /** the ANSYS picture stands in for the 3D */
+  const instead = $derived(!!why && pictured);
   const scene = $derived(shown ? app.look.scene : null);
+  const gap = $derived(shown && scene ? sceneGap(shown, app.templateKey, app.look.pos, scene) : null);
   const load = $derived(shown ? stageLoad(shown, app.templateKey, app.look.pos) : Infinity);
   /** how near a result is looked at first; the wheel changes it */
   const NEAR: Record<TemplateKey, number> = { plate: 1.5, tensile: 1.35, flat: 1.35, notched: 1.9 };
@@ -121,13 +127,11 @@
 {/snippet}
 {#snippet resultPage(page: ResultPage)}
   <PanelPage title={t(RESULT_NAMES[page])}>
+    <SolveBox />
     {#if page === 'inverse'}<InverseCard />
-    {:else}
-      <SolveBox />
-      {#if page === 'mesh'}<MeshCard rows={app.rows} />
-      {:else if page === 'crack'}<FractureCard rows={app.rows} settings={false} />
-      {:else}<CasePicker /><ResultsTable rows={app.rows} />{/if}
-    {/if}
+    {:else if page === 'mesh'}<MeshCard rows={app.rows} />
+    {:else if page === 'crack'}<FractureCard rows={app.rows} settings={false} />
+    {:else}<CasePicker /><ResultsTable rows={app.rows} />{/if}
   </PanelPage>
 {/snippet}
 {#snippet generalError()}{#if general}<p class="general err" role="alert">{general}</p>{/if}{/snippet}
@@ -153,7 +157,7 @@
     {:else}
       <div class="beside drawn"><Silhouette key={app.templateKey} params={shown?.params ?? app.sizesOf(app.templateKey)} /></div>
     {/if}
-    {#if shown && app.look.kinds.length && !app.historyOpen}<div class="on-stage"><KindSwitch note={instead} /></div>{/if}
+    {#if shown && solved([shown]).length && !app.historyOpen}<div class="on-stage"><KindSwitch note={why} {gap} /></div>{/if}
     {#if app.historyOpen}<div class="beside history"><HistoryCard /></div>{/if}
     <div class="panel" bind:this={panel}>
       <div class="inner">

@@ -1,5 +1,5 @@
 /** The small curve of the result: its points in the units of the full chart, its axes and the reading under the scrubber. */
-import type { CaseRow, TemplateKey } from './api';
+import type { CaseRow, JobStatus, TemplateKey } from './api';
 import { short } from './format';
 import { t } from './i18n.svelte';
 import { isTensile } from './view';
@@ -15,12 +15,31 @@ export function shownCurve(row: CaseRow, key: TemplateKey): Point[] {
 export const readout = ([x, y]: Point, key: TemplateKey): string =>
   isTensile(key) ? t('gerinim {x}, {y} MPa', { x: short(x), y: short(y) }) : `${short(x)} mm, ${short(y)} kN`;
 
+/** The real tests of a run. An averaged material has every specimen in specimen_curves; test_curve is then their mean. */
+export function testLines(job: JobStatus | null, key: TemplateKey): { tests: Point[][]; mean: Point[] | null } {
+  if (!job || key === 'plate') return { tests: [], mean: null };
+  if (key === 'notched') return { tests: (job.test_curves ?? []).map((c) => inUnits(c.points, key)), mean: null };
+  const each = (job.specimen_curves ?? []).map((c) => c.points), one = job.test_curve ?? null;
+  return each.length ? { tests: each, mean: one } : { tests: one ? [one] : [], mean: null };
+}
+
 /** Where the 3D stands for a scrubber at `pos` (null: the end): an index on outputs.curve; the plate: its load, 0–1. */
 export function stageLoad(row: CaseRow, key: TemplateKey, pos: number | null): number {
   if (key === 'plate') return pos === null ? 1 : pos / 100;
-  if (pos === null) return Infinity;
   const shown = shownCurve(row, key).length, solved = row.outputs.curve?.length ?? shown;
+  if (pos === null) return solved ? solved - 1 : Infinity;
   return shown === solved || shown < 2 ? pos : (pos * (solved - 1)) / (shown - 1);
+}
+
+/** What to say when the 3D file has no moment for the point under the scrubber; null: it has. */
+export function sceneGap(row: CaseRow, key: TemplateKey, pos: number | null, scene: { frames: { i: number }[] }): string | null {
+  const points = shownCurve(row, key), solved = row.outputs.curve?.length ?? points.length;
+  if (key === 'plate' || !points.length) return null;
+  const last = scene.frames[scene.frames.length - 1].i;
+  if (last > solved - 1) return t('3D kaydı bu eğriyle uyuşmuyor; renkler bu noktaya ait olmayabilir.');
+  if (stageLoad(row, key, pos) <= last) return null;
+  const at = points[Math.round((last * (points.length - 1)) / (solved - 1))];
+  return t('Eğrinin bu kısmının 3D kaydı yok; son kayıtlı an gösteriliyor ({an}).', { an: readout(at, key) });
 }
 
 /** Two or three steps of 1, 2 or 5 × 10ⁿ from the first round value on. */

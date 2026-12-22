@@ -468,12 +468,35 @@ def test_status_says_what_the_run_was_asked_for(fake_client):
     assert other["digest"] != a["digest"]
     assert a["id"] != again["id"] and a["digest"] == again["digest"]
     assert asked["material"] == again["digest"]
-    assert "inputs" not in json.loads((Path(s["folder"]) / "inputs.json").read_text(encoding="utf-8"))
+    kept = json.loads((Path(s["folder"]) / "inputs.json").read_text(encoding="utf-8"))
+    assert kept["asked"] == asked and "inputs" not in kept
     fake_client.post("/api/run", json={"template": "plate", "base": PLATE_BASE, "sweep": {"d": [5, 15, 2]}})
     asked = wait_done(fake_client)["inputs"]
     assert asked["sweep"] == {"d": [5, 15, 2]} and asked["material"] is None
     old = fake_client.post("/api/runs/open", json={"folder": s["folder"]}).json()
-    assert "inputs" not in old  # not known: the material of an old run is gone
+    assert old["inputs"] == s["inputs"]
+    del kept["asked"]  # a run from before this was kept
+    (Path(s["folder"]) / "inputs.json").write_text(json.dumps(kept), encoding="utf-8")
+    assert "inputs" not in fake_client.post("/api/runs/open", json={"folder": s["folder"]}).json()
+
+
+def test_fake_scene_belongs_to_the_fake_curve(fake_client):
+    """The scrubber drives the 3D by the curve's index, so a fake run has to behave like a real one there."""
+    import base64
+    import json
+    import numpy as np
+    s = _tensile_run(fake_client)
+    row = s["rows"][0]
+    curve = row["outputs"]["curve"]
+    frames = json.loads((Path(s["folder"]) / row["scene"]).read_text(encoding="utf-8"))["frames"]
+    assert frames[-1]["i"] == len(curve) - 1
+
+    def top(f, key):
+        return float(np.abs(np.frombuffer(base64.b64decode(f[key]), "<f4")).max())
+    for f in frames:  # as long as the curve says at that point
+        assert top(f, "deform") / top(frames[-1], "deform") == pytest.approx(curve[f["i"]][0] / curve[-1][0], abs=1e-3)
+    middle = frames[len(frames) // 2 - 1]
+    assert top(middle, "plastic") < 0.7 * top(frames[-1], "plastic")
 
 
 def test_fake_tensile_gives_local_outputs(fake_client):

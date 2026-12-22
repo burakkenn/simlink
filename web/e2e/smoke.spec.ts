@@ -91,6 +91,10 @@ test('notched with a Workbench table from Malzeme', async ({ page }) => {
   await expect(analysis(page, 'Çentikli çekme')).toBeVisible(); // the last used analysis
   await expect(page.locator('.sim .summary')).toContainText('Workbench tablosu');
   await expect(page.locator('.sim .summary')).not.toContainText('UTS');
+  await pick(page, 'Çekme numunesi'); // a tensile run in Geçmiş: its result is compared at the end
+  await page.getByRole('button', { name: 'Çöz', exact: true }).click();
+  await expect(page.locator('.sum .ansys')).toHaveCount(1);
+  await pick(page, 'Çentikli çekme');
   await openRow(page, 'Test karşılaştırması');
   await page.locator('.sim input[type=file]').setInputFiles([AP50('AP50_r3.18_test1.csv'), AP50('AP50_r3.18_test2.csv')]);
   await expect(page.getByText('AP50_r3.18_test2.csv')).toBeVisible();
@@ -122,10 +126,18 @@ test('notched with a Workbench table from Malzeme', async ({ page }) => {
   await pick(page, 'Çekme numunesi');
   await expect(page.getByRole('button', { name: 'Sonuç ›' })).toHaveCount(0); // the notched run is not the tensile specimen's
   await openInverse(page);
-  await expect(page.getByRole('heading', { name: 'Boyun sonrası eğriyi testten bul (ters çözüm)' })).toBeVisible(); // the tensile result is open
-  await expect(page.locator('section', { hasText: 'Sonuçlar' })).toHaveCount(0);
-  await expect(page.locator('.sim .sum')).toHaveCount(0);
-  await expect(page.locator('.sim .plot')).toHaveCount(0); // the notched run is not shown under the tensile tab
+  await expect(page.getByRole('heading', { name: 'Boyun sonrası eğriyi testten bul (ters çözüm)' })).toBeVisible();
+  await expect(page.locator('.sim .plot')).toHaveCount(0);
+  await toSizes(page);
+  // the tensile result itself, opened by a comparison: the notched run is not shown there
+  await page.getByRole('button', { name: 'Geçmiş' }).click();
+  await page.locator('section', { hasText: 'Geçmiş çalışmalar' }).locator('tbody tr', { hasText: 'Çekme numunesi' }).first().getByRole('button', { name: 'Karşılaştır' }).click();
+  const result = page.locator('.sim .sum');
+  await expect(result.getByRole('heading', { name: 'Çekme numunesi' })).toBeVisible();
+  await expect(result.getByText('Bu numune için henüz sonuç yok; yalnızca karşılaştırılan çalışma görünüyor.')).toBeVisible();
+  await expect(result.locator('svg .old')).toHaveCount(1);
+  await expect(result.locator('svg .ansys, svg .test, .verdict, .row-link')).toHaveCount(0); // no curve, numbers, table or mesh of the notched run
+  await expect((await bigChart(page)).locator('.plot').first().locator('.scatterlayer .trace')).toHaveCount(1); // the compared run alone
 });
 
 test('tensile inverse: find the tail after a solve, apply it', async ({ page }) => {
@@ -309,7 +321,13 @@ test('notched sweep: notch root sizes, one curve each, peak force chart, no inve
   await page.keyboard.press('Escape');
   await expect(page.locator('.sum .row-link').first()).toBeVisible();
   await expect(page.locator('.row-link', { hasText: 'Ters çözüm' })).toHaveCount(0);
-  await expect(page.getByText('Ters çözüm için tarama olmadan tek durum çöz.')).toHaveCount(0); // a Workbench table has no inverse card
+  for (const name of ['Ağ', 'Çatlak başlangıcı', 'Sonuç tablosu']) {
+    await openResultRow(page, name);
+    await expect(page.getByText('Ters çözüm için tarama olmadan tek durum çöz.')).toHaveCount(0); // a notched run has no inverse card, on none of its pages
+  }
+  await toSizes(page);
+  await expect(page.locator('.row-link').first()).toBeVisible();
+  await expect(page.locator('.row-link', { hasText: 'Ters çözüm' })).toHaveCount(0);
 });
 
 test('round tensile sweep: every case drawn, inverse asks for a single case', async ({ page }) => {
@@ -363,6 +381,8 @@ test('history: open an older run, go back, compare a run as a grey curve', async
   await expect(rows.first()).toContainText('şu an açık');
   await rows.nth(1).getByRole('button', { name: 'Karşılaştır' }).click();
   await expect(page.locator('.sum').getByText(/Gri noktalı çizgi: karşılaştırılan çalışma/)).toBeVisible(); // beside the small curve too
+  await expect(page.locator('.sum svg .old-case')).toHaveCount(1);
+  await expect(page.locator('.sum svg .old-case')).toBeVisible();
   const chart = await bigChart(page);
   await expect(chart.getByText(/Gri noktalı çizgi: karşılaştırılan çalışma/)).toBeVisible();
   await expect(chart.locator('.plot').first().locator('.scatterlayer .trace')).toHaveCount(3); // grey + Heywood + ANSYS
@@ -566,6 +586,16 @@ test.describe('language', () => {
     await toSizes(page);
     await page.getByRole('button', { name: /^Solve/ }).click();
     await expect(page.locator('.sim .sum')).toBeVisible(); // the run is over
+    await expect(page.locator('.sum .verdict')).toContainText('Peak force');
+    expect(await turkish(page)).toEqual([]);
+    const chart = await bigChart(page);
+    await expect(chart.locator('.plot').first()).toContainText('Force [kN]');
+    expect(await turkish(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+    for (const row of ['Mesh', 'Results table']) {
+      await openResultRow(page, row);
+      expect(await turkish(page)).toEqual([]);
+    }
     await openResultRow(page, 'Crack initiation');
     await expect(page.getByText(/εf = /).first()).toBeVisible();
     await expect(page.getByText('Finished', { exact: true })).toBeVisible();

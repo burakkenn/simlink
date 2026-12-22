@@ -28,7 +28,7 @@
               <td class="muted">{r.note.split(' · ').map(tr).join(' · ')}</td>
               <td class="acts">
                 {#if cur}<span class="open">{t('şu an açık')}</span>
-                  {#if app.view !== 'result'}<button onclick={() => app.showResult()}>{t('Sonucu göster')}</button>{/if}
+                  {#if app.view !== 'result' && app.job?.rows.length}<button onclick={() => app.showResult()}>{t('Sonucu göster')}</button>{/if}
                 {:else}
                   <button disabled={app.busy} onclick={() => app.openRun(r)}>{t('Aç')}</button>
                   {#if r.template === app.templateKey}

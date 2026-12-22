@@ -448,12 +448,13 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
                                             for e in m.extra]
             if frac is not None:
                 extra["fracture"] = frac.to_json()
-            # what was asked for, so the page can tell whether its boxes still say the same; not kept in the folder
+            # what was asked for, so the page can tell whether its boxes still say the same
             asked = {"base": dict(body.base), "sweep": {k: list(v) for k, v in body.sweep.items()},
                      "fracture": body.fracture.model_dump() if frac is not None else None,
                      "material": mat.digest if mat is not None else None}
             app.state.job.start(t, cs, mapdl_factory, app.state.out_root, extra={**extra, "inputs": asked},
-                                meta={"param_sources": dict(body.sources), **extra},  # folder keeps its tests
+                                # the folder keeps its tests, and `asked` for when it is opened again
+                                meta={"param_sources": dict(body.sources), **extra, "asked": asked},
                                 # a swept case is compared to the tests only at the size before the sweep
                                 test_params={k: body.base[k] for k in body.sweep if k in body.base} or None)
         except RuntimeError as exc:
