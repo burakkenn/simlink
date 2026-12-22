@@ -97,6 +97,8 @@ A, "önce malzeme, sonra simülasyon" sırasını gösteriyor.
 - Arayüzde yeni ya da değişen her şey için kodlamadan önce kullanıcıya gerçek görünümlü önizleme gösterilir
   (`C:\claude_code\CLAUDE.md`). Bu belgedeki iki ekran onaylandı. Hazır Workbench tablosu yükleme ve numune bilgisinin
   Malzeme adımındaki yeri kodlanmadan önce ayrıca gösterilir.
+  Kullanıcı bu iki önizlemeyi 2026-12-22'de onayladı: `img/2026-12-22-workbench-table-preview.png` ve
+  `img/2026-12-22-specimen-info-preview.png`.
 - GitHub'a gönderme ve MaterialFit deposunu arşivleme, kullanıcı ayrıca "gönder" dedikten sonra yapılır.
 
 ## Yapanın kararına kalanlar
