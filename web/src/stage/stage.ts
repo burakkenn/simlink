@@ -94,9 +94,6 @@ export class Stage {
   /** the zoom it is heading for, 1..3 */
   get zoom(): number { return this.zoomTo; }
 
-  /** true while the displacement on screen is enlarged (the plate's result): say so next to it */
-  get exaggerated(): boolean { return this.wanted() !== null && this.result!.scene.exaggeration !== 1; }
-
   /** The specimens from left to right. One that keeps its place and key only gets new sizes;
    *  another key in the same place (Yuvarlak / Yassı) takes over its movement. */
   setSpecimens(list: StageSpecimen[]): void {

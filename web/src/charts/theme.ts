@@ -58,12 +58,3 @@ export function axis(c: ChartColors, title: string, horizontalGrid: boolean, ext
 export function dot(c: ChartColors, size = 10): Record<string, any> {
   return { size, symbol: 'circle', color: c.ink, line: { width: 2, color: c.card } };
 }
-
-/** Boxed mono label with a leader line to the point. */
-export function leader(c: ChartColors, x: number, y: number, text: string, ax: number, ay: number): Record<string, any> {
-  return {
-    x, y, xref: 'x', yref: 'y', text, showarrow: true, arrowhead: 0, arrowwidth: 1.2, arrowcolor: c.muted,
-    ax, ay, standoff: 6, bgcolor: c.card, bordercolor: c.axis, borderwidth: 1, borderpad: 4,
-    font: { family: MONO, size: 12, color: c.ink },
-  };
-}

@@ -15,7 +15,7 @@ export type View = 'pick' | 'sizes' | 'result';
 export type PageKey = 'more' | 'compare' | 'crack' | 'sweep' | 'mesh' | 'table' | 'inverse';
 
 export interface CmpInputs { files: LoadInfo[]; x_col: string; y_col: string; notch: Notch }
-export const EMPTY_NOTCH: Notch = { D: null, d: null, r: null, Le: null };
+const EMPTY_NOTCH: Notch = { D: null, d: null, r: null, Le: null };
 /** template boxes filled by the material; the comparison card fills the notched template */
 const MATERIAL_KEYS = ['plate', 'tensile', 'flat'];
 const COMPARE_KEYS = ['notched'];

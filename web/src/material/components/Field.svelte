@@ -2,7 +2,7 @@
   import { symHtml } from '../../lib/sym';
   import type { Snippet } from 'svelte';
 
-  let { label, error = null, hint = null, quiet = false, wide = false, mid = false, children }: {
+  let { label, error = null, hint = null, quiet = false, wide = false, children }: {
     label: string;
     error?: string | null;
     /** Quiet note under the box, shown when there is no error. */
@@ -10,12 +10,11 @@
     /** The hint is plain help text (grey), not a confirmation (green). */
     quiet?: boolean;
     wide?: boolean;
-    mid?: boolean;
     children: Snippet;
   } = $props();
 </script>
 
-<label class="field" class:wide class:mid class:bad={!!error}>
+<label class="field" class:wide class:bad={!!error}>
   <span class="label">{@html symHtml(label)}</span>
   {@render children()}
   {#if !error && hint}<span class="hint" class:quiet>{@html symHtml(hint)}</span>
@@ -25,7 +24,6 @@
 <style>
   .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; width: 96px; }
   .field.wide { width: 176px; }
-  .field.mid { width: 128px; }
   .label { font-size: 13px; font-weight: 600; color: var(--muted); }
   .field :global(input), .field :global(select) { width: 100%; }
   .bad :global(input), .bad :global(select) { border-color: var(--bad); }

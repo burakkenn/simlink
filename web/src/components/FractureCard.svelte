@@ -95,7 +95,6 @@
   .err { color: var(--bad); line-height: 1.4; }
   .used:empty { display: none; }
   .small { font-size: 12px; color: var(--muted); }
-  .small b { color: var(--ink); }
   .muted { color: var(--muted); }
   .seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--field); align-self: flex-start; }
   .seg button { background: transparent; padding: 5px 14px; }

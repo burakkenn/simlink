@@ -16,7 +16,7 @@ export interface Scene3D {
   exaggeration: number;
 }
 
-export const PLATE_WARP = 0.05; // the plate's largest move as a share of its length, as pictures.py draws it
+const PLATE_WARP = 0.05; // the plate's largest move as a share of its length, as pictures.py draws it
 
 function bytes(text: string): ArrayBuffer {
   const raw = atob(text), out = new Uint8Array(raw.length);

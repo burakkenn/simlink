@@ -214,7 +214,7 @@ const pct1 = (v: number | null) => (v == null ? '—' : v.toFixed(1));
 export const LOCAL_LABELS: Record<string, string> = { seqv_max: 'en yüksek von Mises gerilmesi', epeq_max: 'en büyük eşdeğer plastik gerinim' };
 
 /** % change of a watched value between the last two meshes that solved. */
-export function lastChange(mesh: MeshStep[] | undefined, key: string | null): number | null {
+function lastChange(mesh: MeshStep[] | undefined, key: string | null): number | null {
   const ok = (mesh ?? []).filter((m) => !m.failed);
   if (ok.length < 2) return null;
   const v = (m: MeshStep) => (key === null ? m.value : m.local?.[key] ?? null);

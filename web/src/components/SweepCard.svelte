@@ -57,7 +57,6 @@
   .row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; }
   .pname { flex-basis: 100%; padding-top: 6px; font-weight: 600; }
   .msg { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
-  .msg b { color: var(--ink); }
   .msg.warn { color: var(--warn); }
   .msg.bad { color: var(--bad); }
 </style>

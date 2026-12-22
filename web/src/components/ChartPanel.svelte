@@ -169,5 +169,4 @@
   h2.sub { font-size: 14px; padding-top: 4px; }
   .plot2 { padding: 0 8px; min-height: 280px; }
   .cmp { margin: 0; padding: 0 18px 16px; font-size: 13px; color: var(--muted); }
-  .cmp b { color: var(--ink); }
 </style>

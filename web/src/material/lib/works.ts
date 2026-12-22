@@ -45,7 +45,7 @@ export interface KV {
 const LIST = 'materialfit.works';
 const CURRENT = 'materialfit.current';
 /** Kept in storage; the empty screen shows the first SHOWN of them. */
-export const MAX_WORKS = 12;
+const MAX_WORKS = 12;
 export const SHOWN = 5;
 
 export function listWorks(kv: KV | null): Work[] {

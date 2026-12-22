@@ -29,9 +29,7 @@
   --off: #6f8f86;
   --grid: #cfe4db;
   --axis: #9dbfb3;
-  --shadow-card: 0 1px 2px rgba(12, 43, 38, 0.05), 0 6px 20px rgba(12, 43, 38, 0.07);
   --shadow-drawer: -14px 0 48px rgba(12, 43, 38, 0.26);
-  --radius-card: 14px;
   --radius-input: 9px;
   --edge: clamp(18px, 4vw, 52px); /* left and right margin of the bar and the pick screen */
   --bar: 76px; /* height of the bar */
@@ -71,7 +69,6 @@
   --off: #7fa79b;
   --grid: #265046;
   --axis: #4a786c;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-drawer: -14px 0 48px rgba(0, 0, 0, 0.5);
 }
 

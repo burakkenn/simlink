@@ -20,7 +20,7 @@
     /** the element that takes dragging and the wheel */
     drag?: HTMLElement | null;
     onlayout?: (places: Place[]) => void;
-    /** for `turn` and `exaggerated` */
+    /** for `turn` */
     stage?: Stage | null;
     /** false: no WebGL, or it was lost */
     ok?: boolean;
