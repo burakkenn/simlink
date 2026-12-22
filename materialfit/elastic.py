@@ -298,7 +298,8 @@ def offset_yield(strain, stress, elastic: ElasticResult, offset: float = 0.002) 
     strain, stress = np.asarray(strain, float), np.asarray(stress, float)
     d = stress - (elastic.E * (strain - offset) + elastic.intercept)
     neg = np.nonzero(d < 0)[0]
-    if not len(neg) or neg[0] == 0:
+    # crossed only by the falling load of a brittle fracture: that is no yielding
+    if not len(neg) or neg[0] == 0 or stress[neg].max() < 0.5 * stress.max():
         raise ValueError("%0,2 offset doğrusu eğriyi kesmiyor.")
     i = int(neg[0])
     t = d[i - 1] / (d[i - 1] - d[i])

@@ -31,7 +31,7 @@ _BRACKET = re.compile(r"[\(\[]+\s*([^()\[\]]+?)\s*[\)\]]+\s*$")
 
 def column_unit(name: str) -> Unit | None:
     """The unit in the last bracket of a column name, or None if there is none we know."""
-    m = _BRACKET.search(str(name))
+    m = _BRACKET.search(re.sub(r"\s*\(\d+\)$", "", str(name)))  # "Load (kN) (2)": the second column of that name
     if not m:
         return None
     raw = m.group(1).strip()

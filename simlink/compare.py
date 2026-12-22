@@ -47,6 +47,8 @@ def read_test_curve(path, x_col: str, y_col: str) -> dict:
     broken = np.nonzero(xy[k:, 1] < BROKEN * xy[k, 1])[0]
     if len(broken):  # after fracture the extensometer springs back or jumps: not part of the curve
         xy = xy[: k + broken[0] + 1]
+        if xy[-1, 0] < xy[-2, 0]:  # it sprang back within that one reading
+            xy = xy[:-1]
     step_back = np.minimum.reduce(np.diff(xy[:, 0])) if len(xy) > 1 else 0.0
     if step_back < -NOISE * (xy[:, 0].max() - xy[:, 0].min()):
         raise ValueError(f"{path.name}: uzama sütunu bir yerde belirgin şekilde azalıyor; uzama satır satır artmalı. "

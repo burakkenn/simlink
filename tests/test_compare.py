@@ -43,3 +43,9 @@ def test_units_in_the_header_are_converted(tmp_path):
 def test_only_the_missing_column_is_named(tmp_path):
     with pytest.raises(ValueError, match="'yok' sütunu yok"):
         read_test_curve(_f(tmp_path, [(0, 0), (1, 5)]), "uzama_mm", "yok")
+
+
+def test_the_extensometer_springing_back_in_the_broken_reading_is_left_out(tmp_path):
+    f = tmp_path / "t.csv"
+    f.write_text("Extension (mm);Load (N)\n0;0\n1;10000\n1.2;9500\n0.2;0\n", encoding="utf-8")
+    assert read_test_curve(f, "Extension (mm)", "Load (N)")["points"] == [[0, 0], [1, 10000], [1.2, 9500]]

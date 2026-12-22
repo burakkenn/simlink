@@ -266,3 +266,26 @@ def test_unread_plastic_strain_is_not_a_crack_result():
             t._strains, t._strain_gap = strains, gap
             out, _ = t._results(BASE, curve)
             assert out["eps_max"] == 0 and "crack_dl" not in out and "eps_f" not in out
+
+
+@pytest.mark.mapdl
+def test_a_shoulder_higher_than_its_radius_leaves_no_ring_beside_the_fillet():
+    """Beyond the arc the shoulder is a straight step; the grip's corner once stayed there as a loose ring."""
+    from simlink.session import start_mapdl
+    from simlink.templates.notched import make_notched
+    from simlink.templates.tensile import TensileTemplate
+
+    m = start_mapdl()
+    try:
+        for t, sizes in ((TensileTemplate(_mat()), {"D": 12, "Dg": 30, "R": 5}),
+                         (make_notched(_mat()), {"D": 10, "d": 6, "r": 2, "Dg": 25.4, "R": 6.35})):
+            p = {s.name: s.default for s in t.params} | sizes
+            assert t.validate(p) is None
+            hc, _ = t._build(m, p, 0)
+            x, y, _ = m.mesh.nodes.T
+            beside = (y > hc + 0.1 * p["R"]) & (y < hc + 0.9 * p["R"])
+            assert beside.any()
+            assert x[beside].max() < p["D"] / 2 + p["R"]
+            assert x.max() == pytest.approx(p["Dg"] / 2)
+    finally:
+        m.exit()

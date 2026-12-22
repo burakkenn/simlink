@@ -98,7 +98,7 @@ def _pairs(rows, num) -> dict:
         m = _INLINE.match(str(cells[0])) if len(cells) == 1 else None
         if m:
             kind, val, unit = _kind(m.group(1)), num(m.group(2)), m.group(3)
-            unit = unit.lower() if unit and unit.lower() in (*AREA_UNITS, *LEN_UNITS) else None
+            unit = unit.lower() if unit and unit.lower() in (*AREA_UNITS, *LEN_UNITS) else _unit_of(m.group(1))
         else:
             kind = _kind(cells[0])
             nums = [num(c) for c in cells[1:]]

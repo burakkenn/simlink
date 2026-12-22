@@ -167,6 +167,8 @@ class NotchedTemplate(TensileTemplate):
         if r < h:  # U notch: straight flanks from the round bottom out to the surface
             a1 = m.asba(a1, m.rectng(d / 2 + r, ro + 1.0, 0, r))
         a_box = m.rectng(0, rg, hc, ytop)
+        if rg > ro + R:  # a shoulder higher than R: straight step beyond the arc
+            a_box = m.asba(a_box, m.rectng(ro + R, rg, hc, hc + R))
         m.asba(a_box, m.cyl4(ro + R, hc, R))
         m.aglue("ALL")
         fine = min(D / 12, r / 4) / 2 ** level

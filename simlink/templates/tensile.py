@@ -171,6 +171,8 @@ class TensileTemplate:
         a1 = m.a(k[0], k[1], k[2], k[3])  # mid-length to extensometer point
         a2 = m.a(k[3], k[2], k[4], k[5])  # extensometer point to fillet start
         a_box = m.rectng(0, rg, hc, ytop)
+        if rg > r + R:  # a shoulder higher than R: straight step beyond the arc
+            a_box = m.asba(a_box, m.rectng(r + R, rg, hc, hc + R))
         a_cut = m.cyl4(r + R, hc, R)
         m.asba(a_box, a_cut)
         m.aglue("ALL")

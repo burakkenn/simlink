@@ -229,7 +229,9 @@ def _header(rows, pre: list[int], lo: int) -> tuple[int, list]:
 
 def _frame(rows, gap_start: int, lo: int, hi: int) -> tuple[pd.DataFrame, list | None]:
     """DataFrame of rows[lo:hi], named from the header found in rows[gap_start:lo]; also the header row."""
-    width = len(rows[lo])
+    # the first reading may lack its last cells: as wide as the widest row that is no exception
+    lengths = sorted(len(r) for r in rows[lo:hi])
+    width = max(len(rows[lo]), lengths[int(0.95 * (len(lengths) - 1))])
     names = [f"Sütun {k + 1}" for k in range(width)]
     pre = [i for i in range(gap_start, lo) if len(rows[i]) >= 2 and not _is_numeric_row(rows[i])]
     hdr = None
@@ -298,8 +300,9 @@ def load_tables(source, filename: str) -> list[pd.DataFrame]:
             header = _frame(rows, gap, lo, lo + 1)[1]
     blocks[-1][2] = len(rows)  # the last block runs to the end, as a single table always did
     dfs = [_frame(rows, *b)[0] for b in blocks]
-    for df, size in zip(dfs, specimen_sizes(rows[:blocks[0][1]], len(dfs), _num)):
-        df.attrs.update(size)  # A0 / L0 written in the file, offered as defaults
+    for df, size, (start, lo, _) in zip(dfs, specimen_sizes(rows[:blocks[0][1]], len(dfs), _num), blocks):
+        # A0 / L0 written in the file, offered as defaults; what stands above a later specimen is its own
+        df.attrs.update({**size, **(specimen_sizes(rows[start:lo], 1, _num)[0] if start else {})})
     return dfs
 
 
