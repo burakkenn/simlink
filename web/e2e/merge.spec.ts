@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { AP50, analysis, goButton, matButton, onSim, openMat, openRow, openSim, openTensile, pick, simButton, size, specimenBox, tableFromMalzeme, toResult, toSizes } from './steps';
+import { AP50, analysis, goButton, matButton, onSim, openMat, openResultRow, openRow, openSim, openTensile, pick, simButton, size, specimenBox, resultFromHistory, tableFromMalzeme, toSizes } from './steps';
 
 test('first start opens Malzeme', async ({ page }) => {
   // a fresh settings file: no step saved yet, which means the default
@@ -99,7 +99,7 @@ test.describe('hand-off', () => {
     await expect(summary(page)).toContainText('T_020_A_1');
     await page.getByRole('button', { name: 'Çöz', exact: true }).click();
     await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
-    const rowsBefore = await page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody').innerText();
+    const rowsBefore = await (await openResultRow(page, 'Sonuç tablosu')).locator('tbody').innerText();
     const testCurve = async () => (await page.request.get('/api/run')).json().then((j) => JSON.stringify(j.test_curve));
     const curveBefore = await testCurve();
     await toSizes(page);
@@ -117,9 +117,9 @@ test.describe('hand-off', () => {
     await expect.poll(async () => summary(page).locator('.vals').innerText()).not.toBe(eBefore); // the summary follows Malzeme
     await expect(summary(page).locator('.vals')).toContainText(`E ${(E / 1000).toFixed(1).replace('.', ',')} GPa`);
     await expect(page.getByRole('button', { name: 'Çöz', exact: true })).toBeEnabled();
-    await toResult(page);
+    await resultFromHistory(page);
     // the run on screen keeps the material it was solved with
-    expect(await page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody').innerText()).toBe(rowsBefore);
+    expect(await (await openResultRow(page, 'Sonuç tablosu')).locator('tbody').innerText()).toBe(rowsBefore);
     expect(await testCurve()).toBe(curveBefore);
   });
 

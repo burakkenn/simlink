@@ -251,6 +251,18 @@ def test_section_max_counts_every_node_of_the_section(tmp_path):
     assert _read(tmp_path / name)["max"]["vonmises"] == pytest.approx(90)
 
 
+def test_a_failed_export_is_logged_and_gives_none(tmp_path, caplog):
+    m = _Mapdl(_quads())
+    m.post_processing.nodal_eqv_stress = lambda: m.nnum * np.nan
+    assert scene3d.save(m, [(0, None)], tmp_path, 7, kinds=("vonmises",), shape="plane") is None
+    assert "case_007_scene.json" in caplog.text and "non-finite value" in caplog.text
+
+
+def test_one_name_for_the_file():
+    assert scene3d.scene_name(3) == "case_003_scene.json"
+    assert scene3d.SCENE_NAME.fullmatch(scene3d.scene_name(12))
+
+
 # ---------------------------------------------------------------- the size limit
 
 SETS = [(i, i) for i in range(1, 13)]
@@ -261,13 +273,13 @@ def _sets_read(m):
 
 
 def test_large_mesh_gets_fewer_frames_and_reads_no_more(tmp_path):
-    m = _Mapdl(_bricks(24, 120, 8))  # 12 frames of it would be about 14 MB
+    m = _Mapdl(_bricks(36, 180, 12))  # 12 frames of it would be about 32 MB
     name = scene3d.save(m, SETS, tmp_path, 1, kinds=("vonmises", "plastic", "deform"), shape="solid",
                         mirror=("x", "y", "z"), peak=5)
     size = (tmp_path / name).stat().st_size
     d = _read(tmp_path / name)
     idx = [f["i"] for f in d["frames"]]
-    assert scene3d.MAX_BYTES == 8 * 1024 * 1024
+    assert scene3d.MAX_BYTES == 24 * 1024 * 1024
     assert 2 < len(idx) < 12 and 5 in idx and idx[-1] == 12 and idx == sorted(idx)
     assert _sets_read(m) == idx  # only the frames that are written are read from ANSYS
     one = len(json.dumps(d["frames"][-1], separators=(",", ":")))

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
+import re
 import sys
 from pathlib import Path
 from typing import Literal
@@ -18,8 +20,9 @@ import numpy as np
 from simlink import pictures
 
 Shape = Literal["revolve", "solid", "plane"]
+SCENE_NAME = re.compile(r"^case_\d{3}_scene\.json$")
 FRAMES = 12
-MAX_BYTES = 8 * 1024 * 1024  # a bigger file gets fewer frames, but never less than the force peak and the last one
+MAX_BYTES = 24 * 1024 * 1024  # a bigger file gets fewer frames, but never less than the force peak and the last one
 VALUE_KINDS = ("vonmises", "plastic")  # one number per node, read from ANSYS; `deform` is the size of u
 # VTK cell type -> corner count (quadratic cells list their corners first)
 CORNERS = {5: 3, 8: 4, 9: 4, 10: 4, 11: 8, 12: 8, 13: 6, 14: 5, 22: 3, 23: 4, 24: 4, 25: 8, 26: 6, 27: 5}
@@ -30,6 +33,11 @@ FACES = {  # VTK's corner order; which way round does not matter, faces are turn
     13: ((0, 1, 2), (3, 5, 4), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)),
     14: ((0, 3, 2, 1), (0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)),
 }
+
+
+def scene_name(index: int) -> str:
+    """The file of case `index` (1, 2, …) in its run folder; SCENE_NAME matches it."""
+    return f"case_{index:03d}_scene.json"
 
 
 def frame_sets(sets: list, curve: list, n: int = FRAMES) -> list[tuple[int, int]]:
@@ -60,7 +68,7 @@ def save(mapdl, sets, folder: Path, index: int, *, kinds, shape: Shape, mirror=(
          peak: int | None = None) -> str | None:
     """Read `sets` [(curve index, result set; None: the set in memory)] in /POST1 and write the case's file.
     `peak`: the curve index of the force peak, kept when the size limit drops frames. Returns its name, or None on any failure: the 3D view must never cost the results."""
-    name = f"case_{index:03d}_scene.json"
+    name = scene_name(index)
     path = Path(folder) / name
     try:
         path.unlink(missing_ok=True)  # never keep an older mesh's file
@@ -81,6 +89,7 @@ def save(mapdl, sets, folder: Path, index: int, *, kinds, shape: Shape, mirror=(
               mirror=mirror, thickness=thickness, peak=peak)
         return name
     except Exception:  # noqa: BLE001
+        logging.exception("3D export of %s failed", name)
         return None
 
 

@@ -63,8 +63,8 @@
   });
 </script>
 
-<section class="card pad">
-  <h2>{t('Boyun sonrası eğriyi testten bul (ters çözüm)')}</h2>
+<section class="pad" aria-labelledby="inverse-title">
+  <h3 class="lead" id="inverse-title">{t('Boyun sonrası eğriyi testten bul (ters çözüm)')}</h3>
   <p class="hint">{t('Boyun verdikten sonraki kısım testten doğrudan hesaplanamaz. SimLink bu kısmı değiştirip numuneyi ANSYS\'te tekrar tekrar çeker ve kuvvet–uzama eğrisi teste en yakın olan denemeyi seçer.')} {inverseTimeText(app.templateKey)} {t('Fark: tepeden sonra, aynı gerinimlerde mühendislik gerilmesi farklarının mutlak yüzde ortalaması; %2 ve altı yeterli uyum sayılır.')}</p>
 
   {#if app.calibBusy && c}
@@ -139,16 +139,16 @@
 </section>
 
 <style>
-  .pad { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
-  h2 { margin: 0; font-size: 15px; }
-  h3 { margin: 0; font-size: 13px; }
+  .pad { display: flex; flex-direction: column; gap: 12px; }
+  h3 { margin: 0; font-size: 14px; }
+  .lead { font-size: 18px; line-height: 1.4; }
   .hint, .small { margin: 0; font-size: 12px; color: var(--muted); }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
   .run { border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
   .bar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
   .bar span { display: block; height: 100%; background: var(--accent); transition: width 0.3s; }
   .line { margin: 0; font-size: 13px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .plots { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .plots { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .plot { min-height: 300px; }
   .msg { margin: 0; font-size: 13px; }
   .msg.ok { color: var(--ink); }
@@ -157,5 +157,4 @@
   .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
     background: var(--tint); color: var(--accent-ink); font-weight: 600; font-size: 13px; }
   .dl { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--accent-ink); }
-  @media (max-width: 899px) { .plots { grid-template-columns: 1fr; } }
 </style>

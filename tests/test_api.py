@@ -457,6 +457,25 @@ def test_run_folder_keeps_test_curve(fake_client):
     assert len(inp["test_curves"][0]["points"]) > 10
 
 
+def test_status_says_what_the_run_was_asked_for(fake_client):
+    import json
+    s = _tensile_run(fake_client)
+    asked = s["inputs"]
+    assert asked["base"] == s["rows"][0]["params"] and asked["sweep"] == {} and asked["fracture"] is None
+    body = _test_body(fake_client)
+    fit = lambda b: fake_client.post("/api/material/fit", json=b).json()  # noqa: E731
+    a, other, again = fit(body), fit({**body, "single": {**body["single"], "nu": 0.27}}), fit(body)  # built again after another one: a new id, the same material
+    assert other["digest"] != a["digest"]
+    assert a["id"] != again["id"] and a["digest"] == again["digest"]
+    assert asked["material"] == again["digest"]
+    assert "inputs" not in json.loads((Path(s["folder"]) / "inputs.json").read_text(encoding="utf-8"))
+    fake_client.post("/api/run", json={"template": "plate", "base": PLATE_BASE, "sweep": {"d": [5, 15, 2]}})
+    asked = wait_done(fake_client)["inputs"]
+    assert asked["sweep"] == {"d": [5, 15, 2]} and asked["material"] is None
+    old = fake_client.post("/api/runs/open", json={"folder": s["folder"]}).json()
+    assert "inputs" not in old  # not known: the material of an old run is gone
+
+
 def test_fake_tensile_gives_local_outputs(fake_client):
     s = _tensile_run(fake_client)
     out = s["rows"][0]["outputs"]

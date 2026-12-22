@@ -6,11 +6,12 @@
   import SizesPanel from './components/SizesPanel.svelte';
   import SolveBox from './components/SolveBox.svelte';
   import SweepCard from './components/SweepCard.svelte';
-  import RunCard from './components/RunCard.svelte';
-  import ChartPanel from './components/ChartPanel.svelte';
+  import ResultPanel from './components/ResultPanel.svelte';
+  import KindSwitch from './components/KindSwitch.svelte';
   import ResultsTable from './components/ResultsTable.svelte';
   import PicturesCard from './components/PicturesCard.svelte';
   import CompareCard from './components/CompareCard.svelte';
+  import CasePicker from './components/CasePicker.svelte';
   import MeshCard from './components/MeshCard.svelte';
   import InverseCard from './components/InverseCard.svelte';
   import FractureCard from './components/FractureCard.svelte';
@@ -25,7 +26,8 @@
   import { showLang, t, tr } from './lib/i18n.svelte';
   import { loadSettings, type Theme } from './lib/theme';
   import { PAGE_NAMES, type SizesPage } from './lib/mainSizes';
-  import { isTensile, solved, TEMPLATE_NAMES } from './lib/view';
+  import { RESULT_NAMES, type ResultPage } from './lib/resultRows';
+  import { stageLoad } from './lib/curve';
 
   let theme: Theme = $state('light');
   /** the saved step is known before anything is drawn, so a reload does not flash the other screen */
@@ -37,23 +39,38 @@
   const fitSignal = $derived(app.fitSignal);
   $effect(() => { void fitSignal; untrack(() => app.followMalzeme()); });
 
-  const rows = $derived(app.job && app.job.template === app.templateKey ? app.job.rows : []);
-  const overlay = $derived(app.overlay?.template === app.templateKey && (app.overlay?.curves.length ?? 0) > 0);
   const general = $derived(app.error?.field === 'genel' && !app.busy ? tr(app.error.message) : null);
 
-  /** one stage for all screens, so the specimens keep their place and movement */
+  /** the case on the result screen */
+  const shown = $derived(app.view === 'result' ? app.look.row : null);
+  /** one stage for all screens, so the specimens keep their place and movement; a result stands in its own sizes */
   const specimens = $derived<StageSpecimen[]>(app.templates.length
-    ? (['plate', app.tensileKey, 'notched'] as const).map((key) => ({ key, params: app.sizesOf(key) })) : []);
+    ? (['plate', app.tensileKey, 'notched'] as const).map((key) => ({ key, params: { ...app.sizesOf(key), ...(key === app.templateKey ? shown?.params : null) } })) : []);
   let places = $state.raw<Place[]>([]);
   let hover = $state<TemplateKey | null>(null);
   let solid = $state(true);
   const sim = $derived(ready && app.started && app.step === 'sim');
   const picking = $derived(sim && app.view === 'pick');
-  const sizing = $derived(sim && app.view === 'sizes');
-  const crack = $derived(app.templateKey !== 'plate' && !!app.job?.fracture && solved(rows).length > 0);
-  const inverse = $derived(isTensile(app.templateKey) && !!app.material);
-  /** something to see on the result screen */
-  const result = $derived(rows.length > 0 || overlay || inverse);
+  const beside = $derived(sim && !picking);
+
+  /** The 3D file of the case on screen: asked for when the case, its mesh or the run changes. */
+  const wanted = $derived(sim && shown && solid ? app.look.sceneKey : '');
+  $effect(() => { void wanted; if (sim && app.view === 'result' && solid) untrack(() => void app.look.load()); });
+  /** why the ANSYS picture stands in for the 3D; null: it does not */
+  const instead = $derived.by(() => {
+    if (!shown || !Object.keys(shown.pictures ?? {}).length) return null;
+    if (!solid) return t('3D görüntü bu ekranda çizilemiyor; ANSYS görüntüsü gösteriliyor.');
+    if (app.look.sceneState === 'failed') return t('3D sonuç açılamadı; ANSYS görüntüsü gösteriliyor.');
+    if (app.look.sceneState === 'none') return t('Bu durumun 3D sonucu yok; ANSYS görüntüsü gösteriliyor.');
+    return null;
+  });
+  const scene = $derived(shown ? app.look.scene : null);
+  const load = $derived(shown ? stageLoad(shown, app.templateKey, app.look.pos) : Infinity);
+  /** how near a result is looked at first; the wheel changes it */
+  const NEAR: Record<TemplateKey, number> = { plate: 1.5, tensile: 1.35, flat: 1.35, notched: 1.9 };
+  let zoom = $state(1);
+  const near = $derived(shown ? NEAR[app.templateKey] : 1);
+  $effect(() => { zoom = near; });
 
   let stage = $state.raw<StageApi | null>(null);
   let grab = $state<HTMLElement | null>(null);
@@ -97,15 +114,26 @@
   <PanelPage title={t(PAGE_NAMES[page])}>
     {#if page === 'more'}<ParamsCard />
     {:else if page === 'compare'}<CompareCard />
-    {:else if page === 'crack'}<FractureCard {rows} />
+    {:else if page === 'crack'}<FractureCard rows={app.rows} />
     {:else}<SweepCard />{/if}
     {#if app.busy || app.failedHere}<SolveBox />{/if}
   </PanelPage>
 {/snippet}
+{#snippet resultPage(page: ResultPage)}
+  <PanelPage title={t(RESULT_NAMES[page])}>
+    {#if page === 'inverse'}<InverseCard />
+    {:else}
+      <SolveBox />
+      {#if page === 'mesh'}<MeshCard rows={app.rows} />
+      {:else if page === 'crack'}<FractureCard rows={app.rows} settings={false} />
+      {:else}<CasePicker /><ResultsTable rows={app.rows} />{/if}
+    {/if}
+  </PanelPage>
+{/snippet}
 {#snippet generalError()}{#if general}<p class="general err" role="alert">{general}</p>{/if}{/snippet}
 
-<div class="stage" style:display={picking || sizing ? null : 'none'}>
-  <Stage {specimens} selected={app.templateKey} mode={app.view} {hover} drag={grab} onlayout={(p) => (places = p)} bind:ok={solid} bind:stage />
+<div class="stage" style:display={sim && !instead ? null : 'none'}>
+  <Stage {specimens} selected={app.templateKey} mode={app.view} {scene} kind={app.look.kind} {load} cut={!!shown && app.look.cut} bind:zoom {hover} drag={grab} onlayout={(p) => (places = p)} bind:ok={solid} bind:stage />
 </div>
 <TopStrip bind:theme />
 {#if ready}
@@ -116,52 +144,27 @@
 {/if}
 {#if picking}<PickScreen {specimens} {places} {solid} onhover={(key) => (hover = key)} />{/if}
 <main class="sim" style:display={sim && !picking ? null : 'none'}>
-  {#if app.view === 'sizes'}
-    {#if solid}
+  {#if beside}
+    {#if instead}
+      <div class="beside picture"><PicturesCard /></div>
+    {:else if solid}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div class="beside grab" bind:this={grab} tabindex="0" role="group" aria-label={t('Numuneyi çevir: sürükle ya da sol ve sağ ok tuşlarını kullan')} onkeydown={onTurn}></div>
     {:else}
-      <div class="beside drawn"><Silhouette key={app.templateKey} params={app.sizesOf(app.templateKey)} /></div>
+      <div class="beside drawn"><Silhouette key={app.templateKey} params={shown?.params ?? app.sizesOf(app.templateKey)} /></div>
     {/if}
+    {#if shown && app.look.kinds.length && !app.historyOpen}<div class="on-stage"><KindSwitch note={instead} /></div>{/if}
     {#if app.historyOpen}<div class="beside history"><HistoryCard /></div>{/if}
     <div class="panel" bind:this={panel}>
       <div class="inner">
-        {#if app.page}{@render sizesPage(app.page as SizesPage)}{:else}<SizesPanel {result} />{/if}
+        {#if app.page && (app.view === 'result' || app.page === 'inverse')}{@render resultPage(app.page as ResultPage)}
+        {:else if app.page}{@render sizesPage(app.page as SizesPage)}
+        {:else if app.view === 'result'}<ResultPanel scale={!!scene && !instead} />
+        {:else}<SizesPanel />{/if}
         {@render generalError()}
       </div>
     </div>
   {/if}
-  <!-- stays mounted, so a report on its way is not lost; its charts are drawn when it is on screen -->
-  <div class="result" style:display={app.view === 'result' ? null : 'none'}>
-    <div class="here">
-      {#if app.view === 'result'}
-        <button class="word" data-first onclick={() => app.show('sizes')}>‹ {t('Ölçülere dön')}</button>
-        <h2>{t(TEMPLATE_NAMES[app.templateKey])}</h2>
-        <button class="word" onclick={() => app.show('pick')}>‹ {t('Numune seç')}</button>
-      {/if}
-    </div>
-    <div class="body">
-      <div class="left">
-        {#if app.view === 'result'}
-          {#if app.historyOpen}<HistoryCard />{/if}
-          {#if solved(rows).length || overlay}<ChartPanel {rows} />{/if}
-          {#if rows.length}<ResultsTable {rows} />{/if}
-          {#if crack}<section class="card pad"><h2>{t('Çatlak başlangıcı')}</h2><FractureCard {rows} settings={false} /></section>{/if}
-          {#if inverse}<InverseCard />{/if}
-          {#if rows.some((r) => (r.mesh?.length ?? 0) > 0)}<MeshCard {rows} />{/if}
-          {#if rows.some((r) => Object.keys(r.pictures ?? {}).length)}<PicturesCard {rows} />{/if}
-        {/if}
-      </div>
-      <div class="right">
-        <section class="card pad">
-          <h2>{t('Çözüm')}</h2>
-          {#if app.view === 'result'}<SolveBox />{/if}
-          <RunCard {rows} />
-        </section>
-        {#if app.view === 'result'}{@render generalError()}{/if}
-      </div>
-    </div>
-  </div>
 </main>
 
 <style>
@@ -170,13 +173,15 @@
   .wait { margin: 0; padding: 24px var(--edge); font-size: 18px; color: var(--muted); }
   .wait.err { color: var(--bad); }
 
-  /* sizes: the specimen on the left, the panel on the right on its own ground; each keeps its place */
+  /* sizes and result: the specimen on the left, the panel on the right on its own ground; each keeps its place */
   .sim { --panel: calc(min(37vw, 430px) + var(--edge) + 24px); }
   .beside { position: fixed; inset: var(--bar) var(--panel) 0 0; }
   .grab { cursor: grab; border-radius: 14px; }
   .grab:active { cursor: grabbing; }
   .grab:focus-visible { outline-offset: -6px; }
   .drawn { padding: 5vh 8%; color: var(--muted); }
+  .picture { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; padding: 12px 12px 108px var(--edge); }
+  .on-stage { position: fixed; left: calc(var(--edge) - 14px); bottom: 20px; max-width: calc(100% - var(--panel) - var(--edge)); }
   .history { padding: 8px 0 20px var(--edge); overflow-y: auto; }
   .panel { position: fixed; inset: var(--bar) 0 0 auto; width: var(--panel); display: flex; padding: 0 var(--edge) 0 24px; overflow-y: auto; background: var(--bg);
     transition: background-color 150ms; }
@@ -187,21 +192,12 @@
   @media (max-width: 999px) {
     .beside { inset: var(--bar) 0 50%; }
     .drawn { padding: 12px 8%; }
+    .picture { padding: 8px var(--edge) 88px; }
+    .on-stage { bottom: 50%; max-width: calc(100% - var(--edge)); }
     .history { padding: 8px var(--edge); }
     .panel { inset: 50% 0 0; width: auto; padding: 0 var(--edge); }
     .inner { max-width: 620px; margin: 0 auto; }
   }
 
-  .here { display: flex; align-items: baseline; gap: 20px; }
-  .here button { font-size: 15px; }
-  .here button:last-child { margin-left: auto; }
-  .here h2 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.03em; }
-  .result { max-width: 1280px; margin: 0 auto; padding: 0 24px 20px; display: flex; flex-direction: column; gap: 16px; }
-  .body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
-  .left, .right { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-  .right { position: sticky; top: calc(var(--bar) + 8px); }
-  .pad { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
-  .pad h2 { margin: 0; font-size: 15px; }
   .general { margin: 8px 0 0; font-size: 13px; color: var(--bad); }
-  @media (max-width: 1099px) { .body { grid-template-columns: minmax(0, 1fr); } .right { position: static; } }
 </style>

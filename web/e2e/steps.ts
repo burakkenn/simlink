@@ -18,14 +18,19 @@ const chooseLink = (page: Page) => page.getByRole('button', { name: /Numune seç
 const examine = (page: Page) => page.getByRole('button', { name: /^(Bunu incele|Examine this)$/ });
 /** the link back from an open row */
 const pageBack = (page: Page) => page.locator('.sim .page > .word');
-const sizesLink = (page: Page) => page.locator('.sim .here').getByRole('button', { name: /Ölçülere dön|Back to dimensions/ });
+const sizesLink = (page: Page) => page.locator('.sim .sum').getByRole('button', { name: /Ölçülere dön|Back to dimensions/ });
 /** Simülasyon is open: exactly one of these is on each of its screens, and none on Malzeme. */
-export const onSim = (page: Page) => chooseLink(page).or(examine(page)).or(pageBack(page));
+export const onSim = (page: Page) => chooseLink(page).or(examine(page)).or(pageBack(page)).or(sizesLink(page));
 
+async function closePage(page: Page): Promise<void> {
+  if (!await pageBack(page).isVisible()) return;
+  await pageBack(page).click();
+  await expect(pageBack(page)).toHaveCount(0);
+}
 /** From any screen of Simülasyon to the sizes of the specimen that is chosen. */
 export async function toSizes(page: Page): Promise<void> {
   await expect(onSim(page)).toBeVisible();
-  if (await pageBack(page).isVisible()) await pageBack(page).click();
+  await closePage(page);
   if (await examine(page).isVisible()) await examine(page).click();
   if (await sizesLink(page).isVisible()) await sizesLink(page).click();
   await expect(page.locator('.sim .sizes')).toBeVisible();
@@ -33,6 +38,7 @@ export async function toSizes(page: Page): Promise<void> {
 /** From any screen of Simülasyon to the result. */
 export async function toResult(page: Page): Promise<void> {
   await expect(onSim(page)).toBeVisible();
+  await closePage(page);
   if (await sizesLink(page).isVisible()) return;
   await toSizes(page);
   await page.getByRole('button', { name: /^(Sonuç|Results) ›$/ }).click();
@@ -45,6 +51,42 @@ export async function openRow(page: Page, name: string): Promise<Locator> {
   await expect(page.getByRole('heading', { name, exact: true })).toBeFocused();
   return page.locator('.sim .page');
 }
+/** From any screen of Simülasyon: the row `name` of the result is opened. Returns its page. */
+export async function openResultRow(page: Page, name: string): Promise<Locator> {
+  await toResult(page);
+  await page.locator('.sim .row-link', { hasText: name }).click();
+  await expect(page.getByRole('heading', { name, exact: true })).toBeFocused();
+  return page.locator('.sim .page');
+}
+/** The full chart of the result, in its dialog; Escape closes it. */
+export async function bigChart(page: Page): Promise<Locator> {
+  await toResult(page);
+  await page.getByRole('button', { name: /^(Grafiği büyüt|Enlarge chart)$/ }).click();
+  await expect(page.getByRole('dialog').locator('.plot .main-svg').first()).toBeVisible();
+  return page.getByRole('dialog');
+}
+/** The rows of Sonuç tablosu. */
+export const tableRows = async (page: Page): Promise<Locator> => (await openResultRow(page, 'Sonuç tablosu')).locator('tbody tr');
+/** Ters çözüm: a row of the result; of the sizes while no result belongs to them. */
+export async function openInverse(page: Page): Promise<Locator> {
+  await expect(onSim(page)).toBeVisible();
+  await closePage(page);
+  const row = page.locator('.sim .row-link', { hasText: 'Ters çözüm' });
+  if (!await row.isVisible()) await toResult(page);
+  await row.click();
+  await expect(page.getByRole('heading', { name: 'Ters çözüm', exact: true })).toBeFocused();
+  return page.locator('.sim .page');
+}
+/** The result of the last run after the sizes or the material were changed: it is in Geçmiş. */
+export async function resultFromHistory(page: Page): Promise<void> {
+  await toSizes(page);
+  await expect(page.getByRole('button', { name: 'Sonuç ›' })).toHaveCount(0);
+  const list = page.getByRole('region', { name: 'Geçmiş çalışmalar' });
+  if (!await list.isVisible()) await page.getByRole('button', { name: 'Geçmiş' }).click();
+  await list.getByRole('button', { name: 'Sonucu göster' }).click();
+  await page.getByRole('button', { name: 'Geçmiş' }).click();
+  await expect(sizesLink(page)).toBeVisible();
+}
 /** A size with its name, source and error: with a slider on the sizes, a plain box on "Diğer ölçüler". */
 export const size = (page: Page, label: string) => page.locator('.sizes .size, .page .grid .field', { hasText: label });
 /** Its number box. */
@@ -55,7 +97,8 @@ export const analysis = (page: Page, name: string) => page.locator('.sim').getBy
 /** From any screen of Simülasyon: the specimen `name` is picked and its sizes open. */
 export async function pick(page: Page, name: string): Promise<void> {
   await expect(onSim(page)).toBeVisible();
-  if (await pageBack(page).isVisible()) await pageBack(page).click();
+  await closePage(page);
+  if (await sizesLink(page).isVisible()) await sizesLink(page).click();
   if (await chooseLink(page).isVisible()) await chooseLink(page).click();
   const specimen = page.getByRole('button', { name, exact: true });
   await expect(specimen).toBeVisible();

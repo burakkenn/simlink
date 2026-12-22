@@ -1,7 +1,8 @@
 import * as api from './api';
-import type { CaseCount, ErrorField, JobStatus, LoadInfo, MaterialInfo, Notch, PerTemplate, Sweep, TemplateInfo, TemplateKey, TestCurve } from './api';
+import type { CaseCount, CaseRow, ErrorField, JobStatus, LoadInfo, MaterialInfo, Notch, PerTemplate, Sweep, TemplateInfo, TemplateKey, TestCurve } from './api';
 import { isTensile, paramBadge, type Origin } from './view';
 import { saveStep, type Step } from './theme';
+import { Look } from './resultView.svelte';
 import { material as malzeme } from '../material/lib/store.svelte';
 
 export const POLL_MS = 500;
@@ -66,6 +67,8 @@ export class AppState {
   runs = $state<api.RunInfo[]>([]);
   /** another run's curves drawn grey on the chart (Karşılaştır) */
   overlay = $state<(api.RunCurves & { folder: string }) | null>(null);
+  /** what the result shows: the case, its colours and the point on its curve */
+  readonly look = new Look(this);
   /** ters çözüm (tensile tab) */
   calib = $state<api.CalibStatus | null>(null);
   /** the curve of the ters çözüm on the card is in use; see foundCurve for the material itself */
@@ -114,6 +117,25 @@ export class AppState {
   #testGiven(): void {
     if (this.error?.field === 'fracture' && this.#frac.mode === 'test') this.error = null;
   }
+  /** the cases of the run on the server, if it was solved with the specimen on screen */
+  get rows(): CaseRow[] { return this.job && this.job.template === this.templateKey ? this.job.rows : []; }
+  get hasOverlay(): boolean { return this.overlay?.template === this.templateKey && this.overlay.curves.length > 0; }
+  /** The boxes still say what the run on screen was solved with: its result belongs to them. */
+  get inputsMatch(): boolean {
+    const job = this.job, rows = this.rows;
+    if (!job || !rows.length) return false;
+    const same = (a: Record<string, number>, b: Record<string, number>) => Object.keys(a).every((k) => a[k] === b[k]);
+    const asked = job.inputs, now = this.req();
+    // an old run does not say which material it had; the plate's is in its sizes
+    if (!asked) return this.templateKey === 'plate' && rows.length === 1 && !Object.keys(now.sweep).length && same(rows[0].params, now.base);
+    const sweep = (s: Sweep) => JSON.stringify(Object.keys(s).sort().map((k) => [k, ...s[k]]));
+    const limit = (f?: { mode: string; eps_f?: number | null } | null) => (f ? `${f.mode} ${f.mode === 'manual' ? f.eps_f : ''}` : '');
+    return same(asked.base, now.base) && sweep(asked.sweep) === sweep(now.sweep) && limit(asked.fracture) === limit(now.fracture)
+      && (this.templateKey === 'plate' || asked.material === (this.material?.digest ?? null))
+      && (this.templateKey !== 'notched' || JSON.stringify(job.test_curves ?? []) === JSON.stringify(this.cmpCurves));
+  }
+  /** "Sonuç ›" on the sizes */
+  get offersResult(): boolean { return this.inputsMatch || (this.hasOverlay && !this.rows.length); }
   get busy(): boolean { return !!this.job && api.BUSY_STATES.includes(this.job.state); }
   get calibBusy(): boolean { return !!this.calib && api.BUSY_STATES.includes(this.calib.state); }
 
@@ -133,7 +155,7 @@ export class AppState {
     if (this.view === 'pick' && this.template && this.job?.template && (this.busy || this.job.rows.length)) {
       this.#unseen = this.step === 'mat';
       this.selectTemplate(this.job.template as TemplateKey);
-      this.show('result');
+      this.show(this.rows.length ? 'result' : 'sizes');
     }
     this.started = true;
     await this.refreshCalib();
@@ -150,6 +172,19 @@ export class AppState {
     this.view = view;
     this.page = null;
     this.#finished = this.failedHere = false;
+  }
+
+  /** The result of the run on the server, on its own specimen. */
+  showResult(): void {
+    const key = this.job?.template;
+    if (!key || !this.job?.rows.length) return;
+    if (isTensile(key)) this.tensileKey = key;
+    this.selectTemplate(key as TemplateKey);
+    this.show('result');
+  }
+  /** The result is never empty: without a case or a curve to look at, the sizes. */
+  #leaveEmpty(): void {
+    if (this.view === 'result' && !this.rows.length && !this.hasOverlay) this.show('sizes');
   }
 
   openPage(page: PageKey): void { this.page = page; }
@@ -558,8 +593,9 @@ export class AppState {
       this.origins[key] = Object.fromEntries(Object.keys(first).map((k) => [k, 'run' as Origin]));
     }
     this.sweeps[key] = {};
-    this.show('result');
     if (this.overlay && this.overlay.template !== key) this.overlay = null;
+    this.show(this.rows.length ? 'result' : 'sizes');
+    if (!this.rows.length && !this.job.error) this.error = { message: 'Bu çalışmada kayıtlı sonuç yok.', field: 'run' };
     this.scheduleCount();
   }
 
@@ -569,17 +605,30 @@ export class AppState {
       this.job = await api.backRun();
     } catch (e) {
       this.error = toError(e);
+      return;
     }
+    if (this.view !== 'result') return;
+    const key = this.job.template;
+    if (key && key !== this.templateKey) {
+      if (isTensile(key)) this.tensileKey = key;
+      this.selectTemplate(key as TemplateKey);
+      if (this.rows.length) this.show('result');
+    }
+    this.#leaveEmpty();
   }
 
   /** Karşılaştır: that run's curves go grey onto the chart (one run at a time). */
   async compareRun(run: api.RunInfo) {
     try {
       this.overlay = { ...(await api.runCurves(run.folder)), folder: run.folder };
-      if (this.view === 'sizes') this.show('result'); // the chart is there
+      if (this.view === 'sizes' && this.hasOverlay) this.show('result'); // the chart is there
     } catch (e) {
       this.error = toError(e);
     }
+  }
+  removeOverlay(): void {
+    this.overlay = null;
+    this.#leaveEmpty();
   }
 
   async stop() {
@@ -599,6 +648,7 @@ export class AppState {
       this.error = toError(e);
       return;
     }
+    this.#leaveEmpty(); // SimLink started again meanwhile
     if (this.busy) { this.#schedulePoll(); return; }
     if (!was) return;
     // the run just finished

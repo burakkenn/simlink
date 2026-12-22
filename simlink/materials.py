@@ -1,6 +1,7 @@
 """Material input for SimLink: from the Malzeme step (a tensile test) or a Workbench CSV."""
 from __future__ import annotations
 
+import hashlib
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,6 +26,15 @@ class Material:
     # which object this is: a page names the material it shows, so a run never solves another page's.
     # Not an init field: dataclasses.replace (a found curve) gives the copy an id of its own.
     id: str = field(default_factory=lambda: uuid.uuid4().hex, init=False, repr=False)
+
+    @property
+    def digest(self) -> str:
+        """Equal for the same material in every value (as same_as), also after a reload built it again under a new id."""
+        h = hashlib.sha1(repr((self.E, self.nu, self.source, [e["name"] for e in self.extra or []])).encode())
+        for a in (self.table[COLS].to_numpy(float), self.eng_strain, self.eng_stress,
+                  *(e[k] for e in self.extra or [] for k in ("strain", "stress"))):
+            h.update(b"-" if a is None else np.ascontiguousarray(a, dtype=float).tobytes() + b"|")
+        return h.hexdigest()
 
     def same_as(self, other: Material) -> bool:
         """The same material in every value, whichever request built it."""

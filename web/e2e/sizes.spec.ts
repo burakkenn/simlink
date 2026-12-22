@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { analysis, onSim, openMat, openRow, openSim, openTensile, pick, simButton, size, sizeBox, tableFromMalzeme, toSizes } from './steps';
+import { analysis, onSim, openMat, openRow, openSim, openTensile, pick, simButton, size, sizeBox, tableFromMalzeme, toSizes, tableRows } from './steps';
 
 // "Ölçüler": the sliders, the rows and their pages, the layout.
 const slider = (page: Page, label: string) => size(page, label).getByRole('slider');
@@ -136,8 +136,8 @@ test('a run that ends while a page is open: the page stays, closing it shows the
   await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Diğer ölçüler', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Sonuca dön' }).click();
-  await expect(page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody tr')).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Ölçülere dön' })).toBeFocused();
+  await expect(await tableRows(page)).toHaveCount(1);
 });
 
 test('a run that fails while a page is open: the reason is on that page until it is closed', async ({ page }) => {

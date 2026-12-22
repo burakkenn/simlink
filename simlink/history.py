@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from simlink import runner
+from simlink import runner, scene3d
 from simlink.report import PARTIAL, PICTURE_LABELS, TEMPLATES, _case_label
 from simlink.templates.flat import TENSILE_KEYS
 
@@ -123,7 +123,7 @@ def load_run(folder: Path) -> dict:
                                   mesh_level=None if level is None else int(level) - 1)
         res_i.pictures = {k: f"case_{i + 1:03d}_{k}.png" for k in PICTURE_LABELS
                           if (folder / f"case_{i + 1:03d}_{k}.png").exists()}
-        scene = f"case_{i + 1:03d}_scene.json"
+        scene = scene3d.scene_name(i + 1)
         res_i.scene = scene if (folder / scene).exists() else None
         if mh is not None:
             for _, m in mh[mh["durum"] == i + 1].iterrows():

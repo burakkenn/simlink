@@ -133,7 +133,7 @@
   });
 </script>
 
-<section class="card">
+<section>
   <h2>{@html symHtml(plate ? 'Kt_net – d/W' : notched ? t('Kuvvet–uzama') : t('Gerilme–gerinim (mühendislik)'))}</h2>
   <div class="plot" bind:this={plot}></div>
   {#if swept.length}
@@ -142,7 +142,7 @@
   {/if}
   {#if ov}
     <p class="cmp">{t('Gri noktalı çizgi: karşılaştırılan çalışma ({tarih})', { tarih: tr(ov.label) })}
-      <button class="rm" onclick={() => (app.overlay = null)}>{t('Kaldır')}</button></p>
+      <button class="rm" onclick={() => app.removeOverlay()}>{t('Kaldır')}</button></p>
   {/if}
   {#if noTestSize}
     <p class="cmp">{t('Testle karşılaştırma yapılmadı: tarama öncesi ölçülere sahip, çözülmüş bir durum yok.')}</p>

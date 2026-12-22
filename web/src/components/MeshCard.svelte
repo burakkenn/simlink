@@ -6,19 +6,18 @@
   import { app } from '../lib/store.svelte';
   import { t, tr } from '../lib/i18n.svelte';
   import { chartColors, baseLayout, axis, MONO } from '../charts/theme';
-  import { caseLabel, meshRange, LOCAL_LABELS, refineNote, timeRange, unmeasured } from '../lib/view';
+  import { meshRange, meshSummary, LOCAL_LABELS, refineNote, timeRange, unmeasured } from '../lib/view';
   import { fmt } from '../lib/format';
+  import CasePicker from './CasePicker.svelte';
   import Icon from './Icon.svelte';
 
   let { rows }: { rows: CaseRow[] } = $props();
-  let plot: HTMLDivElement;
+  let plot: HTMLDivElement | undefined = $state();
   let themeTick = $state(0);
-  let chosen = $state<number | null>(null);
   const CONFIG = { displayModeBar: false, responsive: true, displaylogo: false };
 
-  const has = (r: CaseRow) => (r.mesh?.length ?? 0) > 0;
-  const idx = $derived(chosen !== null && rows[chosen] && has(rows[chosen]) ? chosen : rows.findIndex(has));
-  const row = $derived(idx >= 0 ? rows[idx] : null);
+  /** the case of the whole result */
+  const row = $derived(app.look.row);
   const mesh = $derived(row?.mesh ?? []);
   const main = $derived(app.template?.main_output ?? '');
   const kN = $derived(main === 'F_max');
@@ -50,15 +49,10 @@
     return parts.join(' · ');
   });
 
-  $effect(() => {
-    void app.job?.folder;
-    chosen = null; // new run: start again from its first case
-  });
-
   onMount(() => {
     const mo = new MutationObserver(() => themeTick++);
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => { mo.disconnect(); Plotly.purge(plot); };
+    return () => { mo.disconnect(); if (plot) Plotly.purge(plot); };
   });
 
   $effect(() => {
@@ -74,7 +68,7 @@
     if (sel >= 0) data.push({ x: [x[sel]], y: [y[sel]], mode: 'markers+text', showlegend: false, hoverinfo: 'skip',
       marker: { size: 16, color: c.card, line: { width: 3, color: c.s1 } },
       text: [t('{n}. ağ ✓ seçilen', { n: pick + 1 })], textposition: 'top left', textfont: { color: c.s1, size: 12 } });
-    const layout = { ...baseLayout(c), height: 300, showlegend: false,
+    const layout = { ...baseLayout(c), height: 230, showlegend: false,
       xaxis: axis(c, t('eleman sayısı (log)'), false, { type: 'log' }),
       yaxis: axis(c, symHtml(unit), true, sel >= 0 && y[sel] != null ? { range: meshRange(y.filter((v): v is number => v != null), y[sel] as number) } : {}),
       hoverlabel: { font: { family: MONO } } };
@@ -82,18 +76,13 @@
   });
 </script>
 
-<section class="card pad">
-  <div class="head">
-    <h2>{t('Ağ yakınsaması')}</h2>
-    {#if rows.length > 1}
-      <select aria-label={t('Durum (ağ)')} value={idx} onchange={(e) => (chosen = Number(e.currentTarget.value))}>
-        {#each rows as r, i (i)}<option value={i} disabled={!has(r)}>{caseLabel(rows, i)}</option>{/each}
-      </select>
-    {/if}
-  </div>
-  <p class="hint">{@html symHtml(t('SimLink ağı adım adım sıklaştırır; ana sonuç ({çıktı}) art arda iki ağ arasında en çok %2 değişince durur; kendiliğinden en çok 4 ağ dener.', { çıktı: main }))}{#if locals.length}{' '}{t('Tepe kuvvetinde, bütün modeldeki en yüksek von Mises gerilmesi ve en büyük eşdeğer plastik gerinim de izlenir.')}{/if} {@html symHtml(t('Yatay eksen: eleman sayısı, dikey: {çıktı}.', { çıktı: main }))}</p>
+<section class="pad" aria-label={t('Ağ yakınsaması')}>
+  <CasePicker />
+  {#if row && meshSummary([row], main)}<p class="lead">{@html symHtml(meshSummary([row], main))}</p>{/if}
+  {#if rows.length > 1 && meshSummary(rows, main)}<p class="hint">{@html symHtml(meshSummary(rows, main))}</p>{/if}
+  {#if mesh.length}
   <div class="plot" bind:this={plot}></div>
-  <table>
+  <div class="scroll"><table>
     <thead><tr><th>{t('ağ')}</th><th class="num">{t('eleman sayısı')}</th><th class="num">{@html symHtml(unit)}</th><th class="num">{t('bir öncekine göre değişim')}</th>{#each locals as [, label, u] (label)}<th class="num">{tr(label)}{u ? ` (${u})` : ''}</th><th class="num">{t('değişim')}</th>{/each}</tr></thead>
     <tbody>
       {#each mesh as m, i (m.level)}
@@ -109,7 +98,7 @@
         </tr>
       {/each}
     </tbody>
-  </table>
+  </table></div>
   {#if row}
     {#if flags.includes('ağ yakınsamadı')}
       <p class="msg warn">{t('{m}. ağ çözülemedi; sonuçlar ve görüntüler {n}. ağdan.', { m: pick + 2, n: pick + 1 })}{#if flags.includes('ağ yetersiz') && change(last) != null}{' '}{t('Son fark %{v}, sınırın (%2) üstünde: sonuç ağa bağlı olabilir.', { v: fmt(change(last)) })}{/if}</p>
@@ -142,18 +131,20 @@
       <p class="hint">{@html symHtml(t('Sonsuz ince ağda tahmini değer (Richardson): {değerler}', { değerler: richText }))}</p>
     {/if}
   {/if}
+  <p class="hint">{@html symHtml(t('SimLink ağı adım adım sıklaştırır; ana sonuç ({çıktı}) art arda iki ağ arasında en çok %2 değişince durur; kendiliğinden en çok 4 ağ dener.', { çıktı: main }))}{#if locals.length}{' '}{t('Tepe kuvvetinde, bütün modeldeki en yüksek von Mises gerilmesi ve en büyük eşdeğer plastik gerinim de izlenir.')}{/if} {@html symHtml(t('Yatay eksen: eleman sayısı, dikey: {çıktı}.', { çıktı: main }))}</p>
+  {:else}<p class="hint">{t('Bu durumun ağ bilgisi yok.')}</p>{/if}
 </section>
 
 <style>
-  .pad { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
-  .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  h2 { margin: 0; font-size: 15px; }
-  .hint { margin: 0; font-size: 12px; color: var(--muted); }
+  .pad { display: flex; flex-direction: column; gap: 10px; }
+  .lead { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.4; }
+  .scroll { overflow-x: auto; }
+  .hint { margin: 0; font-size: 13px; color: var(--muted); }
   td:first-child { white-space: nowrap; }
-  .plot { min-height: 300px; }
+  .plot { min-height: 230px; }
   table { border-collapse: collapse; font-size: 13px; width: 100%; }
-  th { font-size: 11px; font-weight: 600; color: var(--muted); text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); }
-  td { padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  th { font-size: 11px; font-weight: 600; color: var(--muted); text-align: left; padding: 6px 10px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); }
+  td { padding: 7px 10px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); }
   .num { text-align: right; }
   tr.sel td { font-weight: 700; color: var(--accent-ink); }
   .msg { margin: 0; font-size: 13px; }

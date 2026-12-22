@@ -7,10 +7,8 @@
   import { app } from '../lib/store.svelte';
   import { t, tr } from '../lib/i18n.svelte';
   import { invalidSize, mainSizes, PAGE_NAMES, rowError, rowsOf, rowState } from '../lib/mainSizes';
+  import { inverseText, RESULT_NAMES } from '../lib/resultRows';
   import { isTensile, paramBadge, TEMPLATE_NAMES } from '../lib/view';
-
-  /** result: there is something to see on the result screen */
-  let { result }: { result: boolean } = $props();
 
   const key = $derived(app.templateKey);
   const bad = $derived(invalidSize(app));
@@ -19,7 +17,7 @@
 <div class="sizes">
   <div class="nav">
     <button class="word" data-first onclick={() => app.show('pick')}>‹ {t('Numune seç')}</button>
-    {#if result}<button class="word" onclick={() => app.show('result')}>{t('Sonuç')} ›</button>{/if}
+    {#if app.offersResult}<button class="word" onclick={() => app.show('result')}>{t('Sonuç')} ›</button>{/if}
   </div>
   <div class="title">
     <h2>{t(TEMPLATE_NAMES[key])}</h2>
@@ -44,6 +42,11 @@
       {#each rowsOf(key) as page (page)}
         <RowLink {page} name={t(PAGE_NAMES[page])} state={rowState(page, app)} bad={rowError(page, app) !== null} onclick={() => app.openPage(page)} />
       {/each}
+      {#if isTensile(key) && app.material && !app.offersResult}
+        <!-- it belongs to the result, but a running or finished one must stay in reach without it -->
+        {@const s = inverseText(app)}
+        <RowLink page="inverse" name={t(RESULT_NAMES.inverse)} state={s.text} bad={s.bad} onclick={() => app.openPage('inverse')} />
+      {/if}
     </div>
   {/if}
   <SolveBox start />

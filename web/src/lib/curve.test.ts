@@ -1,0 +1,49 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import type { CaseRow } from './api';
+import { linePath, readout, shownCurve, stageLoad, ticks } from './curve';
+import { showLang } from './i18n.svelte';
+
+const row = (outputs: Record<string, unknown>) => ({ params: {}, status: 'tamam', outputs, flags: [] }) as unknown as CaseRow;
+afterEach(() => showLang('tr'));
+
+describe('the curve on the result', () => {
+  it('has the axes of the full chart: mm and kN with a notch, strain and MPa without', () => {
+    expect(shownCurve(row({ curve: [[0, 0], [0.42, 21300]] }), 'notched')).toEqual([[0, 0], [0.42, 21.3]]);
+    expect(shownCurve(row({ curve: [[0, 0], [5, 100]], eng_curve: [[0, 0], [0.1, 400]] }), 'tensile')).toEqual([[0, 0], [0.1, 400]]);
+    expect(shownCurve(row({ kt_net: 2 }), 'plate')).toEqual([]);
+    expect(shownCurve(row({}), 'flat')).toEqual([]);
+  });
+  it('reads a point aloud with its units', () => {
+    expect(readout([0.42, 21.3], 'notched')).toBe('0,42 mm, 21,3 kN');
+    expect(readout([0.14213, 412.34], 'tensile')).toBe('gerinim 0,142, 412 MPa');
+    showLang('en');
+    expect(readout([0.42, 21.3], 'notched')).toBe('0.42 mm, 21.3 kN');
+  });
+  it('the scrubber drives the 3D by the index of outputs.curve', () => {
+    const r = row({ curve: [[0, 0], [1, 1], [2, 2]], eng_curve: [[0, 0], [1, 1], [2, 2]] });
+    expect(stageLoad(r, 'tensile', 1)).toBe(1);
+    expect(stageLoad(r, 'tensile', null)).toBe(Infinity);
+    // curves of different length: the same share of the way
+    expect(stageLoad(row({ curve: [[0, 0], [1, 1], [2, 2]], eng_curve: [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4]] }), 'tensile', 2)).toBe(1);
+  });
+  it('the plate has a load from 0 to 100 %', () => {
+    expect(stageLoad(row({}), 'plate', 40)).toBe(0.4);
+    expect(stageLoad(row({}), 'plate', null)).toBe(1);
+  });
+});
+
+describe('drawing', () => {
+  it('ticks are round and inside the range', () => {
+    expect(ticks(0, 24.13)).toEqual([0, 10, 20]);
+    expect(ticks(0, 0.57)).toEqual([0, 0.2, 0.4]);
+    expect(ticks(2, 3)).toEqual([2, 2.5, 3]);
+    expect(ticks(1, 1)).toEqual([1]);
+  });
+  it('a long test curve is thinned but keeps its end and its peak', () => {
+    const points = Array.from({ length: 5000 }, (_, i): [number, number] => [i, i === 1234 ? 9 : 1]);
+    const d = linePath(points, (x) => x, (y) => y);
+    expect(d.split('L').length).toBeLessThan(1300);
+    expect(d).toContain('4999 1');
+    expect(d).toContain('1234 9');
+  });
+});

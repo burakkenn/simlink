@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
-import { goButton, matButton, openMat, openTensile, pick, simButton, toResult, toSizes } from './steps';
+import { goButton, matButton, openMat, openTensile, pick, openInverse, simButton, toSizes } from './steps';
 
 // The server holds one material for every page. These run after smoke.spec.ts: the ters çözüm stays on the server,
 // and its charts would be on the tensile tab of the tests there.
@@ -47,6 +47,7 @@ test.describe('one server, two pages', () => {
   test('a found curve in use is not silently replaced: Çöz stops and says so', async ({ page }) => {
     await openTensile(page);
     await solveAndGetUts(page);
+    await openInverse(page);
     await page.getByRole('button', { name: 'Boyun sonrası eğriyi testten bul' }).click();
     const use = page.getByRole('button', { name: 'Bu eğriyi kullan' });
     await expect(use).toBeVisible({ timeout: 20_000 });
@@ -55,7 +56,7 @@ test.describe('one server, two pages', () => {
     const again = page.waitForResponse((r) => r.url().endsWith('/api/calibrate'));
     await goButton(page).click();
     expect((await (await again).json()).stale).toBe(false);
-    await toResult(page);
+    await openInverse(page);
     await use.click();
     await toSizes(page);
     await expect(summary(page)).toContainText('ters çözüm');
@@ -67,7 +68,7 @@ test.describe('one server, two pages', () => {
     await expect(page.getByRole('complementary').getByRole('alert')).toContainText('Bulunan eğri artık kullanılmıyor');
     await expect(summary(page)).not.toContainText('ters çözüm');
     expect((await status(page)).folder).toBe(before); // nothing was solved
-    await toResult(page);
+    await openInverse(page);
     await expect(use).toBeVisible(); // and the curve can be taken again
     await two.close();
   });
@@ -77,11 +78,12 @@ test.describe('one server, two pages', () => {
     const find = page.getByRole('button', { name: 'Boyun sonrası eğriyi testten bul' });
     await openTensile(page);
     await solveAndGetUts(page);
+    await openInverse(page);
     await find.click();
     await page.getByRole('button', { name: 'Bu eğriyi kullan' }).click({ timeout: 20_000 });
     await toSizes(page);
     await expect(summary(page)).toContainText('ters çözüm');
-    await toResult(page);
+    await openInverse(page);
     const started = page.waitForResponse((r) => r.url().endsWith('/api/calibrate') && r.request().method() === 'POST');
     await find.click();
     expect((await started).ok()).toBe(true);

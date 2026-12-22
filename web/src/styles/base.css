@@ -86,6 +86,22 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 input[type='range'] { appearance: none; height: 6px; padding: 0; border-radius: 3px; }
 
+/* a slider on the ground: a dark line up to --p and a round thumb (sizes, scrubber of the result) */
+input.slide { width: 100%; height: 30px; margin: 0; border: 0; background: none; box-shadow: none; cursor: pointer; }
+input.slide::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
+  background: linear-gradient(var(--ink) 0 0) 0 / var(--p) 100% no-repeat color-mix(in srgb, var(--ink) 24%, transparent); }
+input.slide::-moz-range-track { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 24%, transparent); }
+input.slide::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--ink); }
+input.slide::-webkit-slider-thumb { appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 50%; background: var(--ink); }
+input.slide::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--ink); }
+input.slide:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--ink); outline-offset: 3px; }
+input.slide:focus-visible::-moz-range-thumb { outline: 3px solid var(--ink); outline-offset: 3px; }
+input.slide:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* a small action written as an underlined word */
+.link { padding: 2px 0; border-radius: 4px; background: none; color: var(--ink); font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+button.link:hover:not(:disabled) { background: none; text-decoration-thickness: 2px; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.001ms !important;

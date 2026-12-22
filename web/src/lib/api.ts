@@ -41,6 +41,8 @@ export type PerTemplate<T> = Record<string, Record<string, T>>;
 export interface MaterialInfo {
   /** which material the server holds; a run and a ters çözüm name the one this page shows */
   id: string;
+  /** equal for the same material, also after a reload gave it a new id */
+  digest?: string;
   E: number; nu: number; yield_stress: number; source: string; test_curve: [number, number][] | null;
   fills: PerTemplate<number>; missing: PerTemplate<string>;
 }
@@ -109,6 +111,8 @@ export interface JobStatus {
   specimen_curves?: TestCurve[];
   /** Çatlak başlangıcı setting of this run; tests: where each test broke (strain, MPa) or (mm, N) */
   fracture?: { mode: 'test' | 'manual'; eps_f: number | null; tests: [number, number][] } | null;
+  /** what the run was asked for (material: its digest); absent for a run opened from Geçmiş */
+  inputs?: { base: Record<string, number>; sweep: Sweep; fracture: { mode: string; eps_f: number | null } | null; material: string | null };
   /** label of an old run opened from Geçmiş ("10 Ara 15:06"); null for the latest run */
   old?: string | null;
 }
@@ -166,8 +170,8 @@ export interface SceneFile {
   frames: { i: number; u: string; vonmises?: string; plastic?: string; deform?: string }[];
 }
 /** version: changes when a refine rewrote the file */
-export const runScene = (name: string, folder: string, version = 0) =>
-  call<SceneFile>(`/api/run/scene/${name}?run=${encodeURIComponent(folder)}&v=${version}`);
+export const runScene = (name: string, folder: string, version = 0, signal?: AbortSignal) =>
+  call<SceneFile>(`/api/run/scene/${name}?run=${encodeURIComponent(folder)}&v=${version}`, { signal });
 export const listRuns = () => call<RunInfo[]>('/api/runs');
 export const openRun = (folder: string) => post<JobStatus>('/api/runs/open', { folder });
 export const backRun = () => post<JobStatus>('/api/runs/back');

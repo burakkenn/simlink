@@ -18,7 +18,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from materialfit.pipeline import E_FIXED_MIN
 from simlink import calibrate, materials, runner, session
 from simlink import fracture, history
-from simlink import pictures
+from simlink import pictures, scene3d
 from simlink import report as report_mod
 from simlink.materials import COLS
 from simlink.compare import read_test_curve
@@ -40,7 +40,6 @@ from .serialize import material_json
 
 REPO = Path(__file__).resolve().parent.parent
 PICTURE_NAME = re.compile(r"^case_\d{3}_[a-z]+\.png$")
-SCENE_NAME = re.compile(r"^case_\d{3}_scene\.json$")
 MAX_STEPS = 20  # per swept parameter, as in v1: at most 20 x 20 = 400 cases
 # 409 with this field: the server holds another material than the page that asks (a second tab, a restart)
 OTHER_MATERIAL = "material_id"
@@ -449,7 +448,11 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
                                             for e in m.extra]
             if frac is not None:
                 extra["fracture"] = frac.to_json()
-            app.state.job.start(t, cs, mapdl_factory, app.state.out_root, extra=extra,
+            # what was asked for, so the page can tell whether its boxes still say the same; not kept in the folder
+            asked = {"base": dict(body.base), "sweep": {k: list(v) for k, v in body.sweep.items()},
+                     "fracture": body.fracture.model_dump() if frac is not None else None,
+                     "material": mat.digest if mat is not None else None}
+            app.state.job.start(t, cs, mapdl_factory, app.state.out_root, extra={**extra, "inputs": asked},
                                 meta={"param_sources": dict(body.sources), **extra},  # folder keeps its tests
                                 # a swept case is compared to the tests only at the size before the sweep
                                 test_params={k: body.base[k] for k in body.sweep if k in body.base} or None)
@@ -523,7 +526,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
     @app.get("/api/run/scene/{name}")
     def run_scene(name: str, run: str | None = None):
         folder = app.state.job.status()["folder"]
-        ok = folder and SCENE_NAME.fullmatch(name) and (run is None or run == folder)  # as run_picture
+        ok = folder and scene3d.SCENE_NAME.fullmatch(name) and (run is None or run == folder)  # as run_picture
         path = Path(folder) / name if ok else None
         if path is None or not path.is_file():
             raise ApiError("Bu görüntü yok.", "run", 404)

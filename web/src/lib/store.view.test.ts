@@ -4,7 +4,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./api', async (orig) => {
   const real = await orig<typeof import('./api')>();
   return { ...real, templates: vi.fn(), startRun: vi.fn(), runStatus: vi.fn(), countCases: vi.fn(), setCompare: vi.fn(),
-    calibStatus: vi.fn(), openRun: vi.fn(), refineRun: vi.fn(), runCurves: vi.fn() };
+    calibStatus: vi.fn(), openRun: vi.fn(), refineRun: vi.fn(), runCurves: vi.fn(), backRun: vi.fn() };
 });
 vi.mock('./theme', () => ({ saveStep: vi.fn() }));
 
@@ -21,7 +21,7 @@ const ALL = (['plate', 'tensile', 'flat', 'notched'] as const).map(template);
 
 beforeEach(() => {
   vi.useFakeTimers();
-  for (const f of [api.templates, api.startRun, api.runStatus, api.countCases, api.setCompare, api.calibStatus, api.openRun, api.refineRun, api.runCurves]) m(f).mockReset();
+  for (const f of [api.templates, api.startRun, api.runStatus, api.countCases, api.setCompare, api.calibStatus, api.openRun, api.refineRun, api.runCurves, api.backRun]) m(f).mockReset();
   m(api.templates).mockResolvedValue(ALL);
   m(api.runStatus).mockResolvedValue({ ...job('boşta'), template: null });
   m(api.calibStatus).mockResolvedValue({ state: 'boşta' });
@@ -204,9 +204,17 @@ describe('the error of Çatlak başlangıcı', () => {
 describe('Karşılaştır', () => {
   it('from the sizes opens the result, where the grey curve is', async () => {
     const s = sizes();
-    m(api.runCurves).mockResolvedValue({ template: 'plate', label: 'x', curves: [] });
+    m(api.runCurves).mockResolvedValue({ template: 'plate', label: 'x', curves: [{ name: 'a', points: [[0, 1]] }] });
     await s.compareRun({ template: 'plate', folder: 'x' } as api.RunInfo);
     expect(s.view).toBe('result');
+    s.removeOverlay(); // it was all there was to see
+    expect([s.overlay, s.view]).toEqual([null, 'sizes']);
+  });
+  it('a run without curves opens no empty result', async () => {
+    const s = sizes();
+    m(api.runCurves).mockResolvedValue({ template: 'plate', label: 'x', curves: [] });
+    await s.compareRun({ template: 'plate', folder: 'x' } as api.RunInfo);
+    expect(s.view).toBe('sizes');
   });
 });
 
@@ -265,11 +273,17 @@ describe('opening the app', () => {
     await s.init();
     expect([s.started, s.view, s.templateKey]).toEqual([true, 'pick', 'plate']);
   });
-  it.each(['çözülüyor', 'bitti'] as const)('a job that is "%s" opens on its own result', async (state) => {
-    m(api.runStatus).mockResolvedValue(job(state, 'flat'));
+  it.each(['çözülüyor', 'bitti'] as const)('a job that is "%s" with solved cases opens on its own result', async (state) => {
+    m(api.runStatus).mockResolvedValue(job(state, 'flat', [row]));
     const s = new AppState();
     await s.init();
     expect([s.view, s.templateKey, s.tensileKey]).toEqual(['result', 'flat', 'flat']);
+  });
+  it('a job that has solved nothing yet opens on its own sizes, where its progress is', async () => {
+    m(api.runStatus).mockResolvedValue(job('çözülüyor', 'flat'));
+    const s = new AppState();
+    await s.init();
+    expect([s.view, s.templateKey, s.tensileKey]).toEqual(['sizes', 'flat', 'flat']);
   });
   it('starts even when the server gives no answer', async () => {
     m(api.templates).mockRejectedValue(new Error('x'));
@@ -292,6 +306,115 @@ describe('opening the app', () => {
     m(api.openRun).mockResolvedValue(job('bitti', 'notched'));
     await s.openRun({ template: 'notched', folder: 'x' } as api.RunInfo);
     expect([s.view, s.templateKey]).toEqual(['result', 'notched']);
+  });
+});
+
+describe('the result is never empty', () => {
+  it('an old run without cases: the sizes, and it is said', async () => {
+    const s = sizes();
+    m(api.openRun).mockResolvedValue(job('bitti', 'notched', []));
+    await s.openRun({ template: 'notched', folder: 'x' } as api.RunInfo);
+    expect([s.view, s.templateKey, s.error?.field]).toEqual(['sizes', 'notched', 'run']);
+  });
+  const back = async (latest: api.JobStatus) => {
+    const s = sizes();
+    s.job = job('bitti');
+    s.show('result');
+    m(api.backRun).mockResolvedValue(latest);
+    await s.backToLatest();
+    return [s.view, s.templateKey];
+  };
+  it('Son çözüme dön: the same specimen stays on the result', async () => {
+    expect(await back(job('bitti'))).toEqual(['result', 'plate']);
+  });
+  it('to the result of another specimen', async () => {
+    expect(await back(job('bitti', 'flat'))).toEqual(['result', 'flat']);
+  });
+  it('to the sizes when there was no run, or it brought nothing', async () => {
+    expect(await back({ ...job('boşta'), template: null })).toEqual(['sizes', 'plate']);
+    expect(await back(job('hata', 'notched'))).toEqual(['sizes', 'notched']);
+  });
+  it('on the sizes it only changes the run', async () => {
+    const s = sizes();
+    m(api.backRun).mockResolvedValue(job('bitti', 'flat'));
+    await s.backToLatest();
+    expect([s.view, s.templateKey]).toEqual(['sizes', 'plate']);
+  });
+  it('Sonucu göster leads to the run of its own specimen', () => {
+    const s = sizes();
+    s.job = job('bitti', 'flat');
+    s.showResult();
+    expect([s.view, s.templateKey, s.tensileKey]).toEqual(['result', 'flat', 'flat']);
+  });
+});
+
+describe('Sonuç › only while the inputs are the solved ones', () => {
+  const inputs = (over = {}) => ({ base: { d: 10 }, sweep: {}, fracture: null, material: null, ...over });
+  const plate = (over = {}) => { const s = sizes(); s.job = { ...job('bitti'), inputs: inputs(over) }; return s; };
+  const notched = (over = {}, curves: api.TestCurve[] = []) => {
+    const s = sizes();
+    s.selectTemplate('notched');
+    s.material = { id: 'x', digest: 'm1' } as api.MaterialInfo;
+    s.job = { ...job('bitti', 'notched'), inputs: inputs({ material: 'm1', ...over }), test_curves: curves };
+    return s;
+  };
+  it('a size changed and changed back', () => {
+    const s = plate();
+    expect(s.inputsMatch).toBe(true);
+    s.setParam('d', 11);
+    expect(s.inputsMatch).toBe(false);
+    s.setParam('d', 10);
+    expect(s.inputsMatch).toBe(true);
+  });
+  it('the whole sweep counts', () => {
+    const s = plate({ sweep: { d: [5, 15, 3] } });
+    expect(s.inputsMatch).toBe(false);
+    s.sweep = { d: [5, 15, 3] };
+    expect(s.inputsMatch).toBe(true);
+    s.sweep = { d: [5, 15, 4] };
+    expect(s.inputsMatch).toBe(false);
+  });
+  it('the material counts, except for the plate', () => {
+    const s = notched();
+    expect(s.inputsMatch).toBe(true);
+    s.material = { id: 'x', digest: 'm2' } as api.MaterialInfo;
+    expect(s.inputsMatch).toBe(false);
+    const p = plate();
+    p.material = { id: 'x', digest: 'm2' } as api.MaterialInfo;
+    expect(p.inputsMatch).toBe(true);
+  });
+  it('Çatlak başlangıcı and the comparison tests count', () => {
+    const s = notched({ fracture: { mode: 'manual', eps_f: 0.5 } });
+    expect(s.inputsMatch).toBe(false);
+    s.frac = { mode: 'manual', eps: 0.5 };
+    expect(s.inputsMatch).toBe(true);
+    s.frac = { mode: 'manual', eps: 0.6 };
+    expect(s.inputsMatch).toBe(false);
+    const curve = { name: 'a', points: [[0, 1]] as [number, number][] };
+    const c = notched({}, [curve]);
+    expect(c.inputsMatch).toBe(false);
+    c.cmpCurves = [curve];
+    expect(c.inputsMatch).toBe(true);
+  });
+  it('another specimen or a run without cases: no', () => {
+    const s = plate();
+    s.selectTemplate('notched');
+    expect(s.inputsMatch).toBe(false);
+    const empty = plate();
+    empty.job = { ...empty.job!, rows: [] };
+    expect(empty.inputsMatch).toBe(false);
+  });
+  it('an old run: only the plate can be compared, its material is in its sizes', () => {
+    const s = sizes();
+    s.job = job('bitti');
+    s.setParam('d', 7);
+    expect(s.inputsMatch).toBe(true);
+    s.setParam('d', 8);
+    expect(s.inputsMatch).toBe(false);
+    const n = notched();
+    delete n.job!.inputs;
+    n.setParam('d', 7);
+    expect(n.inputsMatch).toBe(false);
   });
 });
 

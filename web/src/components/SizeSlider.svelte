@@ -56,7 +56,7 @@
     {:else if badge}<span class="from" class:warn={badge.warn}>{tr(badge.text)}</span>{/if}
     <span class="num"><NumberBox label={name} invalid={!!error} {value} onchange={(v) => { if (v !== null) onchange(v); }} />{#if spec.unit !== '-'}<span>{spec.unit}</span>{/if}</span>
   </div>
-  <input bind:this={slider} type="range" step="any" aria-label={name} aria-valuetext={`${value} ${spec.unit}`} disabled={swept !== null} style:--p={`${full}%`}
+  <input bind:this={slider} class="slide" type="range" step="any" aria-label={name} aria-valuetext={`${value} ${spec.unit}`} disabled={swept !== null} style:--p={`${full}%`}
     onfocus={() => (held = range)} onblur={() => (held = null)} {onkeydown}
     oninput={(e) => set(snap(Number(e.currentTarget.value), step, range))} />
   {#if error}<p class="err" role="alert">{@html symHtml(error)}</p>{/if}
@@ -77,15 +77,4 @@
   .num :global(input:focus) { background: var(--card); border-color: var(--ink); box-shadow: 0 1px 0 var(--ink); }
   .bad .num :global(input) { border-color: var(--bad); color: var(--bad); }
   .err { margin: 0 0 4px; font-size: 13px; line-height: 1.35; color: var(--bad); }
-
-  input[type='range'] { width: 100%; height: 30px; margin: 0; border: 0; background: none; box-shadow: none; cursor: pointer; }
-  input[type='range']::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
-    background: linear-gradient(var(--ink) 0 0) 0 / var(--p) 100% no-repeat color-mix(in srgb, var(--ink) 24%, transparent); }
-  input[type='range']::-moz-range-track { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 24%, transparent); }
-  input[type='range']::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--ink); }
-  input[type='range']::-webkit-slider-thumb { appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 50%; background: var(--ink); }
-  input[type='range']::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--ink); }
-  input[type='range']:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--ink); outline-offset: 3px; }
-  input[type='range']:focus-visible::-moz-range-thumb { outline: 3px solid var(--ink); outline-offset: 3px; }
-  input[type='range']:disabled { opacity: 0.45; cursor: not-allowed; }
 </style>

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { analysis, onSim, openMat, openRow, openTensile, simButton, size, sizeBox } from './steps';
+import { analysis, onSim, openMat, openRow, openTensile, simButton, size, sizeBox, tableRows } from './steps';
 
 // The pick screen. No plate is solved here: the first smoke test expects a server without a plate run.
 const TEXT = {
@@ -141,11 +141,12 @@ test('WebGL lost on the way: silhouettes take over', async ({ page }) => {
 });
 
 test('a finished run opens the result; Escape: picture, result, sizes, specimens', async ({ page }) => {
+  await page.route('**/api/run/scene/**', (r) => r.abort()); // the picture stands in for the 3D
   await openTensile(page);
   await page.getByRole('button', { name: 'Çöz', exact: true }).click();
   await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
   const onSizes = page.getByRole('button', { name: 'Numune seç' });
-  await page.locator('section', { has: page.getByRole('heading', { name: 'Görüntüler', exact: true }) }).getByRole('img').click();
+  await page.locator('.sim').getByRole('img', { name: /von Mises/ }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape'); // only the picture
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -166,7 +167,7 @@ test('a finished run opens the result; Escape: picture, result, sizes, specimens
   // a reload opens the finished run of its own specimen
   await page.reload();
   await expect(analysis(page, 'Çekme numunesi')).toBeVisible();
-  await expect(page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody tr')).toHaveCount(1);
+  await expect(await tableRows(page)).toHaveCount(1);
 });
 
 test('a run that ends does not pull the user away from the specimens', async ({ page }) => {

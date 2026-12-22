@@ -35,5 +35,5 @@ def material_json(m: Material) -> dict:
     curve = None
     if m.eng_strain is not None:
         curve = [[_clean(float(e)), _clean(float(s))] for e, s in zip(m.eng_strain, m.eng_stress)]
-    return {"id": m.id, "E": float(m.E), "nu": float(m.nu), "yield_stress": float(m.table.iloc[0, 1]),
+    return {"id": m.id, "digest": m.digest, "E": float(m.E), "nu": float(m.nu), "yield_stress": float(m.table.iloc[0, 1]),
             "source": m.source, "test_curve": curve}

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import shutil
 import time
@@ -11,7 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from simlink import cleanup, meshstats
+from simlink import cleanup, meshstats, scene3d
 from simlink.session import start_mapdl
 from simlink.templates.base import ConvergenceError, TargetNotReached
 
@@ -229,9 +230,10 @@ def _scene(template, mapdl, p: dict, folder: Path, index: int) -> str | None:
     if save is None:
         return None
     try:
-        (folder / f"case_{index:03d}_scene.json").unlink(missing_ok=True)
+        (folder / scene3d.scene_name(index)).unlink(missing_ok=True)
         return save(mapdl, p, folder, index)
     except Exception:  # noqa: BLE001
+        logging.exception("3D export of case %d failed", index)
         return None
 
 

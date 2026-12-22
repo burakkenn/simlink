@@ -55,6 +55,8 @@
   {/if}
   {/if}
 
+  {#if !settings && !done}<p>{t('Bu çözümde çatlak başlangıcı hesaplanmadı. Hesaplamak için ölçülere dön, "Çatlak başlangıcı" satırını aç ve yeniden Çöz.')}</p>{/if}
+  {#if !settings && done && !ok.length}<p>{t('Bu çözümde değerlendirilecek bir eğri yok.')}</p>{/if}
   {#if done && ok.length}
     <div class="res" class:line={settings}>
       {#if found}

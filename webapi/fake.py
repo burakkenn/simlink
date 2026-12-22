@@ -149,7 +149,7 @@ class FakeSolve:
             u = points * np.array([-0.02, 0.06, -0.02]) * load
             return u, {"vonmises": 500 * load * (0.3 + hot), "plastic": 0.2 * load ** 2 * hot}
 
-        name = f"case_{index:03d}_scene.json"
+        name = scene3d.scene_name(index)
         scene3d.write(folder / name, points, cells, moments, moment, kinds=self._t.picture_kinds, peak=peak,
                       **layout)
         return name

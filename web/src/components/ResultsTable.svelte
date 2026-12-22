@@ -21,8 +21,7 @@
   const KIND: Record<string, string> = { tamam: 'ok', 'geçersiz': 'off', hata: 'bad', 'yakınsamadı': 'warn', 'hedefe ulaşılamadı': 'warn' };
 </script>
 
-<section class="card">
-  <h2>{t('Sonuçlar')}</h2>
+<section aria-label={t('Sonuçlar')}>
   <div class="scroll">
     <table>
       <thead>
@@ -35,7 +34,7 @@
       </thead>
       <tbody>
         {#each rows as r, i (i)}
-          <tr>
+          <tr class:sel={rows.length > 1 && i === app.look.i} aria-current={rows.length > 1 && i === app.look.i ? 'true' : undefined}>
             <td><span class="st {KIND[r.status]}">{tr(r.status)}</span></td>
             <td>{#each r.flags as f}<span class="st warn">{flagText(f)}</span>{/each}</td>
             {#each paramCols as c}<td class="num mono">{fmt(r.params[c])}</td>{/each}
@@ -57,13 +56,13 @@
 </section>
 
 <style>
-  h2 { margin: 0; padding: 16px 18px 8px; font-size: 15px; }
-  .scroll { overflow-x: auto; padding: 0 8px 12px; }
-  .hint { margin: 0; padding: 0 18px 14px; font-size: 12px; color: var(--muted); }
+  .scroll { overflow-x: auto; padding-bottom: 12px; }
+  .hint { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
   table { border-collapse: collapse; width: 100%; font-size: 13px; }
   th { text-align: left; font-size: 11px; font-weight: 600; color: var(--muted); padding: 6px 10px; white-space: nowrap;
-    border-bottom: 1px solid var(--line); }
-  td { padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    border-bottom: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); }
+  td { padding: 6px 10px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); white-space: nowrap; }
+  tr.sel td { font-weight: 700; background: var(--card); }
   tr:last-child td { border-bottom: 0; }
   .num { text-align: right; }
   .msg { white-space: normal; min-width: 220px; color: var(--muted); font-size: 12px; }
