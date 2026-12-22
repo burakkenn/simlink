@@ -100,7 +100,7 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
 - **Ters çözümle kalibrasyon:** çekme testinin doğrudan vermediği boyun verme sonrası pekleşme eğrisi, eğriler örtüşene
   kadar testin tekrar tekrar simüle edilmesiyle bulunur.
 - **Sonuç numunenin üzerinde:** gerilme, plastik gerinim ve yer değiştirme 3B numunenin üzerinde renkle gösterilir; bir
-  kaydırıcı numuneyi çözülen eğri boyunca ilerletir.
+  kaydırıcı çözüm boyunca ilerler.
 - **Çatlak başlangıcı** (kritik plastik gerinim), parametre taramaları, kontur görüntüleri, çalışma geçmişi ve PDF/Word
   raporları.
 
@@ -241,9 +241,10 @@ W = 50 mm, L = 200 mm, t = 5 mm:
 | 0,4 | 2,245 | 2,216 | +%1,3 |
 | 0,5 | 2,172 | 2,125 | +%2,2 |
 
-![Delikli plaka, d/W = 0,2: von Mises gerilmesi ve Heywood eğrisi](docs/img/plate-sweep.tr.png)
+![Delikli plaka: delik çapı taraması ve Heywood formülü](docs/img/plate-sweep.tr.png)
 
-*Uygulamada d/W = 0,2 durumu: plakanın üzerinde von Mises gerilmesi ve Heywood eğrisinde K<sub>t</sub>.*
+*Aynı beş durumun uygulamadaki görünümü: Heywood eğrisi ve beş nokta. Plakanın üzerinde ilk durumun
+(d = 5 mm) von Mises gerilmesi görünür.*
 
 Fark d/W ile büyür. Heywood formülünün kendisi de büyük deliklerde zayıflayan bir yaklaşımdır.
 
@@ -412,8 +413,9 @@ Uygulama Türkçe açılır; İngilizce için sağ üstteki **EN** düğmesine t
    bitince çalışmayı durdurur. Bir plaka durumu saniyeler, yuvarlak numune yaklaşık bir dakika, 3B yassı numune 10–20
    dakika sürer.
 4. **Sonucu numunenin üzerinde okuyun.** Renkler gerilmeyi, plastik gerinimi ya da yer değiştirmeyi gösterir. Numuneyi
-   çevirmek için sürükleyin. Eğrinin altındaki kaydırıcı çözüm boyunca ilerler: numune, işaretli nokta ve iki değer onu
-   izler. *İçini göster* yuvarlak numunenin dörtte birini çıkarır, *Grafiği büyüt* tam grafiği açar.
+   çevirmek için sürükleyin. Çekme ve çentikli çekmede eğrinin altındaki kaydırıcı çözüm boyunca ilerler: numune,
+   işaretli nokta ve iki değer onu izler. Plakada kaydırıcı %0 ile %100 arasındaki yüktür: plaka onu izler, Heywood
+   eğrisindeki nokta yerinde kalır. *İçini göster* yuvarlak numunenin dörtte birini çıkarır, *Grafiği büyüt* tam grafiği açar.
 5. *Ağ* ve *Sonuç tablosu* satırlarını **kontrol edin**. *Klasörü aç*, çalışmanın dosyalarını gösterir.
 6. **İsteğe bağlı:** ağı bir adım daha sıklaştırın (*Ağ*), boyun verme sonrası pekleşme eğrisini kalibre edin (*Ters
    çözüm*), *Çatlak başlangıcı* değerini bulun ya da PDF/Word raporu kaydedin (*Raporu kaydet*). *Geçmiş*, önceki
@@ -515,6 +517,8 @@ materialfit/      Malzeme adımının hesapları (paket adı eski uygulamadan ka
 simlink/          Simülasyon adımının hesapları ve ANSYS modelleri
   session.py      ANSYS'i bulur ve başlatır
   runner.py       durumları çözer, ağ yakınsaması, referans kontrolü, çalışma klasörünü yazar
+  outputs.py      her sonuç sütununun anlamı ve birimi
+  symbols.py      sonuç ve ölçü adlarının ekranda nasıl yazıldığı
   meshstats.py    ağlar arası değişim, Richardson ekstrapolasyonu, süre tahmini
   calibrate.py    boyun verme sonrası eğrinin ters çözümle kalibrasyonu
   fracture.py     çatlak başlangıcı
@@ -525,6 +529,7 @@ simlink/          Simülasyon adımının hesapları ve ANSYS modelleri
   materials.py    malzemeyi Malzeme adımından alır
   history.py      önceki çalışmaları yeniden açar
   pictures.py     kontur görüntüleri (PyVista)
+  scene3d.py      tarayıcı için 3B sonuç (case_XXX_scene.json)
   report.py       PDF/Word raporu
   i18n.py         i18n/en.json içindeki İngilizce metinler
   cleanup.py      geride kalan ANSYS süreçlerini kapatır

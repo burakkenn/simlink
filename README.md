@@ -99,7 +99,7 @@ was written with AI assistance (Claude).
 - **Inverse calibration:** the hardening curve after necking, which a tensile test does not give directly, is found by
   simulating the test repeatedly until the curves match.
 - **Result on the specimen:** stress, plastic strain and displacement are drawn in colour on the 3D specimen; a slider
-  moves it along the solved curve.
+  goes through the solution.
 - **Crack initiation** (critical plastic strain), parameter sweeps, contour plots, a run history and PDF/Word reports.
 
 ### Both steps
@@ -237,9 +237,10 @@ W = 50 mm, L = 200 mm, t = 5 mm:
 | 0.4 | 2.245 | 2.216 | +1.3 % |
 | 0.5 | 2.172 | 2.125 | +2.2 % |
 
-![Plate with a hole, d/W = 0.2: von Mises stress and the Heywood curve](docs/img/plate-sweep.png)
+![Plate with a hole: hole diameter sweep against the Heywood formula](docs/img/plate-sweep.png)
 
-*The case d/W = 0.2 in the app: von Mises stress on the plate, and K<sub>t</sub> on the Heywood curve.*
+*The same five cases in the app: five dots against the Heywood curve. The plate shows the von Mises stress of the
+first case, d = 5 mm.*
 
 The difference grows with d/W. Heywood's formula is itself an approximation that gets weaker for large holes.
 
@@ -406,8 +407,10 @@ current state, for example *Mesh: settled at mesh 2*.
 3. **Press *Solve*.** Solving runs in the background; finished cases appear at once. *Stop* stops after the current
    case. A plate case takes seconds, a round specimen about a minute, a flat 3D specimen 10–20 minutes.
 4. **Read the result on the specimen.** The colours show stress, plastic strain or displacement. Drag the specimen to turn
-   it. The slider under the curve moves along the solution: the specimen, the marked point and the two values follow it.
-   *Show inside* takes a quarter out of a round specimen, and *Enlarge chart* opens the full chart.
+   it. For the tensile and notched specimens the slider under the curve moves along the solution: the specimen, the marked
+   point and the two values follow it. For the plate the slider is the load, from 0 to 100 %: the plate follows it, and
+   the point on the Heywood curve stays where it is. *Show inside* takes a quarter out of a
+   round specimen, and *Enlarge chart* opens the full chart.
 5. **Check** the rows *Mesh* and *Results table*. *Open folder* shows the run's files.
 6. **Optional:** refine the mesh once more (*Mesh*), calibrate the hardening curve after necking (*Inverse analysis*), find
    the *Crack initiation*, or save a PDF/Word report (*Save report*). *Run history* reopens earlier runs and lays the curve
@@ -509,6 +512,8 @@ materialfit/      calculations of the Material step (keeps the old app's package
 simlink/          calculations and ANSYS models of the Simulation step
   session.py      finds and starts ANSYS
   runner.py       solves the cases, mesh convergence, reference check, writes the run folder
+  outputs.py      meaning and unit of every result column
+  symbols.py      how result and size names are written on screen
   meshstats.py    change between meshes, Richardson extrapolation, time estimate
   calibrate.py    inverse calibration of the post-necking curve
   fracture.py     crack initiation
@@ -519,6 +524,7 @@ simlink/          calculations and ANSYS models of the Simulation step
   materials.py    takes the material over from the Material step
   history.py      reopens earlier runs
   pictures.py     contour plots (PyVista)
+  scene3d.py      3D result for the browser (case_XXX_scene.json)
   report.py       PDF/Word report
   i18n.py         English texts from i18n/en.json
   cleanup.py      closes leftover ANSYS processes
