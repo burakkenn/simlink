@@ -39,6 +39,9 @@ export const AVERAGE = -1;
 type InputKey = keyof Inputs;
 /** Changing these makes the old E range meaningless, so it returns to auto. */
 const RANGE_RESET: InputKey[] = ['mode', 'x_col', 'y_col', 'A0', 'L0', 'x2_col', 'E_fixed'];
+/** A₀ and L₀ only make the stress and strain of a force–extension test; otherwise they are just model sizes. */
+const movesRange = (k: InputKey, mode: Mode) =>
+  RANGE_RESET.includes(k) && (mode === 'force_extension' || (k !== 'A0' && k !== 'L0'));
 
 const emptySizes = (): Sizes => ({ shape: 'round', D: null, width: null, thickness: null, Lc: null, R: null, Dg: null });
 /** Changing these moves A₀ (which a typed value then loses). */
@@ -176,6 +179,9 @@ export class AppState {
       ? this.specimens.filter((s, k) => s.included && !this.members[k]?.error).map((s) => s.own)
       : [this.inputs];
     if (!list.length || list.some((o) => o.shape !== list[0].shape)) return null;
+    // a table has no test behind it: with nothing entered (the shape as it starts) there is no specimen
+    const sizes = ['D', 'width', 'thickness', 'L0', 'Lc', 'R', 'Dg'] as const;
+    if (this.table && list[0].shape === 'round' && sizes.every((k) => list[0][k] === null)) return null;
     const mean = (k: 'D' | 'width' | 'thickness' | 'L0' | 'Lc' | 'R' | 'Dg'): number | null => {
       if (list.some((o) => o[k] === null)) return null;
       return Number((list.reduce((sum, o) => sum + (o[k] as number), 0) / list.length).toPrecision(12));
@@ -192,9 +198,18 @@ export class AppState {
   }
 
   setInput<K extends InputKey>(key: K, value: Inputs[K]) {
+    // a grip diameter is not a grip width: another shape starts without it
+    const reshaped = key === 'shape' && this.inputs.shape !== value;
     this.inputs[key] = value;
-    if (RANGE_RESET.includes(key)) this.inputs.range = null;
+    if (movesRange(key, this.inputs.mode)) this.inputs.range = null;
     this.storeOwn(key, value);
+    if (key === 'shape' && this.isAverage) {
+      const Dg = this.specimens[0].own.Dg;
+      this.inputs.Dg = this.specimens.every((s) => s.own.Dg === Dg) ? Dg : null;
+    } else if (reshaped) {
+      this.inputs.Dg = null;
+      this.storeOwn('Dg', null);
+    }
     if (AREA_SIZES.includes(key)) this.fillArea();
     this.changed();
   }
@@ -214,7 +229,10 @@ export class AppState {
       A0 = areaOf(i, this.file?.defaults.A0 ?? null);
       if (this.multi) this.specimens[this.view].own.A0 = A0;
     }
-    if (A0 !== i.A0 && i.mode === 'force_extension') i.range = null;
+    if (A0 !== i.A0 && i.mode === 'force_extension') {
+      i.range = null;
+      if (this.multi && !this.isAverage) this.specimens[this.view].own.range = null;
+    }
     i.A0 = A0;
   }
 
@@ -235,8 +253,9 @@ export class AppState {
       if (!(key in s.own)) return;
       if ((key === 'x_col' || key === 'y_col' || (key === 'x2_col' && value !== null))
         && !s.info.columns.includes(value as string)) continue;
+      if (key === 'shape' && s.own.shape !== value) s.own.Dg = null;
       (s.own as Record<string, unknown>)[key] = value;
-      if (RANGE_RESET.includes(key)) s.own.range = null;
+      if (movesRange(key, s.own.mode)) s.own.range = null;
       if (this.isAverage && AREA_SIZES.includes(key)) {
         const A0 = areaOf(s.own, s.info.defaults.A0);
         if (A0 !== s.own.A0 && s.own.mode === 'force_extension') s.own.range = null;
@@ -361,7 +380,9 @@ export class AppState {
 
   /**
    * Adds files to what is open: one open file becomes the first specimen of a group.
-   * New specimens copy the mode, columns, A0 and L0 that every current specimen shares.
+   * New specimens copy the mode and columns that every current specimen shares. Sizes belong to one specimen,
+   * except in a force–extension test, which needs A₀ and L₀: what the new file's header does not say comes from
+   * the current specimens if they share it, A₀ always together with the shape and D / W / t it belongs to.
    */
   async addFiles(files: File[]): Promise<void> {
     if (!this.file || !files.length) return;
@@ -381,12 +402,18 @@ export class AppState {
       return;
     }
     const shared: Partial<OwnInputs> = {};
-    // the other sizes are never copied: they describe one specimen
-    for (const k of ['mode', 'x_col', 'y_col', 'A0', 'L0', 'x2_col', 'shape'] as const) {
-      if (base.every((s) => s.own[k] === base[0].own[k])) (shared as Record<string, unknown>)[k] = base[0].own[k];
+    const same = (k: keyof OwnInputs) => base.every((s) => s.own[k] === base[0].own[k]);
+    for (const k of ['mode', 'x_col', 'y_col', 'x2_col'] as const) {
+      if (same(k)) (shared as Record<string, unknown>)[k] = base[0].own[k];
     }
+    const { shape, D, width, thickness, A0, L0 } = base[0].own;
+    const group = (['shape', 'D', 'width', 'thickness', 'A0'] as const).every(same) ? { shape, D, width, thickness, A0 } : null;
     const added = infos.map((info) => {
       const own = { ...ownInputs(info), ...shared };
+      if (own.mode === 'force_extension') {
+        if (group && info.defaults.A0 === null) Object.assign(own, group);
+        if (info.defaults.L0 === null && same('L0')) own.L0 = L0;
+      }
       if (!info.columns.includes(own.x_col) || !info.columns.includes(own.y_col)) {
         Object.assign(own, { x_col: ownInputs(info).x_col, y_col: ownInputs(info).y_col });
       }

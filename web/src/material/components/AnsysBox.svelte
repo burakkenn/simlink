@@ -68,7 +68,7 @@
   <button class="primary btn" disabled={off || going} onclick={goSimulate}
     use:tip={off ? why_off : undefined}>{t('Simülasyona geç →')}</button>
   {#if app.table && off}<p class="lock">{why_off}</p>{/if}
-  {#if sim.fitError}<p class="err" role="alert">{@html symInHtml(tr(sim.fitError))}</p>{/if}
+  {#if sim.buttonError}<p class="err" role="alert">{@html symInHtml(tr(sim.buttonError))}</p>{/if}
   {#if app.table}
     <!-- the table is already the Workbench CSV: nothing more to export -->
   {:else if !app.file}

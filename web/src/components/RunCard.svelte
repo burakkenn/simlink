@@ -3,6 +3,7 @@
   import { symHtml, symInHtml } from '../lib/sym';
   import Icon from './Icon.svelte';
   import { app } from '../lib/store.svelte';
+  import { material as malzeme } from '../material/lib/store.svelte';
   import { rich, t, tr } from '../lib/i18n.svelte';
   import { CSV_URL, reportBlob, reportReady, revealRun } from '../lib/api';
   import { reportStem, saveReport, savedText } from '../lib/save';
@@ -79,7 +80,7 @@
       <Icon name="play" size={16} /> {n > 1 ? t('Çöz ({n} durum)', { n }) : t('Çöz')}
     </button>
     {#if app.fitPending}<p class="small">{t('Malzeme güncelleniyor…')}</p>
-    {:else if needMaterial}<p class="small">{t('Önce Malzeme adımında bir test yükle.')}</p>{/if}
+    {:else if needMaterial}<p class="small">{malzeme.table && malzeme.tableE === null ? t('E değerini gir.') : t('Önce Malzeme adımında bir test yükle.')}</p>{/if}
     {#if app.calibBusy}<p class="small">{t('Ters çözüm sürüyor; bitince çözebilirsin.')}</p>{/if}
     <p class="small">{@html rich(t('ANSYS lisansı için **İTÜ VPN açık olmalı.**'))}</p>
   {/if}

@@ -34,6 +34,8 @@ export class AppState {
   material = $state<MaterialInfo | null>(null);
   /** why there is no material although Malzeme has something (the server refused it) */
   fitError = $state<string | null>(null);
+  /** the body "Simülasyona geç →" was last pressed for */
+  #askedKey = $state<string | null>(null);
   /** per template: boxes filled from the test ('test') or changed by the user ('elle') */
   origins = $state<PerTemplate<Origin>>({});
   /** per template: specimen boxes the test could not fill, with the reason */
@@ -231,6 +233,11 @@ export class AppState {
     return !!body && JSON.stringify(body) !== this.#fitSettled;
   }
 
+  /** The refusal as the Malzeme step shows it: only for what the button was pressed for. */
+  get buttonError(): string | null {
+    return this.#askedKey === this.#fitSettled ? this.fitError : null;
+  }
+
   /** Changes whenever followMalzeme has something to look at. */
   get fitSignal(): string {
     return JSON.stringify([malzeme.hasWork, malzeme.pending, this.fitBody()]);
@@ -244,7 +251,9 @@ export class AppState {
     if (!malzeme.pending && !this.fitBody()) return false;
     // the button sends again, except where that would undo a found curve
     if (!this.material || !this.calibApplied) this.#fitSettled = null;
-    return this.#pump();
+    const ok = await this.#pump();
+    this.#askedKey = this.#fitSettled;
+    return ok;
   }
 
   /** The simulation follows Malzeme, once Malzeme has its own answer. */

@@ -96,6 +96,21 @@ describe('A₀ and the sizes', () => {
     expect(s.inputs.range).toBeNull();
   });
 
+  it('A₀ and L₀ change the E range only in a force–extension test', async () => {
+    const s = await opened(info('a', { mode_guess: 'stress_strain' }));
+    for (const [k, v] of [['L0', 50], ['A0', 80]] as const) {
+      s.inputs.range = [20, 80];
+      s.setInput(k, v);
+      expect(s.inputs.range).toEqual([20, 80]);
+    }
+    s.setInput('mode', 'force_extension');
+    for (const [k, v] of [['L0', 40], ['A0', 70]] as const) {
+      s.inputs.range = [20, 80];
+      s.setInput(k, v);
+      expect(s.inputs.range).toBeNull();
+    }
+  });
+
   it('a new file starts with empty sizes', async () => {
     const s = await opened();
     s.setInput('D', 10);
@@ -152,13 +167,78 @@ describe('average', () => {
     expect(s.inputs.A0).toBe(40);
   });
 
-  it('an added specimen starts with empty sizes', async () => {
-    const s = await opened();
+  it('on the average screen A₀ and L₀ keep the E ranges of stress–strain specimens only', async () => {
+    const s = await two();
+    await size(s, 0, { mode: 'stress_strain', range: [20, 80] });
+    await size(s, 1, { range: [30, 90] });
+    await s.show(AVERAGE);
+    s.setInput('L0', 50);
+    s.setInput('A0', 80);
+    expect(s.specimens.map((x) => x.own.range)).toEqual([[20, 80], null]);
+  });
+
+  it('a size typed for one specimen of a force–extension group drops that specimen’s E range', async () => {
+    const s = await two();
+    await size(s, 1, { range: [30, 90] });
     s.setInput('D', 10);
-    m(api.load).mockResolvedValueOnce(info('b'));
+    expect(s.specimens[1].own.range).toBeNull();
+  });
+
+  it('a shape change clears the grip size of the specimens whose shape changes', async () => {
+    const s = await two();
+    await size(s, 0, { Dg: 20 });
+    await size(s, 1, { shape: 'flat', Dg: 30 });
+    await s.show(AVERAGE);
+    s.setInput('shape', 'flat');
+    expect(s.specimens.map((x) => x.own.Dg)).toEqual([null, 30]);
+    await s.show(1);
+    s.setInput('shape', 'flat'); // the same button again
+    expect(s.inputs.Dg).toBe(30);
+    s.setInput('shape', 'round');
+    expect(s.inputs.Dg).toBeNull();
+    expect(s.specimens[1].own.Dg).toBeNull();
+  });
+});
+
+describe('Numune ekle', () => {
+  const flat = { shape: 'flat', width: 12, thickness: 3, L0: 50, Lc: 60, R: 10, Dg: 20 } as const;
+  /** one open flat specimen with every size, then one file added to it */
+  async function added(over: Partial<api.LoadInfo>, mode: api.Mode = 'force_extension', sizes: Record<string, unknown> = flat) {
+    const s = await opened(info('a', { mode_guess: mode }));
+    for (const [k, v] of Object.entries(sizes)) s.setInput(k as 'D', v as number);
+    m(api.load).mockResolvedValueOnce(info('b', { mode_guess: mode, ...over }));
     await s.addFiles([file]);
-    expect(s.specimens.map((x) => x.own.D)).toEqual([10, null]);
-    expect(s.specimenBody()).toMatchObject({ D: null });
+    return s.specimens[1].own;
+  }
+  const none = { D: null, width: null, thickness: null, Lc: null, R: null, Dg: null };
+
+  it('the added file’s own header values win, and its shape and sizes start empty', async () => {
+    const own = await added({ defaults: { A0: 19, L0: 25 }, defaults_from_file: true });
+    expect(own).toMatchObject({ ...none, shape: 'round', A0: 19, L0: 25 });
+  });
+
+  it('stress–strain: nothing is copied', async () => {
+    expect(await added({}, 'stress_strain')).toMatchObject({ ...none, shape: 'round', A0: null, L0: null });
+    expect(await added({ defaults: { A0: null, L0: 25 } }, 'stress_strain')).toMatchObject({ ...none, A0: null, L0: 25 });
+  });
+
+  it('force–extension: L₀ and the whole shape/size/A₀ group come from the open specimens, never Lc, R or grip', async () => {
+    expect(await added({})).toMatchObject({ shape: 'flat', width: 12, thickness: 3, D: null, A0: 36, L0: 50, Lc: null, R: null, Dg: null });
+  });
+
+  it('force–extension: L₀ only in the header keeps the group; a typed A₀ comes with its shape', async () => {
+    expect(await added({ defaults: { A0: null, L0: 25 } })).toMatchObject({ shape: 'flat', width: 12, A0: 36, L0: 25 });
+    expect(await added({}, 'force_extension', { A0: 80, L0: 50 })).toMatchObject({ ...none, A0: 80, L0: 50 });
+  });
+
+  it('force–extension: specimens that differ hand over only what they share', async () => {
+    const s = await two();
+    await size(s, 0, { D: 10, L0: 50 });
+    await size(s, 1, { D: 11, L0: 50 });
+    await s.show(AVERAGE);
+    m(api.load).mockResolvedValueOnce(info('c'));
+    await s.addFiles([file]);
+    expect(s.specimens[2].own).toMatchObject({ D: null, A0: null, shape: 'round', L0: 50 });
   });
 });
 

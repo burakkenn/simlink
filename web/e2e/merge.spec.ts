@@ -153,6 +153,14 @@ test.describe('hand-off', () => {
       status: 422, json: { error: { message: 'Bu eğriden malzeme kurulamadı.', field: 'material' } } }));
     await openMat(page);
     await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
+    const refusal = page.getByRole('alert').filter({ hasText: 'Bu eğriden malzeme kurulamadı.' });
+    // sent by itself: Simülasyon says why, the Malzeme step stays quiet
+    await page.getByRole('button', { name: '2 · Simülasyon' }).click();
+    await page.getByRole('button', { name: 'Çekme numunesi' }).click();
+    await expect(summary(page).getByRole('alert')).toContainText('Bu eğriden malzeme kurulamadı.');
+    await page.getByRole('button', { name: '1 · Malzeme' }).click();
+    await expect(page.getByRole('button', { name: 'Simülasyona geç →' })).toBeEnabled();
+    await expect(page.locator('.step').filter({ has: refusal })).toHaveCount(0);
     await page.getByRole('button', { name: 'Simülasyona geç →' }).click();
     await expect(page.locator('.step').getByRole('alert').filter({ hasText: 'Bu eğriden malzeme kurulamadı.' })).toBeVisible();
     await expect(page.getByRole('button', { name: '1 · Malzeme' })).toHaveAttribute('aria-pressed', 'true');
@@ -255,6 +263,14 @@ test.describe('Numune bilgisi and the Workbench table', () => {
     await expect(page.locator('.step .plot .scatterlayer .trace')).toHaveCount(1);
     await expect(goButton(page)).toBeDisabled();
     await expect(page.locator('.step').getByText('E değerini gir.')).toBeVisible();
+    // Simülasyon gives the same reason, not "load a test"
+    await page.getByRole('button', { name: '2 · Simülasyon' }).click();
+    await page.getByRole('button', { name: 'Çekme numunesi' }).click();
+    await expect(summary(page)).toContainText('E değerini gir.');
+    await expect(summary(page)).not.toContainText('Önce Malzeme adımında');
+    await expect(page.getByRole('complementary')).toContainText('E değerini gir.');
+    await expect(page.getByRole('complementary')).not.toContainText('Önce Malzeme adımında');
+    await page.getByRole('button', { name: '1 · Malzeme' }).click();
     await expect(page.getByRole('button', { name: /Workbench CSV indir|APDL/ })).toHaveCount(0);
     await page.locator('.step .field', { hasText: 'E (GPa)' }).locator('input').fill('200');
     await specimenBox(page, 'Ölçü boyu').locator('input').fill('25');
@@ -277,6 +293,21 @@ test.describe('Numune bilgisi and the Workbench table', () => {
     await expect(recent).toContainText('Workbench tablosu');
     await recent.getByRole('button', { name: /AP50_malzeme/ }).click();
     await expect(page.locator('.step .field', { hasText: 'E (GPa)' }).locator('input')).toHaveValue('200');
+  });
+
+  test('Diğer ölçüler opens by itself when it holds a value; a shape change clears the grip size', async ({ page }) => {
+    await openMat(page);
+    await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
+    const other = page.getByRole('button', { name: 'Diğer ölçüler (isteğe bağlı)' });
+    await other.click();
+    await specimenBox(page, 'Tutucu çapı').locator('input').fill('20');
+    await specimenBox(page, 'İnce bölge').locator('input').fill('60');
+    await expect.poll(async () => page.evaluate(() => localStorage.getItem('materialfit.works'))).toContain('"Lc":60');
+    await page.reload();
+    await expect(specimenBox(page, 'İnce bölge').locator('input')).toHaveValue('60');
+    await expect(specimenBox(page, 'Tutucu çapı').locator('input')).toHaveValue('20');
+    await page.getByRole('group', { name: 'Numune şekli' }).getByRole('button', { name: 'Yassı' }).click();
+    await expect(specimenBox(page, 'Tutucu genişliği').locator('input')).toHaveValue('');
   });
 
   test('after Delikli plaka the hand-off opens Çekme numunesi', async ({ page }) => {

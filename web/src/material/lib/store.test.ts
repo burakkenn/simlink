@@ -88,6 +88,7 @@ describe('AppState', () => {
     for (const [key, val] of [['x_col', 'Gerinim'], ['y_col', 'Gerinim'], ['mode', 'stress_strain'],
       ['A0', 80], ['L0', 40]] as const) {
       const s = loaded();
+      s.inputs.mode = 'force_extension'; // A₀ and L₀ only count there (specimen.test.ts)
       s.inputs.range = [50, 150];
       s.setInput(key, val as never);
       expect(s.inputs.range, key).toBeNull();

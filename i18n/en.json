@@ -466,7 +466,6 @@
     "Tablo boş: başlıkların altında hiç satır yok.": "The table is empty: there are no rows below the headers.",
     "Gerinim ya da gerilme sütununda sayı olmayan bir hücre var; iki sütunu da kontrol et.": "A cell in the strain or stress column is not a number; check both columns.",
     "E sıfırdan büyük, ν 0 ile 0.5 arasında olmalı (0.5 hariç).": "E must be greater than zero and ν must be at least 0 and less than 0.5.",
-    "Kuvvet–uzama verisi için Numune bilgisine çapı (yassıysa genişlik ve kalınlığı) ve ölçü boyu L₀'ı gir.": "For force–extension data, enter the diameter (for a flat specimen, the width and thickness) and the gauge length L₀ in Specimen details.",
     "E değerini gir.": "Enter the value of E.",
     "{dosya}: '{@x}' ve '{@y}' sütunları yok. Bütün test dosyaları aynı sütun düzeninde olmalı.": "{dosya}: the columns '{x}' and '{y}' are missing. All test files must have the same column layout.",
     "{dosya}: '{@x}' sütunu yok. Bütün test dosyaları aynı sütun düzeninde olmalı.": "{dosya}: the column '{x}' is missing. All test files must have the same column layout.",

@@ -37,7 +37,7 @@
   {:else}
     <div class="row">
       <h2>{t('Malzeme')}</h2>
-      <span class="empty">{t('Önce Malzeme adımında bir test ya da tablo yükle')}</span>
+      <span class="empty">{table && material.tableE === null ? t('E değerini gir.') : t('Önce Malzeme adımında bir test ya da tablo yükle')}</span>
       <button class="edit" onclick={() => app.setStep('mat')}>{t('Malzeme adımına git')}</button>
     </div>
     {#if app.fitError}<p class="err" role="alert">{@html symInHtml(tr(app.fitError))}</p>{/if}

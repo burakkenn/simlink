@@ -9,9 +9,12 @@
   /** Force–extension data needs A₀ and L₀; otherwise everything here is optional. */
   let { force }: { force: boolean } = $props();
 
-  let more = $state(false);
+  let chosen = $state(false);
   const mixedShape = $derived(app.mixed('shape'));
   const round = $derived(app.inputs.shape === 'round');
+  /** a value in there is never out of sight: it goes to the model */
+  const filled = $derived((['Lc', 'R', 'Dg'] as const).some((k) => app.inputs[k] !== null || app.mixed(k)));
+  const more = $derived(chosen || filled);
   const errFor = (field: string) => (app.error?.field === field ? tr(app.error.message) : null);
   const varies = (k: 'D' | 'width' | 'thickness' | 'A0' | 'L0' | 'Lc' | 'R' | 'Dg') => (app.mixed(k) ? t('farklı') : undefined);
   /** "✓ dosyadan" while the box still holds the value read from the file's header. */
@@ -53,7 +56,7 @@
     <Field label={t('Ölçü boyu L₀ (mm)')} wide error={errFor('L0')} hint={fromFile('L0')}>
       <NumberBox placeholder={varies('L0')} value={app.inputs.L0} onchange={(v) => app.setInput('L0', v)} />
     </Field>
-    <button class="more" aria-expanded={more} onclick={() => (more = !more)}>
+    <button class="more" aria-expanded={more} disabled={filled} onclick={() => (chosen = !chosen)}>
       <span aria-hidden="true">{more ? '▾' : '▸'}</span> {t('Diğer ölçüler (isteğe bağlı)')}
     </button>
   </div>
@@ -79,4 +82,5 @@
   .seg button.on { color: var(--tab-active-ink); }
   .more { align-self: flex-start; margin-top: 19px; padding: 7px 6px; background: transparent; font-size: 12px; font-weight: 600;
     color: var(--accent-ink); }
+  .more:disabled { opacity: 1; cursor: default; }
 </style>

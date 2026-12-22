@@ -219,14 +219,50 @@ describe('always one material', () => {
   });
 
   it('a table goes over with E in MPa; without E there is nothing to send', async () => {
+    const s = new AppState();
     malzeme.file = null;
     malzeme.result = null;
     malzeme.table = { file_id: 't1', name: 'al.csv', rows: [[0, 250]] };
-    const s = new AppState();
     expect(s.fitBody()).toBeNull();
+    expect(await s.useFitMaterial()).toBe(false);
     malzeme.tableE = 70.2;
-    expect(s.fitBody()).toEqual({ table: { file_id: 't1', E: 70200, nu: 0.3 },
-      specimen: { shape: 'round', D: null, width: null, thickness: null, L0: null, Lc: null, R: null, Dg: null } });
+    expect(s.fitBody()).toEqual({ table: { file_id: 't1', E: 70200, nu: 0.3 }, specimen: null });
+    malzeme.inputs.L0 = 25;
+    expect(s.fitBody()?.specimen).toMatchObject({ shape: 'round', L0: 25 });
+    malzeme.inputs.L0 = null;
+    malzeme.inputs.shape = 'flat';
+    expect(s.fitBody()?.specimen).toMatchObject({ shape: 'flat', width: null });
+  });
+
+  it('a Workbench CSV file has no test shape: loading one keeps the model shape', async () => {
+    const s = new AppState();
+    s.templates = [{ key: 'tensile', params: [] }, { key: 'flat', params: [] }] as any;
+    s.selectTemplate('tensile');
+    s.setModelShape('flat');
+    malzeme.file = null;
+    malzeme.result = null;
+    malzeme.table = { file_id: 't2', name: 'al.csv', rows: [[0, 250]] };
+    malzeme.tableE = 70;
+    m(api.fitMaterial).mockResolvedValueOnce(answer(1));
+    s.followMalzeme();
+    await flush();
+    expect(s.material).not.toBeNull();
+    expect(s.templateKey).toBe('flat');
+  });
+
+  it('a refusal shows at the button only for what the button was pressed for', async () => {
+    const s = new AppState();
+    m(api.fitMaterial).mockRejectedValueOnce(new api.ApiError('Olmadı.', 'material', 422));
+    change(5); s.followMalzeme(); await flush();
+    expect(s.fitError).toBe('Olmadı.');
+    expect(s.buttonError).toBeNull(); // sent by itself: only the summary says so
+    m(api.fitMaterial).mockRejectedValueOnce(new api.ApiError('Olmadı.', 'material', 422));
+    expect(await s.useFitMaterial()).toBe(false);
+    expect(s.buttonError).toBe('Olmadı.');
+    m(api.fitMaterial).mockRejectedValueOnce(new api.ApiError('Yine olmadı.', 'material', 422));
+    change(6); s.followMalzeme(); await flush();
+    expect(s.fitError).toBe('Yine olmadı.');
+    expect(s.buttonError).toBeNull();
   });
 
   it('the model shape follows the test shape; the model alone never moves the test', async () => {
