@@ -4,7 +4,7 @@
   import NumberBox from './NumberBox.svelte';
   import { t, tr } from '../../lib/i18n.svelte';
   import { material as app } from '../lib/store.svelte';
-  import { area, roundArea } from '../lib/area';
+  import { area, roundArea, sameArea } from '../lib/area';
 
   /** Force–extension data needs A₀ and L₀; otherwise everything here is optional. */
   let { force }: { force: boolean } = $props();
@@ -25,12 +25,11 @@
 
   const fromSizes = $derived.by(() => {
     const i = app.inputs;
-    const a = round ? area('round', i.D) : area('flat', i.width, i.thickness);
-    return a === null ? null : roundArea(a);
+    return round ? area('round', i.D) : area('flat', i.width, i.thickness);
   });
   /** nothing under a typed A₀: it no longer comes from the sizes */
   const areaHint = $derived(fromFile('A0')
-    ?? (app.inputs.A0 === null || app.inputs.A0 === fromSizes
+    ?? (app.inputs.A0 === null || sameArea(app.inputs.A0, fromSizes)
       ? (round ? t('çaptan, istersen elle yaz') : t('ölçülerden'))
       : null));
 </script>
@@ -53,7 +52,7 @@
       <Field label={t('Kalınlık t (mm)')}><NumberBox placeholder={varies('thickness')} value={app.inputs.thickness} onchange={(v) => app.setInput('thickness', v)} /></Field>
     {/if}
     <Field label={t('Kesit A₀ (mm²)')} error={errFor('A0')} hint={areaHint} quiet={!fromFile('A0')}>
-      <NumberBox placeholder={varies('A0')} value={app.inputs.A0} onchange={(v) => app.setInput('A0', v)} />
+      <NumberBox placeholder={varies('A0')} value={app.inputs.A0} shown={(v) => (v === fromSizes ? roundArea(v) : v)} onchange={(v) => app.setInput('A0', v)} />
     </Field>
     <Field label={t('Ölçü boyu L₀ (mm)')} wide error={errFor('L0')} hint={fromFile('L0')}>
       <NumberBox placeholder={varies('L0')} value={app.inputs.L0} onchange={(v) => app.setInput('L0', v)} />

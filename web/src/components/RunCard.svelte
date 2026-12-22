@@ -80,7 +80,8 @@
       <Icon name="play" size={16} /> {n > 1 ? t('Çöz ({n} durum)', { n }) : t('Çöz')}
     </button>
     {#if app.fitPending}<p class="small">{t('Malzeme güncelleniyor…')}</p>
-    {:else if needMaterial}<p class="small">{malzeme.table && malzeme.tableE === null ? t('E değerini gir.') : t('Önce Malzeme adımında bir test yükle.')}</p>{/if}
+    {:else if needMaterial}<p class="small">{malzeme.table && malzeme.tableE === null ? t('E değerini gir.')
+      : app.malzemeRefused ? t('Malzeme adımında düzeltilmesi gereken bir değer var.') : t('Önce Malzeme adımında bir test yükle.')}</p>{/if}
     {#if app.calibBusy}<p class="small">{t('Ters çözüm sürüyor; bitince çözebilirsin.')}</p>{/if}
     <p class="small">{@html rich(t('ANSYS lisansı için **İTÜ VPN açık olmalı.**'))}</p>
   {/if}

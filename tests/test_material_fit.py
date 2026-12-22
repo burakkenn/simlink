@@ -11,8 +11,8 @@ from material.test_api_analyze import upload_stress_strain
 from simlink.materials import COLS, material_from_csv, material_from_test
 from webapi.main import create_app
 
-AL6061 = (Path(__file__).resolve().parents[1] / "validation" / "material" / "raw" / "al6061"
-          / "T_020_A_1_001_022_03.csv")
+# tracked, so these run on a fresh checkout too (the raw laboratory file is not in the repository)
+AL6061 = Path(__file__).resolve().parents[1] / "validation" / "al6061" / "T_020_A_1_test.csv"
 
 
 @pytest.fixture
@@ -22,10 +22,8 @@ def c(tmp_path):
 
 
 def _al(c):
-    if not AL6061.exists():
-        pytest.skip("validation file not present")
     j = c.post("/api/mat/load", files={"file": (AL6061.name, AL6061.read_bytes())}).json()
-    return {"file_id": j["file_id"], "mode": "stress_strain", "x_col": "Strain", "y_col": "Stress_MPa", "nu": 0.33}
+    return {"file_id": j["file_id"], "mode": "stress_strain", "x_col": "eng_strain", "y_col": "eng_stress_MPa", "nu": 0.33}
 
 
 def _table(resp_text):
@@ -34,11 +32,9 @@ def _table(resp_text):
 
 
 def test_fit_defaults_equal_material_from_test(c):
-    if not AL6061.exists():
-        pytest.skip("validation file not present")
     r = c.post("/api/material/fit", json={"single": _al(c)})
     assert r.status_code == 200, r.text
-    ref = material_from_test(AL6061, "stress_strain", "Strain", "Stress_MPa", nu=0.33)
+    ref = material_from_test(AL6061, "stress_strain", "eng_strain", "eng_stress_MPa", nu=0.33)
     m = c.app.state.material
     assert np.isclose(m.E, ref.E, rtol=1e-12)
     assert np.allclose(m.table.to_numpy(), ref.table.to_numpy(), rtol=1e-12)

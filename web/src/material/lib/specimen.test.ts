@@ -43,18 +43,18 @@ describe('A₀ and the sizes', () => {
   it('sizes fill A₀; a typed A₀ stays until a size or the shape changes', async () => {
     const s = await opened();
     s.setInput('D', 10);
-    expect(s.inputs.A0).toBe(78.54);
+    expect(s.inputs.A0).toBe(Math.PI * 25);
     s.setInput('A0', 80);
     s.setInput('L0', 50);
     s.setInput('nu', 0.33);
     expect(s.inputs.A0).toBe(80);
     s.setInput('D', 12);
-    expect(s.inputs.A0).toBe(113.1);
+    expect(s.inputs.A0).toBe(Math.PI * 36);
     s.setInput('shape', 'flat'); // no width yet: the round area says nothing about a flat specimen
     expect(s.inputs.A0).toBeNull();
     s.setInput('width', 12.7);
     s.setInput('thickness', 3.175);
-    expect(s.inputs.A0).toBe(40.32);
+    expect(s.inputs.A0).toBe(12.7 * 3.175);
   });
 
   it('an A₀ from the file header stays while the sizes are incomplete, and never invents a D or a width', async () => {
@@ -76,11 +76,31 @@ describe('A₀ and the sizes', () => {
     expect(s.specimenBody()).toMatchObject({ shape: 'flat', D: null, width: 12 });
   });
 
-  it('A₀ from the sizes is what the analysis gets', async () => {
+  it('the analysis gets the exact A₀ of the sizes, not the rounded one of the box; a typed one as typed', async () => {
     const s = await opened();
     s.setInput('D', 10);
     s.setInput('L0', 50);
-    expect(s.requestBody()).toMatchObject({ A0: 78.54, L0: 50 });
+    expect(s.requestBody()).toMatchObject({ A0: Math.PI * 25, L0: 50 });
+    s.setInput('A0', 78.54);
+    expect(s.requestBody()).toMatchObject({ A0: 78.54 });
+  });
+
+  it('a work saved with the rounded A₀ opens as it was, and a size retyped as it is moves nothing', async () => {
+    const kv = memory();
+    const own = { mode: 'force_extension', x_col: 'e', y_col: 's', A0: 78.54, L0: 50, range: [20, 80], x2_col: null,
+      shape: 'round', D: 10, width: null, thickness: null, Lc: null, R: null, Dg: null };
+    kv.setItem('materialfit.works', JSON.stringify([{ id: 'w', title: '', savedAt: 0, view: -1,
+      shared: { nu: 0.3, z_pct: null, alpha: null },
+      specimens: ['a', 'b'].map((n) => ({ included: true, info: info(n), own })) }]));
+    const s = new AppState(kv);
+    await s.open('w');
+    expect(s.averageBody()?.specimens.map((x) => x.A0)).toEqual([78.54, 78.54]);
+    await s.show(0);
+    s.setInput('D', 10); // "10" → "10,0"
+    expect(s.inputs.range).toEqual([20, 80]);
+    await s.show(AVERAGE);
+    expect(s.mixed('A0')).toBe(false); // one exact, one rounded: the same area
+    expect(s.inputs.A0).not.toBeNull();
   });
 
   it('a size changes the E range only when A₀ moves in a force–extension test', async () => {
@@ -295,7 +315,7 @@ describe('Workbench table', () => {
     expect(m(api.getTable)).toHaveBeenCalledWith('t1');
     expect(again.table?.name).toBe('al.csv');
     expect(again.tableE).toBe(70.2);
-    expect(again.inputs).toMatchObject({ nu: 0.33, D: 10, A0: 78.54 });
+    expect(again.inputs).toMatchObject({ nu: 0.33, D: 10, A0: Math.PI * 25 });
     expect(m(api.analyze)).not.toHaveBeenCalled();
   });
 

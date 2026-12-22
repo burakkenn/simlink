@@ -3,17 +3,19 @@
   import { parseNum } from '../../lib/parse';
   import { lang } from '../../lib/i18n.svelte';
 
-  let { value, onchange, disabled = false, placeholder = '' }: {
+  let { value, onchange, disabled = false, placeholder = '', shown = (v) => v }: {
     value: number | null;
     onchange: (v: number | null) => void;
     disabled?: boolean;
     placeholder?: string;
+    /** how a value the box did not get by typing is written (a calculated one is rounded) */
+    shown?: (v: number) => number;
   } = $props();
 
   // The box keeps exactly what the user typed; only parseable numbers reach the store.
   // A language change only swaps the decimal mark.
   const mark = (s: string) => (lang() === 'en' ? s.replace(',', '.') : s.replace('.', ','));
-  const show = (v: number | null) => (v === null ? '' : mark(String(v)));
+  const show = (v: number | null) => (v === null ? '' : mark(String(shown(v))));
   let text = $state(untrack(() => show(value)));
   let shownLang = untrack(lang);
 

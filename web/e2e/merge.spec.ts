@@ -215,6 +215,30 @@ test.describe('hand-off', () => {
   });
 });
 
+test('a value refused in Malzeme is named on Simülasyon, not "load a test"', async ({ page }) => {
+  const fix = 'Malzeme adımında düzeltilmesi gereken bir değer var.';
+  await openTensile(page);
+  await page.getByRole('button', { name: '1 · Malzeme' }).click();
+  await page.getByLabel('E sabit (GPa)').fill('5000');
+  await expect(page.locator('.step').getByText(/Sabit E 1 ile 1000 GPa/)).toBeVisible();
+  await page.getByRole('button', { name: '2 · Simülasyon' }).click();
+  await expect(summary(page)).toContainText(fix);
+  await expect(page.getByRole('complementary')).toContainText(fix);
+  await expect(page.getByText('Önce Malzeme adımında')).toHaveCount(0);
+  // a table's E typed in MPa
+  await page.getByRole('button', { name: '1 · Malzeme' }).click();
+  await page.getByRole('button', { name: 'Boş hâle dön' }).click();
+  await page.getByTestId('table-file').setInputFiles(AP50('AP50_malzeme.csv'));
+  await page.locator('.step .field', { hasText: 'E (GPa)' }).locator('input').fill('200000');
+  await goButton(page).click();
+  const why = 'E 200000 GPa olamaz: 1 ile 1000 GPa arasında olmalı. Değeri GPa olarak yaz, MPa olarak değil.';
+  await expect(page.locator('.step').getByRole('alert').filter({ hasText: why })).toBeVisible();
+  await page.getByRole('button', { name: '2 · Simülasyon' }).click();
+  await expect(summary(page)).toContainText(fix);
+  await expect(summary(page)).toContainText(why);
+  await expect(page.getByRole('button', { name: 'Çöz', exact: true })).toBeDisabled();
+});
+
 test.describe('Numune bilgisi and the Workbench table', () => {
   const box = (page: Page, label: string) => page.locator('.grid .field', { hasText: label });
   const solve = (page: Page) => page.getByRole('button', { name: 'Çöz', exact: true });

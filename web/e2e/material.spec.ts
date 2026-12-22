@@ -145,7 +145,7 @@ test('language: instant, remembered, and nothing the user did is lost', async ({
   const errors: string[] = [];
   const analyses: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('request', (r) => { if (/api\/(analyze|average)$/.test(r.url())) analyses.push(r.url()); });
+  page.on('request', (r) => { if (/api\/mat\/(analyze|average)$/.test(r.url())) analyses.push(r.url()); });
   const keys = Object.values(JSON.parse(await readFile('../i18n/en.json', 'utf8')) as Record<string, Record<string, string>>)
     .flatMap((s) => Object.entries(s)).filter(([tr, en]) => tr !== en).map(([tr]) => tr);
   /** Turkish still on screen: Turkish letters, or a text node that is a Turkish key of the catalogue. */
@@ -190,6 +190,7 @@ test('language: instant, remembered, and nothing the user did is lost', async ({
   await page.mouse.up();
   await expect(page.getByRole('button', { name: 'Geri al' })).toBeEnabled();
   const before = { values: await values(), inputs: await inputs(), range: await range(), runs: analyses.length };
+  expect(before.runs).toBeGreaterThan(0); // the pattern does see the calculations
 
   await page.getByRole('button', { name: 'EN', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Results' })).toBeVisible();

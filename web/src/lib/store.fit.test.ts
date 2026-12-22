@@ -264,6 +264,22 @@ describe('always one material', () => {
     expect(s.buttonError).toBeNull();
   });
 
+  it('knows when Malzeme holds a value to correct, instead of asking for a test', async () => {
+    const s = new AppState();
+    expect(s.malzemeRefused).toBe(false);
+    malzeme.result = null;
+    malzeme.error = { message: 'Sabit E 1 ile 1000 GPa arasında olmalı (boş bırakırsan ölçülür).', field: 'E_fixed' };
+    expect(s.malzemeRefused).toBe(true);
+    malzeme.file = null; // nothing is loaded: a test is what is missing
+    expect(s.malzemeRefused).toBe(false);
+    malzeme.error = null;
+    malzeme.table = { file_id: 't1', name: 'al.csv', rows: [[0, 250]] };
+    malzeme.tableE = 200000;
+    m(api.fitMaterial).mockRejectedValueOnce(new api.ApiError('E 200000 GPa olamaz', 'material', 422));
+    s.followMalzeme(); await flush();
+    expect(s.malzemeRefused).toBe(true);
+  });
+
   it('a refusal shows at the button only for what the button was pressed for', async () => {
     const s = new AppState();
     m(api.fitMaterial).mockRejectedValueOnce(new api.ApiError('Olmadı.', 'material', 422));

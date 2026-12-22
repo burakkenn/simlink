@@ -909,6 +909,7 @@
     "Malzeme adımında düzenle": "Edit in the Material step",
     "Pekleşme tablosu, numune ölçüleri ve test eğrisi Malzeme adımından geldi.": "The hardening table, specimen dimensions and test curve came from the Material step.",
     "Önce Malzeme adımında bir test ya da tablo yükle": "First load a test or a table in the Material step",
+    "Malzeme adımında düzeltilmesi gereken bir değer var.": "There is a value to correct in the Material step.",
     "Malzeme adımına git": "Go to the Material step",
     "Malzeme güncelleniyor…": "Updating the material…",
     "Önce Malzeme adımında bir test yükle.": "First load a test in the Material step."

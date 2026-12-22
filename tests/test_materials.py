@@ -14,7 +14,7 @@ def test_from_test_file():
     assert m.nu == 0.3 and list(m.table.columns) == COLS
     assert m.table.iloc[0, 0] == 0.0 and (np.diff(m.table.iloc[:, 0]) > 0).all()
     assert m.eng_strain is not None and len(m.eng_strain) == len(m.eng_stress) > 20
-    assert "ornek_celik" in m.source
+    assert m.source == "ornek_celik.csv"
 
 
 def test_brittle_raises(tmp_path):

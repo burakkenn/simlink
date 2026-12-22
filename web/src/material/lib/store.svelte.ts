@@ -2,7 +2,7 @@ import * as api from './api';
 import type { AnalyzeReq, AnalyzeResult, AverageReq, ErrorField, LoadInfo, Member, Mode, Req, TableInfo } from './api';
 import * as works from './works';
 import type { KV, Sizes, Work } from './works';
-import { area, roundArea } from './area';
+import { area, sameArea } from './area';
 import type { Specimen as TestSpecimen } from '../../lib/api';
 
 export const DEBOUNCE_MS = 250;
@@ -53,9 +53,11 @@ const AREA_SIZES: InputKey[] = ['shape', 'D', 'width', 'thickness'];
  */
 function areaOf(o: Sizes & { A0: number | null }, fileA0: number | null): number | null {
   const a = o.shape === 'round' ? area('round', o.D) : area('flat', o.width, o.thickness);
-  if (a !== null) return roundArea(a);
+  if (a !== null) return a; // exact; only the box rounds it
   return o.A0 === fileA0 ? o.A0 : null;
 }
+
+const sameOwn = (k: keyof OwnInputs, a: OwnInputs, b: OwnInputs) => (k === 'A0' ? sameArea(a.A0, b.A0) : a[k] === b[k]);
 
 const ownOf = (i: Inputs): OwnInputs => ({
   mode: i.mode, x_col: i.x_col, y_col: i.y_col, A0: i.A0, L0: i.L0, range: i.range ? [...i.range] : null, x2_col: i.x2_col,
@@ -136,7 +138,7 @@ export class AppState {
   get stale(): boolean { return this.failed && this.result !== null; }
   /** Average screen: the specimens do not share this input. */
   mixed(k: keyof OwnInputs): boolean {
-    return this.isAverage && this.specimens.some((s) => s.own[k] !== this.specimens[0].own[k]);
+    return this.isAverage && this.specimens.some((s) => !sameOwn(k, s.own, this.specimens[0].own));
   }
   get isAverage(): boolean { return this.multi && this.view === AVERAGE; }
 
@@ -224,12 +226,12 @@ export class AppState {
     const i = this.inputs;
     let A0: number | null;
     if (this.isAverage) {
-      A0 = this.specimens.every((s) => s.own.A0 === this.specimens[0].own.A0) ? this.specimens[0].own.A0 : null;
+      A0 = this.specimens.every((s) => sameOwn('A0', s.own, this.specimens[0].own)) ? this.specimens[0].own.A0 : null;
     } else {
       A0 = areaOf(i, this.file?.defaults.A0 ?? null);
       if (this.multi) this.specimens[this.view].own.A0 = A0;
     }
-    if (A0 !== i.A0 && i.mode === 'force_extension') {
+    if (!sameArea(A0, i.A0) && i.mode === 'force_extension') {
       i.range = null;
       if (this.multi && !this.isAverage) this.specimens[this.view].own.range = null;
     }
@@ -258,7 +260,7 @@ export class AppState {
       if (movesRange(key, s.own.mode)) s.own.range = null;
       if (this.isAverage && AREA_SIZES.includes(key)) {
         const A0 = areaOf(s.own, s.info.defaults.A0);
-        if (A0 !== s.own.A0 && s.own.mode === 'force_extension') s.own.range = null;
+        if (!sameArea(A0, s.own.A0) && s.own.mode === 'force_extension') s.own.range = null;
         s.own.A0 = A0;
       }
     }
@@ -271,7 +273,7 @@ export class AppState {
     if (this.isAverage) {
       own.range = null;
       for (const k of ['A0', 'L0', 'x2_col', 'D', 'width', 'thickness', 'Lc', 'R', 'Dg'] as const) {
-        if (this.specimens.some((o) => o.own[k] !== own[k])) own[k] = null;
+        if (this.specimens.some((o) => !sameOwn(k, o.own, s.own))) own[k] = null;
       }
     }
     this.file = s.info;
@@ -402,7 +404,7 @@ export class AppState {
       return;
     }
     const shared: Partial<OwnInputs> = {};
-    const same = (k: keyof OwnInputs) => base.every((s) => s.own[k] === base[0].own[k]);
+    const same = (k: keyof OwnInputs) => base.every((s) => sameOwn(k, s.own, base[0].own));
     for (const k of ['mode', 'x_col', 'y_col', 'x2_col', 'shape'] as const) {
       if (same(k)) (shared as Record<string, unknown>)[k] = base[0].own[k];
     }

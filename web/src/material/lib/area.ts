@@ -6,5 +6,9 @@ export function area(shape: 'round' | 'flat', a: number | null | undefined, b?: 
   return a * b;
 }
 
+/** The same area although one of them was saved rounded (the app sent the rounded value before it sent the exact one). */
+export const sameArea = (a: number | null, b: number | null): boolean =>
+  a === b || (a !== null && b !== null && (a === roundArea(b) || b === roundArea(a)));
+
 /** Rounded for the A₀ box: 4 significant digits is far below the measuring error of a caliper. */
 export const roundArea = (v: number): number => Number(v.toPrecision(4));

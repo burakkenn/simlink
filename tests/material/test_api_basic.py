@@ -143,3 +143,26 @@ def test_failed_copy_of_one_old_file_does_not_stop_startup(tmp_path, monkeypatch
     new = local / "SimLink" / "files"
     assert (new / "a.pkl").exists() and (new / "c.pkl").exists() and not (new / "b.pkl").exists()
     assert c.get("/api/health").json() == {"ok": True}
+
+
+def test_an_interrupted_copy_is_never_taken_for_the_file(tmp_path, monkeypatch):
+    """Half a copy under the real name would never be copied again, and that work could not be opened."""
+    import shutil
+    local = tmp_path / "local"
+    old = local / "MaterialFit" / "files"
+    old.mkdir(parents=True)
+    (old / "a.pkl").write_bytes(b"whole file")
+    monkeypatch.setenv("LOCALAPPDATA", str(local))
+    new = local / "SimLink" / "files"
+    make = lambda: create_app(dist_dir=tmp_path, settings_path=local / "SimLink" / "settings.json")  # noqa: E731
+    with monkeypatch.context() as mp:
+        def cut(src, dst, *a, **k):
+            with open(dst, "wb") as f:
+                f.write(b"whole")
+            raise OSError("disk full")
+        mp.setattr(shutil, "copy2", cut)
+        make()
+    assert not (new / "a.pkl").exists()
+    make()
+    assert (new / "a.pkl").read_bytes() == b"whole file"
+    assert [p.name for p in new.glob("*.pkl")] == ["a.pkl"]

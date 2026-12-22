@@ -1,5 +1,6 @@
 """Result summary workbook: same numbers as the screen, settings, E range, R², one row per specimen."""
 import io
+import math
 
 import pytest
 from openpyxl import load_workbook
@@ -89,3 +90,8 @@ def test_tiny_negative_is_written_as_zero():
     assert _shown(-0.0004, "0.0") == 0.0 and str(_shown(-0.0004, "0.0")) == "0.0"
     assert _shown(-0.4, "0.0") == -0.4
     assert _shown("x", "0.0") == "x"
+
+
+def test_a_calculated_area_is_written_short_and_a_typed_one_as_typed():
+    from webapi.material.main import _area
+    assert _area(math.pi * 25) == 78.5398 and _area(19.695) == 19.695 and _area(None) == "—"

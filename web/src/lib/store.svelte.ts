@@ -243,6 +243,11 @@ export class AppState {
     return this.#askedKey !== null && this.#askedKey === this.#fitSettled ? this.fitError : null;
   }
 
+  /** Something is loaded in Malzeme, but a value there (a fixed E, a table's E) was refused: no material. */
+  get malzemeRefused(): boolean {
+    return malzeme.hasWork && !this.material && (malzeme.error !== null || this.fitError !== null);
+  }
+
   /** Changes whenever followMalzeme has something to look at. */
   get fitSignal(): string {
     return JSON.stringify([malzeme.hasWork, malzeme.pending, this.fitBody()]);

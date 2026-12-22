@@ -63,6 +63,11 @@ def _range_choice(source: str, manual: str, lang: str) -> str:
     return {"fixed": t(lang, "kullanılmadı (E sabit)"), "unload": t(lang, "kullanılmadı (E boşaltma eğimlerinden)")}.get(source, manual)
 
 
+def _area(v):
+    """A₀ calculated from the sizes comes with every digit; a typed one has fewer and stays."""
+    return "—" if v is None else float(f"{v:.6g}") if isinstance(v, float) else v
+
+
 def _settings(mode, x_col, y_col, x2_col, A0, L0, body, manual_range, data) -> list[tuple[str, object]]:
     """Setting names are translated when the workbook is written; the values here are already in body.lang."""
     w = body.lang
@@ -70,7 +75,7 @@ def _settings(mode, x_col, y_col, x2_col, A0, L0, body, manual_range, data) -> l
     if x2_col:
         rows.append(("Devam sütunu", column(w, x2_col)))
     if mode != "stress_strain":
-        rows += [("A₀ (mm²)", "—" if A0 is None else A0), ("L₀ (mm)", "—" if L0 is None else L0)]
+        rows += [("A₀ (mm²)", _area(A0)), ("L₀ (mm)", "—" if L0 is None else L0)]
     rows.append(("ν", body.nu))
     if body.E_fixed is not None:
         rows.append(("E sabit (GPa, elle girildi)", body.E_fixed / 1000))
@@ -118,7 +123,7 @@ def average_summary(body: AverageSummaryIn) -> Summary:
         a = analyze_specimen(s.file_id, s.mode, s.x_col, s.y_col, s.A0, s.L0, s.range, s.x2_col, body.E_fixed)
         specimens.append(SummarySpecimen(
             name, s.included, analysis_json(a, a.elastic.stress_range)["results"],
-            e_range=tuple(a.elastic.stress_range), A0=s.A0 if s.mode == "force_extension" else None,
+            e_range=tuple(a.elastic.stress_range), A0=_area(s.A0) if s.mode == "force_extension" and s.A0 is not None else None,
             L0=s.L0 if s.mode == "force_extension" else None, mode=MODE_LABEL[s.mode]))
     files = list(dict.fromkeys(store.get(s.file_id).name.split(" #")[0] for s in body.specimens))
     same = lambda k: len({getattr(s, k) for s in body.specimens}) == 1  # noqa: E731
@@ -265,7 +270,9 @@ def copy_old_files(dest: Path) -> None:
     for f in names:
         try:
             if not (dest / f.name).exists():
-                shutil.copy2(f, dest / f.name)
+                part = dest / f"{f.name}.tmp"  # a copy cut short never stands under the real name
+                shutil.copy2(f, part)
+                os.replace(part, dest / f.name)
         except OSError:  # a locked file must not stop the others, or the server from starting
             log.warning("could not copy old MaterialFit file %s", f.name, exc_info=True)
 
