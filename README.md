@@ -28,8 +28,8 @@ it.*
 
 ![Simulation step with a notched steel specimen: simulated and measured force–extension curves and the von Mises stress](docs/img/app.png)
 
-*Step 2, Simulation. A notched steel specimen solved in ANSYS and compared with two published laboratory tests. Solid
-line: ANSYS; dashed lines: the tests. Some panels are hidden in this picture.*
+*Step 2, Simulation. A notched steel specimen solved in ANSYS and compared with two published laboratory tests. Thick
+line: ANSYS; dashed lines: the tests. The colours on the specimen are the von Mises stress.*
 
 ### At a glance
 
@@ -98,6 +98,8 @@ was written with AI assistance (Claude).
 - **Test comparison:** simulated tensile curves are plotted against the measured curve.
 - **Inverse calibration:** the hardening curve after necking, which a tensile test does not give directly, is found by
   simulating the test repeatedly until the curves match.
+- **Result on the specimen:** stress, plastic strain and displacement are drawn in colour on the 3D specimen; a slider
+  moves it along the solved curve.
 - **Crack initiation** (critical plastic strain), parameter sweeps, contour plots, a run history and PDF/Word reports.
 
 ### Both steps
@@ -120,7 +122,7 @@ was written with AI assistance (Claude).
 | Tensile specimen, flat (ASTM E8 type) | 3D one-eighth, SOLID185 enhanced strain, same plasticity and loading | F<sub>max</sub>, force–elongation curve | Elastic range: F = E·W·t·ΔL/L₀; measured curve | 2 % |
 | Notched round tensile specimen | Axisymmetric PLANE183, same plasticity | Force–elongation curve, peak force | Mean peak force of the loaded notched tests | 5 % |
 
-The "How is the model built?" box of each template explains the model step by step.
+*How is the model built?* under *Other dimensions* explains the model of each template step by step.
 
 The tensile and notched templates take their material from the Material step: either a tensile test or a ready Workbench
 table. A table holds no test curve, so the tensile specimen then has no curve to be compared with. The tests of a notched
@@ -235,9 +237,9 @@ W = 50 mm, L = 200 mm, t = 5 mm:
 | 0.4 | 2.245 | 2.216 | +1.3 % |
 | 0.5 | 2.172 | 2.125 | +2.2 % |
 
-![Plate with a hole: hole diameter sweep against the Heywood formula](docs/img/plate-sweep.png)
+![Plate with a hole, d/W = 0.2: von Mises stress and the Heywood curve](docs/img/plate-sweep.png)
 
-*The same five cases in the app.*
+*The case d/W = 0.2 in the app: von Mises stress on the plate, and K<sub>t</sub> on the Heywood curve.*
 
 The difference grows with d/W. Heywood's formula is itself an approximation that gets weaker for large holes.
 
@@ -279,9 +281,11 @@ notches.
 | Mesh: main output between the last two meshes | Plate 0.4–1.3 %; tensile and notched below 0.1 % |
 | Inverse calibration on simulated "tests" with a known answer | Both known curves recovered; mean stress difference after necking below 0.1 % |
 
-![Mesh convergence and von Mises stress of the flat Al 6061 specimen](docs/img/flat-mesh-contour.png)
+![Flat tensile specimen in the app: von Mises stress and stress–strain curve](docs/img/flat-mesh-contour.png)
 
-*Mesh convergence and von Mises stress of the flat Al 6061 specimen, as shown in the app.*
+*A flat tensile specimen in the app: von Mises stress on the specimen, the curve, and the mesh at which the result settled.
+This run is not the Al 6061 specimen of the table. Its material is the synthetic steel curve of the sample data, so the
+dashed line is not a measurement, although the app labels it as a test.*
 
 To repeat the plate analysis by hand in Workbench, see the [step-by-step guide](docs/elle-analiz-rehberi.md) (in
 Turkish).
@@ -362,47 +366,55 @@ Then open http://127.0.0.1:8651.
 
 ## Usage
 
-The app starts in Turkish; click **EN** at the top right for English. The two steps are at the top left: *1 · Material*
-and *2 · Simulation*. To try the app without your own data, click *Try with sample data* in the Material step (a
-synthetic steel curve).
+The app starts in Turkish; click **EN** at the top right for English. The two steps are at the top left: *Material* and
+*Simulation*. *Run history* and the light or dark theme are at the top right. To try the app without your own data, click
+*Try with sample data* in the Material step (a synthetic steel curve).
+
+In both steps the panel on the right shows the main values. The rows under them open the details, and each row shows its
+current state, for example *Mesh: settled at mesh 2*.
 
 ### Using the Material step
 
 1. **Load the data.** Drop one file, or several repeated tests together.
-   - *Force–extension:* choose the columns and enter the cross-section A₀ (mm²) and gauge length L₀ (mm) under *Specimen
-     details*. A₀ is also calculated from the diameter, or from width and thickness. If the file gives A₀ and L₀, they
-     are filled in.
+   - The columns, the units and the specimen are in the row *File and specimen details*.
+   - *Force–extension:* choose the columns and enter the cross-section A₀ (mm²) and gauge length L₀ (mm). A₀ is also
+     calculated from the diameter, or from width and thickness. If the file gives A₀ and L₀, they are filled in.
    - *Stress–strain:* stress in MPa; strain in percent is recognized and converted. The specimen details are optional
      here; the simulation uses them for the model.
    - If the extensometer was removed during the test, select the crosshead displacement under *Crosshead column*.
    - Data after fracture is cut off automatically.
    - No test, only a ready hardening table? Click *Load Workbench table* and enter E and ν.
-2. **Check the elastic region.** If the E line does not follow the straight part of the curve, move the range, or enter
-   a known E.
-3. **Review the results:** parameters, true stress–strain curve, hardening fits and the post-UTS estimate. Enter Z if it
-   was measured.
-4. **Use the material.** *Go to Simulation →* opens the Simulation step with this material. To use it in your own ANSYS
-   model instead, download the Workbench CSV and paste it into *Engineering Data → Plasticity → Multilinear Isotropic
-   Hardening*, or copy the APDL commands. The stress unit in Engineering Data must be **MPa**. The table goes up to a
-   plastic strain of 1.0; rows beyond UTS are marked as estimates.
+2. **Check the elastic region.** If the E line does not follow the straight part of the curve, drag the two orange handles
+   on the curve. The same range can be typed in the row *Elastic fit range*, where a known E can also be entered.
+3. **Review the results.** *Test curve*, *True curve* and *Post-necking (estimate)* under the chart change the view. *All
+   results* lists every value and *Specimens* the repeated tests. Enter Z under *File and specimen details* if it was
+   measured.
+4. **Use the material.** *Go to Simulation with this material* opens the Simulation step. To use it in your own ANSYS
+   model instead, open *Workbench table*, download the CSV and paste it into *Engineering Data → Plasticity → Multilinear
+   Isotropic Hardening*, or copy the APDL commands. The stress unit in Engineering Data must be **MPa**. The table goes up
+   to a plastic strain of 1.0; rows beyond UTS are marked as estimates.
 
 ### Using the Simulation step
 
-1. **Choose the analysis** in the second row: *Plate with a hole*, *Tensile specimen* (round or flat) or *Notched tensile
-   specimen*. For the tensile and notched specimens, the card at the top shows the material; *Edit in the Material
-   step* takes you back to it.
-2. **Enter the dimensions.** Sizes from the Material step are already filled in; values the test does not have are
-   marked. For a notched specimen, load its force–extension tests in the *Comparison test* card. To run a study, select
-   up to two parameters to sweep.
+1. **Choose a specimen:** click *Plate with a hole*, *Tensile specimen* (round or flat) or *Notched tensile specimen*, then
+   *Examine this*. For the tensile and notched specimens the panel names the material; *change* takes you back to the
+   Material step.
+2. **Set the dimensions** with the sliders or by typing; the specimen on the screen follows. Sizes from the Material step
+   are already filled in; values the test does not have are marked. The remaining sizes are under *Other dimensions*. For a
+   notched specimen, load its force–extension tests under *Test comparison*. To run a study, choose up to two parameters
+   under *Try several sizes*.
 3. **Press *Solve*.** Solving runs in the background; finished cases appear at once. *Stop* stops after the current
    case. A plate case takes seconds, a round specimen about a minute, a flat 3D specimen 10–20 minutes.
-4. **Check** the curve, the table under it, the mesh convergence and the contour plots. *Open folder* shows the
-   run's files.
-5. **Optional:** refine the mesh once more, calibrate the hardening curve after necking, find the crack initiation, or
-   save a PDF/Word report. *Run history* reopens earlier runs and overlays their curves.
+4. **Read the result on the specimen.** The colours show stress, plastic strain or displacement. Drag the specimen to turn
+   it. The slider under the curve moves along the solution: the specimen, the marked point and the two values follow it.
+   *Show inside* takes a quarter out of a round specimen, and *Enlarge chart* opens the full chart.
+5. **Check** the rows *Mesh* and *Results table*. *Open folder* shows the run's files.
+6. **Optional:** refine the mesh once more (*Mesh*), calibrate the hardening curve after necking (*Inverse analysis*), find
+   the *Crack initiation*, or save a PDF/Word report (*Save report*). *Run history* reopens earlier runs and lays the curve
+   of an earlier run over the current one.
 
 For the flat/round choice: the setting in the Material step is the shape of the **test** specimen, the one in the
-geometry card is the shape of the **model**. The model follows the test when the test changes, not the other way round.
+Simulation step is the shape of the **model**. The model follows the test when the test changes, not the other way round.
 
 If the Material step shows the mean of several tests, the model gets the mean of their sizes and the chart shows the
 curve of every test.
@@ -428,6 +440,7 @@ Each run is saved in `Documents\SimLink\runs\<date-time>_<template>`:
 |---|---|
 | `inputs.json`, `results.csv` | Inputs; one row per case |
 | `case_XXX_curve.csv`, `case_XXX_<type>.png` | Curves; von Mises, plastic strain and displacement plots (`…_en.png`: English labels) |
+| `case_XXX_scene.json` | The 3D result shown on the specimen |
 | `ag_gecmisi.csv` | Mesh history: elements, main value and local values of every mesh |
 | `ters_cozum/` | Inverse calibration: all trials (`denemeler.csv`) and the curve found (`egri.csv`) |
 

@@ -28,7 +28,7 @@ SimLink bu işi iki adımda yapar:
 ![Çentikli çelik numuneyle Simülasyon adımı: simülasyon ve ölçüm kuvvet–uzama eğrileri ile von Mises gerilmesi](docs/img/app.tr.png)
 
 *2. adım, Simülasyon. ANSYS'te çözülen ve yayımlanmış iki laboratuvar testiyle karşılaştırılan çentikli bir çelik numune.
-Düz çizgi: ANSYS; kesikli çizgiler: testler. Bu görüntüde bazı paneller gizlenmiştir.*
+Kalın çizgi: ANSYS; kesikli çizgiler: testler. Numunenin üzerindeki renkler von Mises gerilmesidir.*
 
 ### Kısaca
 
@@ -99,6 +99,8 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
 - **Testle karşılaştırma:** simülasyondan gelen çekme eğrileri, ölçülen eğriyle aynı grafikte çizilir.
 - **Ters çözümle kalibrasyon:** çekme testinin doğrudan vermediği boyun verme sonrası pekleşme eğrisi, eğriler örtüşene
   kadar testin tekrar tekrar simüle edilmesiyle bulunur.
+- **Sonuç numunenin üzerinde:** gerilme, plastik gerinim ve yer değiştirme 3B numunenin üzerinde renkle gösterilir; bir
+  kaydırıcı numuneyi çözülen eğri boyunca ilerletir.
 - **Çatlak başlangıcı** (kritik plastik gerinim), parametre taramaları, kontur görüntüleri, çalışma geçmişi ve PDF/Word
   raporları.
 
@@ -121,7 +123,7 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
 | Çekme numunesi, yassı (ASTM E8 tipi) | 3B sekizde bir model, artırılmış gerinimli SOLID185, aynı plastisite ve yükleme | F<sub>max</sub>, kuvvet–uzama eğrisi | Elastik bölge: F = E·W·t·ΔL/L₀; ölçülen eğri | %2 |
 | Çentikli yuvarlak çekme numunesi | Eksenel simetrik PLANE183, aynı plastisite | Kuvvet–uzama eğrisi, tepe kuvveti | Yüklenen çentikli testlerin ortalama tepe kuvveti | %5 |
 
-Her şablonun "Model nasıl kuruldu?" kutusu modeli adım adım açıklar.
+*Diğer ölçüler* altındaki *Model nasıl kuruldu?* bölümü her şablonun modelini adım adım açıklar.
 
 Çekme ve çentikli çekme şablonları malzemeyi Malzeme adımından alır: ya bir çekme testinden ya da hazır bir Workbench
 tablosundan. Tabloda test eğrisi bulunmadığı için o durumda çekme numunesinin karşılaştırılacağı bir eğri olmaz. Çentikli
@@ -239,9 +241,9 @@ W = 50 mm, L = 200 mm, t = 5 mm:
 | 0,4 | 2,245 | 2,216 | +%1,3 |
 | 0,5 | 2,172 | 2,125 | +%2,2 |
 
-![Delikli plaka: delik çapı taraması ve Heywood formülü](docs/img/plate-sweep.tr.png)
+![Delikli plaka, d/W = 0,2: von Mises gerilmesi ve Heywood eğrisi](docs/img/plate-sweep.tr.png)
 
-*Aynı beş durumun uygulamadaki görünümü.*
+*Uygulamada d/W = 0,2 durumu: plakanın üzerinde von Mises gerilmesi ve Heywood eğrisinde K<sub>t</sub>.*
 
 Fark d/W ile büyür. Heywood formülünün kendisi de büyük deliklerde zayıflayan bir yaklaşımdır.
 
@@ -283,9 +285,11 @@ değildir.
 | Ağ: son iki ağ arasında ana çıktı | Plaka %0,4–1,3; çekme ve çentikli %0,1'in altında |
 | Yanıtı bilinen simüle "testler" üzerinde ters çözümle kalibrasyon | Bilinen iki eğri de geri bulundu; boyun verme sonrası ortalama gerilme farkı %0,1'in altında |
 
-![Yassı Al 6061 numunesinin ağ yakınsaması ve von Mises gerilmesi](docs/img/flat-mesh-contour.tr.png)
+![Uygulamada yassı çekme numunesi: von Mises gerilmesi ve gerilme–gerinim eğrisi](docs/img/flat-mesh-contour.tr.png)
 
-*Yassı Al 6061 numunesinin ağ yakınsaması ve von Mises gerilmesi, uygulamada göründüğü haliyle.*
+*Uygulamada yassı bir çekme numunesi: numunenin üzerinde von Mises gerilmesi, eğri ve sonucun oturduğu ağ. Bu çalışma
+tablodaki Al 6061 numunesi değildir. Malzemesi örnek verideki yapay çelik eğrisidir; bu yüzden uygulama kesikli çizgiyi
+test diye adlandırsa da bu çizgi bir ölçüm değildir.*
 
 Plaka analizini Workbench'te elle tekrarlamak için [adım adım rehbere](docs/elle-analiz-rehberi.md) bakın (Türkçe).
 
@@ -366,47 +370,56 @@ Ardından http://127.0.0.1:8651 adresini açın.
 
 ## Kullanım
 
-Uygulama Türkçe açılır; İngilizce için sağ üstteki **EN** düğmesine tıklayın. İki adım sol üsttedir: *1 · Malzeme* ve
-*2 · Simülasyon*. Kendi veriniz olmadan denemek için Malzeme adımında *Örnek veriyle dene* düğmesine tıklayın (yapay bir
-çelik eğrisi).
+Uygulama Türkçe açılır; İngilizce için sağ üstteki **EN** düğmesine tıklayın. İki adım sol üsttedir: *Malzeme* ve
+*Simülasyon*. *Geçmiş* ile açık ya da koyu tema seçimi sağ üsttedir. Kendi veriniz olmadan denemek için Malzeme adımında
+*Örnek veriyle dene* düğmesine tıklayın (yapay bir çelik eğrisi).
+
+İki adımda da sağdaki panel ana değerleri gösterir. Altındaki satırlar ayrıntıları açar; her satırda o anki durum yazar,
+örneğin *Ağ: 2. adımda oturdu*.
 
 ### Malzeme adımını kullanmak
 
 1. **Veriyi yükleyin.** Tek bir dosya ya da birkaç tekrar testini birlikte bırakın.
-   - *Kuvvet–Uzama:* sütunları seçin, *Numune bilgisi* altında kesit alanı A₀ (mm²) ve ölçü boyu L₀ (mm) değerlerini
-     girin. A₀, çaptan ya da genişlik ve kalınlıktan da hesaplanır. Dosyada A₀ ve L₀ varsa kendiliğinden dolar.
+   - Sütunlar, birimler ve numune *Dosya ve numune bilgisi* satırındadır.
+   - *Kuvvet–Uzama:* sütunları seçin, kesit alanı A₀ (mm²) ve ölçü boyu L₀ (mm) değerlerini girin. A₀, çaptan ya da
+     genişlik ve kalınlıktan da hesaplanır. Dosyada A₀ ve L₀ varsa kendiliğinden dolar.
    - *Gerilme–Gerinim:* gerilme MPa cinsinden; yüzde olarak verilmiş gerinim algılanır ve dönüştürülür. Numune bilgisi
      burada isteğe bağlıdır; simülasyon bunu model için kullanır.
    - Test sırasında ekstensometre çıkarıldıysa *Devam sütunu* altında travers yer değiştirmesini seçin.
    - Kopma sonrası veri otomatik kesilir.
    - Test yok, elinizde yalnızca hazır bir pekleşme tablosu mu var? *Workbench tablosu yükle* düğmesine tıklayın, E ve
      ν'yü girin.
-2. **Elastik bölgeyi kontrol edin.** E doğrusu eğrinin doğrusal kısmını izlemiyorsa aralığı kaydırın ya da bilinen bir
-   E girin.
-3. **Sonuçları inceleyin:** parametreler, gerçek gerilme–gerinim eğrisi, pekleşme modeli uyarlamaları ve UTS sonrası
-   tahmin. Ölçüldüyse Z'yi girin.
-4. **Malzemeyi kullanın.** *Simülasyona geç →*, Simülasyon adımını bu malzemeyle açar. Malzemeyi kendi ANSYS modelinizde
-   kullanacaksanız Workbench CSV dosyasını indirip *Engineering Data → Plasticity → Multilinear Isotropic Hardening*
-   içine yapıştırın ya da APDL komutlarını kopyalayın. Engineering Data'daki gerilme birimi **MPa** olmalıdır. Tablo 1,0
-   plastik gerinime kadar gider; UTS sonrasındaki satırlar tahmin olarak işaretlenir.
+2. **Elastik bölgeyi kontrol edin.** E doğrusu eğrinin doğrusal kısmını izlemiyorsa eğrinin üzerindeki iki turuncu tutamağı
+   sürükleyin. Aynı aralık *E hesap aralığı* satırında yazılarak da girilir; bilinen bir E de orada girilir.
+3. **Sonuçları inceleyin.** Grafiğin altındaki *Test eğrisi*, *Gerçek eğri* ve *Boyun sonrası (tahmin)* görünümü değiştirir.
+   *Bütün sonuçlar* bütün değerleri, *Numuneler* tekrar testlerini listeler. Ölçüldüyse Z'yi *Dosya ve numune bilgisi*
+   altında girin.
+4. **Malzemeyi kullanın.** *Bu malzemeyle simülasyona geç* Simülasyon adımını açar. Malzemeyi kendi ANSYS modelinizde
+   kullanacaksanız *Workbench tablosu* satırını açıp CSV dosyasını indirin ve *Engineering Data → Plasticity → Multilinear
+   Isotropic Hardening* içine yapıştırın ya da APDL komutlarını kopyalayın. Engineering Data'daki gerilme birimi **MPa**
+   olmalıdır. Tablo 1,0 plastik gerinime kadar gider; UTS sonrasındaki satırlar tahmin olarak işaretlenir.
 
 ### Simülasyon adımını kullanmak
 
-1. İkinci sıradan **analizi seçin**: *Delikli plaka*, *Çekme numunesi* (yuvarlak ya da yassı) veya *Çentikli çekme*.
-   Çekme ve çentikli çekmede üstteki kart malzemeyi gösterir; *Malzeme adımında düzenle* sizi oraya geri götürür.
-2. **Ölçüleri girin.** Malzeme adımında girilen ölçüler hazır gelir; testte olmayan değerler işaretlenir. Çentikli
-   numunede kuvvet–uzama testlerini *Karşılaştırma testi* kartından yükleyin. Parametre çalışması yapmak için taranacak
-   en fazla iki parametre seçin.
+1. **Numuneyi seçin:** *Delikli plaka*, *Çekme numunesi* (yuvarlak ya da yassı) veya *Çentikli çekme* numunesine, ardından
+   *Bunu incele* düğmesine tıklayın. Çekme ve çentikli çekmede panelde malzemenin adı yazar; *değiştir* sizi Malzeme
+   adımına geri götürür.
+2. **Ölçüleri** kaydırıcılarla ya da yazarak **girin**; ekrandaki numune buna göre değişir. Malzeme adımında girilen ölçüler
+   hazır gelir; testte olmayan değerler işaretlenir. Kalan ölçüler *Diğer ölçüler* altındadır. Çentikli numunenin
+   kuvvet–uzama testlerini *Test karşılaştırması* altında yükleyin. Parametre çalışması yapmak için *Birden çok ölçü dene*
+   altında en fazla iki parametre seçin.
 3. ***Çöz* düğmesine basın.** Çözüm arka planda çalışır; biten durumlar hemen görünür. *Durdur*, çözülmekte olan durum
    bitince çalışmayı durdurur. Bir plaka durumu saniyeler, yuvarlak numune yaklaşık bir dakika, 3B yassı numune 10–20
    dakika sürer.
-4. Eğriyi, altındaki tabloyu, ağ yakınsamasını ve kontur görüntülerini **kontrol edin**. *Klasörü aç*,
-   çalışmanın dosyalarını gösterir.
-5. **İsteğe bağlı:** ağı bir adım daha sıklaştırın, boyun verme sonrası pekleşme eğrisini kalibre edin, çatlak
-   başlangıcını bulun ya da PDF/Word raporu kaydedin. *Geçmiş*, önceki çalışmaları yeniden açar ve eğrilerini üst üste
-   çizer.
+4. **Sonucu numunenin üzerinde okuyun.** Renkler gerilmeyi, plastik gerinimi ya da yer değiştirmeyi gösterir. Numuneyi
+   çevirmek için sürükleyin. Eğrinin altındaki kaydırıcı çözüm boyunca ilerler: numune, işaretli nokta ve iki değer onu
+   izler. *İçini göster* yuvarlak numunenin dörtte birini çıkarır, *Grafiği büyüt* tam grafiği açar.
+5. *Ağ* ve *Sonuç tablosu* satırlarını **kontrol edin**. *Klasörü aç*, çalışmanın dosyalarını gösterir.
+6. **İsteğe bağlı:** ağı bir adım daha sıklaştırın (*Ağ*), boyun verme sonrası pekleşme eğrisini kalibre edin (*Ters
+   çözüm*), *Çatlak başlangıcı* değerini bulun ya da PDF/Word raporu kaydedin (*Raporu kaydet*). *Geçmiş*, önceki
+   çalışmaları yeniden açar ve önceki bir çalışmanın eğrisini şimdikinin üzerine çizer.
 
-Yassı/yuvarlak seçimi için: Malzeme adımındaki ayar **test** numunesinin, geometri kartındaki ayar **modelin** şeklidir.
+Yassı/yuvarlak seçimi için: Malzeme adımındaki ayar **test** numunesinin, Simülasyon adımındaki ayar **modelin** şeklidir.
 Test değişince model onu izler; tersi geçerli değildir.
 
 Malzeme adımında birkaç testin ortalaması açıksa model bu testlerin ortalama ölçülerini alır, grafikte de her testin
@@ -433,6 +446,7 @@ Her çalışma `Documents\SimLink\runs\<date-time>_<template>` klasörüne kayde
 |---|---|
 | `inputs.json`, `results.csv` | Girdiler; her durum için bir satır |
 | `case_XXX_curve.csv`, `case_XXX_<type>.png` | Eğriler; von Mises, plastik gerinim ve yer değiştirme görüntüleri (`…_en.png`: İngilizce etiketli) |
+| `case_XXX_scene.json` | Numunenin üzerinde gösterilen 3B sonuç |
 | `ag_gecmisi.csv` | Ağ geçmişi: her ağın eleman sayısı, ana değeri ve yerel değerleri |
 | `ters_cozum/` | Ters çözümle kalibrasyon: bütün denemeler (`denemeler.csv`) ve bulunan eğri (`egri.csv`) |
 
