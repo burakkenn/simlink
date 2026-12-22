@@ -57,7 +57,7 @@ analizi (ANSYS Mechanical APDL) · ağ yakınsaması · testlerle geçerleme
 [Burak Can](https://github.com/burakkenn) tarafından geliştirilen kişisel bir proje. Mühendislik gereksinimlerini ben
 belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claude) yazıldı.
 
-**Geçmişi:** Malzeme adımı, Aralık 2026'ya kadar
+**Proje geçmişi:** Malzeme adımı, Aralık 2026'ya kadar
 [MaterialFit](https://github.com/burakkenn/materialfit/blob/main/README.tr.md) adlı ayrı bir uygulamaydı.
 
 ---
@@ -104,8 +104,10 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
 
 ### İki adımda da
 
-- **Tek malzeme:** simülasyon her zaman Malzeme adımında görünen malzemeyi kullanır. Orada yapılan bir değişiklik (E
-  aralığı, sabit E, birkaç testin ortalaması) yeniden yükleme yapmadan simülasyona geçer.
+- **Tek malzeme:** simülasyon malzemesini Malzeme adımından alır. Orada yapılan bir değişiklik (E aralığı, sabit E,
+  birkaç testin ortalaması) yeniden yükleme yapmadan simülasyona geçer. Tek istisna: ters çözümle kalibrasyondan sonra
+  *Bu eğriyi kullan* derseniz, çekme ve çentikli çekme simülasyonları malzeme değişene kadar o eğriyi kullanır; Malzeme
+  adımı kendi eğrisini göstermeye devam eder.
 - **Türkçe ve İngilizce arayüz:** sağ üstteki TR / EN ile istenen anda, çözüm sürerken bile değiştirilir. Açık çalışma
   olduğu gibi kalır ve seçim hatırlanır. Excel özeti, raporlar ve kontur görüntüleri de aynı dili kullanır.
 - Her şey yerel bilgisayarda çalışır. Uygulama, son kaldığınız adımda ve son malzeme yüklü olarak açılır.
@@ -391,7 +393,7 @@ Uygulama Türkçe açılır; İngilizce için sağ üstteki **EN** düğmesine t
 ### Simülasyon adımını kullanmak
 
 1. İkinci sıradan **analizi seçin**: *Delikli plaka*, *Çekme numunesi* (yuvarlak ya da yassı) veya *Çentikli çekme*.
-   Üstteki kart malzemeyi gösterir; *Malzeme adımında düzenle* sizi oraya geri götürür.
+   Çekme ve çentikli çekmede üstteki kart malzemeyi gösterir; *Malzeme adımında düzenle* sizi oraya geri götürür.
 2. **Ölçüleri girin.** Malzeme adımında girilen ölçüler hazır gelir; testte olmayan değerler işaretlenir. Çentikli
    numunede kuvvet–uzama testlerini *Karşılaştırma testi* kartından yükleyin. Parametre çalışması yapmak için taranacak
    en fazla iki parametre seçin.
@@ -534,7 +536,8 @@ npm --prefix web run build
 npm --prefix web run e2e
 ```
 
-`.github/workflows/test.yml` içindeki iş akışı, aynı testleri GitHub'da her push'ta çalıştırmak için hazırlandı.
+`.github/workflows/test.yml` içindeki iş akışı, bu testleri GitHub'da her push'ta çalıştırmak için
+hazırlandı (3B görüntü çizen testler orada atlanır).
 
 Gerçek ANSYS ile testler:
 

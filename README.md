@@ -11,8 +11,8 @@ Engineers use simulation programs such as ANSYS to see how a part carries load b
 right if it knows how the material really behaves: how stiff it is, when it starts to bend permanently, when it breaks.
 That information comes from a *tensile test*, where a machine pulls a metal sample until it breaks and records thousands
 of raw numbers. Turning those numbers into simulation input is usually manual spreadsheet work, where a small mistake is
-easy to miss. The simulation then always gives an answer, but not always a right one, and checking it takes several extra
-steps that are slow by hand and easy to skip.
+easy to miss. The simulation still gives an answer either way, but not always a right one. Checking it takes several
+extra steps that are slow by hand and easy to skip.
 
 SimLink does this work in two steps:
 
@@ -102,8 +102,10 @@ was written with AI assistance (Claude).
 
 ### Both steps
 
-- **One material:** the simulation always uses what the Material step shows. A change there (range of E, fixed E, mean of
-  several tests) reaches the simulation without loading anything again.
+- **One material:** the simulation takes its material from the Material step. A change there (range of E, fixed E, mean of
+  several tests) reaches the simulation without loading anything again. The one exception: if you choose *Use this curve*
+  after an inverse calibration, the tensile and notched simulations use that curve until the material is changed; the
+  Material step keeps showing its own.
 - **Turkish and English interface:** switch with TR / EN at the top right, at any time, even while a solution is
   running. The open work stays as it is and the choice is remembered. The Excel summary, the reports and the contour
   plots use the same language.
@@ -387,7 +389,8 @@ synthetic steel curve).
 ### Using the Simulation step
 
 1. **Choose the analysis** in the second row: *Plate with a hole*, *Tensile specimen* (round or flat) or *Notched tensile
-   specimen*. The card at the top shows the material; *Edit in the Material step* takes you back to it.
+   specimen*. For the tensile and notched specimens, the card at the top shows the material; *Edit in the Material
+   step* takes you back to it.
 2. **Enter the dimensions.** Sizes from the Material step are already filled in; values the test does not have are
    marked. For a notched specimen, load its force–extension tests in the *Comparison test* card. To run a study, select
    up to two parameters to sweep.
@@ -528,7 +531,8 @@ npm --prefix web run build
 npm --prefix web run e2e
 ```
 
-The workflow in `.github/workflows/test.yml` is set up to run the same tests on GitHub at every push.
+The workflow in `.github/workflows/test.yml` is set up to run these tests on GitHub at every push (those that draw 3D
+pictures are skipped there).
 
 Tests against a real ANSYS:
 
