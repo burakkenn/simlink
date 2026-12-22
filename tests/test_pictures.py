@@ -12,6 +12,7 @@ def _png_size(path):
     return struct.unpack(">II", data[16:24])
 
 
+@pytest.mark.renders
 def test_render_writes_png(tmp_path):
     g = pictures.synthetic_grid()
     out = tmp_path / "a.png"
@@ -20,6 +21,7 @@ def test_render_writes_png(tmp_path):
 
 
 @pytest.mark.parametrize("kw", [{"mirror": ("x", "y")}, {"mirror": ("y",), "revolve": True}])
+@pytest.mark.renders
 def test_render_mirror_and_revolve(tmp_path, kw):
     g = pictures.synthetic_grid()
     out = tmp_path / "b.png"
@@ -79,6 +81,7 @@ def test_mirror_z_doubles_the_thickness():
     assert b[4] == pytest.approx(-1.5) and b[5] == pytest.approx(1.5)
 
 
+@pytest.mark.renders
 def test_render_solid(tmp_path):
     g = _brick()
     out = tmp_path / "s.png"

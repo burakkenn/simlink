@@ -22,24 +22,31 @@ jobs:
       - name: Python testleri
         run: python -m pytest -q
 
+      # the web steps run even when the Python ones fail, so one failure does not hide the others
       - uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Web paketleri
+        if: ${{ !cancelled() }}
         working-directory: web
         run: npm ci
       - name: Svelte denetimi
+        if: ${{ !cancelled() }}
         working-directory: web
         run: npx --yes svelte-check@4.8.2 --threshold error
       - name: Arayüz testleri
+        if: ${{ !cancelled() }}
         working-directory: web
         run: npx vitest run
       - name: Arayüz derlenebiliyor mu
+        if: ${{ !cancelled() }}
         working-directory: web
         run: npx vite build
       - name: Tarayıcı testleri (Edge)
+        if: ${{ !cancelled() }}
         working-directory: web
         env:
           SL_PYTHON: python

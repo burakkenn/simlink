@@ -13,6 +13,11 @@ os.environ["LOCALAPPDATA"] = tempfile.mkdtemp(prefix="simlink-test-localappdata-
 
 
 def pytest_collection_modifyitems(config, items):
+    if os.environ.get("CI") == "true":  # GitHub sets it
+        no_gpu = pytest.mark.skip(reason="VTK çizimi: GitHub'ın Windows makinesinde GPU yok; yerelde çalışır")
+        for item in items:
+            if "renders" in item.keywords:
+                item.add_marker(no_gpu)
     if os.environ.get("SIMLINK_MAPDL") == "1":
         return
     skip = pytest.mark.skip(reason="MAPDL testi: SIMLINK_MAPDL=1 ve İTÜ VPN gerekli")

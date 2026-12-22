@@ -153,6 +153,7 @@ def test_finished_sentences(tr, en):
     assert i18n.tr("tr", tr) == tr
 
 
+@pytest.mark.renders
 def test_pictures_come_in_both_languages(tmp_path):
     grid = pictures.synthetic_grid()
     f = tmp_path / "case_001_vonmises.png"

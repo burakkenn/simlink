@@ -5,8 +5,10 @@ Templates are wrapped, never patched, so the real template code is untouched.
 from __future__ import annotations
 
 import os
+import struct
 import tempfile
 import time
+import zlib
 
 import numpy as np
 from materialfit.ansys_export import COLS
@@ -24,6 +26,17 @@ def enabled() -> bool:
 
 def _delay():
     time.sleep(float(os.environ.get("SIMLINK_FAKE_DELAY", "0.3")))
+
+
+def _blank_png(path) -> None:
+    """A white picture of the usual size, written without VTK."""
+    w, h = pictures.SIZE
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress((b"\x00" + b"\xff" * 3 * w) * h)) + chunk(b"IEND", b""))
 
 
 class FakeMapdl:
@@ -66,13 +79,18 @@ class FakeSolve:
         return out
 
     def save_pictures(self, mapdl, p, folder, index):
-        """Real renderer on a made-up mesh, so the UI gets real PNGs without ANSYS."""
+        """Real renderer on a made-up mesh, so the UI gets real PNGs without ANSYS. GitHub's machines
+        (CI=true) have no GPU for VTK: there the pictures are blank."""
+        ci = os.environ.get("CI") == "true"
         grid = pictures.synthetic_grid()
         layout = {"mirror": ("x", "y")} if self._t.key == "plate" else self._t.PICTURE_LAYOUT
         done = {}
         for kind in self._t.picture_kinds:
             name = f"case_{index:03d}_{kind}.png"
-            pictures.render(grid, grid.points[:, 0] * (1 + index), folder / name, pictures.LABELS[kind], **layout)
+            if ci:
+                _blank_png(folder / name)
+            else:
+                pictures.render(grid, grid.points[:, 0] * (1 + index), folder / name, pictures.LABELS[kind], **layout)
             done[kind] = name
         return done
 

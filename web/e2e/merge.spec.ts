@@ -60,18 +60,19 @@ test('Malzeme chart has the right width after a reload on Simülasyon', async ({
 const T020 = (n: number) => path.resolve(process.cwd(), `../validation/material/raw/al6061/${n === 1 ? 'T_020_A_1_001_022_03' : 'T_020_A_2_002_024_04'}.csv`);
 // the raw test data is not in the repository (validation/material/raw), so a fresh checkout skips these
 const needRaw = () => test.skip(!existsSync(T020(1)), 'raw validation data not present');
+// the same specimen's processed curve, which is tracked: the hand-off is checked on a fresh checkout too
+const TRACKED = path.resolve(process.cwd(), '../validation/al6061/T_020_A_1_test.csv');
 const summary = (page: Page) => page.locator('.sim .summary');
 
 test.describe('hand-off', () => {
   test.afterEach(async ({ request }) => { await request.put('/api/settings', { data: { lang: 'tr' } }); });
 
   test('Malzeme → Simülasyona geç → Çekme numunesi ready', async ({ page }) => {
-    needRaw();
     await openMat(page);
     const go = page.getByRole('button', { name: 'Simülasyona geç →' });
     await expect(go).toBeDisabled();
     await expect(go).toHaveAttribute('aria-description', 'Önce bir test yükle ve sonucu gör.');
-    await page.locator('.step input[type=file]').first().setInputFiles(T020(1));
+    await page.locator('.step input[type=file]').first().setInputFiles(TRACKED);
     await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 5000 });
     await expect(go).toBeEnabled();
     // what Malzeme shows is what the summary repeats
@@ -91,9 +92,8 @@ test.describe('hand-off', () => {
   });
 
   test('material change keeps the solved results as they were', async ({ page }) => {
-    needRaw();
     await openMat(page);
-    await page.locator('.step input[type=file]').first().setInputFiles(T020(1));
+    await page.locator('.step input[type=file]').first().setInputFiles(TRACKED);
     await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 5000 });
     await page.getByRole('button', { name: 'Simülasyona geç →' }).click();
     await expect(summary(page)).toContainText('T_020_A_1');

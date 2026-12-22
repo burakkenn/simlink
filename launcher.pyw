@@ -72,33 +72,45 @@ def edge_args(edge: Path, url: str, profile: Path) -> list[str]:
             "--no-first-run", "--no-default-browser-check"]
 
 
-def seed_profile(port: int, data: Path) -> None:
+def seed_profile(port: int, data: Path) -> bool:
     """Once: give the new window the browser storage of the old MaterialFit window (its recent works).
 
     Storage belongs to the port and the Edge profile folder together, so only for 8502 and only while SimLink
     has no profile for it yet. Copy only: the old folder is never changed. A failure never stops the app.
+
+    False only when the copy still fails after three tries. The caller then opens this one session on a
+    fallback profile (…-retry), so the real one stays absent and the next start copies again. Works made
+    during such a session stay in the fallback profile; that is accepted.
     """
     name = "edge-profile-8502"
     storage = Path("Default") / "Local Storage"
     old = data.parent / "MaterialFit" / name / storage
     new = data / name
     if port != 8502 or new.exists() or not old.is_dir():
-        return
-    half = None
-    try:
-        data.mkdir(parents=True, exist_ok=True)
-        # copied beside the target and renamed, so a half copy never counts as done
-        half = Path(tempfile.mkdtemp(prefix=name + ".tmp-", dir=data))
-        shutil.copytree(old, half / storage)
-        os.rename(half, new)
-    except Exception:  # noqa: BLE001 — the window must open even without the old works
-        if half is not None:
-            shutil.rmtree(half, ignore_errors=True)
+        return True
+    for attempt in range(3):
+        if attempt:
+            time.sleep(0.5)  # an antivirus or a closing Edge may hold a file for a moment
+        half = None
         try:
-            with open(data / LOG.name, "a", encoding="utf-8") as log:
-                log.write(f"Could not copy the old MaterialFit storage from {old}\n{traceback.format_exc()}")
-        except OSError:
-            pass
+            data.mkdir(parents=True, exist_ok=True)
+            # copied beside the target and renamed, so a half copy never counts as done
+            half = Path(tempfile.mkdtemp(prefix=name + ".tmp-", dir=data))
+            shutil.copytree(old, half / storage)
+            os.rename(half, new)
+            return True
+        except Exception:  # noqa: BLE001 — the window must open even without the old works
+            if half is not None:
+                shutil.rmtree(half, ignore_errors=True)
+            if new.exists():  # another start got there first
+                return True
+            error = traceback.format_exc()
+    try:
+        with open(data / LOG.name, "a", encoding="utf-8") as log:
+            log.write(f"Could not copy the old MaterialFit storage from {old}\n{error}")
+    except OSError:
+        pass
+    return False
 
 
 def message(text: str) -> None:
@@ -136,9 +148,9 @@ def main() -> None:
             webbrowser.open(url)
             server.wait()
             return
-        seed_profile(port, DATA)
         # own profile per port: Edge would otherwise hand a 2nd window to the running copy and exit at once
-        window = subprocess.Popen(edge_args(edge, url, DATA / f"edge-profile-{port}"))
+        profile = f"edge-profile-{port}" if seed_profile(port, DATA) else f"edge-profile-{port}-retry"
+        window = subprocess.Popen(edge_args(edge, url, DATA / profile))
         window.wait()  # returns when the SimLink window is closed
     finally:
         # kill the server with its whole process tree: an ANSYS still starting up (not yet

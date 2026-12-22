@@ -144,15 +144,17 @@ def test_failed_seeding_is_logged_and_leaves_no_half_profile(tmp_path, monkeypat
         monkeypatch.setattr(mod.shutil, "copytree", half_copy)
     else:
         monkeypatch.setattr(mod.os, "rename", no_rename)
-    mod.seed_profile(8502, tmp_path / "SimLink")  # does not raise: the app must still open
+    pauses = []
+    monkeypatch.setattr(mod.time, "sleep", pauses.append)
+    assert mod.seed_profile(8502, tmp_path / "SimLink") is False  # does not raise: the app must still open
+    assert pauses == [0.5, 0.5]  # three tries, a short pause between them
     assert [p.name for p in (tmp_path / "SimLink").iterdir()] == ["launcher.log"]
     assert "file in use" in (tmp_path / "SimLink" / "launcher.log").read_text(encoding="utf-8")
     assert _tree(old) == before
 
 
-def test_profile_is_seeded_before_the_window_opens(tmp_path, monkeypatch):
-    mod = load_launcher()
-    _old_profile(tmp_path)
+def _run_main(mod, tmp_path, monkeypatch) -> list:
+    """main() with no real server or window: for each window opened, its profile folder and whether it was seeded."""
     data = tmp_path / "SimLink"
     edge = tmp_path / "msedge.exe"
     edge.write_bytes(b"")
@@ -163,7 +165,9 @@ def test_profile_is_seeded_before_the_window_opens(tmp_path, monkeypatch):
 
         def __init__(self, cmd, **kw):
             if cmd[0] == str(edge):
-                opened.append((data / STORAGE).exists())
+                profile = Path(next(a for a in cmd if a.startswith("--user-data-dir=")).split("=", 1)[1])
+                opened.append((profile.name, (profile / "Default" / "Local Storage").exists()))
+                profile.mkdir(parents=True, exist_ok=True)  # Edge creates the folder it is given
 
         def wait(self, timeout=None):
             return 0
@@ -175,4 +179,67 @@ def test_profile_is_seeded_before_the_window_opens(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "subprocess", SimpleNamespace(
         Popen=Process, run=lambda *a, **kw: None, STDOUT=-2, TimeoutExpired=TimeoutError))
     mod.main()
-    assert opened == [True]
+    return opened
+
+
+def test_profile_is_seeded_before_the_window_opens(tmp_path, monkeypatch):
+    _old_profile(tmp_path)
+    assert _run_main(load_launcher(), tmp_path, monkeypatch) == [("edge-profile-8502", True)]
+
+
+def test_after_a_failed_copy_the_window_uses_a_fallback_profile_and_the_next_start_tries_again(tmp_path, monkeypatch):
+    mod = load_launcher()
+    _old_profile(tmp_path)
+
+    def locked(source, target, **kw):
+        raise PermissionError("file in use")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(mod.shutil, "copytree", locked)
+        broken.setattr(mod.time, "sleep", lambda s: None)
+        assert _run_main(mod, tmp_path, monkeypatch) == [("edge-profile-8502-retry", False)]
+    assert not (tmp_path / "SimLink" / "edge-profile-8502").exists()
+    assert _run_main(mod, tmp_path, monkeypatch) == [("edge-profile-8502", True)]
+
+
+def test_a_copy_that_fails_for_a_moment_succeeds_on_a_later_try(tmp_path, monkeypatch):
+    mod = load_launcher()
+    old = _old_profile(tmp_path)
+    real, tries = mod.shutil.copytree, []
+
+    def locked_twice(source, target, *args, **kw):
+        if source == old:  # copytree calls itself for the sub-folders
+            tries.append(1)
+            if len(tries) < 3:
+                raise PermissionError("file in use")
+        return real(source, target, *args, **kw)
+
+    monkeypatch.setattr(mod.shutil, "copytree", locked_twice)
+    monkeypatch.setattr(mod.time, "sleep", lambda s: None)
+    assert mod.seed_profile(8502, tmp_path / "SimLink") is True
+    assert len(tries) == 3 and _tree(tmp_path / "SimLink" / STORAGE) == _tree(old)
+    assert [p.name for p in (tmp_path / "SimLink").iterdir()] == ["edge-profile-8502"]
+
+
+def test_the_start_that_loses_the_rename_counts_as_success(tmp_path, monkeypatch):
+    mod = load_launcher()
+    _old_profile(tmp_path)
+
+    def other_start_was_first(source, target):
+        (Path(target) / "Default").mkdir(parents=True)
+        raise FileExistsError(str(target))
+
+    monkeypatch.setattr(mod.os, "rename", other_start_was_first)
+    monkeypatch.setattr(mod.time, "sleep", lambda s: None)
+    assert mod.seed_profile(8502, tmp_path / "SimLink") is True
+    assert [p.name for p in (tmp_path / "SimLink").iterdir()] == ["edge-profile-8502"]  # no leftover, nothing logged
+
+
+@pytest.mark.parametrize("case", ["no old app", "profile there", "other port"])
+def test_nothing_to_copy_is_not_a_failure(tmp_path, case):
+    mod = load_launcher()
+    if case != "no old app":
+        _old_profile(tmp_path)
+    if case == "profile there":
+        (tmp_path / "SimLink" / "edge-profile-8502").mkdir(parents=True)
+    assert mod.seed_profile(8503 if case == "other port" else 8502, tmp_path / "SimLink") is True
