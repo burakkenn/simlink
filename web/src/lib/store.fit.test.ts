@@ -250,6 +250,19 @@ describe('always one material', () => {
     expect(s.templateKey).toBe('flat');
   });
 
+  it('an automatic resend never shows an old refusal at the button, not even while it is on its way', async () => {
+    const s = new AppState();
+    m(api.fitMaterial).mockRejectedValueOnce(new api.ApiError('Olmadı.', 'material', 422));
+    change(5); s.followMalzeme(); await flush();
+    const held = deferred<api.FitInfo>();
+    m(api.fitMaterial).mockReturnValueOnce(held.promise);
+    change(6); s.followMalzeme(); await flush();
+    expect(s.buttonError).toBeNull();
+    held.resolve(answer(1));
+    await flush();
+    expect(s.buttonError).toBeNull();
+  });
+
   it('a refusal shows at the button only for what the button was pressed for', async () => {
     const s = new AppState();
     m(api.fitMaterial).mockRejectedValueOnce(new api.ApiError('Olmadı.', 'material', 422));

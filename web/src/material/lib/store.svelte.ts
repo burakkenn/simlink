@@ -380,7 +380,7 @@ export class AppState {
 
   /**
    * Adds files to what is open: one open file becomes the first specimen of a group.
-   * New specimens copy the mode and columns that every current specimen shares. Sizes belong to one specimen,
+   * New specimens copy the mode, columns and shape that every current specimen shares. Sizes belong to one specimen,
    * except in a force–extension test, which needs A₀ and L₀: what the new file's header does not say comes from
    * the current specimens if they share it, A₀ always together with the shape and D / W / t it belongs to.
    */
@@ -403,7 +403,7 @@ export class AppState {
     }
     const shared: Partial<OwnInputs> = {};
     const same = (k: keyof OwnInputs) => base.every((s) => s.own[k] === base[0].own[k]);
-    for (const k of ['mode', 'x_col', 'y_col', 'x2_col'] as const) {
+    for (const k of ['mode', 'x_col', 'y_col', 'x2_col', 'shape'] as const) {
       if (same(k)) (shared as Record<string, unknown>)[k] = base[0].own[k];
     }
     const { shape, D, width, thickness, A0, L0 } = base[0].own;

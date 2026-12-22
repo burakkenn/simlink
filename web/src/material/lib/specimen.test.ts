@@ -212,14 +212,23 @@ describe('Numune ekle', () => {
   }
   const none = { D: null, width: null, thickness: null, Lc: null, R: null, Dg: null };
 
-  it('the added file’s own header values win, and its shape and sizes start empty', async () => {
+  it('the added file’s own header values win, and its sizes start empty; the shared shape comes over', async () => {
     const own = await added({ defaults: { A0: 19, L0: 25 }, defaults_from_file: true });
-    expect(own).toMatchObject({ ...none, shape: 'round', A0: 19, L0: 25 });
+    expect(own).toMatchObject({ ...none, shape: 'flat', A0: 19, L0: 25 });
   });
 
-  it('stress–strain: nothing is copied', async () => {
-    expect(await added({}, 'stress_strain')).toMatchObject({ ...none, shape: 'round', A0: null, L0: null });
-    expect(await added({ defaults: { A0: null, L0: 25 } }, 'stress_strain')).toMatchObject({ ...none, A0: null, L0: 25 });
+  it('stress–strain: only the shared shape is copied, no size', async () => {
+    expect(await added({}, 'stress_strain')).toMatchObject({ ...none, shape: 'flat', A0: null, L0: null });
+    expect(await added({ defaults: { A0: null, L0: 25 } }, 'stress_strain')).toMatchObject({ ...none, shape: 'flat', A0: null, L0: 25 });
+  });
+
+  it('specimens of different shapes hand none over', async () => {
+    const s = await two();
+    await size(s, 0, { shape: 'flat' });
+    await s.show(AVERAGE);
+    m(api.load).mockResolvedValueOnce(info('c'));
+    await s.addFiles([file]);
+    expect(s.specimens[2].own.shape).toBe('round'); // the default
   });
 
   it('force–extension: L₀ and the whole shape/size/A₀ group come from the open specimens, never Lc, R or grip', async () => {

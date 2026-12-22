@@ -235,7 +235,7 @@ export class AppState {
 
   /** The refusal as the Malzeme step shows it: only for what the button was pressed for. */
   get buttonError(): string | null {
-    return this.#askedKey === this.#fitSettled ? this.fitError : null;
+    return this.#askedKey !== null && this.#askedKey === this.#fitSettled ? this.fitError : null;
   }
 
   /** Changes whenever followMalzeme has something to look at. */

@@ -15,6 +15,8 @@
   /** a value in there is never out of sight: it goes to the model */
   const filled = $derived((['Lc', 'R', 'Dg'] as const).some((k) => app.inputs[k] !== null || app.mixed(k)));
   const more = $derived(chosen || filled);
+  // once open it stays: emptying the last box (to retype it) must not take the boxes away
+  $effect(() => { if (filled) chosen = true; });
   const errFor = (field: string) => (app.error?.field === field ? tr(app.error.message) : null);
   const varies = (k: 'D' | 'width' | 'thickness' | 'A0' | 'L0' | 'Lc' | 'R' | 'Dg') => (app.mixed(k) ? t('farklı') : undefined);
   /** "✓ dosyadan" while the box still holds the value read from the file's header. */

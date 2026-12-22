@@ -310,6 +310,24 @@ test.describe('Numune bilgisi and the Workbench table', () => {
     await expect(specimenBox(page, 'Tutucu genişliği').locator('input')).toHaveValue('');
   });
 
+  test('clearing the only value in Diğer ölçüler keeps the box being edited', async ({ page }) => {
+    await openMat(page);
+    await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
+    await page.getByRole('button', { name: 'Diğer ölçüler (isteğe bağlı)' }).click();
+    const lc = specimenBox(page, 'İnce bölge').locator('input');
+    await lc.fill('60');
+    await expect.poll(async () => page.evaluate(() => localStorage.getItem('materialfit.works'))).toContain('"Lc":60');
+    await page.reload();
+    await expect(lc).toHaveValue('60');
+    await lc.focus();
+    await lc.press('End');
+    await lc.press('Backspace');
+    await lc.press('Backspace');
+    await page.keyboard.type('75');
+    await expect(lc).toBeFocused();
+    await expect(lc).toHaveValue('75');
+  });
+
   test('after Delikli plaka the hand-off opens Çekme numunesi', async ({ page }) => {
     await openSim(page);
     await tableFromMalzeme(page);
