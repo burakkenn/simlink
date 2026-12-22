@@ -67,7 +67,7 @@
       <button onclick={() => app.loadSample()}><Icon name="flask" size={16} /> {t('Örnek veri')}</button>
     {/if}
     <!-- with no file loaded the drop zone shows the file error itself -->
-    {#if (app.hasWork && errFor('file')) || app.skipped}<span class="fileerr" role="alert">{(app.hasWork && errFor('file')) || tr(app.skipped ?? '')}</span>{/if}
+    {#if (app.hasWork && errFor('file', 'read')) || app.skipped}<span class="fileerr" role="alert">{(app.hasWork && errFor('file', 'read')) || tr(app.skipped ?? '')}</span>{/if}
     <input bind:this={picker} type="file" accept={ACCEPT} multiple hidden onchange={picked} />
     <input bind:this={adder} type="file" accept={ACCEPT} multiple hidden onchange={added} />
 

@@ -258,6 +258,7 @@ describe('ters çözüm', () => {
 
   it('startCalib polls until a final state', async () => {
     const s = new AppState();
+    s.material = { id: 'a', E: 1, nu: 0.3, yield_stress: 300, source: 'a.csv', test_curve: null, fills: {}, missing: {} };
     m(api.startCalib).mockResolvedValue(cs('ANSYS açılıyor'));
     m(api.calibStatus).mockResolvedValueOnce(cs('çözülüyor', 3)).mockResolvedValueOnce(cs('bitti', 9));
     await s.startCalib();
@@ -282,6 +283,7 @@ describe('ters çözüm', () => {
 
   it('a start error lands on the calibrate field', async () => {
     const s = new AppState();
+    s.material = { id: 'a', E: 1, nu: 0.3, yield_stress: 300, source: 'a.csv', test_curve: null, fills: {}, missing: {} };
     m(api.startCalib).mockRejectedValue(new api.ApiError('Zaten bir çözüm sürüyor.', 'calibrate', 409));
     await s.startCalib();
     expect(s.error).toEqual({ message: 'Zaten bir çözüm sürüyor.', field: 'calibrate' });

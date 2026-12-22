@@ -68,6 +68,20 @@ describe('A₀ and the sizes', () => {
     expect(s.specimenBody()).toMatchObject({ D: null, width: null, thickness: null });
   });
 
+  it('sizes that give the header’s own A₀ leave it as the file’s: clearing one keeps A₀ and the E range', async () => {
+    const s = await opened(info('a', { defaults: { A0: 19.68, L0: 25 }, defaults_from_file: true }));
+    s.setInput('shape', 'flat');
+    s.setInput('range', [100, 200]);
+    s.setInput('width', 6.15);
+    s.setInput('thickness', 3.2); // 6.15 × 3.2 = 19.680000000000003
+    expect(s.inputs.A0).toBe(19.68);
+    s.setInput('thickness', null);
+    expect(s.inputs.A0).toBe(19.68);
+    expect(s.inputs.range).toEqual([100, 200]);
+    s.setInput('thickness', 3.3); // another area: no longer the file's
+    expect(s.inputs.A0).toBe(6.15 * 3.3);
+  });
+
   it('only the sizes of the chosen shape are sent', async () => {
     const s = await opened();
     s.setInput('D', 10);

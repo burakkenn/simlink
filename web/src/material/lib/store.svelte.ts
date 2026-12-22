@@ -53,7 +53,8 @@ const AREA_SIZES: InputKey[] = ['shape', 'D', 'width', 'thickness'];
  */
 function areaOf(o: Sizes & { A0: number | null }, fileA0: number | null): number | null {
   const a = o.shape === 'round' ? area('round', o.D) : area('flat', o.width, o.thickness);
-  if (a !== null) return a; // exact; only the box rounds it
+  // exact; only the box rounds it. The header's own value stays the file's when the sizes give the same area
+  if (a !== null) return sameArea(a, fileA0) ? fileA0 : a;
   return o.A0 === fileA0 ? o.A0 : null;
 }
 

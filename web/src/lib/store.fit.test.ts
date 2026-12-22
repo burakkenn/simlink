@@ -428,6 +428,25 @@ describe('the server holds another material than this page (a second tab, a rest
     expect(ids(api.startRun)).toEqual(['found']);
   });
 
+  it('Malzeme emptied while Çöz or ters çözüm waits: nothing is started with whatever the server holds', async () => {
+    for (const start of ['runStudy', 'startCalib'] as const) {
+      const s = await onTensile();
+      const apply = deferred<api.MaterialBasics>();
+      m(api.applyCalib).mockReturnValueOnce(apply.promise);
+      const applying = s.applyCalib(), going = s[start]();
+      await flush();
+      const { file, result } = malzeme;
+      malzeme.file = null; malzeme.result = null;
+      s.followMalzeme();
+      expect(s.material).toBeNull();
+      apply.resolve(found);
+      await Promise.all([applying, going]);
+      malzeme.file = file; malzeme.result = result;
+    }
+    expect(m(api.startRun)).not.toHaveBeenCalled();
+    expect(m(api.startCalib)).not.toHaveBeenCalled();
+  });
+
   it('a found curve applied while the run was on its way stays', async () => {
     const s = await onTensile();
     const refusal = deferred<api.JobStatus>();

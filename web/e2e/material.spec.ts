@@ -222,3 +222,12 @@ test('language: instant, remembered, and nothing the user did is lost', async ({
   await expect(page.getByText('Çekme deneyi dosyanı buraya bırak')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('a file that cannot be read any more while its work is open: the reason is shown', async ({ page }) => {
+  await openMat(page);
+  await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
+  await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 3000 });
+  await page.route('**/api/mat/analyze', (r) => r.fulfill({ status: 422, json: { error: { message: 'Dosya okunamadı.', field: 'read' } } }));
+  await page.getByLabel('Poisson ν').fill('0,31');
+  await expect(page.locator('.step').getByRole('alert').filter({ hasText: 'Dosya okunamadı.' })).toBeVisible();
+});

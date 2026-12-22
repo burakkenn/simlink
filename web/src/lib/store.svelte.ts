@@ -339,8 +339,9 @@ export class AppState {
       e instanceof api.ApiError && e.field === api.OTHER_MATERIAL ? new api.ApiError(e.message, field, e.status) : null;
     try {
       if (this.#otherWrite) await this.#otherWrite.catch(() => {}); // a found curve on its way becomes the material
-      if (this.fitPending) return null; // the server still has the older material
-      const id = this.material?.id, key = this.#fitSettled, found = this.foundCurve;
+      // the server still has the older material, or Malzeme was emptied meanwhile (no id: the server would use any)
+      if (this.fitPending || !this.material) return null;
+      const id = this.material.id, key = this.#fitSettled, found = this.foundCurve;
       try {
         return await start(id);
       } catch (e) {
