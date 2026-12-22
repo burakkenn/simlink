@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from materialfit.pipeline import E_FIXED_MIN
 from simlink import calibrate, materials, runner, session
 from simlink import fracture, history
 from simlink import pictures
@@ -110,7 +111,12 @@ TABLE_ID = re.compile(r"^[0-9a-f]{12}$")
 
 def table_path(uploads: Path, file_id: str) -> Path:
     """A table's file, found on disk: a saved work reopens it after a server restart too."""
-    files = list((uploads / file_id).glob("*")) if TABLE_ID.match(file_id) else []
+    try:
+        files = list((uploads / file_id).iterdir()) if TABLE_ID.match(file_id) else []
+    except FileNotFoundError:
+        files = []
+    except OSError as exc:
+        raise ApiError(matstore.READ_FAILED, matstore.READ_FIELD) from exc
     if len(files) != 1:
         raise ApiError("Dosya bulunamadı, tekrar yükle.", "file")
     return files[0]
@@ -119,7 +125,7 @@ def table_path(uploads: Path, file_id: str) -> Path:
 def table_json(path: Path) -> dict:
     """What the Malzeme step draws; E and ν do not matter here, they are typed afterwards."""
     try:
-        m = materials.material_from_csv(path, E=1.0, nu=0.3)
+        m = materials.material_from_csv(path, E=E_FIXED_MIN, nu=0.3)
     except ValueError as exc:
         raise ApiError(str(exc), "file") from exc
     return {"file_id": path.parent.name, "name": path.name, "rows": m.table.to_numpy().tolist()}
@@ -381,7 +387,11 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
 
     @app.get("/api/material/table/{file_id}")
     def material_table_again(file_id: str):
-        return table_json(table_path(uploads, file_id))
+        path = table_path(uploads, file_id)
+        try:
+            return table_json(path)
+        except ApiError as exc:  # it was read once, so this is about reading it now, not about a missing file
+            raise ApiError(str(exc), matstore.READ_FIELD) from exc
 
     @app.post("/api/material/fit")
     def material_fit(body: FitIn):

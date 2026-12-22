@@ -79,7 +79,7 @@
       <span class="hint">{t('Test eğrin yok, elinde hazır pekleşme tablosu mu var?')}</span>
       <button onclick={() => tablePicker.click()} disabled={app.busy}>{t('Workbench tablosu yükle')}</button>
     </div>
-    {#if app.error && app.error.field === 'file'}
+    {#if app.error}
       <p class="err" role="alert">{tr(app.error.message)}</p>
     {:else if app.notice}
       <p class="err" role="status">{tr(app.notice)}</p>

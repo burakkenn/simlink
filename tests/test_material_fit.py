@@ -126,10 +126,34 @@ def test_table_is_still_there_after_a_restart(c, tmp_path):
     assert gone.status_code == 422 and gone.json()["error"]["field"] == "file"
 
 
+def test_a_table_that_is_there_but_cannot_be_read_is_not_missing(c, monkeypatch):
+    """The page drops a work only when its file is gone (field "file"), never for a locked file."""
+    from pathlib import Path as P
+    u = _table_up(c).json()
+
+    def locked(*a, **k):
+        raise PermissionError("locked")
+    with monkeypatch.context() as mp:
+        mp.setattr(pd, "read_csv", locked)
+        r = c.get(f"/api/material/table/{u['file_id']}")
+        assert r.status_code == 422 and r.json()["error"]["field"] == "read"
+    monkeypatch.setattr(P, "iterdir", locked)
+    r = c.get(f"/api/material/table/{u['file_id']}")
+    assert r.status_code == 422 and r.json()["error"]["field"] == "read"
+
+
 def test_table_rejects_bad_values(c):
     u = _table_up(c).json()
     r = c.post("/api/material/fit", json={"table": {"file_id": u["file_id"], "E": 0, "nu": 0.3}})
     assert r.status_code == 422 and r.json()["error"]["field"] == "material"
+    # E typed in MPa, as on the old material card (200000 GPa), or far too small
+    for gpa, shown in ((200000, "200000"), (0.5, "0,5"), (1000.1, "1000,1")):
+        r = c.post("/api/material/fit", json={"table": {"file_id": u["file_id"], "E": gpa * 1000, "nu": 0.3}})
+        assert r.status_code == 422 and r.json()["error"] == {
+            "message": f"E {shown} GPa olamaz: 1 ile 1000 GPa arasında olmalı. Değeri GPa olarak yaz, MPa olarak değil.",
+            "field": "material"}
+    for gpa in (1, 1000):  # the same limits as a test's fixed E
+        assert c.post("/api/material/fit", json={"table": {"file_id": u["file_id"], "E": gpa * 1000, "nu": 0.3}}).status_code == 200
     bad = _table_up(c, "bos.csv", b"Plastic Strain [-],Stress [MPa]\n")
     assert bad.status_code == 422 and bad.json()["error"]["field"] == "file"
 

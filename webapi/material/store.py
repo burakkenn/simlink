@@ -18,6 +18,9 @@ from materialfit.notes import InputError
 MAX_ENTRIES = 60  # in memory: two full sets of 30 specimens
 MAX_DISK = 300    # on disk: older files are deleted
 _ID = re.compile(r"^[0-9a-f]{32}$")
+# the file is there (locked, damaged): its own field, because the page drops a work whose file is missing ("file")
+READ_FIELD = "read"
+READ_FAILED = "Dosya okunamadı: başka bir program kullanıyor olabilir. Yeniden dene; olmazsa dosyayı tekrar yükle."
 
 
 @dataclass
@@ -76,6 +79,8 @@ def get(file_id: str) -> Entry:
             entry = Entry(d["df"], d["name"], d["is_sample"])
             _remember(file_id, entry)
             return entry
-        except (OSError, pickle.UnpicklingError, KeyError, EOFError):
+        except FileNotFoundError:
             pass
+        except Exception as exc:  # noqa: BLE001 — a damaged pickle can raise anything
+            raise InputError(READ_FAILED, READ_FIELD) from exc
     raise InputError("Dosya bulunamadı, tekrar yükle.", "file")

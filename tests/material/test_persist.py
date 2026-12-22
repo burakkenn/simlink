@@ -29,6 +29,26 @@ def test_unknown_id_is_still_a_file_error(disk):
     assert ei.value.field == "file"
 
 
+@pytest.mark.parametrize("why", ["locked", "damaged"])
+def test_a_file_that_is_there_but_cannot_be_read_is_not_missing(disk, monkeypatch, why):
+    """Only a missing file is a "file" error: the page then drops the work from its list."""
+    import builtins
+
+    from materialfit.notes import InputError
+    fid = store.put(pd.DataFrame({"a": [1.0]}), "x.csv", False)
+    store._entries.clear()
+    if why == "damaged":
+        (disk / f"{fid}.pkl").write_bytes(b"half a file")
+    else:
+        def locked(*a, **k):
+            raise PermissionError("locked")
+        monkeypatch.setattr(builtins, "open", locked)
+    with pytest.raises(InputError) as ei:
+        store.get(fid)
+    monkeypatch.undo()
+    assert ei.value.field == "read" and "okunamadı" in str(ei.value)
+
+
 def test_odd_ids_never_touch_other_paths(disk):
     from materialfit.notes import InputError
     with pytest.raises(InputError):

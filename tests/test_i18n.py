@@ -151,6 +151,8 @@ def test_every_crack_place_has_english(make):
     ("CSV: x.csv + ters çözüm (w=0.40) + ters çözüm (w=0.38)", "CSV: x.csv + inverse analysis (w=0.40) + inverse analysis (w=0.38)"),
     ("t.csv: 'Sütun 2' sütunu yok. Bütün test dosyaları aynı sütun düzeninde olmalı.",
      "t.csv: the column 'Column 2' is missing. All test files must have the same column layout."),
+    ("E 0,5 GPa olamaz: 1 ile 1000 GPa arasında olmalı. Değeri GPa olarak yaz, MPa olarak değil.",
+     "E cannot be 0.5 GPa: it must be between 1 and 1000 GPa. Enter the value in GPa, not in MPa."),
     ("Numune bilgisi: genişlik sıfırdan büyük olmalı.", "Specimen details: width must be greater than zero."),
     ("ANSYS d=5 — yarım eğri", "ANSYS d=5 — partial curve"),
     ("MaterialFit: çelik.csv + ters çözüm (w=0.42)", "MaterialFit: çelik.csv + inverse analysis (w=0.42)"),

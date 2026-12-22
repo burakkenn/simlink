@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 from materialfit.ansys_export import COLS
 from materialfit.io import load_table, to_engineering
-from materialfit.pipeline import analyze
+from materialfit.pipeline import E_FIXED_MAX, E_FIXED_MIN, analyze
 
 
 @dataclass
@@ -86,7 +86,15 @@ def material_from_test(path, mode: str, x_col: str, y_col: str, nu: float,
     _need_plastic(a)
     return Material(E=float(a.elastic.E), nu=nu, table=a.table[COLS].reset_index(drop=True),
                     eng_strain=np.asarray(curve.strain, float), eng_stress=np.asarray(curve.stress, float),
-                    source=f"MaterialFit: {path.name}")
+                    source=path.name)
+
+
+def _check_table_E(E: float) -> None:
+    """The limits of a test's fixed E (materialfit's check_E_fixed), with a table's own sentence."""
+    if not E_FIXED_MIN <= E <= E_FIXED_MAX:
+        shown = f"{E / 1000:.10g}".replace(".", ",")
+        raise ValueError(f"E {shown} GPa olamaz: {E_FIXED_MIN / 1000:.0f} ile {E_FIXED_MAX / 1000:.0f} GPa arasında "
+                         "olmalı. Değeri GPa olarak yaz, MPa olarak değil.")
 
 
 def material_from_csv(path, E: float, nu: float) -> Material:
@@ -105,7 +113,8 @@ def material_from_csv(path, E: float, nu: float) -> Material:
         raise ValueError("Tabloda boş ya da sonsuz (inf/nan) bir hücre var; her satırda iki sayı olmalı.")
     if (np.diff(table.to_numpy(), axis=0) <= 0).any():
         raise ValueError("Tablodaki gerinim ve gerilme değerleri satır satır kesin artan olmalı.")
-    if not 0 <= nu < 0.5 or E <= 0:
+    _check_table_E(E)
+    if not 0 <= nu < 0.5:
         raise ValueError("E sıfırdan büyük, ν 0 ile 0.5 arasında olmalı (0.5 hariç).")
     return Material(E=float(E), nu=float(nu), table=table, eng_strain=None, eng_stress=None,
                     source=f"CSV: {path.name}")

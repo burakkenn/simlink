@@ -493,7 +493,7 @@ export class AppState {
     this.recent = works.listWorks(this.kv);
   }
 
-  /** Reopens a saved work; a work whose file the server no longer has is removed from the list. */
+  /** Reopens a saved work; opened by hand, a work whose file the server no longer has is removed from the list. */
   async open(id: string, silent = false): Promise<void> {
     const w = this.recent.find((r) => r.id === id) ?? works.listWorks(this.kv).find((r) => r.id === id);
     if (!w) return;
@@ -520,7 +520,8 @@ export class AppState {
     this.inputs = { ...defaultInputs(), ...w.specimens[0].own, ...w.shared, E_fixed: w.shared.E_fixed ?? null };
     if (multi) this.syncInputs();
     await this.runAnalyze();
-    if (this.workId === w.id && (this.error as ErrorField | null)?.field === 'file') this.forget(w, silent);
+    const err = this.error as ErrorField | null;
+    if (this.workId === w.id && (err?.field === 'file' || err?.field === 'read')) this.notOpened(w, err, silent);
   }
 
   private async openTable(w: Work, mine: number, silent: boolean): Promise<void> {
@@ -532,8 +533,7 @@ export class AppState {
       if (mine !== this.loadSeq) return;
       const err = toError(e);
       this.busy = false;
-      if (err.field === 'file') this.forget(w, silent);
-      else this.error = err;
+      this.notOpened(w, err, silent);
       return;
     }
     if (mine !== this.loadSeq) return;
@@ -547,12 +547,18 @@ export class AppState {
     this.remember();
   }
 
-  /** A work whose file the server no longer has leaves the list. */
-  private forget(w: Work, silent: boolean) {
+  /**
+   * The empty screen after a work that did not open. The page load says nothing and keeps the work (the next start
+   * tries again); opened by hand, a work whose file the server no longer has leaves the list.
+   */
+  private notOpened(w: Work, err: ErrorField, silent: boolean) {
+    this.clear();
+    if (silent) return;
+    if (err.field !== 'file') { this.error = err; return; }
     works.dropWork(this.kv, w.id);
+    works.clearCurrent(this.kv);
     this.recent = works.listWorks(this.kv);
-    this.reset();
-    if (!silent) this.notice = `"${works.workLabel(w).title}" açılamadı: dosyası artık yok, tekrar yükle.`;
+    this.notice = `"${works.workLabel(w).title}" açılamadı: dosyası artık yok, tekrar yükle.`;
   }
 
   /** On page load: reopens the newest work (unless "Boş hâle dön" was the last thing done); a work whose file is gone just leaves the empty screen. */

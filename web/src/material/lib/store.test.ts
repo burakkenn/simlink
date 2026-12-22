@@ -393,6 +393,29 @@ describe('recent works', () => {
     expect(again.file).toBeNull();
     expect(again.notice).toBeNull();
     expect(again.error).toBeNull();
+    expect(again.recent).toHaveLength(1); // one failed start must not delete it
+    const later = new AppState(kv);
+    mocked.mockResolvedValue(res(1));
+    await later.restore();
+    expect(later.file?.name).toBe('x.csv'); // the next start opens it as if nothing had happened
+  });
+
+  it('a file that is there but cannot be read deletes nothing', async () => {
+    const kv = mem();
+    const s = new AppState(kv);
+    loadMock.mockResolvedValueOnce(info);
+    mocked.mockResolvedValue(res(1));
+    await s.loadFile(new File(['x'], 'x.csv'));
+    mocked.mockRejectedValue(new api.ApiError('Dosya okunamadı.', 'read', 422));
+    const start = new AppState(kv);
+    await start.restore();
+    expect(start.hasWork).toBe(false);
+    expect(start.error).toBeNull();
+    expect(start.recent).toHaveLength(1);
+    await start.open(start.recent[0].id); // by hand: says why
+    expect(start.hasWork).toBe(false);
+    expect(start.error).toEqual({ message: 'Dosya okunamadı.', field: 'read' });
+    expect(start.recent).toHaveLength(1);
   });
 
   it('loading the same unnamed file again does not fill the list with copies', async () => {

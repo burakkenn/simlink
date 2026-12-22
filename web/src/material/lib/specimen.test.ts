@@ -299,14 +299,35 @@ describe('Workbench table', () => {
     expect(m(api.analyze)).not.toHaveBeenCalled();
   });
 
-  it('a table whose file is gone leaves the list', async () => {
+  it('a table that could not be read on start stays in the list; by hand it says why', async () => {
+    const kv = memory();
+    await new AppState(kv).loadTable(file);
+    m(api.getTable).mockRejectedValue(new api.ApiError('Dosya okunamadı.', 'read', 422));
+    const again = new AppState(kv);
+    await again.restore();
+    expect(again.hasWork || again.error || again.notice).toBeFalsy();
+    await again.open(again.recent[0].id);
+    expect(again.error?.field).toBe('read');
+    expect(again.busy).toBe(false);
+    expect(listWorks(kv)).toHaveLength(1);
+    m(api.getTable).mockResolvedValue(table);
+    const later = new AppState(kv);
+    await later.restore();
+    expect(later.table?.name).toBe('al.csv');
+  });
+
+  it('a table whose file is gone leaves the list only when it is opened by hand', async () => {
     const kv = memory();
     await new AppState(kv).loadTable(file);
     m(api.getTable).mockRejectedValueOnce(new api.ApiError('Dosya bulunamadı, tekrar yükle.', 'file', 422));
     const again = new AppState(kv);
     await again.restore();
     expect(again.hasWork).toBe(false);
+    expect(listWorks(kv)).toHaveLength(1);
+    m(api.getTable).mockRejectedValueOnce(new api.ApiError('Dosya bulunamadı, tekrar yükle.', 'file', 422));
+    await again.open(again.recent[0].id);
     expect(listWorks(kv)).toEqual([]);
+    expect(again.notice).toContain('al.csv');
   });
 
   it('a bad table says why and changes nothing; a test file replaces a table', async () => {
