@@ -34,7 +34,7 @@ export function reportStem(folder: string): string {
   return m ? `${t('simlink_rapor')}_${t(SLUG[m[2]] ?? m[2])}_${m[1]}` : t('simlink_rapor');
 }
 
-function browserDownload(blob: Blob, name: string) {
+export function browserDownload(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

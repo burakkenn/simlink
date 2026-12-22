@@ -16,7 +16,7 @@ class Report {
     this.saving = true;
     this.#said = { folder, error: null, saved: '' };
     try {
-      this.#said = { folder, error: null, saved: savedText(await saveReport(reportStem(folder), reportBlob, undefined, can)) };
+      this.#said = { folder, error: null, saved: savedText(await saveReport(reportStem(folder), (fmt) => reportBlob(fmt, folder), undefined, can)) };
     } catch (e) {
       this.#said = { folder, error: e instanceof Error ? e.message : String(e), saved: '' };
     } finally {

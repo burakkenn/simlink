@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { symHtml, symInHtml } from '../lib/sym';
+  import { symHtml } from '../lib/sym';
   import type { Snippet } from 'svelte';
 
   let { label, error = null, wide = false, children }: {

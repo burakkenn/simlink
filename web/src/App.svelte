@@ -76,7 +76,7 @@
   const NEAR: Record<TemplateKey, number> = { plate: 1.5, tensile: 1.35, flat: 1.35, notched: 1.9 };
   let zoom = $state(1);
   const near = $derived(shown ? NEAR[app.templateKey] : 1);
-  $effect(() => { zoom = near; });
+  $effect(() => { void app.templateKey; zoom = near; }); // another specimen: the stage has gone back to 1
 
   let stage = $state.raw<StageApi | null>(null);
   let grab = $state<HTMLElement | null>(null);

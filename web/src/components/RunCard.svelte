@@ -3,14 +3,16 @@
   import { tip } from '../lib/tip';
   import { app } from '../lib/store.svelte';
   import { t, tr } from '../lib/i18n.svelte';
-  import { CSV_URL, reportReady, revealRun } from '../lib/api';
+  import { csvBlob, reportReady, revealRun } from '../lib/api';
   import { report } from '../lib/report.svelte';
+  import { browserDownload } from '../lib/save';
   import { hasSavedResults } from '../lib/view';
 
   const folder = $derived(app.rows.length && hasSavedResults(app.job, app.rows) ? app.job?.folder ?? null : null);
   const said = $derived(report.of(folder));
   let can = $state({ pdf: true });
-  let revealErr = $state<string | null>(null);
+  /** what a button of the last line could not do */
+  let linkErr = $state<string | null>(null);
   $effect(() => {
     if (folder) reportReady().then((r) => { can = r; }).catch(() => {});
   });
@@ -26,10 +28,12 @@
     return () => seen.disconnect();
   });
 
-  async function reveal() {
-    revealErr = null;
-    try { await revealRun(folder!); } catch (e) { revealErr = e instanceof Error ? e.message : String(e); }
+  async function attempt(what: () => Promise<unknown>) {
+    linkErr = null;
+    try { await what(); } catch (e) { linkErr = e instanceof Error ? e.message : String(e); }
   }
+  const reveal = () => attempt(() => revealRun(folder!));
+  const table = () => attempt(async () => browserDownload(await csvBlob(folder!), 'results.csv'));
 </script>
 
 <div class="acts" class:more>
@@ -46,9 +50,9 @@
   {#if folder}
     <div class="links">
       <button class="link" use:tip={folder} onclick={reveal}>{t('Klasörü aç')}</button>
-      <a class="link" href={CSV_URL} download="results.csv" use:tip={t('Sonuç tablosunu indir (CSV)')}>{t('Tabloyu indir')}</a>
+      <button class="link" use:tip={t('Sonuç tablosunu indir (CSV)')} onclick={table}>{t('Tabloyu indir')}</button>
     </div>
-    {#if revealErr}<p class="err" role="alert">{tr(revealErr)}</p>{/if}
+    {#if linkErr}<p class="err" role="alert">{tr(linkErr)}</p>{/if}
   {/if}
 </div>
 <div class="end" bind:this={end}></div>

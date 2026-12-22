@@ -89,9 +89,57 @@ test('a reload with an old run open: the way back still brings what was typed', 
   await expect(page.getByText(/^Eski çalışma açık: /)).toHaveCount(0);
   await toSizes(page);
   await expect(sizeBox(page, 'Delik çapı d')).toHaveValue('17');
-  await page.reload(); // no old run is open any more: nothing of it is left behind
+  await page.reload(); // no old run is open any more: what was typed is still there, and nothing of the old run
   await toSizes(page);
-  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+  await expect(sizeBox(page, 'Delik çapı d')).toHaveValue('17');
+  await expect(page.getByText(/^Eski çalışma açık: /)).toHaveCount(0);
+});
+
+test('a reload in the ordinary state: sizes, sweep and crack limit are there again, and an outdated result says so', async ({ page }) => {
+  const mark = page.getByText('Bu sonuç önceki ölçü ya da malzemeyle çözüldü.');
+  await openSim(page);
+  await solve(page, '8');
+  await expect(mark).toHaveCount(0);
+  await toSizes(page);
+  await sizeBox(page, 'Delik çapı d').fill('17');
+  await pick(page, 'Çentikli çekme');
+  const crack = await openRow(page, 'Çatlak başlangıcı');
+  await crack.getByRole('button', { name: 'Elle gir' }).click();
+  await crack.locator('input').first().fill('0.42');
+  const sweep = await openRow(page, 'Birden çok ölçü dene');
+  await sweep.getByRole('button', { name: /^Çentik dibi çapı d$/ }).click();
+  await sweep.locator('.row input').nth(0).fill('6.5');
+  await page.reload();
+  await expect(page.locator('.sum')).toBeVisible(); // the last result; the box of its specimen says 17 now
+  await expect(mark).toBeVisible();
+  expect(await mark.evaluate((e) => [e.className.split(' ')[0], !!e.closest('.verdict')])).toEqual(['warn', true]);
+  await page.getByRole('button', { name: 'EN', exact: true }).click();
+  await expect(page.getByText('This result was solved with the previous dimensions or material.')).toBeVisible();
+  await page.getByRole('button', { name: 'TR', exact: true }).click();
+  await toSizes(page);
+  await expect(sizeBox(page, 'Delik çapı d')).toHaveValue('17');
+  await pick(page, 'Çentikli çekme');
+  await expect((await openRow(page, 'Çatlak başlangıcı')).locator('input').first()).toHaveValue('0.42');
+  await expect((await openRow(page, 'Birden çok ölçü dene')).locator('.row input').nth(0)).toHaveValue('6.5');
+});
+
+test('table and report of a run that another page has replaced are refused in words', async ({ page }) => {
+  await openSim(page);
+  await solve(page, '8');
+  await expect(scale(page)).toBeVisible();
+  const { folder } = await (await page.request.get('/api/run')).json();
+  await solve(page, '12');
+  await expect(scale(page)).toBeVisible();
+  expect((await page.request.post('/api/runs/open', { data: { folder } })).ok()).toBe(true); // another page
+  const said = page.locator('.acts .err');
+  await page.getByRole('button', { name: 'Tabloyu indir' }).click();
+  await expect(said).toHaveText(["Bu çalışma SimLink'te artık açık değil. Geçmiş'ten yeniden açıp tekrar dene."]);
+  await page.evaluate(() => { (window as any).showSaveFilePicker = undefined; });
+  await page.getByRole('button', { name: 'Raporu kaydet' }).click();
+  await expect(said).toHaveCount(2);
+  await page.getByRole('button', { name: 'EN', exact: true }).click();
+  await expect(said.first()).toContainText('no longer open');
+  await page.getByRole('button', { name: 'TR', exact: true }).click();
 });
 
 test('the same with a tensile run and its test in Malzeme: the sizes stay those of the run', async ({ page }) => {

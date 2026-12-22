@@ -1,5 +1,6 @@
 import math
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -184,6 +185,41 @@ def test_run_409_while_running(fake_client, monkeypatch):
     assert r.status_code == 409 and r.json()["error"]["message"] == "Zaten bir çözüm sürüyor."
     fake_client.post("/api/run/stop")
     assert wait_done(fake_client)["state"] == "durduruldu"
+
+
+def test_csv_and_report_only_of_the_run_the_page_shows(fake_client):
+    fake_client.post("/api/run", json={"template": "plate", "base": PLATE_BASE, "sweep": {}})
+    first = wait_done(fake_client)["folder"]
+    assert fake_client.get("/api/run/csv", params={"run": first}).status_code == 200
+    fake_client.post("/api/run", json={"template": "plate", "base": PLATE_BASE, "sweep": {}})
+    second = wait_done(fake_client)["folder"]
+    assert second != first
+    for url in ("/api/run/csv", "/api/run/report?fmt=docx"):
+        sep = "&" if "?" in url else "?"
+        r = fake_client.get(f"{url}{sep}run={quote(first, safe='')}")
+        assert r.status_code == 404 and "artık açık değil" in r.json()["error"]["message"], url
+        assert fake_client.get(f"{url}{sep}run={quote(second, safe='')}").status_code == 200, url
+
+
+def test_3d_and_pictures_of_another_mesh_are_refused(fake_client, monkeypatch):
+    monkeypatch.setenv("CI", "true")
+    _material(fake_client)
+    base = {p["name"]: p["default"] for p in fake_client.get("/api/templates").json()[1]["params"]}
+    fake_client.post("/api/run", json={"template": "tensile", "base": base, "sweep": {}})
+    s = wait_done(fake_client)
+    row, level = s["rows"][0], s["rows"][0]["mesh_level"]
+    urls = [f"/api/run/scene/{row['scene']}", f"/api/run/picture/{row['pictures']['vonmises']}"]
+    get = lambda url, v: fake_client.get(url, params={"run": s["folder"], "v": v}).status_code  # noqa: E731
+    assert [get(u, level) for u in urls] == [200, 200]
+    assert fake_client.post("/api/run/refine").status_code == 200
+    assert wait_done(fake_client)["rows"][0]["mesh_level"] == level + 1
+    assert [get(u, level) for u in urls] == [404, 404]  # a page that still shows the older mesh's numbers
+    assert [get(u, level + 1) for u in urls] == [200, 200]
+    # opened from the list: the same level is read back
+    fake_client.post("/api/run", json={"template": "plate", "base": PLATE_BASE, "sweep": {}})
+    wait_done(fake_client)
+    assert fake_client.post("/api/runs/open", json={"folder": s["folder"]}).status_code == 200
+    assert [get(u, level + 1) for u in urls] == [200, 200]
 
 
 def test_csv_before_any_run_404(fake_client):

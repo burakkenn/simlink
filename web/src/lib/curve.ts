@@ -61,6 +61,9 @@ export function sceneGap(row: CaseRow, key: TemplateKey, pos: number | null, sce
   if (last > solved - 1) return t('3D kaydı bu eğriyle uyuşmuyor; renkler bu noktaya ait olmayabilir.');
   const an = (i: number) => readout(points[Math.round((i * (points.length - 1)) / (solved - 1 || 1))], key);
   if (placeOn(row, key, pos) > last) return t('Eğrinin bu kısmının 3D kaydı yok; son kayıtlı an gösteriliyor ({an}).', { an: an(last) });
+  // cut at the crack limit, the curve ends between two solved steps; the 3D has the second one
+  if (row.outputs.crack_dl != null && row.outputs.eps_f == null && placeOn(row, key, pos) >= solved - 1)
+    return t('Renkler, çatlak başlangıcına denk gelen kayıtlı çözüm adımını gösterir; bu adım başlangıçtan biraz ileride olabilir.');
   const { snapped } = moment(row, key, pos, scene);
   return snapped === null ? null : t('Bu noktanın 3D kaydı yok; en yakın kayıtlı an gösteriliyor ({an}).', { an: an(snapped) });
 }

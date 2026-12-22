@@ -480,9 +480,16 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         app.state.job.stop()
         return {"ok": True}
 
-    @app.get("/api/run/csv")
-    def run_csv():
+    def shown_folder(run: str | None, field: str) -> str | None:
+        """The folder of the run the server shows; `run`: the one on the page, refused when it is another."""
         folder = app.state.job.status()["folder"]
+        if run is not None and run != folder:
+            raise ApiError("Bu çalışma SimLink'te artık açık değil. Geçmiş'ten yeniden açıp tekrar dene.", field, 404)
+        return folder
+
+    @app.get("/api/run/csv")
+    def run_csv(run: str | None = None):
+        folder = shown_folder(run, "run")
         path = Path(folder) / "results.csv" if folder else None
         if path is None or not path.exists():
             raise ApiError("Henüz bir sonuç tablosu yok.", "run", 404)
@@ -494,9 +501,9 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         return {"pdf": report_mod.find_edge() is not None}
 
     @app.get("/api/run/report")
-    def run_report(fmt: Literal["pdf", "docx"], lang: Literal["tr", "en"] = "tr"):
+    def run_report(fmt: Literal["pdf", "docx"], lang: Literal["tr", "en"] = "tr", run: str | None = None):
         job = app.state.job
-        folder = job.status()["folder"]
+        folder = shown_folder(run, "report")
         if not folder or not (Path(folder) / "results.csv").exists():
             raise ApiError("Henüz bir çalışma yok.", "report", 404)
         if job.busy:
@@ -514,21 +521,27 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         name = f"{report_mod.file_stem(Path(folder), lang)}.{fmt}"
         return Response(data, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
+    def case_folder(name: str, run: str | None, v: int | None) -> str | None:
+        """Where the file of a case is; None for the page of another run (`run`) or of another mesh (`v`): a refine
+        rewrites the files, and the page of another tab may still show the older mesh's numbers."""
+        job = app.state.job.status()
+        i = int(name.split("_")[1]) - 1
+        level = job["rows"][i]["mesh_level"] if 0 <= i < len(job["rows"]) else None
+        return job["folder"] if (run is None or run == job["folder"]) and (v is None or v == (level or 0)) else None
+
     @app.get("/api/run/picture/{name}")
-    def run_picture(name: str, run: str | None = None, lang: Literal["tr", "en"] = "tr"):
-        folder = app.state.job.status()["folder"]
-        ok = folder and PICTURE_NAME.fullmatch(name) and (run is None or run == folder)  # older run's page: 404
-        path = pictures.in_language(Path(folder) / name, lang) if ok else None
+    def run_picture(name: str, run: str | None = None, v: int | None = None, lang: Literal["tr", "en"] = "tr"):
+        folder = case_folder(name, run, v) if PICTURE_NAME.fullmatch(name) else None
+        path = pictures.in_language(Path(folder) / name, lang) if folder else None
         if path is None or not path.is_file():
             raise ApiError("Bu görüntü yok.", "run", 404)
         # a refine rewrites the same file name: never let the browser keep the old mesh's picture
         return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-store"})
 
     @app.get("/api/run/scene/{name}")
-    def run_scene(name: str, run: str | None = None):
-        folder = app.state.job.status()["folder"]
-        ok = folder and scene3d.SCENE_NAME.fullmatch(name) and (run is None or run == folder)  # as run_picture
-        path = Path(folder) / name if ok else None
+    def run_scene(name: str, run: str | None = None, v: int | None = None):
+        folder = case_folder(name, run, v) if scene3d.SCENE_NAME.fullmatch(name) else None
+        path = Path(folder) / name if folder else None
         if path is None or not path.is_file():
             raise ApiError("Bu görüntü yok.", "run", 404)
         return Response(gzip.compress(path.read_bytes(), 5), media_type="application/json",

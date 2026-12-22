@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { symHtml, symInHtml } from '../lib/sym';
+  import { symInHtml } from '../lib/sym';
   import Icon from './Icon.svelte';
   import Field from './Field.svelte';
   import NumberBox from './NumberBox.svelte';

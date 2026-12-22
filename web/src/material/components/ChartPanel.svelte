@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { symHtml } from '../../lib/sym';
   import { tip } from '../../lib/tip';
   import { onMount, tick, untrack } from 'svelte';
   import Plotly from 'plotly.js-basic-dist-min';

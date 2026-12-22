@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tip } from '../lib/tip';
-  import { symHtml, symInHtml } from '../lib/sym';
+  import { symHtml } from '../lib/sym';
   import type { CaseRow } from '../lib/api';
   import { fmt } from '../lib/format';
   import { t, tr } from '../lib/i18n.svelte';

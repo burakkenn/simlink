@@ -582,6 +582,66 @@ describe('what was typed before an old run is opened', () => {
   });
 });
 
+describe('typed again as the old run has it', () => {
+  const inputs = { base: { d: 7 }, sweep: { d: [4, 5, 2] as [number, number, number] }, fracture: { mode: 'manual', eps_f: 0.9 }, material: null };
+  const after = async (edit: (s: AppState) => void) => {
+    const s = sizes();
+    s.selectTemplate('notched');
+    s.setParam('d', 44);
+    s.sweep = { d: [1, 2, 3] };
+    s.frac = { mode: 'manual', eps: 0.3 };
+    m(api.openRun).mockResolvedValue({ ...job('bitti', 'notched'), old: 'x', inputs });
+    await s.openRun({ template: 'notched', folder: 'x' } as api.RunInfo);
+    edit(s);
+    m(api.backRun).mockResolvedValue(job('bitti', 'notched'));
+    await s.backToLatest();
+    return [s.base.d, s.sweep.d, s.frac.eps];
+  };
+  it('it is the user\'s own value and stays', async () => {
+    expect(await after((s) => { s.setParam('d', 60); s.setParam('d', 7); })).toEqual([7, [1, 2, 3], 0.3]);
+    expect(await after((s) => { s.setSweep('d', 0, 3); s.setSweep('d', 0, 4); })).toEqual([44, [4, 5, 2], 0.3]);
+    expect(await after((s) => { s.frac = { mode: 'manual', eps: 0.5 }; s.frac = { mode: 'manual', eps: 0.9 }; })).toEqual([44, [1, 2, 3], 0.9]);
+  });
+  it('a limit only switched off and on again is no edit', async () => {
+    expect(await after((s) => { s.frac = { mode: 'off', eps: 0.9 }; s.frac = { mode: 'manual', eps: 0.9 }; })).toEqual([44, [1, 2, 3], 0.3]);
+  });
+});
+
+describe('two answers in the wrong order', () => {
+  const later = () => { let ok!: (v: api.JobStatus) => void; const p = new Promise<api.JobStatus>((r) => { ok = r; }); return { p, ok }; };
+  const old = (key: api.TemplateKey, d: number) => ({ ...job('bitti', key), old: key, folder: key,
+    inputs: { base: { d }, sweep: {}, fracture: null, material: null } }) as api.JobStatus;
+  const run = (template: api.TemplateKey) => ({ template, folder: template }) as api.RunInfo;
+  it('the run opened last is the one on screen, and the server is asked for it last', async () => {
+    const s = sizes(), a = later();
+    m(api.openRun).mockReturnValueOnce(a.p).mockResolvedValueOnce(old('flat', 8));
+    const first = s.openRun(run('notched')), second = s.openRun(run('flat'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.openRun).toHaveBeenCalledTimes(1); // one at a time: the server ends with the last one too
+    a.ok(old('notched', 7));
+    expect(await Promise.all([first, second])).toEqual([false, true]);
+    expect([s.job?.folder, s.templateKey, s.base.d, s.bases.notched?.d]).toEqual(['flat', 'flat', 8, undefined]);
+  });
+  it('a solve or the way back pressed after it wins', async () => {
+    const s = sizes(), a = later();
+    s.setParam('d', 33);
+    m(api.openRun).mockReturnValueOnce(a.p);
+    m(api.startRun).mockResolvedValue(job('çözülüyor'));
+    const open = s.openRun(run('notched')), solving = s.runStudy();
+    a.ok(old('notched', 7));
+    await Promise.all([open, solving]);
+    expect([await open, s.job?.state, s.templateKey, s.base.d]).toEqual([false, 'çözülüyor', 'plate', 33]);
+    const n = sizes(), b = later();
+    n.job = { ...old('plate', 9) };
+    m(api.openRun).mockReturnValueOnce(b.p);
+    m(api.backRun).mockResolvedValue({ ...job('bitti'), folder: 'latest' });
+    const again = n.openRun(run('notched')), back = n.backToLatest();
+    b.ok(old('notched', 7));
+    await Promise.all([again, back]);
+    expect([n.job?.folder, n.templateKey]).toEqual(['latest', 'plate']);
+  });
+});
+
 describe('a reload while an old run is open', () => {
   const typed = { d: [1, 2, 3] as [number, number, number] };
   const inputs = { base: { d: 7 }, sweep: {}, fracture: { mode: 'manual', eps_f: 0.9 }, material: null };
@@ -626,8 +686,8 @@ describe('a reload while an old run is open', () => {
     m(api.backRun).mockResolvedValue(job('bitti', 'notched'));
     await n.backToLatest();
     expect(values(n)).toEqual([44, 'elle', typed, { mode: 'manual', eps: 0.3 }, 18]);
-    n.saveTyped();
-    expect(kv.m.size).toBe(0);
+    n.saveTyped(); // the old run is gone; what was typed is kept in the ordinary way
+    expect(values(await again(kv, job('bitti', 'notched')))).toEqual([44, 'elle', typed, { mode: 'manual', eps: 0.3 }, 18]);
   });
   it('nothing was solved before: the way back is still to the typed values', async () => {
     const kv = store();
@@ -724,9 +784,9 @@ describe('a reload while an old run is open', () => {
     const kv = store();
     (await before(kv)).saveTyped();
     const [key, good] = [...kv.m][0], g = JSON.parse(good);
-    const bad = ['', '{', 'null', '7', '[]', '{}', JSON.stringify({ ...g, typed: null }), JSON.stringify({ ...g, bases: { notched: { d: 'x' } } }),
+    const bad = ['', '{', 'null', '7', '[]', '{}', JSON.stringify({ ...g, run: { ...g.run, typed: null } }), JSON.stringify({ ...g, run: undefined }), JSON.stringify({ ...g, bases: { notched: { d: 'x' } } }),
       JSON.stringify({ ...g, bases: { ...g.bases, notched: {} } }), JSON.stringify({ ...g, frac: 3 }), JSON.stringify({ ...g, sweeps: { notched: { d: [1] } } }),
-      JSON.stringify({ ...g, typed: { ...g.typed, boxes: { notched: { base: { d: 1 } } } } }), JSON.stringify({ ...g, typed: { ...g.typed, key: 'x' } })];
+      JSON.stringify({ ...g, run: { ...g.run, typed: { ...g.run.typed, boxes: { notched: { base: { d: 1 } } } } } }), JSON.stringify({ ...g, run: { ...g.run, typed: { ...g.run.typed, key: 'x' } } })];
     for (const text of bad) {
       kv.m.set(key, text);
       const n = await again(kv, old());
@@ -737,6 +797,85 @@ describe('a reload while an old run is open', () => {
     n.saveTyped();
     expect(n.started).toBe(true);
     expect((await again(null, old())).started).toBe(true);
+  });
+});
+
+describe('a reload in the ordinary state', () => {
+  const typed = { d: [1, 2, 3] as [number, number, number] };
+  const store = () => {
+    const m = new Map<string, string>();
+    return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); } };
+  };
+  const start = async (kv: ReturnType<typeof store>, now: api.JobStatus = { ...job('boşta'), template: null }) => {
+    m(api.runStatus).mockResolvedValue(now);
+    const s = new AppState(kv);
+    await s.init();
+    return s;
+  };
+  const type = (s: AppState) => {
+    s.setParam('d', 17);
+    s.selectTemplate('notched');
+    s.setParam('d', 44);
+    s.sweep = typed;
+    s.frac = { mode: 'manual', eps: 0.3 };
+  };
+  const values = (s: AppState) => [s.bases.plate?.d, s.origins.plate?.d, s.bases.notched?.d, s.sweeps.notched, s.frac];
+  const mine = [17, 'elle', 44, typed, { mode: 'manual', eps: 0.3 }];
+
+  it.each(['boşta', 'bitti', 'hata'] as const)('what was typed is there again (%s)', async (state) => {
+    const kv = store(), s = await start(kv);
+    type(s);
+    s.saveTyped();
+    const n = await start(kv, state === 'boşta' ? undefined : job(state, 'notched'));
+    expect(values(n)).toEqual(mine);
+    expect(n.backToTyped).toBe(false);
+    n.saveTyped();
+    expect(values(await start(kv))).toEqual(mine);
+  });
+  it('the result that was solved with the typed sizes still belongs to them', async () => {
+    const kv = store(), s = await start(kv);
+    s.setParam('d', 17);
+    s.saveTyped();
+    const n = await start(kv, { ...job('bitti'), inputs: { base: { d: 17 }, sweep: {}, fracture: null, material: null } });
+    expect([n.view, n.inputsMatch, n.outdated]).toEqual(['result', true, false]);
+  });
+  it('nothing typed: nothing is kept', async () => {
+    const kv = store(), s = await start(kv);
+    s.applyFills({ tensile: { d: 20 } }, {});
+    s.saveTyped();
+    expect(kv.m.size).toBe(0);
+  });
+  it('only a limit or only a sweep is enough', async () => {
+    for (const edit of [(s: AppState) => { s.frac = { mode: 'off', eps: 0.4 }; }, (s: AppState) => { s.sweep = typed; }]) {
+      const kv = store(), s = await start(kv);
+      edit(s);
+      s.saveTyped();
+      const n = await start(kv);
+      expect([n.frac, n.sweeps]).toEqual([s.frac, s.sweeps]);
+      expect(kv.m.size).toBe(1);
+    }
+  });
+  it('the sizes of a test come from the test, not from what was kept', async () => {
+    const kv = store(), s = await start(kv);
+    s.applyFills({ tensile: { d: 20 } }, {});
+    s.setParam('d', 17);
+    s.saveTyped();
+    const n = await start(kv);
+    expect([n.bases.tensile?.d, n.origins.tensile?.d, n.bases.plate.d]).toEqual([10, undefined, 17]);
+  });
+  it('an old run opened meanwhile by another tab leaves them alone', async () => {
+    const kv = store(), s = await start(kv);
+    type(s);
+    s.saveTyped();
+    expect(values(await start(kv, { ...job('bitti', 'notched'), old: 'x', folder: 'x' }))).toEqual(mine);
+  });
+  it('the server did not give the boxes: what was kept stays kept', async () => {
+    const kv = store(), s = await start(kv);
+    type(s);
+    s.saveTyped();
+    m(api.templates).mockRejectedValueOnce(new Error('x'));
+    (await start(kv)).saveTyped();
+    expect(values(await start(kv))).toEqual(mine);
   });
 });
 
@@ -963,6 +1102,99 @@ describe('Sonuç › only while the inputs are the solved ones', () => {
     delete n.job!.inputs;
     n.setParam('d', 7);
     expect(n.inputsMatch).toBe(false);
+  });
+});
+
+describe('a result of other sizes or another material says so', () => {
+  const mat = (digest: string) => ({ id: digest, digest }) as api.MaterialInfo;
+  const inputs = (over = {}) => ({ base: { d: 10 }, sweep: {}, fracture: null, material: 'm1', ...over });
+  const solved = (over: Partial<api.JobStatus> = {}, key: api.TemplateKey = 'notched') => {
+    const s = sizes();
+    s.selectTemplate(key);
+    s.material = mat('m1');
+    s.job = { ...job('bitti', key), inputs: inputs(), ...over };
+    return s;
+  };
+  const open = async (s: AppState, status: Partial<api.JobStatus>, key: api.TemplateKey = 'notched') => {
+    m(api.openRun).mockResolvedValue({ ...job('bitti', key), old: 'x', folder: 'x', ...status });
+    await s.openRun({ template: key, folder: 'x' } as api.RunInfo);
+  };
+  it('sizes and sweep: changed, and changed back', () => {
+    const s = solved();
+    expect(s.outdated).toBe(false);
+    s.setParam('d', 11);
+    expect(s.outdated).toBe(true);
+    s.setParam('d', 10);
+    expect(s.outdated).toBe(false);
+    s.sweep = { d: [1, 2, 3] };
+    expect(s.outdated).toBe(true);
+  });
+  it('the material, except for the plate; none at the moment is no other one', () => {
+    const s = solved(), p = solved({}, 'plate');
+    s.material = p.material = mat('m2');
+    expect([s.outdated, p.outdated]).toEqual([true, false]);
+    s.material = null;
+    expect(s.outdated).toBe(false);
+  });
+  it('the crack limit and the comparison tests are neither', () => {
+    const s = solved();
+    s.frac = { mode: 'manual', eps: 0.5 };
+    s.cmpCurves = [{ name: 'a', points: [[0, 1]] }];
+    expect(s.outdated).toBe(false);
+  });
+  it('an opened run: not because it had another material, only after a change', async () => {
+    const s = solved();
+    await open(s, { inputs: inputs({ base: { d: 7 }, material: 'm0' }) });
+    expect(s.outdated).toBe(false);
+    s.material = mat('m2');
+    expect(s.outdated).toBe(true);
+    s.material = mat('m1');
+    expect(s.outdated).toBe(false);
+    s.setParam('d', 8);
+    expect(s.outdated).toBe(true);
+  });
+  it('an opened run takes the material it had: it belongs to it', async () => {
+    const s = solved();
+    await open(s, { inputs: inputs({ material: 'm0' }) });
+    s.material = mat('m0');
+    expect(s.outdated).toBe(false);
+  });
+  it('an opened run while the material is only on its way: no claim', async () => {
+    const s = solved();
+    s.material = null;
+    const had = malzeme.file;
+    malzeme.file = { file_id: 'f1' } as typeof malzeme.file;
+    try { await open(s, { inputs: inputs({ material: 'm0' }) }); } finally { malzeme.file = had; }
+    s.material = mat('m1');
+    expect(s.outdated).toBe(false);
+    s.material = mat('m2');
+    expect(s.outdated).toBe(true);
+  });
+  it('an opened run while there was no material at all: one that comes later is another', async () => {
+    const s = solved();
+    s.material = null;
+    await open(s, { inputs: inputs({ material: 'm0' }) });
+    expect(s.outdated).toBe(false);
+    s.material = mat('m1');
+    expect(s.outdated).toBe(true);
+  });
+  it('a run from before the inputs were kept: only what its one case says', async () => {
+    const s = solved();
+    await open(s, {});
+    expect(s.outdated).toBe(false);
+    s.material = mat('m2');
+    expect(s.outdated).toBe(false);
+    s.setParam('d', 8);
+    expect(s.outdated).toBe(true);
+    const two = solved();
+    await open(two, { rows: [row, { ...row, params: { d: 9 } }] });
+    two.setParam('d', 8);
+    expect(two.outdated).toBe(false);
+  });
+  it('no result, no mark', () => {
+    const s = solved({ rows: [] });
+    s.setParam('d', 11);
+    expect(s.outdated).toBe(false);
   });
 });
 

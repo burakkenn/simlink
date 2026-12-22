@@ -1,9 +1,27 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { csvBlob, reportBlob } from './api';
 import { reportStem, saveReport, savedText } from './save';
 
 const handle = (name: string, sink: { data?: Blob }) => ({
   name,
   createWritable: async () => ({ write: async (b: Blob) => { sink.data = b; }, close: async () => {} }),
+});
+
+describe('the files of a run', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('name the run on screen, and a refusal is an error with the words of the server', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(url);
+      return asked.length < 3 ? new Response('x') : new Response(JSON.stringify({ error: { message: 'açık değil', field: 'run' } }), { status: 404 });
+    });
+    await csvBlob('C:/r/a b');
+    await reportBlob('pdf', 'C:/r/a b');
+    expect(asked[0]).toBe('/api/run/csv?run=C%3A%2Fr%2Fa%20b');
+    expect(asked[1]).toContain('&run=C%3A%2Fr%2Fa%20b');
+    await expect(csvBlob('x')).rejects.toThrow('açık değil');
+    await expect(reportBlob('docx', 'x')).rejects.toThrow('açık değil');
+  });
 });
 
 describe('saveReport', () => {

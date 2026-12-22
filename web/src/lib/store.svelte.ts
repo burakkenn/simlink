@@ -42,7 +42,14 @@ export class AppState {
   count = $state<CaseCount | null>(null);
 
   /** the server's material: always what the Malzeme step shows */
-  material = $state<MaterialInfo | null>(null);
+  #material = $state<MaterialInfo | null>(null);
+  get material(): MaterialInfo | null { return this.#material; }
+  set material(m) {
+    this.#material = m;
+    if (m) this.#openedWith ??= m.digest ?? null;
+  }
+  /** the material there was when the old run on screen was opened; '': none; null: it was only on its way */
+  #openedWith = $state<string | null>(null);
   /** why there is no material although Malzeme has something (the server refused it) */
   fitError = $state<string | null>(null);
   /** the body "Simülasyona geç →" was last pressed for */
@@ -108,6 +115,10 @@ export class AppState {
   #cmpSeq = 0;
   /** the run whose curves are on their way (Karşılaştır); a later press or an opened run takes its place */
   #comparing: api.RunInfo | null = null;
+  /** goes up with every run that is asked for: an opened run that comes after a newer choice is dropped */
+  #asked = 0;
+  /** Aç is on its way: what is asked for after it waits, so the server ends with the same run as the page */
+  #opening: Promise<unknown> | null = null;
   /** Son çözüme dön is on its way: a second press does nothing */
   #returning = false;
   /** the screen the result was opened from */
@@ -133,6 +144,7 @@ export class AppState {
   }
   get frac() { return this.#frac; }
   set frac(f) {
+    if (this.#typed?.frac && f.eps !== this.#frac.eps) this.#typed.frac.edited = true;
     this.#frac = f;
     if (this.error?.field === 'fracture') this.error = null; // it was about the older settings
   }
@@ -155,6 +167,20 @@ export class AppState {
     return same(asked.base, now.base) && sweepText(asked.sweep) === sweepText(now.sweep) && limit(asked.fracture) === limit(now.fracture)
       && (this.templateKey === 'plate' || asked.material === (this.material?.digest ?? null))
       && (this.templateKey !== 'notched' || JSON.stringify(job.test_curves ?? []) === JSON.stringify(this.cmpCurves));
+  }
+  /** The result on screen is known to be of other sizes or of another material than there are now. The crack limit and
+   *  the comparison tests are neither; an opened run is not outdated by having had another material, only by a change. */
+  get outdated(): boolean {
+    const job = this.job, rows = this.rows;
+    if (!job || !rows.length) return false;
+    const asked = job.inputs, now = this.req();
+    const moved = (was: Record<string, number>) => Object.keys(was).some((k) => was[k] !== now.base[k]);
+    // a run from before `inputs` was kept only knows the sizes of its cases
+    if (!asked) return rows.length === 1 && (moved(rows[0].params) || Object.keys(now.sweep).length > 0);
+    if (moved(asked.base) || sweepText(asked.sweep) !== sweepText(now.sweep)) return true;
+    const digest = this.material?.digest;
+    if (this.templateKey === 'plate' || !asked.material || !digest || digest === asked.material) return false;
+    return !job.old || (this.#openedWith !== null && this.#openedWith !== digest);
   }
   /** "Sonuç ›" on the sizes */
   get offersResult(): boolean { return this.inputsMatch || (this.hasOverlay && !this.rows.length); }
@@ -326,6 +352,8 @@ export class AppState {
     if (v === null || !this.sweep[name]) return;
     const r = [...this.sweep[name]] as [number, number, number];
     r[idx] = idx === 2 ? Math.round(v) : v;
+    const kept = this.#typed?.boxes[this.templateKey];
+    if (kept) kept.swept = true;
     this.sweep = { ...this.sweep, [name]: r };
     this.scheduleCount();
   }
@@ -581,7 +609,9 @@ export class AppState {
     this.error = null;
     this.failedHere = false;
     const req = this.req();
+    this.#asked++;
     try {
+      if (this.#opening) await this.#opening;
       const job = req.template === 'plate' ? await api.startRun(req)
         : await this.#startWith('run', (material_id) => api.startRun({ ...req, material_id }));
       if (!job) return;
@@ -636,14 +666,14 @@ export class AppState {
     for (const [key, kept] of Object.entries(typed.boxes)) {
       for (const [name, v] of Object.entries(this.bases[key] ?? {})) {
         // a value that a test or the material brought is no edit: the kept boxes got it too
-        if (this.origins[key]?.[name] !== 'elle' || v === kept.put.base[name]) continue;
+        if (this.origins[key]?.[name] !== 'elle') continue;
         kept.base[name] = v;
         kept.origins[name] = 'elle';
       }
       const sweep = this.sweeps[key] ?? {};
-      if (sweepText(sweep) !== sweepText(kept.put.sweep)) kept.sweep = { ...sweep };
+      if (kept.swept || sweepText(sweep) !== sweepText(kept.put.sweep)) kept.sweep = { ...sweep };
     }
-    if (typed.frac && !sameFrac(this.frac, typed.frac.put)) typed.frac.kept = { ...this.frac };
+    if (typed.frac && (typed.frac.edited || !sameFrac(this.frac, typed.frac.put))) typed.frac.kept = { ...this.frac };
   }
 
   /** The view of the old run ends: the boxes say again what was typed. */
@@ -661,22 +691,28 @@ export class AppState {
     this.scheduleCount();
   }
 
-  /** The page goes away, perhaps to be loaded again: with an old run open, everything in the boxes is kept for that. */
+  /** The page goes away, perhaps to be loaded again: everything in the boxes is kept for that, if any of it is the user's. */
   saveTyped(): void {
-    if (!this.started || !this.job) return; // what was kept has not been looked at yet
-    const typed = this.#typed, folder = this.job.old ? this.job.folder : null;
-    writeKept(this.#kv, typed && folder ? { folder, typed, filled: this.#filled, bases: this.bases, origins: this.origins, sweeps: this.sweeps, frac: this.frac } : null);
+    if (!this.started || !this.job || !this.templates.length) return; // what was kept has not been looked at yet
+    const typed = this.job.old && this.job.folder ? this.#typed : null;
+    const own = Object.values(this.origins).some((o) => Object.values(o).some((x) => x === 'elle' || x === 'run'))
+      || Object.values(this.sweeps).some((s) => Object.keys(s).length > 0) || this.frac.mode !== 'off' || this.frac.eps !== null;
+    writeKept(this.#kv, typed || own ? { run: typed && { folder: this.job.folder!, typed, material: this.#openedWith },
+      filled: this.#filled, bases: this.bases, origins: this.origins, sweeps: this.sweeps, frac: this.frac } : null);
   }
 
-  /** After a reload: the boxes as they were, if the server still shows the same old run. */
+  /** After a reload: the boxes as they were. Those of an old run only if the server still shows it. */
   #restoreTyped(): void {
     if (!this.job || !this.templates.length) return;
     const kept = readKept(this.#kv, Object.fromEntries(this.templates.map((t) => [t.key, t.params.map((p) => p.name)])));
-    if (!kept || !this.job.old || kept.folder !== this.job.folder) {
+    if (!kept || (kept.run && (!this.job.old || kept.run.folder !== this.job.folder))) {
       writeKept(this.#kv, null);
       return;
     }
-    this.#typed = kept.typed;
+    if (kept.run) {
+      this.#typed = kept.run.typed;
+      this.#openedWith = kept.run.material ?? this.material?.digest ?? null;
+    }
     this.bases = { ...this.bases, ...kept.bases };
     this.origins = kept.origins;
     this.sweeps = kept.sweeps;
@@ -706,13 +742,25 @@ export class AppState {
   /** Aç: the old run's results come on screen; its sizes fill the boxes. The material stays. True: it is open. */
   async openRun(run: api.RunInfo): Promise<boolean> {
     this.historyError = null;
-    const before = this.job;
+    const asked = ++this.#asked, earlier = this.#opening;
+    let mine: Promise<unknown> | null = null;
     try {
-      this.job = await api.openRun(run.folder);
+      const answer = earlier ? earlier.then(() => (asked === this.#asked ? api.openRun(run.folder) : null)) : api.openRun(run.folder);
+      this.#opening = mine = answer.catch(() => {});
+      const job = await answer;
+      if (!job || asked !== this.#asked) return false;
+      return this.#opened(run, job);
     } catch (e) {
-      this.#historyFailed(toError(e).message);
+      if (asked === this.#asked) this.#historyFailed(toError(e).message);
       return false;
+    } finally {
+      if (this.#opening === mine) this.#opening = null;
     }
+  }
+  #opened(run: api.RunInfo, job: api.JobStatus): boolean {
+    const before = this.job;
+    this.job = job;
+    this.#openedWith = this.material?.digest ?? (malzeme.hasWork ? null : '');
     const key = run.template;
     this.#typed ??= { boxes: {}, key: this.templateKey, solved: !!before?.old || !!before?.template };
     this.#keepEdits(); // since the old run before this one
@@ -728,10 +776,12 @@ export class AppState {
     }
     this.sweeps[key] = { ...asked?.sweep };
     kept.put = { base: { ...first }, sweep: { ...asked?.sweep } };
+    kept.swept = false;
     if (asked && key !== 'plate') {
       const put: Frac = { mode: (asked.fracture?.mode ?? 'off') as Frac['mode'], eps: asked.fracture?.eps_f ?? null };
-      this.#typed.frac = { kept: this.#typed.frac?.kept ?? { ...this.frac }, put };
+      const mine = this.#typed.frac?.kept ?? { ...this.frac };
       this.frac = { ...put };
+      this.#typed.frac = { kept: mine, put };
     }
     // a run is not compared with itself, nor with one of another specimen
     const apart = (r: { template: string; folder: string } | null) => !!r && (r.template !== key || r.folder === run.folder);
@@ -751,7 +801,11 @@ export class AppState {
   async backToLatest() {
     if (this.#returning) return;
     this.#returning = true;
-    try { await this.#goBack(); } finally { this.#returning = false; }
+    this.#asked++;
+    try {
+      if (this.#opening) await this.#opening;
+      await this.#goBack();
+    } finally { this.#returning = false; }
   }
   async #goBack(): Promise<void> {
     if (this.error?.field === 'run') this.error = null;

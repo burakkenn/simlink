@@ -258,7 +258,8 @@ export class Stage {
   private sync(): void {
     const slot = this.wanted(), scene = this.result?.scene, old = this.shown;
     if (!slot || !scene) {
-      if (old && old.slot.motion.reveal > 0) old.body.pose(null, null); // unloaded at once, then the colours leave
+      // unloaded at once, then the colours leave; on the result they would stand beside the next case's numbers
+      if (old && this.mode !== 'result' && old.slot.motion.reveal > 0) old.body.pose(null, null);
       else if (old) this.drop();
       return;
     }

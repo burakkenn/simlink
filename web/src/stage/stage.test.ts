@@ -46,6 +46,30 @@ describe('cut', () => {
   });
 });
 
+describe('the colours of the case before', () => {
+  const scene = (): Scene3D => ({
+    shape: 'plane', thickness: 5, points: new Float32Array([0, 0, 0, 4, 0, 0, 4, 10, 0]), tris: new Uint32Array([0, 1, 2]),
+    edges: new Uint32Array([0, 1, 1, 2, 2, 0]), kinds: [], max: {}, exaggeration: 1, frames: [{ i: 0, u: new Float32Array(9), values: {} }],
+  });
+  const coloured = () => {
+    const s = stage(), inside = s as unknown as { shown: { slot: { motion: { reveal: number } } } | null };
+    s.setResult(scene(), 'vonmises');
+    inside.shown!.slot.motion.reveal = 1;
+    return { s, inside };
+  };
+  it('are gone at once while the next result is on its way', () => {
+    const { s, inside } = coloured();
+    s.setResult(null, 'vonmises');
+    expect(inside.shown).toBeNull();
+  });
+  it('fade when the result screen is left', () => {
+    const { s, inside } = coloured();
+    s.select('plate', 'sizes');
+    s.setResult(null, 'vonmises');
+    expect(inside.shown).not.toBeNull();
+  });
+});
+
 describe('dragOn', () => {
   function wheel(used: boolean) {
     const el = Object.assign(new EventTarget(), { style: { touchAction: 'pan-y' } });

@@ -159,7 +159,6 @@ export const startRun = (req: StudyReq) => post<JobStatus>('/api/run', req);
 export const runStatus = () => call<JobStatus>('/api/run');
 export const stopRun = () => post<{ ok: boolean }>('/api/run/stop');
 export const refineRun = () => post<JobStatus>('/api/run/refine');
-export const CSV_URL = '/api/run/csv';
 /** ANSYS result of one case as 3D data; arrays are base64 little-endian float32 (tris, edges: uint32) */
 export interface SceneFile {
   v: 1; shape: 'revolve' | 'solid' | 'plane'; thickness: number | null; n_points: number;
@@ -181,21 +180,26 @@ export const runCurves = (folder: string) => call<RunCurves>(`/api/runs/curves?f
 /** Which report formats this computer can make (PDF needs Edge). */
 export const reportReady = () => call<{ pdf: boolean }>('/api/run/report/ready');
 
-/** The report of the last run as PDF or Word, in the language of the screen; server errors become ApiError (field "report"). */
-export async function reportBlob(fmt: 'pdf' | 'docx'): Promise<Blob> {
+/** A file of the run on screen (`folder`), refused if the server shows another one by now; server errors become ApiError. */
+async function runFile(url: string, field: string, failed: (status: number) => string): Promise<Blob> {
   let r: Response;
   try {
-    r = await fetch(`/api/run/report?fmt=${fmt}&lang=${lang()}`);
+    r = await fetch(url);
   } catch {
     throw new ApiError('Sunucuya ulaşılamadı. SimLink penceresini kapatıp yeniden aç.');
   }
   if (!r.ok) {
-    let msg = `Rapor hazırlanamadı (${r.status}).`;
+    let msg = failed(r.status);
     try { msg = (await r.json()).error?.message ?? msg; } catch { /* gövde JSON değil */ }
-    throw new ApiError(msg, 'report', r.status);
+    throw new ApiError(msg, field, r.status);
   }
   return r.blob();
 }
+export const csvBlob = (folder: string) =>
+  runFile(`/api/run/csv?run=${encodeURIComponent(folder)}`, 'run', (n) => `Sunucu hatası (${n}).`);
+/** The report as PDF or Word, in the language of the screen. */
+export const reportBlob = (fmt: 'pdf' | 'docx', folder: string) =>
+  runFile(`/api/run/report?fmt=${fmt}&lang=${lang()}&run=${encodeURIComponent(folder)}`, 'report', (n) => `Rapor hazırlanamadı (${n}).`);
 
 /** ters çözüm: the search for the post-necking tail */
 export interface FitBest { w: number; pct: number; settled: boolean; edge: boolean; worse?: boolean }

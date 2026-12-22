@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { symHtml, symInHtml } from '../lib/sym';
+  import { symInHtml } from '../lib/sym';
   import { onMount } from 'svelte';
   import Plotly from 'plotly.js-basic-dist-min';
   import Icon from './Icon.svelte';

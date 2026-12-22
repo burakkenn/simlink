@@ -89,6 +89,23 @@ describe('a 3D file that does not cover the curve', () => {
   });
 });
 
+describe('the end of a curve cut at the crack', () => {
+  const at = (over: object) => row({ curve: [[0, 0], [1, 1000], [2, 2000]], ...over }), all = { frames: [{ i: 1 }, { i: 2 }] };
+  it('the last recorded moment may lie past the crack: said there, and only there', () => {
+    const r = at({ crack_dl: 2, crack_F: 2000 });
+    expect(sceneGap(r, 'notched', null, all)).toContain('biraz ileride olabilir');
+    expect(sceneGap(r, 'notched', 2, all)).toContain('biraz ileride olabilir');
+    expect(sceneGap(r, 'notched', 1, all)).toBeNull();
+    expect(sceneGap(r, 'notched', null, { frames: [{ i: 1 }] })).toContain('son kayıtlı an');
+    showLang('en');
+    expect(sceneGap(r, 'notched', null, all)).toContain('slightly past');
+  });
+  it('a crack that did not cut the curve, or none: nothing', () => {
+    expect(sceneGap(at({ crack_dl: 1.5, eps_f: 0.4 }), 'notched', null, all)).toBeNull();
+    expect(sceneGap(at({ eps_max: 0.2 }), 'notched', null, all)).toBeNull();
+  });
+});
+
 describe('drawing', () => {
   it('a higher window has a higher chart, within limits', () => {
     expect([600, 765, 950, 1030, 1400].map(chartHeight)).toEqual([174, 174, 248, 280, 280]);

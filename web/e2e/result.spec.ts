@@ -178,6 +178,41 @@ test('one case picker: curve, 3D and numbers change together; a case without a r
   await expect(kinds(page).getByRole('button', { name: 'Gerilme' })).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('a flat result opened from a round one is as near as when it is opened by itself', async ({ page }) => {
+  await openTensile(page);
+  await toSizes(page);
+  await page.getByRole('button', { name: 'Yassı', exact: true }).click();
+  await solve(page);
+  await expect(scale(page)).toBeVisible();
+  const alone = (await colours(page)).all;
+  await toSizes(page);
+  await page.getByRole('button', { name: 'Yuvarlak', exact: true }).click();
+  await solve(page);
+  await expect(scale(page)).toBeVisible();
+  await (await openHistory(page)).nth(1).getByRole('button', { name: 'Aç' }).click();
+  await expect(page.getByText(/^Eski çalışma açık: /)).toBeVisible();
+  await expect(page.getByText('Bu sonuç önceki ölçü ya da malzemeyle çözüldü.')).toHaveCount(0);
+  await expect(scale(page)).toBeVisible();
+  expect((await colours(page)).all / alone).toBeCloseTo(1, 1);
+});
+
+test('a curve cut at the crack limit: at its end the 3D says that its step may lie past the crack', async ({ page }) => {
+  await notched(page);
+  const crack = await openRow(page, 'Çatlak başlangıcı');
+  await crack.getByRole('button', { name: 'Elle gir' }).click();
+  await crack.locator('input').first().fill('0.3');
+  await toSizes(page);
+  await solve(page);
+  await expect(scale(page)).toBeVisible();
+  const said = page.locator('.kinds').getByText(/kayıtlı çözüm adımını gösterir; bu adım başlangıçtan biraz ileride olabilir\.$/);
+  await expect(said).toBeVisible();
+  await page.getByRole('slider').focus();
+  await page.keyboard.press('Home');
+  await expect(said).toHaveCount(0);
+  await page.keyboard.press('End');
+  await expect(said).toBeVisible();
+});
+
 test('a slow file never lands on the next case', async ({ page }) => {
   await openSim(page);
   await sweepD(page, '5', '25', '2');
