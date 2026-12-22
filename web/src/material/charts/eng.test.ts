@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import type { AnalyzeResult } from '../lib/api';
-import { engFigure } from './eng';
+import { elasticView, engFigure } from './eng';
 import { extFigure } from './ext';
 import { trueFigure } from './true';
 import type { ChartColors } from './theme';
 
 const colors: ChartColors = { s1: '#0f9d87', s2: '#c8741f', s3: '#4a5fc1', ink: '#141a22', muted: '#5f6b7a',
-  grid: '#e9edf2', axis: '#c3cbd5', card: '#ffffff' };
+  grid: '#e9edf2', axis: '#c3cbd5', card: '#ffffff', bg: '#bfe3d7' };
 
 const strain = Array.from({ length: 60 }, (_, i) => i * 0.0005);
 const stress = strain.map((e) => Math.min(200000 * e, 300 + (e - 0.0015) * 1000));
@@ -27,37 +27,46 @@ const sample = (brittle: boolean): AnalyzeResult => ({
 }) as unknown as AnalyzeResult;
 
 describe('engFigure', () => {
+  const texts = (f: { layout: Record<string, any> }) => f.layout.annotations.map((a: any) => String(a.text));
+
   it('marks where the extensometer stopped, and nothing when it did not', () => {
     const r = sample(false);
-    expect(engFigure(r, [40, 180], colors).layout.shapes.some((s: any) => s.type === 'line')).toBe(false);
+    expect(engFigure(r, colors).layout.shapes.some((s: any) => s.type === 'line')).toBe(false);
     (r.charts.eng as any).stitch_strain = 0.02;
-    const f = engFigure(r, [40, 180], colors);
+    const f = engFigure(r, colors);
     const line = f.layout.shapes.find((s: any) => s.type === 'line');
     expect(line.x0).toBeCloseTo(2, 6);
-    expect(f.layout.annotations.some((a: any) => String(a.text).includes('gerinim verisinin'))).toBe(true);
+    expect(texts(f).some((t: string) => t.includes('gerinim verisinin'))).toBe(true);
   });
 
-  it('has E line, offset line, band shapes at the range and two leader annotations', () => {
-    const f = engFigure(sample(false), [40, 180], colors);
+  it('has the E line, the offset line, and names yield and the highest stress', () => {
+    const f = engFigure(sample(false), colors);
     const names = f.data.map((t) => t.name);
     expect(names).toContain('E doğrusu');
     expect(names).toContain('%0,2 offset');
-    const bands = f.layout.shapes.filter((s: any) => s.y0 === 40 && s.y1 === 180);
-    expect(bands).toHaveLength(2); // main + inset
-    expect(bands.map((s: any) => s.yref)).toEqual(['y', 'y2']);
-    expect(f.layout.annotations.filter((a: any) => a.showarrow === true)).toHaveLength(2);
+    expect(texts(f)).toContain('<b>en yüksek 320 MPa</b>');
+    expect(texts(f).some((t: string) => t.startsWith('R<sub>') && t.endsWith('300 MPa'))).toBe(true);
+    expect(texts(f)).toEqual(expect.arrayContaining(['MPa', 'uzama, %']));
     expect(f.layout.hoverdistance).toBe(8);
-    expect(f.layout.xaxis2.range[1]).toBeCloseTo(3 * 0.35, 6);
   });
 
-  it('brittle: no offset trace, no Rp annotation, inset is 1 %', () => {
-    const f = engFigure(sample(true), [40, 180], colors);
+  it('an average says so at its marks', () => {
+    const r = sample(false); (r as any).stats = { n_specimens: 3, sd: {} };
+    expect(texts(engFigure(r, colors))).toContain('<b>Ort. en yüksek 320 MPa</b>');
+  });
+
+  it('brittle: no offset line and no yield mark', () => {
+    const f = engFigure(sample(true), colors);
     expect(f.data.map((t) => t.name)).not.toContain('%0,2 offset');
-    const arrows = f.layout.annotations.filter((a: any) => a.showarrow === true);
-    expect(arrows).toHaveLength(1);
-    expect(arrows[0].text).toMatch(/^UTS/);
-    expect(f.layout.annotations.some((a: any) => String(a.text).startsWith('Rp'))).toBe(false);
-    expect(f.layout.xaxis2.range).toEqual([0, 1]);
+    expect(texts(f)).toContain('<b>en yüksek 320 MPa</b>');
+    expect(texts(f).some((t: string) => t.startsWith('R<sub>'))).toBe(false);
+  });
+
+  it('the close-up of the elastic region: three times the yield strain, 1 % when brittle', () => {
+    const v = elasticView(sample(false));
+    expect(v.x[1]).toBeCloseTo(3 * 0.35, 6);
+    expect(v.y).toEqual([0, 1.2 * 300]);
+    expect(elasticView(sample(true)).x).toEqual([0, 1]);
   });
 });
 
@@ -68,6 +77,6 @@ describe('other figures', () => {
     expect(extFigure(r, colors)).toBeNull();
     const e = extFigure(sample(false), colors)!;
     expect(e.data.some((t) => t.name === "Kopma (Z'den tahmin)")).toBe(true);
-    expect(e.layout.annotations[0].text).toBe('UTS → tahmin');
+    expect(e.layout.annotations.map((a: any) => a.text)).toContain('UTS → tahmin');
   });
 });

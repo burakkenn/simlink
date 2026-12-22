@@ -4,14 +4,20 @@
   import { app } from '../lib/store.svelte';
   import { t } from '../lib/i18n.svelte';
 
-  let { title, children }: { title: string; children: Snippet } = $props();
+  let { title, back, onclose, children }: {
+    title: string;
+    /** Malzeme names its own way back; without them it is the one of Simülasyon */
+    back?: string;
+    onclose?: () => void;
+    children: Snippet;
+  } = $props();
 
   let heading: HTMLHeadingElement;
   onMount(() => heading.focus({ preventScroll: true }));
 </script>
 
 <section class="page" aria-label={title}>
-  <button class="word" onclick={() => app.closePage()}>‹ {app.backTo === 'result' ? t('Sonuca dön') : t('Ölçülere dön')}</button>
+  <button class="word" onclick={() => (onclose ? onclose() : app.closePage())}>‹ {back ?? (app.backTo === 'result' ? t('Sonuca dön') : t('Ölçülere dön'))}</button>
   <h2 bind:this={heading} tabindex="-1">{title}</h2>
   {@render children()}
 </section>

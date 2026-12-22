@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
-import { goButton, matButton, openMat, openTensile, pick, openInverse, simButton, toSizes } from './steps';
+import { goOn, matButton, openMat, openTensile, pick, openInverse, simButton, toSizes } from './steps';
 
 // The server holds one material for every page. These run after smoke.spec.ts: the ters çözüm stays on the server,
 // and its charts would be on the tensile tab of the tests there.
@@ -51,10 +51,10 @@ test.describe('one server, two pages', () => {
     await page.getByRole('button', { name: 'Boyun sonrası eğriyi testten bul' }).click();
     const use = page.getByRole('button', { name: 'Bu eğriyi kullan' });
     await expect(use).toBeVisible({ timeout: 20_000 });
-    // "Simülasyona geç →" once more: the finished search is still there
+    // on to Simülasyon once more: the finished search is still there
     await matButton(page).click();
     const again = page.waitForResponse((r) => r.url().endsWith('/api/calibrate'));
-    await goButton(page).click();
+    await goOn(page);
     expect((await (await again).json()).stale).toBe(false);
     await openInverse(page);
     await use.click();
@@ -91,7 +91,7 @@ test.describe('one server, two pages', () => {
     await toSizes(page);
     await expect(summary(page)).toContainText('ters çözüm');
     await matButton(page).click();
-    await goButton(page).click();
+    await goOn(page);
     await toSizes(page);
     await expect(summary(page)).toBeVisible();
     await expect(summary(page)).toContainText('ters çözüm');

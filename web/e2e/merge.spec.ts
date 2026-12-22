@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { AP50, analysis, goButton, matButton, onSim, openMat, openResultRow, openRow, openSim, openTensile, pick, simButton, size, specimenBox, resultFromHistory, tableFromMalzeme, toSizes } from './steps';
+import { AP50, analysis, closeMatRow, FILE_ROW, goButton, goOn, matButton, onSim, openMat, openMatRow, openResultRow, openRow, openSim, openTensile, pick, simButton, size, specimenBox, resultFromHistory, tableFromMalzeme, toSizes } from './steps';
 
 test('first start opens Malzeme', async ({ page }) => {
   // a fresh settings file: no step saved yet, which means the default
@@ -69,10 +69,16 @@ test.describe('hand-off', () => {
 
   test('Malzeme → Simülasyona geç → Çekme numunesi ready', async ({ page }) => {
     await openMat(page);
-    const go = page.getByRole('button', { name: 'Simülasyona geç →' });
-    await expect(go).toBeDisabled();
-    await expect(go).toHaveAttribute('aria-description', 'Önce bir test yükle ve sonucu gör.');
+    const go = goButton(page);
+    await expect(page.getByRole('button', { name: 'Dosya seç' })).toBeVisible();
+    await expect(go).toHaveCount(0); // nothing to go on with
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    await page.route('**/api/mat/analyze', async (r) => { await held; await r.continue(); });
     await page.locator('.step input[type=file]').first().setInputFiles(TRACKED);
+    await expect(go).toBeDisabled(); // the file is there, its results are not
+    await expect(go).toHaveAttribute('aria-description', 'Önce bir test yükle ve sonucu gör.');
+    release();
     await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 5000 });
     await expect(go).toBeEnabled();
     // what Malzeme shows is what the summary repeats
@@ -95,7 +101,7 @@ test.describe('hand-off', () => {
     await openMat(page);
     await page.locator('.step input[type=file]').first().setInputFiles(TRACKED);
     await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 5000 });
-    await page.getByRole('button', { name: 'Simülasyona geç →' }).click();
+    await goOn(page);
     await expect(summary(page)).toContainText('T_020_A_1');
     await page.getByRole('button', { name: 'Çöz', exact: true }).click();
     await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
@@ -106,6 +112,7 @@ test.describe('hand-off', () => {
     const eBefore = await summary(page).locator('.vals').innerText();
 
     await matButton(page).click();
+    await openMatRow(page, 'E hesap aralığı');
     const lo = page.getByLabel('Başlangıç (MPa)');
     const resent = page.waitForResponse((r) => r.url().endsWith('/api/material/fit'), { timeout: 5000 });
     await lo.fill('60');
@@ -138,13 +145,13 @@ test.describe('hand-off', () => {
     await openMat(page);
     await page.locator('.step input[type=file]').first().setInputFiles([T020(1), T020(2)]);
     await expect(page.getByText('Ortalama (2 numune)')).toBeVisible({ timeout: 5000 });
-    await page.getByRole('button', { name: 'Simülasyona geç →' }).click();
+    await goOn(page);
     await expect(summary(page)).toContainText('Ortalama (2 numune)');
     await page.getByRole('button', { name: 'EN', exact: true }).click();
     await expect(summary(page)).toContainText('Average (2 specimens)');
     await expect(summary(page).getByRole('button', { name: 'change', exact: true })).toBeVisible();
     await matButton(page).click();
-    await expect(page.getByRole('button', { name: 'Go to Simulation →' })).toBeEnabled();
+    await expect(goButton(page)).toBeEnabled();
   });
 
   test('emptying Malzeme empties the summary', async ({ page }) => {
@@ -167,9 +174,9 @@ test.describe('hand-off', () => {
     await pick(page, 'Çekme numunesi');
     await expect(summary(page).getByRole('alert')).toContainText('Bu eğriden malzeme kurulamadı.');
     await matButton(page).click();
-    await expect(page.getByRole('button', { name: 'Simülasyona geç →' })).toBeEnabled();
+    await expect(goButton(page)).toBeEnabled();
     await expect(page.locator('.step').filter({ has: refusal })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Simülasyona geç →' }).click();
+    await goOn(page);
     await expect(page.locator('.step').getByRole('alert').filter({ hasText: 'Bu eğriden malzeme kurulamadı.' })).toBeVisible();
     await expect(matButton(page)).toHaveAttribute('aria-pressed', 'true');
   });
@@ -180,6 +187,7 @@ test.describe('hand-off', () => {
     const held = new Promise<void>((r) => { release = r; });
     await page.route('**/api/material/fit', async (route) => { await held; await route.continue(); });
     await matButton(page).click();
+    await openMatRow(page, FILE_ROW);
     await page.getByLabel('Poisson ν').fill('0,33');
     await simButton(page).click();
     const solve = page.getByRole('button', { name: 'Çöz', exact: true });
@@ -212,7 +220,7 @@ test.describe('hand-off', () => {
     await openMat(page);
     await page.locator('.step input[type=file]').first().setInputFiles({ name: 'kisa.csv', mimeType: 'text/csv', buffer: Buffer.from([head, ...cut].join('\n')) });
     await expect(page.locator('.step .results .row', { hasText: 'UTS' })).toContainText('≥', { timeout: 5000 });
-    await page.getByRole('button', { name: 'Simülasyona geç →' }).click();
+    await goOn(page);
     await expect(summary(page).locator('.vals')).toContainText(/UTS ≥ \d/);
   });
 });
@@ -221,6 +229,7 @@ test('a value refused in Malzeme is named on Simülasyon, not "load a test"', as
   const fix = 'Malzeme adımında düzeltilmesi gereken bir değer var.';
   await openTensile(page);
   await matButton(page).click();
+  await openMatRow(page, 'E hesap aralığı');
   await page.getByLabel('E sabit (GPa)').fill('5000');
   await expect(page.locator('.step').getByText(/Sabit E 1 ile 1000 GPa/)).toBeVisible();
   await simButton(page).click();
@@ -229,10 +238,11 @@ test('a value refused in Malzeme is named on Simülasyon, not "load a test"', as
   await expect(page.getByText('Önce Malzeme adımında')).toHaveCount(0);
   // a table's E typed in MPa
   await matButton(page).click();
+  await closeMatRow(page);
   await page.getByRole('button', { name: 'Boş hâle dön' }).click();
   await page.getByTestId('table-file').setInputFiles(AP50('AP50_malzeme.csv'));
   await page.locator('.step .field', { hasText: 'E (GPa)' }).locator('input').fill('200000');
-  await goButton(page).click();
+  await goOn(page);
   const why = 'E 200000 GPa olamaz: 1 ile 1000 GPa arasında olmalı. Değeri GPa olarak yaz, MPa olarak değil.';
   await expect(page.locator('.step').getByRole('alert').filter({ hasText: why })).toBeVisible();
   await simButton(page).click();
@@ -249,8 +259,9 @@ test.describe('Numune bilgisi and the Workbench table', () => {
     needRaw();
     await openMat(page);
     await page.locator('.step input[type=file]').first().setInputFiles(T020(1));
+    await openMatRow(page, FILE_ROW);
     await expect(page.getByText('İsteğe bağlı. Boş bırakırsan simülasyon varsayılan ölçüleri kullanır.')).toBeVisible();
-    await goButton(page).click();
+    await goOn(page);
     await page.getByRole('group', { name: 'Model şekli' }).getByRole('button', { name: 'Yuvarlak' }).click();
     for (const label of ['Ölçü bölgesi çapı D', 'Geçiş yarıçapı R'])
       await expect(box(page, label)).toContainText('varsayılan — testte yok');
@@ -263,6 +274,7 @@ test.describe('Numune bilgisi and the Workbench table', () => {
   test('A₀ comes from the sizes, a typed one stays until a size changes; force–extension needs it', async ({ page }) => {
     await openMat(page);
     await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
+    await openMatRow(page, FILE_ROW);
     const a0 = specimenBox(page, 'Kesit A₀');
     const d = specimenBox(page, 'Çap D').locator('input');
     await expect(a0.locator('input')).toHaveValue('78,5');
@@ -278,14 +290,16 @@ test.describe('Numune bilgisi and the Workbench table', () => {
     await expect(a0.locator('input')).toHaveValue('113,1');
     await a0.locator('input').fill('');
     await expect(a0.getByRole('alert')).toContainText('A₀ girilmeli');
+    await closeMatRow(page);
     await expect(goButton(page)).toBeDisabled();
   });
 
   test('a hand-typed A₀ invents no D', async ({ page }) => {
     await openTensile(page);
     await matButton(page).click();
+    await openMatRow(page, FILE_ROW);
     await specimenBox(page, 'Kesit A₀').locator('input').fill('80');
-    await goButton(page).click();
+    await goOn(page);
     await expect(box(page, 'Ölçü bölgesi çapı D')).toContainText('varsayılan — testte yok');
     await openRow(page, 'Diğer ölçüler');
     await expect(box(page, 'Ölçü boyu L0')).toContainText('testten'); // the sample carries L₀
@@ -311,8 +325,9 @@ test.describe('Numune bilgisi and the Workbench table', () => {
     await matButton(page).click();
     await expect(page.getByRole('button', { name: /Workbench CSV indir|APDL/ })).toHaveCount(0);
     await page.locator('.step .field', { hasText: 'E (GPa)' }).locator('input').fill('200');
+    await openMatRow(page, FILE_ROW);
     await specimenBox(page, 'Ölçü boyu').locator('input').fill('25');
-    await goButton(page).click();
+    await goOn(page);
     const vals = summary(page).locator('.vals');
     await expect(vals).toContainText('Workbench tablosu');
     await expect(vals).toContainText('E 200,0 GPa');
@@ -327,7 +342,9 @@ test.describe('Numune bilgisi and the Workbench table', () => {
     await pick(page, 'Çekme numunesi');
     await expect(summary(page).locator('.vals')).toContainText('E 200,0 GPa');
     await matButton(page).click();
+    await openMatRow(page, FILE_ROW);
     await expect(specimenBox(page, 'Ölçü boyu').locator('input')).toHaveValue('25');
+    await closeMatRow(page);
     await page.getByRole('button', { name: 'Boş hâle dön' }).click();
     const recent = page.getByRole('region', { name: 'Son çalışmalar' });
     await expect(recent).toContainText('Workbench tablosu');
@@ -338,12 +355,14 @@ test.describe('Numune bilgisi and the Workbench table', () => {
   test('Diğer ölçüler opens by itself when it holds a value; a shape change clears the grip size', async ({ page }) => {
     await openMat(page);
     await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
+    await openMatRow(page, FILE_ROW);
     const other = page.getByRole('button', { name: 'Diğer ölçüler (isteğe bağlı)' });
     await other.click();
     await specimenBox(page, 'Tutucu çapı').locator('input').fill('20');
     await specimenBox(page, 'İnce bölge').locator('input').fill('60');
     await expect.poll(async () => page.evaluate(() => localStorage.getItem('materialfit.works'))).toContain('"Lc":60');
     await page.reload();
+    await openMatRow(page, FILE_ROW);
     await expect(specimenBox(page, 'İnce bölge').locator('input')).toHaveValue('60');
     await expect(specimenBox(page, 'Tutucu çapı').locator('input')).toHaveValue('20');
     await page.getByRole('group', { name: 'Numune şekli' }).getByRole('button', { name: 'Yassı' }).click();
@@ -353,11 +372,13 @@ test.describe('Numune bilgisi and the Workbench table', () => {
   test('clearing the only value in Diğer ölçüler keeps the box being edited', async ({ page }) => {
     await openMat(page);
     await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
+    await openMatRow(page, FILE_ROW);
     await page.getByRole('button', { name: 'Diğer ölçüler (isteğe bağlı)' }).click();
     const lc = specimenBox(page, 'İnce bölge').locator('input');
     await lc.fill('60');
     await expect.poll(async () => page.evaluate(() => localStorage.getItem('materialfit.works'))).toContain('"Lc":60');
     await page.reload();
+    await openMatRow(page, FILE_ROW);
     await expect(lc).toHaveValue('60');
     await lc.focus();
     await lc.press('End');

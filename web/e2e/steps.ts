@@ -132,12 +132,12 @@ export async function openMat(page: Page): Promise<void> {
   await openStep(page, 'mat');
 }
 
-/** The tensile specimen of the old tests: Malzeme with the sample test, then "Simülasyona geç →" (ends on Simülasyon › Çekme numunesi). */
+/** The tensile specimen of the old tests: Malzeme with the sample test, then on with the orange button (ends on Simülasyon › Çekme numunesi). */
 export async function openTensile(page: Page): Promise<void> {
   await openStep(page, 'mat');
   await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
   await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 3000 });
-  await page.getByRole('button', { name: 'Simülasyona geç →' }).click();
+  await goOn(page);
   await expect(onSim(page)).toBeVisible();
   await toSizes(page); // a run of an earlier test may be on screen
   await expect(page.locator('.sim .summary .vals')).toContainText('GPa');
@@ -145,17 +145,40 @@ export async function openTensile(page: Page): Promise<void> {
   await page.getByRole('group', { name: 'Model şekli' }).getByRole('button', { name: 'Yuvarlak' }).click();
 }
 
-/** A box of Numune bilgisi on the Malzeme step. */
+/** the link back from an open row of Malzeme */
+const matBack = (page: Page) => page.locator('.step .page > .word');
+/** Malzeme shows its results again: an open row is closed. */
+export async function closeMatRow(page: Page): Promise<void> {
+  if (!await matBack(page).isVisible()) return;
+  await matBack(page).click();
+  await expect(matBack(page)).toHaveCount(0);
+}
+/** Malzeme with a material on screen: the row `name` is opened. Returns its page. */
+export async function openMatRow(page: Page, name: string): Promise<Locator> {
+  await closeMatRow(page);
+  await page.locator('.step .row-link', { hasText: name }).click();
+  await expect(page.locator('.step').getByRole('heading', { name, exact: true })).toBeFocused();
+  return page.locator('.step .page');
+}
+/** The row that holds the file, its columns, ν, Z and the sizes of the specimen. */
+export const FILE_ROW = 'Dosya ve numune bilgisi';
+
+/** A box of Numune bilgisi on the Malzeme step; its row is open. */
 export const specimenBox = (page: Page, label: string) => page.locator('.step .specimen .field', { hasText: label });
 
-export const goButton = (page: Page) => page.getByRole('button', { name: /Simülasyona geç →|Go to Simulation →/ });
+export const goButton = (page: Page) => page.getByRole('button', { name: /^(Bu malzemeyle simülasyona geç|Go to Simulation with this material)$/ });
+/** From any screen of a loaded Malzeme on to Simülasyon. */
+export async function goOn(page: Page): Promise<void> {
+  await closeMatRow(page);
+  await goButton(page).click();
+}
 
 /** From the empty Malzeme step (either language): the AP50 Workbench table with E = 200 GPa, then on to Simülasyon. */
 export async function tableFromMalzeme(page: Page): Promise<void> {
   await matButton(page).click();
   await page.getByTestId('table-file').setInputFiles(AP50('AP50_malzeme.csv'));
   await page.locator('.step .field', { hasText: 'E (GPa)' }).locator('input').fill('200');
-  await goButton(page).click();
+  await goOn(page);
   await expect(onSim(page)).toBeVisible();
   await toSizes(page);
   await expect(page.locator('.sim .summary .vals')).toContainText('200');

@@ -30,7 +30,6 @@
   },
   "Malzeme kartı": {
     "Malzeme": "Material",
-    "Dosya yükle": "Upload file",
     "Veri türü": "Data type",
     "Kuvvet–uzama": "Force–extension",
     "Gerilme–gerinim": "Stress–strain",
@@ -745,7 +744,19 @@
     "tahmini çatlak başlangıç yeri": "estimated crack initiation location"
   },
   "Malzeme: Üst bölüm (dosya ve girdiler)": {
-    "adsız": "Untitled",
+    "Malzemeye ad ver": "Name this material",
+    "Test dosyası": "Test file",
+    "Dosya ve numune bilgisi": "File and specimen details",
+    "Bütün sonuçlar": "All results",
+    "Malzemeye dön": "Back to material",
+    "yuvarlak": "round",
+    "yassı": "flat",
+    "ölçü girilmedi": "no dimensions entered",
+    "sabit, {E} GPa": "fixed, {E} GPa",
+    "{#n} test": "{#n} {#n|test|tests}",
+    "{#n} değer": "{#n} {#n|value|values}",
+    "indir": "download",
+    "yalnızca E ve ν": "only E and ν",
     "Çalışma adı": "Analysis name",
     "Çalışmanın adı: son çalışmalar listesinde ve kaydedilen dosyaların adında görünür": "Analysis name: shown in the recent analyses list and used in the names of saved files",
     "{n} numune": "{n} {n|specimen|specimens}",
@@ -753,7 +764,6 @@
     "Numune ekle": "Add specimen",
     "Aynı malzemenin başka deneylerini ekle": "Add more tests of the same material",
     "Boş hâle dön": "Back to start",
-    "Örnek veri": "Sample data",
     "Gerilme–Gerinim": "Stress–strain",
     "Kuvvet–Uzama": "Force–extension",
     "Hesaplanıyor…": "Calculating…",
@@ -774,10 +784,12 @@
     "mühendislik gerilmesi": "engineering stress"
   },
   "Malzeme: Açılış ekranı": {
+    "Bırak, eğriyi çizeyim": "Drop it and I will plot the curve",
+    "CSV, TXT ya da XLSX. Aynı malzemenin birkaç deneyini birlikte bırakırsan ortalaması alınır.": "CSV, TXT or XLSX. Drop several tests of the same material together to get their mean.",
+    "Elinde hazır pekleşme tablosu mu var?": "Do you already have a hardening table?",
     "Dosya bırakma alanı": "File drop area",
     "Yeni dosyayı bırak": "Drop the new file",
     "Çekme deneyi dosyanı buraya bırak": "Drop your tensile test file here",
-    "ya da seçmek için tıkla. Aynı malzemenin birkaç deneyini birlikte bırakırsan ortalaması alınır.": "or click to select one. If you drop several tests of the same material together, they are averaged.",
     "Dosya seç": "Select file",
     "Örnek veriyle dene": "Try with sample data",
     "Son çalışmalar": "Recent analyses",
@@ -789,6 +801,8 @@
     "{n} gün önce": "{n} days ago"
   },
   "Malzeme: E hesap aralığı": {
+    "Eğrideki turuncu tutamakları da sürükleyebilirsin. Klavyede: ← → ±1, Shift ±10": "You can also drag the orange handles on the curve. On the keyboard: ← → ±1, Shift ±10",
+    "Her numunenin aralığı kendine ait. Değiştirmek için Numuneler satırından bir numune seç.": "Each specimen has its own range. To change one, choose a specimen in the Specimens row.",
     "E hesap aralığı (MPa)": "Elastic fit range (MPa)",
     "Otomatik": "Automatic",
     "Aralık başlangıcı (MPa)": "Range start (MPa)",
@@ -799,10 +813,15 @@
     "Veriden ölçülen E (karşılaştırma için): {E} GPa · Fark %{v}": "E measured from the data (for comparison): {E} GPa · Difference {v}%"
   },
   "Malzeme: Grafik": {
+    "Test eğrisi": "Test curve",
+    "Gerçek eğri": "True curve",
+    "Boyun sonrası (tahmin)": "Post-necking (estimate)",
+    "Mühendislik gerilmesi – mühendislik gerinimi (%)": "Engineering stress – engineering strain (%)",
+    "Gerçek gerilme – gerçek plastik gerinim": "True stress – true plastic strain",
+    "UTS'den sonrası için tahmin; ANSYS tablosu buradan devam eder": "Estimate beyond UTS; the ANSYS table continues from here",
+    "uzama, %": "Engineering strain, %",
+    "en yüksek": "maximum",
     "Grafik sekmeleri": "Chart tabs",
-    "Mühendislik": "Engineering",
-    "Gerçek σ–εp": "True σ–εp",
-    "UTS sonrası": "Post-UTS",
     "tahmin": "estimated",
     "Plastik bölge bu kayıttan belirlenemedi.": "The plastic region could not be determined from this record.",
     "UTS sonrası ekstrapolasyon hesaplanamadı.": "The post-UTS extrapolation could not be calculated.",
@@ -814,8 +833,6 @@
     "Ölçüm": "Measured",
     "E doğrusu": "Elastic line",
     "%0,2 offset": "0.2% offset",
-    "Mühendislik gerinimi, %": "Engineering strain, %",
-    "Mühendislik gerilmesi, MPa": "Engineering stress, MPa",
     "gerinim verisinin tahminî geçişi → travers yer değiştirmesi": "estimated strain-data transition → crosshead displacement",
     "Yakın görünüm · elastik bölge": "Zoomed view · elastic region",
     "Kullanılan (α = {a})": "Used (α = {a})",
@@ -836,6 +853,8 @@
     "{model} (ortalama eğriye)": "{model} (fit to mean curve)"
   },
   "Malzeme: Sonuçlar": {
+    "Akma Rp0,2": "Yield Rp0.2",
+    "En yüksek (UTS)": "Maximum (UTS)",
     "Ortalama ({n} numune)": "Mean ({n} {n|specimen|specimens})",
     "sabit": "fixed",
     "Üniform uzama": "Uniform elongation",
@@ -856,8 +875,6 @@
     "Workbench'te gerilme birimini **MPa** yap.": "Set the stress unit to **MPa** in Workbench.",
     "Neden?": "Why?",
     "Gizle": "Hide",
-    "Dosya yükleyince E, Rp0,2, UTS, uzamalar ve Hollomon n burada çıkar.": "Load a file to see E, Rp0.2, UTS, elongations and Hollomon n here.",
-    "Sonuçlar hesaplanınca Workbench CSV ve APDL komutları burada hazır olur.": "Once the results are calculated, the Workbench CSV and APDL commands are ready here.",
     "⚠ Numunelerin E değerleri birbirinden çok farklı (±%{v}). Bir numune hatalı olabilir; Numuneler listesinden tek tek bak.": "⚠ The specimens' E values differ a lot (±{v}%). One specimen may be faulty; check them one by one in the Specimens list.",
     "ekstensometre çıkınca": "after the extensometer is removed",
     "Daralma Z (%)": "Reduction Z (%)",
@@ -868,14 +885,13 @@
     "Numunelerin n değerlerinin ortalaması. Grafikteki model ortalama eğriye uydurulur; onun n değeri farklı olabilir.": "Mean of the n values of the specimens. The model in the chart is fitted to the mean curve, so its n may differ."
   },
   "Malzeme: Numune listesi": {
-    "Numuneler ({n})": "Specimens ({n})",
     "Ortalamaya dahil": "Include in the mean",
     "{ad} ortalamaya dahil": "Include {ad} in the mean",
     "Bu numunede uyarı var": "This specimen has a warning",
     "Ortalamaya dön": "Back to the mean"
   },
   "Malzeme: ANSYS'e aktarma": {
-    "ANSYS'e aktar": "Export to ANSYS",
+    "Bu malzemeyle simülasyona geç": "Go to Simulation with this material",
     "Plastisite tablosu yok: Rp0,2 ya da pekleşme eğrisi belirlenemedi. Isotropic Elasticity: E = `{E} MPa`, ν = `{nu}`. ANSYS'te sadece E ve ν gir.": "No plasticity table: Rp0.2 or the hardening curve could not be determined. Isotropic Elasticity: E = `{E} MPa`, ν = `{nu}`. Enter only E and ν in ANSYS.",
     "Workbench CSV indir": "Download Workbench CSV",
     "Tabloyu göster": "Show table",
@@ -1000,7 +1016,6 @@
     "_ortalama_{n}_numune": "_mean_{n}_specimens"
   },
   "Malzeme özeti kartı": {
-    "Simülasyona geç →": "Go to Simulation →",
     "Önce bir test yükle ve sonucu gör.": "First load a test and look at its result.",
     "Pekleşme tablosu, numune ölçüleri ve test eğrisi Malzeme adımından geldi.": "The hardening table, specimen dimensions and test curve came from the Material step.",
     "Önce Malzeme adımında bir test ya da tablo yükle": "First load a test or a table in the Material step",
@@ -1016,7 +1031,6 @@
     "çaptan, istersen elle yaz": "from the diameter, or type it",
     "İsteğe bağlı. Boş bırakırsan simülasyon varsayılan ölçüleri kullanır.": "Optional. If left empty, the simulation uses default dimensions.",
     "Kuvvet–uzama için A₀ ve L₀ gerekli.": "Force–extension data needs A₀ and L₀.",
-    "Test eğrin yok, elinde hazır pekleşme tablosu mu var?": "No test curve, but you have a ready hardening table?",
     "Workbench tablosu yükle": "Load Workbench table",
     "Workbench tablosu": "Workbench table",
     "tabloda yazmaz, sen gir": "not in the table, type it",

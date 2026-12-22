@@ -1,11 +1,18 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
-import { AP50, analysis, bigChart, closeHistory, goButton, matButton, openHistory, openInverse, openResultRow, openRow, openSim, openTensile, pick, simButton, size, sizeBox, specimenBox, tableFromMalzeme, tableRows, toResult, toSizes } from './steps';
+import { AP50, analysis, bigChart, closeHistory, FILE_ROW, goOn, matButton, openHistory, openInverse, openMatRow, openResultRow, openRow, openSim, openTensile, pick, simButton, size, sizeBox, specimenBox, tableFromMalzeme, tableRows, toResult, toSizes } from './steps';
 
 const MF_FILE = path.resolve(process.cwd(), '../samples/ornek_celik.csv');
 
 test('plate sweep solves and draws Kt against Heywood', async ({ page }) => {
+  // the server may still hold a run of an earlier test: until this test starts its own, nothing was solved
+  let started = false;
+  await page.route('**/api/run', async (r) => {
+    if (r.request().method() === 'POST') started = true;
+    if (started) return r.continue();
+    return r.fulfill({ json: { ...await (await r.fetch()).json(), state: 'boşta' } });
+  });
   await openSim(page);
   await expect(page.getByText('Boşta · çözümde İTÜ VPN gerekir')).toBeVisible();
   await openRow(page, 'Birden çok ölçü dene');
@@ -59,9 +66,10 @@ test('tensile with a test file compares to the test curve', async ({ page }) => 
   await openTensile(page);
   // the sizes are typed once, on the Malzeme step
   await matButton(page).click();
+  await openMatRow(page, FILE_ROW);
   await specimenBox(page, 'Çap D').locator('input').fill('10');
   await specimenBox(page, 'Ölçü boyu').locator('input').fill('50');
-  await goButton(page).click();
+  await goOn(page);
   const box = (label: string) => size(page, label);
   await expect(box('Ölçü bölgesi çapı D')).toContainText('testten');
   await expect(box('Ölçü bölgesi çapı D').locator('input:not([type=range])')).toHaveValue('10');
@@ -211,14 +219,15 @@ test('Raporu kaydet: Save-as window, Word then PDF', async ({ page }) => {
 test('flat: the test shape moves the model, flat boxes, solve, ters çözüm text', async ({ page }) => {
   await openTensile(page);
   const modelShape = page.getByRole('group', { name: 'Model şekli' });
-  const testShape = page.getByRole('group', { name: 'Numune şekli', includeHidden: true });
+  const testShape = page.getByRole('group', { name: 'Numune şekli' });
   await matButton(page).click();
+  await openMatRow(page, FILE_ROW);
   await testShape.getByRole('button', { name: 'Yassı' }).click();
   await specimenBox(page, 'Genişlik W').locator('input').fill('12.7');
   await specimenBox(page, 'Kalınlık t').locator('input').fill('3.175');
   await specimenBox(page, 'Ölçü boyu').locator('input').fill('50.8');
   await expect(specimenBox(page, 'Kesit A₀').locator('input')).toHaveValue('40,32');
-  await goButton(page).click();
+  await goOn(page);
   const box = (label: string) => size(page, label);
   await expect(modelShape.getByRole('button', { name: 'Yassı' })).toHaveClass(/on/);
   await expect(box('Ölçü bölgesi genişliği W').locator('input:not([type=range])')).toHaveValue('12.7');
@@ -226,7 +235,10 @@ test('flat: the test shape moves the model, flat boxes, solve, ters çözüm tex
   await expect(page.getByText(/yassı numunenin 3B sekizde biri/)).toBeVisible();
   // the model alone goes round: the test stays flat, D cannot come from a flat test
   await modelShape.getByRole('button', { name: 'Yuvarlak' }).click();
-  await expect(testShape.getByRole('button', { name: 'Yassı', includeHidden: true })).toHaveClass(/on/);
+  await matButton(page).click();
+  await openMatRow(page, FILE_ROW);
+  await expect(testShape.getByRole('button', { name: 'Yassı' })).toHaveClass(/on/);
+  await simButton(page).click();
   await expect(box('Ölçü bölgesi çapı D')).toContainText('varsayılan — test yassı');
   await openRow(page, 'Diğer ölçüler');
   await expect(box('Ölçü boyu L0').locator('input')).toHaveValue('50.8');
@@ -320,9 +332,9 @@ test('notched sweep: notch root sizes, one curve each, peak force chart, no inve
   await expect(chart.getByText(/^Durum 2 \(tarama öncesi ölçüler\): ANSYS tepe kuvveti/)).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('.sum .row-link').first()).toBeVisible();
-  await expect(page.locator('.row-link', { hasText: 'Ters çözüm' })).toHaveCount(0);
+  await expect(page.locator('.sim .row-link', { hasText: 'Ters çözüm' })).toHaveCount(0);
   await toSizes(page);
-  await expect(page.locator('.row-link').first()).toBeVisible();
+  await expect(page.locator('.sim .row-link').first()).toBeVisible();
   await expect(page.locator('.row-link', { hasText: 'Ters çözüm' })).toHaveCount(0);
 });
 

@@ -1,9 +1,8 @@
 <script lang="ts">
+  /** "Workbench tablosu": the material for ANSYS as a file, a table and commands. */
   import { symInHtml } from '../../lib/sym';
   import Icon from './Icon.svelte';
   import { rich, t, tr } from '../../lib/i18n.svelte';
-  import { tip } from '../../lib/tip';
-  import { app as sim } from '../../lib/store.svelte';
   import { material as app } from '../lib/store.svelte';
   import * as api from '../lib/api';
   import { exact, num } from '../lib/format';
@@ -11,23 +10,13 @@
 
   const res = $derived(app.result);
   const brittle = $derived(res?.brittle ?? false);
-  const off = $derived(app.table ? app.tableE === null : !res || app.stale);
-  const why_off = $derived(app.table ? t('E değerini gir.') : t('Önce bir test yükle ve sonucu gör.'));
+  const off = $derived(!res || app.stale);
   /** With Z the table goes on past the estimated fracture point. */
   const pastFracture = $derived(!!res?.charts.ext?.fracture && res.table.some((r) => r.eps > res.charts.ext.fracture[0]));
   let open = $state(false);
   let why = $state(false);
   let copied = $state(false);
   let err = $state<string | null>(null);
-  let going = $state(false);
-  /** "Simülasyona geç →": the simulation takes what this step shows, then its analysis opens */
-  async function goSimulate() {
-    going = true;
-    const ok = await sim.useFitMaterial();
-    going = false;
-    if (!ok) return; // the reason is shown on this step
-    sim.fromMalzeme();
-  }
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
 
   async function downloadCsv() {
@@ -62,16 +51,6 @@
 </script>
 
 <div class="ansys">
-  <h2>{t("ANSYS'e aktar")}</h2>
-  <button class="primary btn" disabled={off || going} onclick={goSimulate}
-    use:tip={off ? why_off : undefined}>{t('Simülasyona geç →')}</button>
-  {#if app.table && off}<p class="lock">{why_off}</p>{/if}
-  {#if sim.buttonError}<p class="err" role="alert">{@html symInHtml(tr(sim.buttonError))}</p>{/if}
-  {#if app.table}
-    <!-- the table is already the Workbench CSV: nothing more to export -->
-  {:else if !app.file}
-    <p class="empty">{t('Sonuçlar hesaplanınca Workbench CSV ve APDL komutları burada hazır olur.')}</p>
-  {:else}
   {#if app.stale}<p class="lock">{t('Sonuçlar güncellenince açılır.')}</p>{/if}
 
   {#if brittle && res}
@@ -105,33 +84,31 @@
   {/if}
 
   {#if pastFracture}<p class="note">{t("Tablo, Z'den tahmin edilen kopma noktasını aşıyor; kopma ölçütü içermez.")}</p>{/if}
-  <p class="unit"><span class="chip mono">{t('Birimler: MPa · mm-t-N-s')}</span></p>
+  <p class="unit"><span class="mono">{t('Birimler: MPa · mm-t-N-s')}</span></p>
   <p class="warn">
     <Icon name="warn" size={16} />
     <span>{@html rich(t("Workbench'te gerilme birimini **MPa** yap."))}
       <button class="why" aria-expanded={why} onclick={() => (why = !why)}>{why ? t('Gizle') : t('Neden?')}</button></span>
   </p>
   {#if why}<p class="more">{@html rich(t("Birim kontrolü: yapıştırmadan önce Engineering Data'da gerilme sütununun birimini **MPa** yap (veya Units menüsünden Metric (tonne, mm, s, …) sistemini seç). Workbench gerilmeyi Pa olarak alıyorsa değerler 10⁶ kat küçük girilir."))}</p>{/if}
-  {/if}
 </div>
 
 <style>
-  .ansys { padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
-  h2 { margin: 0 0 4px; font-size: 14px; color: var(--muted); font-weight: 600; }
-  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
-  .empty { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
-  .lock { margin: 0; font-size: 12px; color: var(--warn); }
-  .note { margin: 0; font-size: 12px; color: var(--muted); }
-  .brittle { margin: 0; font-size: 13px; }
-  .err { margin: 0; color: var(--warn); font-size: 13px; }
-  .tbl { max-height: 240px; overflow: auto; border-radius: 9px; background: var(--field); }
-  table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  th { position: sticky; top: 0; background: var(--field); text-align: left; padding: 6px 8px; color: var(--muted); font-weight: 600; }
-  td { padding: 4px 8px; }
-  .unit { margin: 4px 0 0; }
-  .chip { display: inline-block; padding: 3px 10px; font-size: 12px; border-radius: 999px; background: var(--tint); color: var(--accent-ink); }
-  .warn { display: flex; gap: 8px; margin: 0; font-size: 12px; color: var(--muted); }
-  .why { padding: 0; background: none; color: var(--accent-ink); font-weight: 600; font-size: inherit; }
-  .more { margin: 0 0 0 24px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+  .ansys { display: flex; flex-direction: column; gap: 10px; }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 46px; border-radius: 12px; font-size: 16px; font-weight: 700; }
+  .btn:not(.primary) { border: 1.5px solid var(--ink); background: none; }
+  .lock { margin: 0; font-size: 14px; color: var(--warn); }
+  .note { margin: 0; font-size: 14px; color: var(--muted); }
+  .brittle { margin: 0; font-size: 15px; }
+  .err { margin: 0; color: var(--bad); font-size: 14px; }
+  .tbl { max-height: 300px; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { position: sticky; top: 0; background: var(--bg); text-align: left; padding: 6px 8px 6px 0; color: var(--muted); font-weight: 600; }
+  td { padding: 5px 8px 5px 0; border-top: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); }
+  .unit { margin: 0; font-size: 14px; color: var(--muted); }
+  .warn { display: flex; gap: 8px; margin: 0; font-size: 14px; }
+  .why { padding: 0; border-radius: 4px; background: none; font-weight: 700; font-size: inherit; text-decoration: underline; text-underline-offset: 3px; }
+  .why:hover:not(:disabled) { background: none; }
+  .more { margin: 0 0 0 24px; font-size: 14px; line-height: 1.45; color: var(--muted); }
   .warn :global(svg) { flex: none; color: var(--warn); margin-top: 1px; }
 </style>

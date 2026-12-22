@@ -26,11 +26,11 @@
   .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; width: 96px; }
   .field.wide { width: 176px; }
   .field.mid { width: 128px; }
-  .label { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
+  .label { font-size: 13px; font-weight: 600; color: var(--muted); }
   .field :global(input), .field :global(select) { width: 100%; }
-  .bad :global(input), .bad :global(select) { border-color: var(--warn); }
+  .bad :global(input), .bad :global(select) { border-color: var(--bad); }
   /* fixed height so an error message never moves the layout */
-  .hint { min-height: 15px; font-size: 11px; line-height: 15px; color: var(--accent-ink); font-weight: 600; }
+  .hint { min-height: 17px; font-size: 12px; line-height: 17px; color: var(--accent-ink); font-weight: 600; }
   .hint.quiet { color: var(--muted); font-weight: 400; }
-  .err { min-height: 15px; font-size: 11px; line-height: 15px; color: var(--warn); }
+  .err { min-height: 17px; font-size: 12px; line-height: 17px; color: var(--bad); }
 </style>

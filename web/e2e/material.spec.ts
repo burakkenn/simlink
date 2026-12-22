@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { openMat } from './steps';
+import { closeMatRow, FILE_ROW, openMat, openMatRow } from './steps';
 
 // MaterialFit's old e2e tests; they run against the merged app once the Malzeme step is shown.
 const ORIGIN = 'http://127.0.0.1:8659';
@@ -30,15 +30,17 @@ test('smoke: sample → results → export → theme', async ({ page }) => {
   // one specimen: E and Rp0.2 carry a small "± …" (E window shifted a little)
   await expect(page.locator('.results .pm')).toHaveCount(2);
 
-  await page.getByRole('tab', { name: /UTS sonrası/ }).click();
+  await page.getByRole('tab', { name: 'Boyun sonrası (tahmin)' }).click();
   await expect(page.getByLabel('α (Swift payı)')).toBeVisible();
 
+  await openMatRow(page, 'Workbench tablosu');
   await page.getByRole('button', { name: /Workbench CSV indir/ }).click();
   const saved = await page.waitForFunction(() => (window as unknown as { __saved?: unknown }).__saved);
   const { name, text } = (await saved.jsonValue()) as { name: string; text: string };
   expect(name).toBe('ornek_celik_ansys.csv');
   expect(text.replace(/^\uFEFF/, '').split(/\r?\n/)[0]).toBe('Plastic Strain [-],Stress [MPa]');
 
+  await openMatRow(page, 'Bütün sonuçlar');
   await page.getByRole('button', { name: /Sonu\u00E7 \u00F6zetini kaydet/ }).click();
   const summary = await page.waitForFunction(
     () => ((window as unknown as { __saved?: { name: string } }).__saved?.name.endsWith('.xlsx') ? true : null));
@@ -47,6 +49,7 @@ test('smoke: sample → results → export → theme', async ({ page }) => {
   expect(xlsx.name).toBe('ornek_celik_ozet.xlsx');
   expect(xlsx.text.startsWith('PK')).toBe(true); // an xlsx file is a zip archive
 
+  await closeMatRow(page);
   await page.getByRole('button', { name: 'Koyu temaya geç' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.getByLabel('Çalışma adı').fill('Deneme çeliği');
@@ -79,26 +82,39 @@ test('several specimens: average → one specimen → back', async ({ page }) =>
 
   await openMat(page);
   await page.locator('input[type=file]').first().setInputFiles(files);
+  await openMatRow(page, FILE_ROW);
   // Force data needs A₀ and L₀; typed once on the average screen, they apply to all three.
   await page.getByLabel('A₀ (mm²)').fill('78.5');
   await page.getByLabel('L₀ (mm)').fill('50');
+  await closeMatRow(page);
   await expect(page.getByText('Ortalama (3 numune)')).toBeVisible();
   await expect(page.locator('.results')).toContainText('±');
   await page.screenshot({ path: 'test-results/ortalama.png' });
 
-  await page.getByRole('button', { name: 'Numuneler (3)' }).click();
+  await expect(page.locator('.step .row-link', { hasText: 'Numuneler' })).toContainText('3 test');
+  await openMatRow(page, 'Numuneler');
   await page.getByRole('button', { name: /deney2\.csv/ }).click();
+  await closeMatRow(page);
   await expect(page.getByRole('heading', { name: 'Sonuçlar' })).toBeVisible();
-  await expect(page.locator('.results')).not.toContainText('±');
+  // its own small "± …" (E window) is there; no value carries the spread of the average
+  await expect(page.locator('.results .pm')).toHaveCount(2);
+  const own = await page.locator('.results .val').evaluateAll((all) => all.map((v) => [...v.childNodes].filter((n) => !(n as HTMLElement).classList?.contains('pm')).map((n) => n.textContent).join('')));
+  expect(own).toHaveLength(4);
+  expect(own.join(' ')).not.toContain('±');
   await page.screenshot({ path: 'test-results/numune.png' });
 
+  await openMatRow(page, 'Numuneler');
   await page.getByRole('button', { name: 'Ortalama', exact: true }).click();
   await page.getByRole('button', { name: 'Numune ekle' }).click({ trial: true });
   await page.locator('input[type=file]').nth(1).setInputFiles([{ ...files[0], name: 'deney4.csv' }]);
+  await closeMatRow(page);
   await expect(page.getByText('Ortalama (4 numune)')).toBeVisible();
   await expect(page.getByText('±1 std. sapma')).toBeVisible();
+  await openMatRow(page, 'Numuneler');
   await page.getByLabel('deney3.csv ortalamaya dahil').uncheck();
+  await closeMatRow(page);
   await expect(page.getByText('Ortalama (3 numune)')).toBeVisible();
+  await openMatRow(page, 'Workbench tablosu');
   // a browser without the "Save as" window: plain download with the suggested name
   await page.evaluate(() => { delete (window as unknown as Record<string, unknown>).showSaveFilePicker; });
   const [download] = await Promise.all([
@@ -130,6 +146,7 @@ test('machine export: kN + extensometer taken off → continued with the crosshe
 
   await openMat(page);
   await page.locator('input[type=file]').first().setInputFiles(file);
+  await openMatRow(page, FILE_ROW);
   await page.getByRole('button', { name: 'Kuvvet–Uzama' }).click();
   await page.getByLabel('A₀ (mm²)').fill('78.5');
   await page.getByLabel('L₀ (mm)').fill('50');
@@ -174,12 +191,23 @@ test('language: instant, remembered, and nothing the user did is lost', async ({
   await expect(page.locator('.results .pm')).toHaveCount(2);
 
   await page.getByLabel('Çalışma adı').fill('B1');
+  await openMatRow(page, FILE_ROW);
   await page.getByLabel('Z (%)').fill('40');
+  await openMatRow(page, 'E hesap aralığı');
   await page.getByLabel('Başlangıç (MPa)').fill('50');
   await page.getByLabel('Başlangıç (MPa)').press('Enter');
   await expect(page.locator('.step .left')).not.toHaveClass(/dim/, { timeout: 3000 });
-  const values = () => page.evaluate(() => [...document.querySelectorAll('.results .val')].map((e) => e.textContent));
-  const inputs = () => page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>('header input:not([type=file]), header select, .range input')].map((e) => e.value));
+  /** all of them; the sign of a percentage changes its side with the language */
+  const values = async (row: string) => (await (await openMatRow(page, row)).locator('.results .val').allTextContents())
+    .map((v) => v.replace(/^(.*?)%(.*)$/, '$1$2%'));
+  /** the name, then the boxes of the two rows that have some */
+  const inputs = async (...rows: string[]) => {
+    const all = [await page.getByLabel(/^(Çalışma adı|Analysis name)$/).inputValue()];
+    for (const row of rows) all.push(...await (await openMatRow(page, row)).locator('input, select').evaluateAll((e) => e.map((x) => (x as HTMLInputElement).value)));
+    await closeMatRow(page);
+    return all;
+  };
+  const tr = [FILE_ROW, 'E hesap aralığı'], en = ['File and specimen details', 'Elastic fit range'];
   const range = () => page.evaluate(() => JSON.stringify((document.querySelector('.plot') as any)._fullLayout.xaxis.range));
   await page.waitForTimeout(600); // the curve animation of the new E range ends
   // zoom in: a language change must not throw the zoom away either
@@ -189,23 +217,33 @@ test('language: instant, remembered, and nothing the user did is lost', async ({
   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5, { steps: 5 });
   await page.mouse.up();
   await expect(page.getByRole('button', { name: 'Geri al' })).toBeEnabled();
-  const before = { values: await values(), inputs: await inputs(), range: await range(), runs: analyses.length };
+  await closeMatRow(page);
+  const before = { inputs: await inputs(...tr), values: await values('Bütün sonuçlar'), range: await range(), runs: analyses.length };
+  expect(before.values).toHaveLength(6);
+  expect(before.inputs.length).toBeGreaterThan(8);
+  await closeMatRow(page);
   expect(before.runs).toBeGreaterThan(0); // the pattern does see the calculations
 
   await page.getByRole('button', { name: 'EN', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Results' })).toBeVisible();
   await expect(page.locator('.step .plot')).toContainText('Engineering strain, %');
-  await expect(page.locator('.step .plot')).not.toContainText('Mühendislik');
-  expect((await values()).map((v) => v?.replaceAll('.', ','))).toEqual(before.values.map((v) => v?.replaceAll('.', ',')));
-  expect(await inputs()).toContain('0.3'); // ν: the decimal mark follows the language, the value stays
-  expect((await inputs()).map((v) => v.replace('.', ','))).toEqual(before.inputs.map((v) => v.replace('.', ',')));
+  await expect(page.locator('.step .plot')).not.toContainText('uzama');
+  expect((await values('All results')).map((v) => v.replaceAll('.', ','))).toEqual(before.values.map((v) => v.replaceAll('.', ',')));
+  await closeMatRow(page);
+  const now = await inputs(...en);
+  expect(now).toContain('0.3'); // ν: the decimal mark follows the language, the value stays
+  expect(now.map((v) => v.replace('.', ','))).toEqual(before.inputs.map((v) => v.replace('.', ',')));
   expect(await range()).toBe(before.range);
   await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
   expect(analyses.length).toBe(before.runs); // nothing was recalculated
   expect(await turkish()).toEqual([]);
 
+  for (const row of [...en, 'Specimens', 'All results', 'Workbench table']) {
+    await openMatRow(page, row);
+    expect(await turkish()).toEqual([]);
+  }
   await page.getByRole('button', { name: 'Show table' }).click();
-  for (const tab of [/True/, /Post-UTS/]) {
+  for (const tab of [/True/, /Post-necking/]) {
     await page.getByRole('tab', { name: tab }).click();
     await expect(page.locator('.step .plot')).toContainText('True plastic strain');
     expect(await turkish()).toEqual([]);
@@ -228,6 +266,7 @@ test('a file that cannot be read any more while its work is open: the reason is 
   await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
   await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 3000 });
   await page.route('**/api/mat/analyze', (r) => r.fulfill({ status: 422, json: { error: { message: 'Dosya okunamadı.', field: 'read' } } }));
+  await openMatRow(page, FILE_ROW);
   await page.getByLabel('Poisson ν').fill('0,31');
   await expect(page.locator('.step').getByRole('alert').filter({ hasText: 'Dosya okunamadı.' })).toBeVisible();
 });

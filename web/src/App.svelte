@@ -98,7 +98,7 @@
     void tick().then(() => {
       if (panel) panel.scrollTop = 0;
       if (now.page || app.historyOpen || document.activeElement !== document.body) return;
-      const row = now.view === before.view && before.page ? document.querySelector<HTMLElement>(`[data-row=${before.page}]`) : null;
+      const row = now.view === before.view && before.page ? document.querySelector<HTMLElement>(`.sim [data-row=${before.page}]`) : null;
       if (row) row.focus();
       else document.querySelector<HTMLElement>('.sim [data-first]')?.focus({ preventScroll: true });
     });
@@ -179,12 +179,10 @@
 
 <style>
   .stage { position: fixed; inset: 0; }
-  .step :global(main) { padding-top: 8px; }
   .wait { margin: 0; padding: 24px var(--edge); font-size: 18px; color: var(--muted); }
   .wait.err { color: var(--bad); }
 
   /* sizes and result: the specimen on the left, the panel on the right on its own ground; each keeps its place */
-  .sim { --panel: calc(min(37vw, 430px) + var(--edge) + 24px); }
   .beside { position: fixed; inset: var(--bar) var(--panel) 0 0; }
   .grab { cursor: grab; border-radius: 14px; }
   .grab:active { cursor: grabbing; }

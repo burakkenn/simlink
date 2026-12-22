@@ -10,12 +10,12 @@
 
 <style>
   .readout {
-    position: absolute; left: 78px; top: 46px; z-index: 5; display: none; gap: 14px;
-    font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink);
+    position: absolute; right: 14px; top: 0; z-index: 5; display: none; gap: 14px;
+    font: 700 14px var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink);
     background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px;
     pointer-events: none;
   }
   .readout.on { display: flex; }
   i { font-style: normal; color: var(--muted); margin-right: 4px; }
-  b { font-weight: 500; }
+  b { font-weight: 700; }
 </style>

@@ -4,7 +4,7 @@
   import { tr } from '../../lib/i18n.svelte';
   import { material as app } from '../lib/store.svelte';
 
-  /** Warnings stand above the chart; plain information is a quiet line under it. */
+  /** Warnings stand under the name (and on every page); plain information is a quiet line on the page of the file. */
   let { kind }: { kind: 'uyarı' | 'bilgi' } = $props();
   const notes = $derived((app.result?.notes ?? []).filter((n) => n.area === 'genel' && n.kind === kind));
 </script>
@@ -21,11 +21,9 @@
 {/if}
 
 <style>
-  .notes { display: flex; flex-direction: column; gap: 4px; }
-  p { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 6px 12px; border-radius: 9px; font-size: 13px; }
+  .notes { display: flex; flex-direction: column; gap: 6px; }
+  p { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 14px; line-height: 1.4; }
   p :global(svg) { flex: none; margin-top: 1px; }
-  .info { color: var(--accent-ink); background: var(--tint); }
-  .quiet { padding: 0 18px 14px; gap: 2px; }
-  .quiet p { padding: 0; font-size: 12px; color: var(--muted); background: none; }
-  .warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .info { font-size: 13px; color: var(--muted); }
+  .warn { font-weight: 600; color: var(--warn); }
 </style>

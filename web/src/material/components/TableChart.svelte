@@ -4,7 +4,8 @@
   import { symHtml } from '../../lib/sym';
   import { lang, t } from '../../lib/i18n.svelte';
   import { material as app } from '../lib/store.svelte';
-  import { axis, baseLayout, chartColors } from '../charts/theme';
+  import { axis, baseLayout, chartColors, measured } from '../charts/theme';
+  import { trueAxes } from '../charts/true';
 
   /** The loaded hardening table as it is: true stress over plastic strain. */
   let plot: HTMLDivElement;
@@ -17,11 +18,11 @@
     const c = chartColors();
     const layout = baseLayout(c);
     layout.showlegend = false;
-    layout.margin.t = 8;
-    layout.xaxis = axis(c, symHtml(t('Gerçek plastik gerinim, εp (–)')), false);
-    layout.yaxis = axis(c, t('Gerçek gerilme, MPa'), true);
+    layout.xaxis = axis(c);
+    layout.yaxis = axis(c);
+    layout.annotations = trueAxes(c);
     void Plotly.react(plot, [{ x: rows.map((r) => r[0]), y: rows.map((r) => r[1]), mode: 'lines+markers',
-      line: { color: c.s1, width: 2.5 }, marker: { color: c.s1, size: 5 } }], layout,
+      line: measured(c), marker: { color: c.ink, size: 9 } }], layout,
     { displayModeBar: false, responsive: true, displaylogo: false });
   });
 
@@ -35,13 +36,14 @@
   });
 </script>
 
-<div class="panel">
+<div class="chart">
+  <div class="plot-box"><div class="plot" bind:this={plot}></div></div>
   <h2>{@html symHtml(t('Pekleşme tablosu (σ–εp)'))}</h2>
-  <div class="plot" bind:this={plot}></div>
 </div>
 
 <style>
-  .panel { padding: 16px 18px 12px; }
-  h2 { margin: 0 0 6px; text-align: right; font-size: 13px; }
-  .plot { height: 430px; }
+  .chart { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+  .plot-box { position: relative; flex: 1; min-height: 0; }
+  .plot { position: absolute; inset: 0; }
+  h2 { margin: 0; padding-left: 46px; line-height: 44px; font-size: 16px; font-weight: 600; }
 </style>

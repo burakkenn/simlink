@@ -1,24 +1,27 @@
 <script lang="ts">
   import { symHtml } from '../../lib/sym';
-  import { segPill } from '../../lib/segPill';
   import { tip } from '../../lib/tip';
   import { onMount, tick, untrack } from 'svelte';
   import Plotly from 'plotly.js-basic-dist-min';
   import Icon from './Icon.svelte';
   import { lang, t, tr } from '../../lib/i18n.svelte';
+  import RangeHandles, { type PlotArea } from './RangeHandles.svelte';
   import Readout from './Readout.svelte';
   import ZoomTools from './ZoomTools.svelte';
   import { material as app } from '../lib/store.svelte';
   import { num } from '../lib/format';
   import { ZoomHistory } from '../lib/history';
   import { chartColors } from '../charts/theme';
-  import { engFigure, type Figure } from '../charts/eng';
+  import { elasticView, engFigure, type Figure } from '../charts/eng';
   import { trueFigure } from '../charts/true';
   import { extFigure } from '../charts/ext';
 
   type Tab = 'eng' | 'true' | 'ext';
   type Rng = { x: [number, number]; y: [number, number] };
-  const TABS: [Tab, string][] = [['eng', 'Mühendislik'], ['true', 'Gerçek σ–εp'], ['ext', 'UTS sonrası']];
+  const TABS: [Tab, string, string][] = [
+    ['eng', 'Test eğrisi', 'Mühendislik gerilmesi – mühendislik gerinimi (%)'],
+    ['true', 'Gerçek eğri', 'Gerçek gerilme – gerçek plastik gerinim'],
+    ['ext', 'Boyun sonrası (tahmin)', "UTS'den sonrası için tahmin; ANSYS tablosu buradan devam eder"]];
   const CONFIG = { displayModeBar: false, responsive: true, displaylogo: false, scrollZoom: false };
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -33,7 +36,10 @@
   const res = $derived(app.result);
   const brittle = $derived(res?.brittle ?? false);
   const ext = $derived(res?.charts.ext ?? null);
-  const range = $derived<[number, number]>(app.inputs.range ?? res?.auto_range ?? [0, 1]);
+  /** Only one specimen whose E is measured has a range; the average has one per specimen. */
+  const ranged = $derived(tab === 'eng' && !!res && !res.stats && !app.isAverage && app.inputs.E_fixed === null && !res.results.E_fixed);
+  let area = $state.raw<PlotArea | null>(null);
+  let dragging = $state(false);
   const extNotes = $derived((res?.notes ?? []).filter((n) => n.area === 'uzatma'));
   const alpha = $derived((ext?.alpha_source === 'Z' ? ext.alpha : app.inputs.alpha ?? ext?.alpha) ?? 0.5);
 
@@ -41,7 +47,7 @@
     void themeTick;
     if (!res) return null;
     const c = chartColors();
-    if (tab === 'eng') return engFigure(res, range, c);
+    if (tab === 'eng') return engFigure(res, c);
     if (tab === 'true') return trueFigure(res, c);
     return extFigure(res, c);
   });
@@ -61,6 +67,12 @@
     x: [...plot._fullLayout.xaxis.range] as [number, number],
     y: [...plot._fullLayout.yaxis.range] as [number, number],
   });
+  /** The handles stand on the plot: they need its place and its ranges after every change. */
+  function measure() {
+    const l = plot._fullLayout;
+    if (!l?.xaxis?.range) return;
+    area = { left: l._size.l, top: l._size.t, width: l._size.w, height: l._size.h, ...readRanges() };
+  }
   const sync = () => { canUndo = history?.canUndo ?? false; canRedo = history?.canRedo ?? false; };
 
   async function relayout(update: Record<string, any>) {
@@ -83,7 +95,7 @@
   async function draw(f: Figure | null, key: string) {
     if (!f) {
       if (rendered) { Plotly.purge(plot); rendered = false; lastKey = ''; }
-      history = null; sync();
+      history = null; area = null; sync();
       return;
     }
     f.layout.uirevision = key; // same key keeps the user's zoom across data updates
@@ -130,6 +142,8 @@
   }
 
   function hook() {
+    plot.on('plotly_afterplot', measure);
+    measure();
     plot.on('plotly_hover', (ev: any) => {
       const p = ev.points?.[0];
       if (!p) return;
@@ -180,6 +194,13 @@
     go(first);
   }
 
+  function showElastic() {
+    if (!history || !res) return;
+    const v = elasticView(res);
+    history.push(v);
+    go(v);
+  }
+
   let fade: Animation | null = null;
   let switchToken = 0;
   async function setTab(t: Tab) {
@@ -202,44 +223,37 @@
   onMount(() => {
     const mo = new MutationObserver(() => { themeTick++; });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => { mo.disconnect(); if (rendered) Plotly.purge(plot); };
+    // the place of the curve also changes without the window: hidden while Simülasyon is open, shorter over the α slider
+    const size = new ResizeObserver(() => { if (rendered && plot.clientWidth) void Plotly.Plots.resize(plot); });
+    size.observe(plot);
+    return () => { mo.disconnect(); size.disconnect(); if (rendered) Plotly.purge(plot); };
   });
 
   const disabledTip = 'Plastik bölge bu kayıttan belirlenemedi.';
   const isDisabled = (t: Tab) => brittle && t !== 'eng';
 </script>
 
-<div class="panel">
-  <div class="head">
-    <div class="tabs" role="tablist" aria-label={t('Grafik sekmeleri')} use:segPill={"button[aria-selected='true']"}>
-      {#each TABS as [id, label]}
-        <span use:tip={isDisabled(id) ? t(disabledTip) : undefined}>
-          <button type="button" role="tab" aria-selected={tab === id} disabled={!res || isDisabled(id)} onclick={() => setTab(id)}>
-            {@html symHtml(t(label))}{#if ext && id === 'ext' && tab !== 'ext'}<em class="badge">{t('tahmin')}</em>{/if}
-          </button>
-        </span>
-      {/each}
-    </div>
-  </div>
-
+<div class="chart">
   <div class="plot-box" bind:this={box}>
-    <div class="plot" bind:this={plot} class:hidden={!fig}></div>
+    <div class="plot" class:dim={app.pending && !dragging} class:hidden={!fig} bind:this={plot}></div>
     {#if !res}
       <div class="skeleton" aria-hidden="true"></div>
     {:else if !fig}
       <p class="empty">{t('UTS sonrası ekstrapolasyon hesaplanamadı.')}</p>
     {/if}
     {#if fig}
-      <ZoomTools {canUndo} {canRedo} onundo={undo} onredo={redo} onreset={showAll} />
-      <Readout sym={tab === 'eng' ? 'ε' : 'εp'} show={ro.show} x={ro.x} y={ro.y} />
+      <Readout sym={tab === 'eng' ? 'ε' : 'εp'} show={ro.show && !dragging} x={ro.x} y={ro.y} />
+      {#if ranged && area && res}
+        <RangeHandles {area} strain={res.charts.eng.strain} stress={res.charts.eng.stress} value={app.inputs.range} auto={res.auto_range}
+          max={Math.ceil(res.stress_max)} bind:dragging onchange={(r) => app.setInput('range', r)} />
+      {/if}
     {/if}
   </div>
 
   {#if tab === 'ext' && res}
     <div class="foot">
       <label for="alpha">{t('α (Swift payı)')}</label>
-      <input id="alpha" type="range" min="0" max="1" step="0.05" value={alpha}
-        style="background: linear-gradient(to right, var(--accent) {alpha * 100}%, var(--field) {alpha * 100}%)"
+      <input id="alpha" class="slide" type="range" min="0" max="1" step="0.05" value={alpha} style:--p={`${alpha * 100}%`}
         disabled={!ext || ext.alpha_source === 'Z'}
         oninput={(e) => app.setInput('alpha', parseFloat(e.currentTarget.value))} />
       <span class="val">{num(alpha, 2)}</span>
@@ -250,29 +264,37 @@
       <p class="msg" class:warn={n.kind === 'uyarı'}><Icon name={n.kind === 'uyarı' ? 'warn' : 'info'} size={15} />{tr(n.text)}</p>
     {/each}
   {/if}
+
+  <div class="under">
+    <div class="tabs" role="tablist" aria-label={t('Grafik sekmeleri')}>
+      {#each TABS as [id, label, what]}
+        <span use:tip={isDisabled(id) ? t(disabledTip) : t(what)}>
+          <button type="button" class="word" class:on={tab === id} role="tab" aria-selected={tab === id} disabled={!res || isDisabled(id)} onclick={() => setTab(id)}>{t(label)}</button>
+        </span>
+      {/each}
+    </div>
+    {#if fig}<ZoomTools {canUndo} {canRedo} onundo={undo} onredo={redo} onreset={showAll} onelastic={tab === 'eng' ? showElastic : null} />{/if}
+  </div>
 </div>
 
 <style>
-  .panel { padding: 16px 18px 12px; position: relative; }
-  .head { display: flex; justify-content: flex-end; margin-bottom: 6px; }
-  .tabs { display: inline-flex; gap: 2px; padding: 4px; background: var(--field); border-radius: 999px; flex-wrap: wrap; }
-  .tabs button { background: transparent; color: var(--muted); font-weight: 600; font-size: 13px; padding: 0 14px; min-height: 34px; transition: color 150ms ease; }
-  .tabs button:hover:not(:disabled):not([aria-selected='true']) { color: var(--ink); }
-  .tabs button[aria-selected='true'] { color: var(--tab-active-ink); }
-  .tabs button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-  .badge { font-style: normal; font: 600 10px var(--font-mono); margin-left: 6px; padding: 1px 5px; border-radius: 6px; background: var(--tint); color: var(--accent-ink); }
-  .plot-box { position: relative; }
-  .plot { height: 430px; }
+  .chart { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+  .plot-box { position: relative; flex: 1; min-height: 0; }
+  .plot { position: absolute; inset: 0; transition: opacity 150ms; }
+  .plot.dim { opacity: 0.55; }
   .plot.hidden { visibility: hidden; }
-  .skeleton { position: absolute; inset: 0; background: var(--field); border-radius: 10px; opacity: 0.6; }
-  .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); margin: 0; }
-  .foot { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; min-height: 40px; margin-top: 6px; }
-  .foot label { font-size: 13px; font-weight: 600; color: var(--muted); }
-  .foot input[type='range'] { width: 220px; cursor: pointer; }
-  .foot input:disabled { opacity: 0.5; cursor: not-allowed; }
-  .val { font: 600 13px var(--font-mono); min-width: 40px; }
-  .note { font-size: 12.5px; color: var(--muted); }
-  .msg { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
+  .skeleton { position: absolute; inset: 22px 14px 48px 46px; border: solid var(--muted); border-width: 0 0 1.2px 1.2px; opacity: 0.6; }
+  .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); margin: 0; font-size: 16px; }
+  .foot { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; min-height: 40px; padding-left: 46px; font-size: 14px; }
+  .foot label { font-weight: 700; }
+  .foot input { width: 200px; }
+  .val { min-width: 36px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .note { color: var(--muted); }
+  .msg { display: flex; align-items: center; gap: 8px; margin: 2px 0 0; padding-left: 46px; font-size: 13px; color: var(--muted); }
+  .msg :global(svg) { flex: none; }
   .msg.warn { color: var(--warn); }
-  @media (max-width: 700px) { .plot { height: 340px; } }
+  .under { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 20px; padding-left: 46px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 0 26px; }
+  .tabs button { font-size: 16px; }
+  @media (max-width: 1199px) { .tabs { gap: 0 16px; } .tabs button { font-size: 15px; } }
 </style>

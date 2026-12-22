@@ -1,15 +1,29 @@
 <script lang="ts">
+  /** Files come in here, dropped or picked. Without a material it is the whole screen: the axes that wait for a curve,
+   *  and the recent works. */
   import { onMount } from 'svelte';
+  import { tip } from '../../lib/tip';
   import Icon from './Icon.svelte';
   import { t, tr } from '../../lib/i18n.svelte';
   import { material as app } from '../lib/store.svelte';
   import { ACCEPT } from '../lib/files';
   import { ago, workLabel, SHOWN } from '../lib/works';
 
+  /** onfile: other files are about to replace what is open */
+  let { onfile }: { onfile: () => void } = $props();
+
   let dragging = $state(false);
   let depth = 0;
   let picker: HTMLInputElement;
+  let adder: HTMLInputElement;
   let tablePicker: HTMLInputElement;
+  /** "Numune ekle" */
+  export const add = () => adder.click();
+
+  function added() {
+    void app.addFiles([...(adder.files ?? [])]);
+    adder.value = '';
+  }
 
   function tablePicked() {
     const f = tablePicker.files?.[0];
@@ -39,6 +53,7 @@
     e.preventDefault();
     depth = 0;
     dragging = false;
+    onfile();
     void app.loadFiles([...(e.dataTransfer?.files ?? [])]);
   }
 
@@ -66,87 +81,100 @@
     <div class="overlay" aria-hidden="true"><Icon name="upload" size={32} /><p>{t('Yeni dosyayı bırak')}</p></div>
   {/if}
 {:else}
-  <section class="zone" class:dragging aria-label={t('Dosya bırakma alanı')}>
-    <span class="big"><Icon name="upload" size={40} /></span>
-    <h2>{t('Çekme deneyi dosyanı buraya bırak')}</h2>
-    <p class="hint">{t('ya da seçmek için tıkla. Aynı malzemenin birkaç deneyini birlikte bırakırsan ortalaması alınır.')}</p>
-    <p class="fmt mono">CSV · TXT · XLSX</p>
-    <div class="actions">
-      <button class="primary" onclick={() => picker.click()} disabled={app.busy}>{t('Dosya seç')}</button>
-      <button onclick={() => app.loadSample()} disabled={app.busy}>{t('Örnek veriyle dene')}</button>
-    </div>
-    <div class="table">
-      <span class="hint">{t('Test eğrin yok, elinde hazır pekleşme tablosu mu var?')}</span>
-      <button onclick={() => tablePicker.click()} disabled={app.busy}>{t('Workbench tablosu yükle')}</button>
-    </div>
-    {#if app.error}
-      <p class="err" role="alert">{tr(app.error.message)}</p>
-    {:else if app.notice}
-      <p class="err" role="status">{tr(app.notice)}</p>
-    {/if}
-  </section>
-  {#if app.recent.length}
-    <section class="recent card" aria-label={t('Son çalışmalar')}>
-      <h3>{t('Son çalışmalar')}</h3>
-      <ul>
-        {#each app.recent.slice(0, SHOWN) as w (w.id)}
-          {@const l = workLabel(w)}
-          <li>
-            <button class="item" disabled={app.busy} onclick={() => app.open(w.id)}>
-              <span class="ic"><Icon name={w.table ? 'table' : w.specimens.length > 1 ? 'layers' : 'file'} size={16} /></span>
-              <span class="txt">
-                <span class="t">{l.title}</span>
-                <span class="s">{l.sub}</span>
-              </span>
-              <span class="when">{ago(w.savedAt)}</span>
-            </button>
-          </li>
-        {/each}
-      </ul>
-      <p class="foot"><Icon name="clock" size={14} /> {t('Kaldığın yerden devam etmek için bir çalışma seç. Çalışma açıkken sayfayı yenilersen kendiliğinden geri açılır.')}</p>
+  <div class="empty" class:dragging>
+    <section class="zone" aria-label={t('Dosya bırakma alanı')}>
+      <div class="sheet">
+        <svg viewBox="0 0 790 640" aria-hidden="true">
+          <path class="axes" d="M30 30V590H780" />
+          <path class="curve" d="M30 590L58 190C62 160 90 155 130 145C260 112 400 98 520 98C610 98 660 120 710 152" />
+          <text x="42" y="38">MPa</text><text x="780" y="614" text-anchor="end">{t('uzama, %')}</text>
+        </svg>
+        <div class="say">
+          {#if dragging}<h2>{t('Bırak, eğriyi çizeyim')}</h2>
+          {:else}
+            <h2 tabindex="-1">{t('Çekme deneyi dosyanı buraya bırak')}</h2>
+            <p>{t('CSV, TXT ya da XLSX. Aynı malzemenin birkaç deneyini birlikte bırakırsan ortalaması alınır.')}</p>
+            <div class="actions">
+              <button class="primary" onclick={() => picker.click()} disabled={app.busy}>{t('Dosya seç')}</button>
+              <button onclick={() => app.loadSample()} disabled={app.busy}>{t('Örnek veriyle dene')}</button>
+            </div>
+            <p class="table">{t('Elinde hazır pekleşme tablosu mu var?')}
+              <button class="link" onclick={() => tablePicker.click()} disabled={app.busy}>{t('Workbench tablosu yükle')}</button></p>
+            {#if app.error}<p class="err" role="alert">{tr(app.error.message)}</p>
+            {:else if app.notice}<p class="notice" role="status">{tr(app.notice)}</p>
+            {:else if app.busy}<p role="status">{t('Hesaplanıyor…')}</p>{/if}
+          {/if}
+        </div>
+      </div>
     </section>
-  {/if}
+    {#if app.recent.length}
+      <section class="recent" aria-label={t('Son çalışmalar')}>
+        <h2 use:tip={t('Kaldığın yerden devam etmek için bir çalışma seç. Çalışma açıkken sayfayı yenilersen kendiliğinden geri açılır.')}>{t('Son çalışmalar')}</h2>
+        <ul>
+          {#each app.recent.slice(0, SHOWN) as w (w.id)}
+            {@const l = workLabel(w)}
+            <li>
+              <button class="item" disabled={app.busy} onclick={() => app.open(w.id)}>
+                <span class="txt"><b>{l.title}</b><small>{l.sub}</small></span>
+                <span class="when">{ago(w.savedAt)}</span>
+                <svg width="7" height="12" viewBox="0 0 7 12" aria-hidden="true"><path d="M1 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+  </div>
 {/if}
 <input bind:this={picker} type="file" accept={ACCEPT} multiple hidden onchange={picked} />
+<input bind:this={adder} type="file" accept={ACCEPT} multiple hidden onchange={added} />
 <input bind:this={tablePicker} type="file" accept=".csv" hidden data-testid="table-file" onchange={tablePicked} />
 
 <style>
-  .zone {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-    min-height: 360px; padding: 32px; text-align: center;
-    border: 2px dashed var(--off); border-radius: var(--radius-card);
-    transition: background-color 150ms, border-color 150ms;
+  .empty { display: grid; grid-template-columns: minmax(0, 1fr) var(--panel); min-height: calc(100vh - var(--bar)); }
+  .zone { padding: 16px 12px 16px var(--edge); }
+  /* the drawing keeps its proportions, and the words their place in it */
+  .sheet { position: relative; width: min(100%, (100vh - var(--bar) - 32px) * 790 / 640); container-type: inline-size; }
+  .sheet svg { display: block; width: 100%; }
+  .axes { fill: none; stroke: var(--muted); stroke-width: 1.2; }
+  /* decoration: the words say the same */
+  .curve { fill: none; stroke: color-mix(in srgb, var(--muted) 45%, var(--bg)); stroke-width: 5; stroke-dasharray: 2 13; stroke-linecap: round; transition: stroke 150ms; }
+  .dragging .curve { stroke: var(--accent); }
+  text { font-size: 14px; fill: var(--muted); }
+  .say { position: absolute; left: 24%; top: 36.5%; width: 71%; }
+  h2 { margin: 0; font-size: clamp(27px, 5.3cqw, 52px); font-weight: 800; letter-spacing: -0.04em; line-height: 1.08; text-wrap: balance; outline: none; }
+  p { margin: 12px 0 0; font-size: 16px; line-height: 1.5; color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: clamp(12px, 2.6cqw, 22px); }
+  .actions button { min-height: 52px; padding: 8px 28px; border-radius: 14px; font-size: 16px; font-weight: 700; }
+  .actions button:not(.primary) { border: 1.5px solid var(--ink); background: none; }
+  .table { margin-top: clamp(10px, 2.4cqw, 20px); font-size: 14px; }
+  .err { font-weight: 600; color: var(--bad); }
+  .notice { font-weight: 600; color: var(--warn); }
+
+  .recent { align-self: center; padding: 0 var(--edge) 40px 24px; }
+  .recent h2 { width: fit-content; margin-bottom: 10px; font-size: 34px; letter-spacing: -0.035em; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { border-top: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); }
+  li:last-child { border-bottom: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); }
+  .item { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 69px; padding: 10px 2px; border-radius: 0; background: none; text-align: left; }
+  .item:hover:not(:disabled) { background: none; }
+  .item:hover b { text-decoration: underline; text-underline-offset: 4px; }
+  .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  b, small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  b { font-size: 16px; font-weight: 700; }
+  small, .when { font-size: 14px; color: var(--muted); }
+  .when, .item svg { flex: none; }
+  @media (max-width: 999px) {
+    .empty { grid-template-columns: minmax(0, 1fr); align-content: start; }
+    .zone { padding-right: var(--edge); }
+    .sheet { width: min(100%, 700px); }
+    .recent { align-self: start; padding: 8px var(--edge) 32px; }
   }
-  .zone.dragging { background: var(--tint); border-color: var(--accent); }
-  .big { color: var(--accent-ink); }
-  h2 { margin: 8px 0 0; font-size: 20px; }
-  .hint { margin: 0; color: var(--muted); }
-  .fmt { margin: 0; font-size: 12px; color: var(--muted); }
-  .actions { display: flex; gap: 10px; margin-top: 14px; }
-  .table { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin-top: 16px; }
-  .err { margin: 10px 0 0; color: var(--warn); }
-  .recent { padding: 14px 18px; display: flex; flex-direction: column; gap: 6px; }
-  h3 { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-  .item {
-    width: 100%; display: flex; align-items: center; gap: 12px; text-align: left;
-    padding: 9px 10px; background: transparent; border-radius: 10px;
-  }
-  .item:hover:not(:disabled) { background: var(--field); }
-  .ic {
-    flex: none; display: inline-flex; padding: 7px; border-radius: 9px;
-    background: var(--tint); color: var(--accent-ink);
-  }
-  .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-  .t, .s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .t { font-weight: 600; }
-  .s { font-size: 12px; color: var(--muted); }
-  .when { flex: none; font-size: 12px; color: var(--muted); }
-  .foot { margin: 6px 0 0; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+
   .overlay {
     position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 8px; pointer-events: none;
-    background: var(--tint); opacity: 0.92; color: var(--accent-ink);
+    background: color-mix(in srgb, var(--bg) 92%, transparent); color: var(--ink);
   }
-  .overlay p { margin: 0; font-weight: 600; }
+  .overlay p { margin: 0; font-size: 34px; font-weight: 800; letter-spacing: -0.035em; color: var(--ink); }
 </style>

@@ -35,6 +35,7 @@
   --radius-input: 9px;
   --edge: clamp(18px, 4vw, 52px); /* left and right margin of the bar and the pick screen */
   --bar: 76px; /* height of the bar */
+  --panel: calc(min(37vw, 430px) + var(--edge) + 24px); /* right side of Malzeme, the sizes and the result */
   --drawer: clamp(490px, 47.5vw, 680px); /* width of Geçmiş */
   --font-ui: 'Manrope Variable', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;

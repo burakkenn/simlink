@@ -2,7 +2,7 @@
   type Name =
     | 'upload' | 'file' | 'flask' | 'chart' | 'download' | 'copy' | 'table' | 'warn'
     | 'info' | 'check' | 'undo' | 'redo' | 'moon' | 'sun' | 'reset' | 'expand' | 'layers' | 'plus'
-    | 'calc' | 'pencil' | 'clock';
+    | 'calc' | 'pencil' | 'clock' | 'zoom';
 
   const paths: Record<Name, string[]> = {
     upload: ['M12 15V4', 'm7 9 5-5 5 5', 'M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3'],
@@ -26,6 +26,7 @@
     calc: ['M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z', 'M8 7h8v3H8z', 'M8.5 14h.01M12 14h.01M15.5 14h.01M8.5 17.5h.01M12 17.5h.01M15.5 17.5h.01'],
     pencil: ['M4 20h4L19 9l-4-4L4 16z', 'm13.5 6.5 4 4'],
     clock: ['M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z', 'M12 7v5l3 2'],
+    zoom: ['M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0z', 'm15.5 15.5 5 5', 'M10.5 7.8v5.4M7.8 10.5h5.4'],
     expand: ['M14 4h6v6', 'M10 20H4v-6', 'M20 4l-7 7', 'M4 20l7-7'],
   };
 

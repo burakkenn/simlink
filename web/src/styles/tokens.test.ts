@@ -49,6 +49,14 @@ describe.each(themes)('%s theme', (_, tokens) => {
     expect(contrast(tokens, name, '--card')).toBeGreaterThanOrEqual(3);
   });
 
+  // the curves of Malzeme stand on the ground, without a card; the thin lines of the other specimens are --muted at 75 %
+  it.each(['--series-1', '--series-2', '--series-3', '--muted', '--ink'])('%s is at least 3:1 on the ground', (name) => {
+    expect(contrast(tokens, name, '--bg')).toBeGreaterThanOrEqual(3);
+  });
+  it('texts of Malzeme are at least 4.5:1 on the ground', () => {
+    for (const name of ['--ink', '--muted', '--bad', '--warn']) expect(contrast(tokens, name, '--bg'), name).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('every pair of chart colours can be told apart', () => {
     const close = CHART.flatMap((a, i) => CHART.slice(0, i).map((b) => [a, b, distance(tokens, a, b)] as const)).filter((p) => p[2] < 11);
     expect(close).toEqual([]);
