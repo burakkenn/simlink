@@ -272,7 +272,7 @@
     "hazır": "ready",
     "{k}/{#n} durum tamam": "{k}/{n} cases complete",
     "{n} uyarılı": "{n} with warnings",
-    "Bu sonuç önceki ölçü ya da malzemeyle çözüldü.": "This result was solved with the previous dimensions or material.",
+    "Bu sonuç, şu anki ölçü ya da malzemeyle çözülmedi.": "This result was not solved with the current dimensions or material.",
     "Bu numune için henüz sonuç yok; yalnızca karşılaştırılan çalışma görünüyor.": "There is no result for this specimen yet; only the compared run is shown.",
     "Bu çalışmada kayıtlı sonuç yok.": "This run has no saved results.",
     "Bu durumun ağ bilgisi yok.": "This case has no mesh data.",

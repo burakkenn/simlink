@@ -96,7 +96,7 @@ test('a reload with an old run open: the way back still brings what was typed', 
 });
 
 test('a reload in the ordinary state: sizes, sweep and crack limit are there again, and an outdated result says so', async ({ page }) => {
-  const mark = page.getByText('Bu sonuç önceki ölçü ya da malzemeyle çözüldü.');
+  const mark = page.getByText('Bu sonuç, şu anki ölçü ya da malzemeyle çözülmedi.');
   await openSim(page);
   await solve(page, '8');
   await expect(mark).toHaveCount(0);
@@ -114,7 +114,7 @@ test('a reload in the ordinary state: sizes, sweep and crack limit are there aga
   await expect(mark).toBeVisible();
   expect(await mark.evaluate((e) => [e.className.split(' ')[0], !!e.closest('.verdict')])).toEqual(['warn', true]);
   await page.getByRole('button', { name: 'EN', exact: true }).click();
-  await expect(page.getByText('This result was solved with the previous dimensions or material.')).toBeVisible();
+  await expect(page.getByText('This result was not solved with the current dimensions or material.')).toBeVisible();
   await page.getByRole('button', { name: 'TR', exact: true }).click();
   await toSizes(page);
   await expect(sizeBox(page, 'Delik çapı d')).toHaveValue('17');

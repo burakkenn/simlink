@@ -191,7 +191,7 @@ test('a flat result opened from a round one is as near as when it is opened by i
   await expect(scale(page)).toBeVisible();
   await (await openHistory(page)).nth(1).getByRole('button', { name: 'Aç' }).click();
   await expect(page.getByText(/^Eski çalışma açık: /)).toBeVisible();
-  await expect(page.getByText('Bu sonuç önceki ölçü ya da malzemeyle çözüldü.')).toHaveCount(0);
+  await expect(page.getByText('Bu sonuç, şu anki ölçü ya da malzemeyle çözülmedi.')).toHaveCount(0);
   await expect(scale(page)).toBeVisible();
   expect((await colours(page)).all / alone).toBeCloseTo(1, 1);
 });

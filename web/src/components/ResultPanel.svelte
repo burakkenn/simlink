@@ -41,7 +41,7 @@
   {#if said}
     <div class="verdict" role="status">
       <p class="main">{@html symHtml(said.main)}</p>
-      {#if app.outdated}<p class="warn"><span aria-hidden="true">⚠</span> {t('Bu sonuç önceki ölçü ya da malzemeyle çözüldü.')}</p>{/if}
+      {#if app.outdated}<p class="warn"><span aria-hidden="true">⚠</span> {t('Bu sonuç, şu anki ölçü ya da malzemeyle çözülmedi.')}</p>{/if}
       {#each said.warn as w, i (i)}<p class="warn"><span aria-hidden="true">⚠</span> {@html symHtml(w)}</p>{/each}
     </div>
   {:else}<p class="note">{t('Bu numune için henüz sonuç yok; yalnızca karşılaştırılan çalışma görünüyor.')}</p>{/if}
