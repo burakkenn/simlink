@@ -113,6 +113,8 @@ export class AppState {
   #cmpSeq = 0;
   /** the run whose curves are on their way (Karşılaştır); a later press or an opened run takes its place */
   #comparing: api.RunInfo | null = null;
+  /** Son çözüme dön is on its way: a second press does nothing */
+  #returning = false;
   /** the screen the result was opened from */
   #cameFrom: View = 'sizes';
   /** the template came from the server's last run and the user has not been on Simülasyon since */
@@ -574,7 +576,7 @@ export class AppState {
         : await this.#startWith('run', (material_id) => api.startRun({ ...req, material_id }));
       if (!job) return;
       this.job = job;
-      this.#solved(req.template as TemplateKey);
+      this.#solved(req);
       this.#schedulePoll();
     } catch (e) {
       this.error = toError(e);
@@ -650,10 +652,16 @@ export class AppState {
   }
 
   /** A new run ends that view as well. What it was solved with stays in the boxes; the plate has no crack limit. */
-  #solved(key: TemplateKey): void {
-    if (!this.#typed) return;
-    delete this.#typed.boxes[key];
-    if (key !== 'plate') delete this.#typed.frac;
+  #solved({ template, fracture }: api.StudyReq): void {
+    const typed = this.#typed;
+    if (!typed) return;
+    delete typed.boxes[template];
+    if (template !== 'plate') {
+      const f = typed.frac;
+      // solved without a limit: it stays off, but the typed number goes back into its box
+      if (f && !fracture && this.frac.mode === 'off' && this.frac.eps === f.put.eps) this.frac = { mode: 'off', eps: f.kept.eps };
+      delete typed.frac;
+    }
     this.#typedBack();
   }
 
@@ -703,6 +711,11 @@ export class AppState {
 
   /** Son çözüme dön: also the boxes say again what was typed. */
   async backToLatest() {
+    if (this.#returning) return;
+    this.#returning = true;
+    try { await this.#goBack(); } finally { this.#returning = false; }
+  }
+  async #goBack(): Promise<void> {
     if (this.error?.field === 'run') this.error = null;
     let refused: string | null = null;
     try {
@@ -716,6 +729,9 @@ export class AppState {
       return;
     }
     if (this.busy) this.#schedulePoll();
+    // it is on screen itself now
+    if (this.overlay && this.overlay.folder === this.job.folder) this.overlay = null;
+    if (this.#comparing && this.#comparing.folder === this.job.folder) this.#comparing = null;
     const typed = this.#typed;
     this.#typedBack();
     if (typed && !typed.solved && typed.key !== this.templateKey) {

@@ -522,6 +522,42 @@ describe('what was typed before an old run is opened', () => {
     await solve(n, job('bitti', 'notched'));
     expect([n.bases.plate.d, n.origins.plate?.d]).toEqual([17, 'elle']);
   });
+  it('a solve with the crack limit off: it stays off, and the typed number is back in its box', async () => {
+    const off = { base: { d: 7 }, sweep: {}, fracture: null, material: null };
+    const run = async (edit?: AppState['frac']) => {
+      const s = work();
+      s.material = { id: 'm', digest: 'm' } as api.MaterialInfo;
+      await open(s, 'notched', off);
+      expect(s.frac).toEqual({ mode: 'off', eps: null });
+      if (edit) s.frac = edit;
+      s.selectTemplate('tensile');
+      await solve(s, { ...job('bitti', 'tensile'), inputs: { base: { ...s.base }, sweep: {}, fracture: null, material: 'm' } });
+      return s;
+    };
+    const s = await run();
+    expect(s.frac).toEqual({ mode: 'off', eps: 0.3 });
+    expect([s.inputsMatch, s.bases.notched.d]).toEqual([true, 44]); // the new result is not outdated by it
+    expect((await run({ mode: 'off', eps: 0.5 })).frac).toEqual({ mode: 'off', eps: 0.5 }); // typed since
+  });
+  it('Son çözüme dön pressed twice asks once', async () => {
+    const s = work();
+    await open(s, 'notched', old(7));
+    m(api.backRun).mockResolvedValueOnce(job('bitti', 'notched')).mockRejectedValue(new api.ApiError('Açık eski bir çalışma yok.', 'history', 400));
+    await Promise.all([s.backToLatest(), s.backToLatest()]);
+    expect(api.backRun).toHaveBeenCalledTimes(1);
+    expect([s.error, ...state(s)]).toEqual([null, ...mine]);
+    await s.backToLatest(); // a later press is heard again
+    expect(api.backRun).toHaveBeenCalledTimes(2);
+  });
+  it('the run that is returned to is not compared with itself; another one stays', async () => {
+    for (const [folder, left] of [['latest', undefined], ['z', 'z']] as const) {
+      const s = work();
+      await open(s, 'notched', old(7));
+      s.overlay = { template: 'notched', label: 'x', folder, curves: [{ name: 'a', points: [[0, 1]] }] };
+      await back(s, { ...job('bitti', 'notched'), folder: 'latest' });
+      expect(s.overlay?.folder).toBe(left);
+    }
+  });
   it('a solve that used the crack limit keeps it', async () => {
     const s = work();
     s.material = { id: 'm', digest: 'm' } as api.MaterialInfo;
