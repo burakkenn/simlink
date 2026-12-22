@@ -2,7 +2,7 @@
 
 Writes the test curve and both simulated curves to validation/al6061/. It does not repeat the search: the tail
 knob found by the search is read from *_trials.csv (the trial with the smallest difference). Needs an ANSYS
-license and the raw files listed in MaterialFit's validation/README.md. About 30-40 minutes.
+license and the raw files listed in validation/material/README.md. About 30-40 minutes.
 """
 from pathlib import Path
 import sys

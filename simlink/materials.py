@@ -1,4 +1,4 @@
-"""Material input for SimLink: from a raw tensile test (via MaterialFit) or a Workbench CSV."""
+"""Material input for SimLink: from the Malzeme step (a tensile test) or a Workbench CSV."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -15,7 +15,7 @@ from materialfit.pipeline import analyze
 class Material:
     E: float  # MPa
     nu: float
-    table: pd.DataFrame  # MaterialFit COLS only: plastic strain, true stress
+    table: pd.DataFrame  # materialfit COLS only: plastic strain, true stress
     eng_strain: np.ndarray | None  # measured engineering curve (None when loaded from CSV)
     eng_stress: np.ndarray | None
     source: str
@@ -32,7 +32,7 @@ def _readable(fn, *args, **kw):
         while tb.tb_next:
             tb = tb.tb_next
         if isinstance(exc, ValueError) and "materialfit" in tb.tb_frame.f_code.co_filename.lower():
-            raise  # MaterialFit's own messages are already Turkish and specific
+            raise  # materialfit's own messages are already Turkish and specific
         raise ValueError(f"Dosya okunamadı veya analiz edilemedi ({type(exc).__name__}: {exc}). "
                          "Dosyanın bozuk olmadığını ve doğru sütunları seçtiğini kontrol et.") from exc
 
@@ -52,7 +52,7 @@ def _need_plastic(a) -> None:
 
 
 def material_from_fit(analysis, strain, stress, nu: float, source: str, extra: list[dict] | None = None) -> Material:
-    """The material of a MaterialFit analysis the Malzeme step already shows (E, table and curve as they are there)."""
+    """The material of an analysis the Malzeme step already shows (E, table and curve as they are there)."""
     _need_plastic(analysis)
     return Material(E=float(analysis.elastic.E), nu=nu, table=analysis.table[COLS].reset_index(drop=True),
                     eng_strain=np.asarray(strain, float), eng_stress=np.asarray(stress, float),

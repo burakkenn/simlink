@@ -1,6 +1,11 @@
 # Validation data
 
-Results of real ANSYS 2026 R1 solves behind the validation section of the [main README](../README.md).
+Data behind the validation section of the [main README](../README.md).
+
+**Material step** (no ANSYS): [material/](material/README.md) compares its results with handbook values,
+[material/robust/](material/robust/README.md) with values reported by laboratories.
+
+**Simulation step:** the folders below hold the results of real ANSYS 2026 R1 solves.
 
 | Folder | Content | Solved |
 |---|---|---|
@@ -11,16 +16,17 @@ Results of real ANSYS 2026 R1 solves behind the validation section of the [main 
 
 **`al6061/`**
 
-- `*_trials.csv`: every trial of the search. Trial 0 is MaterialFit's own curve, before calibration. `tail_knob_w` is the
-  calibration parameter (0.4 leaves the curve unchanged).
-- `*_test.csv`: measured engineering curve as read by MaterialFit.
+- `*_trials.csv`: every trial of the search. Trial 0 is the curve of the Material step, before calibration.
+  `tail_knob_w` is the calibration parameter (0.4 leaves the curve unchanged).
+- `*_test.csv`: measured engineering curve as read by the Material step.
 - `*_before.csv`, `*_after.csv`: simulated engineering curves.
 - The search did not save the simulated curves, so the first and the best setting were solved again with
   `rerun_al6061.py`. The errors are the same as in the search.
 
 The measured curves come from: *Stress-strain data for aluminum 6061-T651 from 9 lots at 6 temperatures under uniaxial
 and plain strain tension*, Mendeley Data, v2, [doi 10.17632/rd6jm9tyb6.2](https://doi.org/10.17632/rd6jm9tyb6.2),
-CC BY 4.0. Changes: two specimens selected, data after fracture removed, columns renamed.
+CC BY 4.0. Changes: two specimens selected, data after fracture removed, columns renamed. The same dataset is used in
+[material/](material/README.md).
 
 **`ap50/`**: the test curves and their source are in [docs/veri/AP50](../docs/veri/AP50/README.md). `eps_f` is the
 largest plastic strain in the model at the fracture elongation of that notch's own tests.
@@ -29,7 +35,7 @@ largest plastic strain in the model at the fracture elongation of that notch's o
 it were a measurement (round specimen). `tail_stress_diff_pct` is the mean stress difference between the known and the
 recovered hardening curve after necking.
 
-Draw the figures again (no ANSYS needed):
+Draw the figures of the Simulation step again (no ANSYS needed):
 
 ```powershell
 .venv\Scripts\python validation\plot.py

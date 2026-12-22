@@ -1,9 +1,9 @@
-"""Draw docs/validation-errors.png and print the median errors quoted in the READMEs.
+"""Draw docs/img/material/validation-errors.png and print the median errors quoted in the READMEs.
 
 The figure is drawn twice: validation-errors.png for README.md (English) and validation-errors.tr.png for
 README.tr.md (Turkish).
 
-Reads the committed results.csv, so no raw data is needed. Needs matplotlib (not an app dependency).
+Reads the committed results.csv, so no raw data is needed. Needs matplotlib.
 """
 from pathlib import Path
 
@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
-DOCS = HERE.parents[3] / "docs" / "img" / "material"
+DOCS = HERE.parents[2] / "docs" / "img" / "material"
 INK, MUTED, GRID, MARK = "#1c2430", "#5f6b7a", "#e6e9ee", "#0f9d87"
 
 d = pd.read_csv(HERE / "results.csv")
@@ -65,8 +65,8 @@ def draw(tr: bool):
     for side in ("top", "right", "left"):
         ax.spines[side].set_visible(False)
     ax.spines["bottom"].set_color(GRID)
-    ax.set_title(L("MaterialFit vs. laboratory-reported values, one point per specimen",
-                   "MaterialFit ve laboratuvar değerleri, her nokta bir numune"), loc="left", fontsize=12.5,
+    ax.set_title(L("Material step vs. laboratory-reported values, one point per specimen",
+                   "Malzeme adımı ve laboratuvar değerleri, her nokta bir numune"), loc="left", fontsize=12.5,
                  weight="bold", pad=12)
     fig.tight_layout()
     fig.savefig(DOCS / L("validation-errors.png", "validation-errors.tr.png"), facecolor="white")

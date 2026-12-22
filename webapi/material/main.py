@@ -1,4 +1,4 @@
-"""FastAPI app for the MaterialFit UI."""
+"""Server part of the Malzeme step: its routes under /api/mat."""
 from __future__ import annotations
 
 import logging
@@ -236,7 +236,7 @@ def sample():
 
 
 def owns(request: Request) -> bool:
-    """True for requests to MaterialFit's routes: they keep MaterialFit's error JSON."""
+    """True for requests to the Malzeme routes: they have their own error JSON."""
     return request.url.path == PREFIX or request.url.path.startswith(PREFIX + "/")
 
 
@@ -271,7 +271,7 @@ def copy_old_files(dest: Path) -> None:
 
 
 def register(app: FastAPI, spath: Path) -> None:
-    """Serve MaterialFit under /api/mat; its uploads live next to SimLink's settings file."""
+    """Serve the Malzeme routes under /api/mat; its uploads live next to SimLink's settings file."""
     files = Path(spath).parent / "files"
     store.configure(files)
     copy_old_files(files)

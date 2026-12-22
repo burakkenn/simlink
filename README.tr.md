@@ -4,44 +4,61 @@
 
 # SimLink
 
-**ANSYS'te mühendislik dayanım simülasyonlarını otomatik çalıştıran ve sonuçları gerçek laboratuvar testleriyle
-karşılaştıran bir masaüstü uygulaması.**
+**Laboratuvar test verisini malzeme verisine dönüştüren, bu malzemeyle parçaları ANSYS'te simüle eden ve sonuçları gerçek
+testlerle karşılaştıran bir masaüstü uygulaması.**
 
 Mühendisler, bir parçanın yükü nasıl taşıdığını üretimden önce görmek için ANSYS gibi simülasyon programları kullanır.
-Program her zaman bir yanıt verir, ama bu yanıt her zaman doğru değildir. Kontrol etmek, elle yapıldığında yavaş olan ve
-kolayca atlanan birkaç ek adım gerektirir.
+Simülasyonun doğru sonuç vermesi için malzemenin gerçek davranışını bilmesi gerekir: ne kadar rijit olduğunu, ne zaman
+kalıcı olarak şekil değiştirmeye başladığını, ne zaman koptuğunu. Bu bilgi *çekme testinden* gelir: bir makine metal
+numuneyi kopana kadar çeker ve binlerce ham sayı kaydeder. Bu sayıları simülasyon girdisine çevirmek çoğunlukla elle
+yapılan bir hesap tablosu işidir ve küçük bir hata kolayca gözden kaçar. Simülasyon da her zaman bir yanıt verir, ama bu
+yanıt her zaman doğru değildir; kontrol etmek, elle yapıldığında yavaş olan ve kolayca atlanan birkaç ek adım gerektirir.
 
-SimLink bu adımları her seferinde uygular. Ölçüleri ve malzemeyi girin; SimLink modeli kurar, ANSYS'te çözer, sonucu
-varsa bilinen bir formülle ya da gerçek bir testle karşılaştırır ve sonuca güvenilmemesi gerektiğinde uyarır.
+SimLink bu işi iki adımda yapar:
 
-![Çentikli çelik numuneyle SimLink: simülasyon ve ölçüm kuvvet–uzama eğrileri ile von Mises gerilmesi](docs/img/app.tr.png)
+1. **Malzeme.** Test makinesinden çıkan dosyayı bırakın ve sonucu grafik üzerinde kontrol edin. SimLink malzeme
+   özelliklerini ve ANSYS'in ihtiyaç duyduğu tabloyu hesaplar. Bu adım ANSYS olmadan çalışır.
+2. **Simülasyon.** Bir parça seçin ve ölçülerini girin. SimLink modeli kurar, ANSYS'te çözer, sonucu varsa bilinen bir
+   formülle ya da gerçek bir testle karşılaştırır ve sonuca güvenilmemesi gerektiğinde uyarır.
 
-*ANSYS'te çözülen ve yayımlanmış iki laboratuvar testiyle karşılaştırılan çentikli bir çelik numune. Düz çizgi: ANSYS;
-kesikli çizgiler: testler. Bu görüntüde bazı paneller gizlenmiştir.*
+![Ölçülmüş bir alüminyum testiyle Malzeme adımı: gerilme–gerinim eğrisi ve hesaplanan malzeme özellikleri](docs/img/material/screenshot.tr.png)
+
+*1. adım, Malzeme. Gerçek bir alüminyum testi (Al 6061-T651): ölçülen eğri ve bu eğriden hesaplanan malzeme özellikleri.*
+
+![Çentikli çelik numuneyle Simülasyon adımı: simülasyon ve ölçüm kuvvet–uzama eğrileri ile von Mises gerilmesi](docs/img/app.tr.png)
+
+*2. adım, Simülasyon. ANSYS'te çözülen ve yayımlanmış iki laboratuvar testiyle karşılaştırılan çentikli bir çelik numune.
+Düz çizgi: ANSYS; kesikli çizgiler: testler. Bu görüntüde bazı paneller gizlenmiştir.*
 
 ### Kısaca
 
-- **Gerçek testlere yakın:** üç çentikli çelik numunenin tepe kuvveti, test ortalamasından en fazla %4 farklı çıktı;
-  bu testlere uydurmak için hiçbir şey ayarlanmadı.
+- **Malzeme verisi gerçek laboratuvar sonuçlarıyla karşılaştırıldı:** çelik ve bakır alaşımları üzerinde yayımlanmış 23
+  test. Laboratuvar değerlerinden medyan fark: rijitlikte %0,6, akma dayanımında %0,2, çekme dayanımında %0,04. İyi
+  *çalışmadığı* durumlar da [ayrıca listelendi](#zayıf-kaldığı-durumlar).
+- **Simülasyonlar gerçek testlere yakın:** üç çentikli çelik numunenin tepe kuvveti, test ortalamasından en fazla %4
+  farklı çıktı; bu testlere uydurmak için hiçbir şey ayarlanmadı.
 - **Testten öğrenir:** metal numune kopmadan önce boyun vermeye başlayınca davranışı artık doğrudan hesaplanamaz.
   SimLink bu davranışı, simülasyonu testle örtüşene kadar tekrarlayarak bulur. İki alüminyum numunede hata %4,8'den
   %0,9'a ve %6,2'den %3,9'a düştü; ikincisi
   [yeterli değil olarak raporlandı](#ters-çözümle-malzeme-kalibrasyonu-al-6061-t651).
 - **Çatlağın ne zaman başladığını tahmin eder:** bir çentik şeklinden alınan sınır, diğer ikisini %10'dan az hatayla
   öngördü.
-- **Yapamadıklarını açıkça söyler:** bkz. [Sınırlamalar](#sınırlamalar).
-- **350'den fazla otomatik test** hesapları ve arayüzü kapsar.
+- **Gerçek makine dosyalarını okur:** farklı birimler, diller ve sütun düzenleri; aynı anda en fazla 30 tekrar testi.
+- **Sessizce tahmin etmek yerine uyarır:** sonucun ne kadar belirsiz olduğunu gösterir ve tahmini değerleri tahmin
+  olarak işaretler. Yapamadıkları [Sınırlamalar](#sınırlamalar) bölümünde yazar.
+- **850'den fazla otomatik test** hesapları ve arayüzü kapsar.
 
-**Mühendislik konuları:** sonlu elemanlar analizi (ANSYS Mechanical APDL) · plastisite ve malzeme modelleme · ağ
-yakınsaması · testlerle geçerleme
+**Mühendislik konuları:** malzeme mekaniği · çekme testi (ISO 6892-1) · plastisite ve pekleşme modelleri · sonlu elemanlar
+analizi (ANSYS Mechanical APDL) · ağ yakınsaması · testlerle geçerleme
 
 **Kullanılan teknolojiler:** Python (PyMAPDL, NumPy, SciPy, pandas, FastAPI) · Svelte / TypeScript · otomatik testler
 
 **Hakkında:** İstanbul Teknik Üniversitesi (İTÜ) Metalurji ve Malzeme Mühendisliği öğrencisi
 [Burak Can](https://github.com/burakkenn) tarafından geliştirilen kişisel bir proje. Mühendislik gereksinimlerini ben
-belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claude) yazıldı. Kardeş proje
-[MaterialFit](https://github.com/burakkenn/materialfit/blob/main/README.tr.md), ham çekme testi verisini SimLink'in
-kullandığı malzeme girdisine dönüştürür.
+belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claude) yazıldı.
+
+**Geçmişi:** Malzeme adımı, Aralık 2026'ya kadar
+[MaterialFit](https://github.com/burakkenn/materialfit/blob/main/README.tr.md) adlı ayrı bir uygulamaydı.
 
 ---
 
@@ -53,6 +70,30 @@ kullandığı malzeme girdisine dönüştürür.
 
 ## Özellikler
 
+### 1. adım: Malzeme
+
+| Girdi | Çıktı |
+|---|---|
+| Kuvvet–uzama veya gerilme–gerinim verisi içeren CSV, TXT, Excel ya da `.lis` dosyaları | E, R<sub>p0,2</sub>, üst/alt akma, UTS (çekme dayanımı), üniform uzama ve kopma uzaması |
+| Tek test ya da aynı malzemenin en fazla 30 tekrar testi | Gerçek gerilme–gerinim eğrisi, R² değerleriyle Hollomon ve Ludwik uyarlamaları |
+| İsteğe bağlı: bilinen E, kesit daralması Z, numune ölçüleri | Simülasyon adımı için çok doğrulu izotropik pekleşme tablosu; Workbench CSV ve APDL `TB,PLAS,,,,MISO` olarak da |
+
+- **Elastisite modülü** otomatik bulunur; hesap aralığı elle kaydırılabilir. E ve R<sub>p0,2</sub>, aralık biraz kaydırıldığında ne
+  kadar değiştiklerini gösteren bir ± payıyla verilir.
+- **Akma:** %0,2 ofset yöntemi; belirgin akma varsa ayrıca üst ve alt akma.
+- **Sabit E:** E biliniyorsa (el kitabı, ekstensometreli test, modal test) girilebilir; R<sub>p0,2</sub> ve ANSYS tablosu bu
+  değeri kullanır.
+- **Boyun verme sonrasına uzatma (tahmin):** UTS'den sonra çekme testi yerel gerilmeyi artık doğrudan vermez; bu yüzden
+  eğri [bir formülle uzatılır](#yöntemler).
+- **Gerçek makine dosyaları:** kN veya N, yüzde ya da oran olarak gerinim, birim satırları, Türkçe/Almanca başlıklar ve
+  ondalık virgül, tek dosyada birden fazla numune, boşaltma–yeniden yükleme döngüleri ve kopmadan önce çıkarılmış
+  ekstensometre (eğri travers sütunuyla sürdürülür).
+- **Tekrar testleri:** saçılma bandıyla birlikte ortalama ± standart sapma; tek tek numuneler hariç tutulabilir.
+- **Hazır tablolar:** test yerine bir Workbench pekleşme tablosu (CSV) yüklenebilir.
+- Excel'e özet aktarımı ve son çalışmalar listesi.
+
+### 2. adım: Simülasyon
+
 - **Ağ yakınsaması:** ana sonuç %2'den az değişene kadar ağ adım adım sıklaştırılır.
 - **Analitik kontrol:** el hesabı bulunan her durumda sonuç bu hesapla karşılaştırılır.
 - **Testle karşılaştırma:** simülasyondan gelen çekme eğrileri, ölçülen eğriyle aynı grafikte çizilir.
@@ -60,8 +101,14 @@ kullandığı malzeme girdisine dönüştürür.
   kadar testin tekrar tekrar simüle edilmesiyle bulunur.
 - **Çatlak başlangıcı** (kritik plastik gerinim), parametre taramaları, kontur görüntüleri, çalışma geçmişi ve PDF/Word
   raporları.
-- **Türkçe ve İngilizce arayüz:** sağ üstteki TR / EN ile istenen anda, çözüm sürerken bile değiştirilir. Seçim
-  hatırlanır. Raporlar ve kontur görüntüleri de aynı dili kullanır.
+
+### İki adımda da
+
+- **Tek malzeme:** simülasyon her zaman Malzeme adımında görünen malzemeyi kullanır. Orada yapılan bir değişiklik (E
+  aralığı, sabit E, birkaç testin ortalaması) yeniden yükleme yapmadan simülasyona geçer.
+- **Türkçe ve İngilizce arayüz:** sağ üstteki TR / EN ile istenen anda, çözüm sürerken bile değiştirilir. Açık çalışma
+  olduğu gibi kalır ve seçim hatırlanır. Excel özeti, raporlar ve kontur görüntüleri de aynı dili kullanır.
+- Her şey yerel bilgisayarda çalışır. Uygulama, son kaldığınız adımda ve son malzeme yüklü olarak açılır.
 
 ## Analiz şablonları
 
@@ -74,20 +121,84 @@ kullandığı malzeme girdisine dönüştürür.
 
 Her şablonun "Model nasıl kuruldu?" kutusu modeli adım adım açıklar.
 
-Çekme şablonlarının malzemesi *Malzeme* adımından
-([MaterialFit](https://github.com/burakkenn/materialfit/blob/main/README.tr.md) analizi) gelir: ya ham çekme testi
-dosyasından ya da hazır bir Workbench CSV tablosundan. Tabloda test eğrisi bulunmadığı için o durumda eğri
-karşılaştırması yapılmaz.
+Çekme ve çentikli çekme şablonları malzemeyi Malzeme adımından alır: ya bir çekme testinden ya da hazır bir Workbench
+tablosundan. Tabloda test eğrisi bulunmadığı için o durumda çekme numunesinin karşılaştırılacağı bir eğri olmaz. Çentikli
+numunenin testleri Simülasyon adımında yüklenir. Plaka doğrusal elastiktir; E ve ν için kendi kutuları vardır. Malzeme
+yüklüyse bu kutular Malzeme adımından dolar ve değiştirilebilir.
 
 ## Geçerleme ve Doğrulama
+
+### Malzeme adımının kontrolleri
+
+#### Laboratuvarın bildirdiği değerlerle karşılaştırma
+
+Analiz, yazarlarının E, akma dayanımı ve UTS değerlerini de bildirdiği yayımlanmış makine dosyaları üzerinde
+çalıştırıldı.
+
+![Her numune için laboratuvar değerlerinden mutlak fark](docs/img/material/validation-errors.tr.png)
+
+| Büyüklük | Karşılaştırma sayısı | Medyan \|fark\| | En büyük \|fark\| | Referans değerler |
+|---|---|---|---|---|
+| Elastisite modülü E | 23 | **%0,6** | %18 (Cu `B_02`) | S355 (3) + bakır alaşımları (20) |
+| Akma dayanımı R<sub>p0,2</sub> | 20 | **%0,2** | %11 (Cu `B_02`) | bakır alaşımları (20) |
+| UTS | 23 | **%0,04** | %0,2 | S355 (3) + bakır alaşımları (20) |
+
+**Bu sayılar nasıl okunmalı**
+
+- İki taraf da aynı ham eğriden yola çıkar; yani burada sınanan, analiz yöntemidir. Bu, malzemenin bağımsız bir ölçümü
+  değildir.
+- Otomatik E aralığı kısmen bu dosyalara bakılarak seçildi (o değişiklikten önceki medyan E hatası: %2,9); dolayısıyla
+  bu dosyalar kör test sayılmaz.
+- 23 hesabın hepsi tam eğriyi kullanır: ekstensometre verisi, ekstensometre çıkarıldıktan sonra travers sütunuyla
+  sürdürülür. Yalnızca ekstensometre sütunu kullanılırsa tepe kuvveti veride yer almaz ve UTS %6–48 düşük çıkar;
+  uygulama bu konuda uyarır.
+- S355 için laboratuvar R<sub>p0,2</sub> yerine üst akma dayanımını bildiriyor; bu yüzden S355 akma satırında yok.
+
+#### Veri setleri
+
+| Veri seti | Kullanım amacı | Sonuç |
+|---|---|---|
+| S355 çeliği, 3 numune ([Zenodo 6778336](https://doi.org/10.5281/zenodo.6778336)) | Laboratuvarla karşılaştırma | Yukarıdaki tabloda |
+| KupferDigital döküm bakır alaşımları, 20 numune ([Zenodo 10820299](https://doi.org/10.5281/zenodo.10820299)) | Laboratuvarla karşılaştırma | Yukarıdaki tabloda |
+| Polimer, tek dosyada 5 numune ([Zenodo 11393042](https://doi.org/10.5281/zenodo.11393042)) | Dosya okuma | UTS dosyadakiyle aynı (39,8–40,1 MPa). **E fazla yüksek** (aşağıya bakın) |
+| 9 boşaltma döngülü bakır ([Zenodo 17486793](https://doi.org/10.5281/zenodo.17486793)) | Dosya okuma | E 111 GPa, bakır için makul; karşılaştırılacak laboratuvar değeri yok |
+| 25 °C ve 300 °C'de Eurofer97 ([Zenodo 21239964](https://doi.org/10.5281/zenodo.21239964)) | Dosya okuma | Dayanım değerleri okunuyor; **E kullanılamaz** (aşağıya bakın) |
+| Al 6061-T651, 19 numune ([Mendeley rd6jm9tyb6](https://doi.org/10.17632/rd6jm9tyb6.2)) | El kitabı değerlerine göre makullük | E 55–71 GPa, ortalama 64 (el kitabı 68,9); R<sub>p0,2</sub> 240–302 MPa (276); UTS 266–331 MPa (310) |
+| QP1000 çeliği, 3 yön ([Zenodo 14609769](https://doi.org/10.5281/zenodo.14609769)) | Makullük | E 201–206 GPa; R<sub>p0,2</sub> 735–775 MPa; UTS 1077–1085 MPa |
+
+Sayfadaki ilk görüntü, setindeki daha temiz eğrilerden biri olan Al 6061-T651 numunesi `T_020_I_1`'i gösterir.
+
+Veri setleri CC BY 4.0 lisansıyla yayımlanmıştır. Ham dosyalar bu depoda tutulmaz.
+
+#### Zayıf kaldığı durumlar
+
+| Durum | Ne oluyor | Ne yardımcı olur |
+|---|---|---|
+| Bakır alaşımı CuZn21Si3P (`B_01`, `B_02`) | Eğri baştan itibaren bükülüyor: E 104–106 yerine 86 GPa çıkıyor, bu yüzden R<sub>p0,2</sub> %11 fazla yüksek | Laboratuvarın E değeri girildiğinde R<sub>p0,2</sub> 334 ve 351 MPa (laboratuvar: 334 ve 352) |
+| Al 6061-T651 | E yaklaşık 5 GPa (bir standart sapma) saçılıyor ve ortalaması el kitabı değerinin %7 altında; gerinim (DIC) sinyali gürültülü | Bilinen bir E girmek |
+| Yalnızca travers uzaması (S355) | Makine de esnediği için E, 196–199 yerine yaklaşık 7 GPa çıkıyor; uygulama uyarıyor | Bilinen bir E girmek ya da ekstensometre verisi kullanmak |
+| Eurofer97 | İlk ~170 MPa boyunca gerinim artmıyor; bu yüzden E 115 GPa (25 °C) ve 31 GPa (300 °C) çıkıyor | Bilinen bir E girmek |
+| Polimerler | E 3,1–8,2 GPa; dosyada bildirilen 1,1–2,1 GPa. Polimerler için ISO 527 gerinim aralığı gerekir | Kapsam dışı: uygulama metaller içindir |
+
+#### Yanıtı bilinen verilerle doğrulama
+
+Parametreleri bilinen yapay eğriler (E = 200 GPa, Ludwik σ₀ = 300 MPa, K = 600 MPa, n = 0,4), gürültü ve çene kayması
+eklenmiş halleriyle birlikte otomatik testlerin parçasıdır; parametreler %1–5 içinde geri bulunur.
+
+Ayrıntılar, numune bazında sonuçlar ve betikler (İngilizce):
+[validation/material/robust](validation/material/robust/README.md) (laboratuvarla karşılaştırma) ve
+[validation/material](validation/material/README.md) (el kitabıyla karşılaştırma). Eğrinin boyun verme sonrası kısmı
+ayrıca, test ANSYS'te simüle edilerek kontrol edilir (sonraki bölüm).
+
+### Simülasyon adımının kontrolleri
 
 Bu bölümdeki bütün sonuçlar gerçek ANSYS 2026 R1 çözümlerinden gelir. Sayılar, eğriler ve betikler
 [validation/](validation/README.md) klasöründedir (İngilizce).
 
-### Ters çözümle malzeme kalibrasyonu: Al 6061-T651
+#### Ters çözümle malzeme kalibrasyonu: Al 6061-T651
 
 Boyun verme başladıktan sonra çekme numunesindeki gerilme durumu artık üniform değildir; bu yüzden pekleşme eğrisi
-kuvvet ve uzamadan doğrudan hesaplanamaz. SimLink, MaterialFit'in tahmininden başlar ve simüle edilen test ölçülenle
+kuvvet ve uzamadan doğrudan hesaplanamaz. SimLink, Malzeme adımının tahmininden başlar ve simüle edilen test ölçülenle
 örtüşene kadar tek bir parametreyi ayarlar. Bu yöntem, ölçülmüş iki yassı numunede denendi:
 
 ![Kalibrasyondan önceki ve sonraki hata ile her denemenin hatası](docs/img/al6061-calibration.tr.png)
@@ -114,7 +225,7 @@ kuvvet ve uzamadan doğrudan hesaplanamaz. SimLink, MaterialFit'in tahmininden b
   açıklama doğrulanmadı.
 - **Yuvarlak numuneler:** kalibrasyon henüz gerçek bir yuvarlak numune testiyle denenmedi.
 
-### Delikli plaka ve Heywood formülü
+#### Delikli plaka ve Heywood formülü
 
 W = 50 mm, L = 200 mm, t = 5 mm:
 
@@ -132,7 +243,7 @@ W = 50 mm, L = 200 mm, t = 5 mm:
 
 Fark d/W ile büyür. Heywood formülünün kendisi de büyük deliklerde zayıflayan bir yaklaşımdır.
 
-### Çentikli AP50 çeliği ve testler
+#### Çentikli AP50 çeliği ve testler
 
 Üç çentik yarıçapı, her biri için iki test; kaynak: Kanvinde ve Deierlein, Blume Center Technical Report 145, Stanford
 University (2004). Pekleşme tablosu aynı rapordan alındı; çentikli testlere hiçbir şey uydurulmadı.
@@ -148,7 +259,7 @@ University (2004). Pekleşme tablosu aynı rapordan alındı; çentikli testlere
 Test eğrileri **basılı grafiklerden gözle okundu** (yaklaşık %2 okuma hatası). r = 6,35 mm için iki test birbirinden
 yaklaşık %11 farklıdır.
 
-### Çatlak başlangıcı
+#### Çatlak başlangıcı
 
 Çatlağın, modeldeki en büyük plastik gerinim kritik bir ε<sub>f</sub> değerine ulaştığında başladığı varsayılır. ε<sub>f</sub>,
 r = 3,18 mm testlerinden bulundu (0,337) ve ardından diğer iki çentiği **öngörmek** için kullanıldı:
@@ -161,7 +272,7 @@ r = 3,18 mm testlerinden bulundu (0,337) ve ardından diğer iki çentiği **ön
 Bu kaba bir ölçüttür. Gerilme üç eksenliliğini hesaba katmaz ve çentiklerde öngörülen çatlak **yeri** güvenilir
 değildir.
 
-### Diğer kontroller
+#### Diğer kontroller
 
 | Kontrol | Sonuç |
 |---|---|
@@ -183,12 +294,18 @@ Plaka analizini Workbench'te elle tekrarlamak için [adım adım rehbere](docs/e
 | | |
 |---|---|
 | İşletim sistemi | Windows 10/11 (yalnızca Windows'ta geliştirildi ve test edildi) |
-| ANSYS | Mechanical APDL içeren yerel bir kurulum ve **size ait geçerli bir lisans**. Yalnızca 2026 R1 ile test edildi |
-| Python | 3.14 |
-| MaterialFit | SimLink'in yanına klonlanır (ücretsiz, aşağıya bakın) |
+| Python | 3.14 (geliştirmede kullanılan sürüm; daha eski sürümler denenmedi) |
+| ANSYS | Yalnızca Simülasyon adımında çözmek için: Mechanical APDL içeren yerel bir kurulum ve **size ait geçerli bir lisans**. Yalnızca 2026 R1 ile test edildi |
 | Tarayıcı | Uygulama penceresi ve PDF raporları için Microsoft Edge; Edge yoksa uygulama varsayılan tarayıcıda açılır |
-| Python paketleri | ansys-mapdl-core 0.74, numpy, scipy, pandas, openpyxl, matplotlib, pyvista, python-docx, FastAPI, uvicorn, psutil ([requirements.txt](requirements.txt)) |
+| Python paketleri | ansys-mapdl-core 0.74, numpy, scipy, pandas, openpyxl, matplotlib, pyvista, python-docx, FastAPI, uvicorn, python-multipart, psutil ([requirements.txt](requirements.txt)) |
 | Gerekmeyenler | Node.js (derlenmiş arayüz depoda hazır) |
+
+### ANSYS olmadan neler çalışır
+
+Uygulama, ANSYS'i ya da lisansı olmayan bir bilgisayara da kurulur ve açılır. Malzeme adımının tamamı orada çalışır;
+Workbench CSV dosyası, APDL komutları ve Excel özeti de buna dahildir. Simülasyon adımında analizi hazırlayabilir, önceki
+çalışmaları açabilir ve raporlarını kaydedebilirsiniz. *Çöz*, ağı sıklaştırma ve ters çözümle kalibrasyon ANSYS
+gerektirir.
 
 ### ANSYS lisansı
 
@@ -196,7 +313,7 @@ SimLink hiçbir lisans, lisans sunucusu adresi ya da ANSYS dosyası içermez. Bi
 lisansını orada zaten nasıl ayarlandıysa öyle alır: makinedeki bir lisanstan, şirketin lisans sunucusundan ya da
 üniversitenin lisans sunucusundan. **Mechanical APDL bilgisayarınızda açılıyorsa SimLink de onu başlatabilmelidir.**
 
-- Lisans sunucunuza yalnızca VPN üzerinden erişiliyorsa önce VPN'e bağlanın.
+- Lisans sunucunuza yalnızca VPN üzerinden erişiliyorsa çözmeden önce VPN'e bağlanın.
 - Uygulama İstanbul Teknik Üniversitesi (İTÜ) lisansıyla geliştirildi; bu yüzden arayüzdeki bazı iletilerde "İTÜ VPN"
   yazar. Başka bir lisans kullanıyorsanız bunu "lisans sunucunuza bağlantı" olarak okuyun. Programdaki hiçbir şey
   İTÜ'ye bağlı değildir.
@@ -205,7 +322,7 @@ lisansını orada zaten nasıl ayarlandıysa öyle alır: makinedeki bir lisanst
 
 ### Kurulum adımları
 
-Depoyu klonlayın. PowerShell'de:
+PowerShell'de:
 
 ```powershell
 git clone https://github.com/burakkenn/simlink.git
@@ -228,12 +345,14 @@ setx SIMLINK_ANSYS_EXE "D:\ANSYS Inc\vnnn\ANSYS\bin\winx64\ANSYSnnn.exe"
 ```
 
 Uygulama kendi penceresinde açılır. Pencere kapatılınca yerel sunucu ve uygulamanın başlattığı ANSYS süreçleri durur.
-Alternatif olarak `.\SimLink.bat` uygulamayı konsolla başlatır ve tarayıcıda http://127.0.0.1:8502 adresini açar.
+Alternatif olarak `.\SimLink.bat` uygulamayı konsolla başlatır ve tarayıcıda http://127.0.0.1:8502 adresini açar. Günlük
+(log) dosyaları `%LOCALAPPDATA%\SimLink\` klasöründedir.
 
-### Arayüze ANSYS olmadan bakmak
+### Simülasyon adımını ANSYS olmadan denemek
 
-Bir test modu, ANSYS'in yerine bir taklidini koyar. **Verdiği sayılar uydurmadır** ve yalnızca uygulamanın nasıl
-çalıştığını görmeye yarar. Çalışmalar yine çalışma klasörüne yazıldığı için burada ayrı bir klasör belirtilir:
+Bir test modu, ANSYS'in yerine bir taklidini koyar. **Simülasyon sonuçları o zaman uydurmadır** ve yalnızca uygulamanın
+nasıl çalıştığını görmeye yarar; Malzeme adımı her zamanki gibi hesap yapar. Çalışmalar yine çalışma klasörüne yazıldığı
+için burada ayrı bir klasör belirtilir:
 
 ```powershell
 $env:SIMLINK_FAKE_MAPDL = "1"
@@ -245,26 +364,53 @@ Ardından http://127.0.0.1:8651 adresini açın.
 
 ## Kullanım
 
-Uygulama Türkçe açılır; İngilizce için sağ üstteki **EN** düğmesine tıklayın.
+Uygulama Türkçe açılır; İngilizce için sağ üstteki **EN** düğmesine tıklayın. İki adım sol üsttedir: *1 · Malzeme* ve
+*2 · Simülasyon*. Kendi veriniz olmadan denemek için Malzeme adımında *Örnek veriyle dene* düğmesine tıklayın (yapay bir
+çelik eğrisi).
 
-1. Üstten **bir şablon seçin**: *Delikli plaka*, *Çekme numunesi* (yuvarlak ya da yassı) veya *Çentikli çekme*.
-2. **Malzemeyi yükleyin** (çekme şablonları), *Malzeme* adımında: ham test dosyası ya da E ve ν elle girilen hazır bir
-   Workbench CSV tablosu. Numune ölçüleri bir kez orada girilir (A₀ ve L₀ dosyadan gelebilir); *Simülasyona geç →*
-   bunları modele doldurur, testte olmayan değerler işaretlenir.
-3. **Ölçüleri girin.** Parametre çalışması yapmak için taranacak en fazla iki parametre seçin.
-4. ***Çöz* düğmesine basın.** Çözüm arka planda çalışır; biten durumlar hemen görünür. *Durdur*, çözülmekte olan durum
+### Malzeme adımını kullanmak
+
+1. **Veriyi yükleyin.** Tek bir dosya ya da birkaç tekrar testini birlikte bırakın.
+   - *Kuvvet–Uzama:* sütunları seçin, *Numune bilgisi* altında kesit alanı A₀ (mm²) ve ölçü boyu L₀ (mm) değerlerini
+     girin. A₀, çaptan ya da genişlik ve kalınlıktan da hesaplanır. Dosyada A₀ ve L₀ varsa kendiliğinden dolar.
+   - *Gerilme–Gerinim:* gerilme MPa cinsinden; yüzde olarak verilmiş gerinim algılanır ve dönüştürülür. Numune bilgisi
+     burada isteğe bağlıdır; simülasyon bunu model için kullanır.
+   - Test sırasında ekstensometre çıkarıldıysa *Devam sütunu* altında travers yer değiştirmesini seçin.
+   - Kopma sonrası veri otomatik kesilir.
+   - Test yok, elinizde yalnızca hazır bir pekleşme tablosu mu var? *Workbench tablosu yükle* düğmesine tıklayın, E ve
+     ν'yü girin.
+2. **Elastik bölgeyi kontrol edin.** E doğrusu eğrinin doğrusal kısmını izlemiyorsa aralığı kaydırın ya da bilinen bir
+   E girin.
+3. **Sonuçları inceleyin:** parametreler, gerçek gerilme–gerinim eğrisi, pekleşme modeli uyarlamaları ve UTS sonrası
+   tahmin. Ölçüldüyse Z'yi girin.
+4. **Malzemeyi kullanın.** *Simülasyona geç →*, Simülasyon adımını bu malzemeyle açar. Malzemeyi kendi ANSYS modelinizde
+   kullanacaksanız Workbench CSV dosyasını indirip *Engineering Data → Plasticity → Multilinear Isotropic Hardening*
+   içine yapıştırın ya da APDL komutlarını kopyalayın. Engineering Data'daki gerilme birimi **MPa** olmalıdır. Tablo 1,0
+   plastik gerinime kadar gider; UTS sonrasındaki satırlar tahmin olarak işaretlenir.
+
+### Simülasyon adımını kullanmak
+
+1. İkinci sıradan **analizi seçin**: *Delikli plaka*, *Çekme numunesi* (yuvarlak ya da yassı) veya *Çentikli çekme*.
+   Üstteki kart malzemeyi gösterir; *Malzeme adımında düzenle* sizi oraya geri götürür.
+2. **Ölçüleri girin.** Malzeme adımında girilen ölçüler hazır gelir; testte olmayan değerler işaretlenir. Çentikli
+   numunede kuvvet–uzama testlerini *Karşılaştırma testi* kartından yükleyin. Parametre çalışması yapmak için taranacak
+   en fazla iki parametre seçin.
+3. ***Çöz* düğmesine basın.** Çözüm arka planda çalışır; biten durumlar hemen görünür. *Durdur*, çözülmekte olan durum
    bitince çalışmayı durdurur. Bir plaka durumu saniyeler, yuvarlak numune yaklaşık bir dakika, 3B yassı numune 10–20
    dakika sürer.
-5. Eğriyi, altındaki tabloyu, ağ yakınsamasını ve kontur görüntülerini **kontrol edin**. *Klasörü aç*,
+4. Eğriyi, altındaki tabloyu, ağ yakınsamasını ve kontur görüntülerini **kontrol edin**. *Klasörü aç*,
    çalışmanın dosyalarını gösterir.
-6. **İsteğe bağlı:** ağı bir adım daha sıklaştırın, boyun verme sonrası pekleşme eğrisini kalibre edin, çatlak
+5. **İsteğe bağlı:** ağı bir adım daha sıklaştırın, boyun verme sonrası pekleşme eğrisini kalibre edin, çatlak
    başlangıcını bulun ya da PDF/Word raporu kaydedin. *Geçmiş*, önceki çalışmaları yeniden açar ve eğrilerini üst üste
    çizer.
 
 Yassı/yuvarlak seçimi için: Malzeme adımındaki ayar **test** numunesinin, geometri kartındaki ayar **modelin** şeklidir.
 Test değişince model onu izler; tersi geçerli değildir.
 
-### Sonuçları okumak
+Malzeme adımında birkaç testin ortalaması açıksa model bu testlerin ortalama ölçülerini alır, grafikte de her testin
+eğrisi çizilir.
+
+### Simülasyon sonuçlarını okumak
 
 | Durum | Anlamı |
 |---|---|
@@ -290,21 +436,46 @@ Her çalışma `Documents\SimLink\runs\<date-time>_<template>` klasörüne kayde
 
 ## Yöntemler
 
+**Elastisite modülü ve akma.** E'nin hesap aralığı, tahmin edilen akma dayanımına göre yerleştirilir (ISO 6892-1 Ek G
+esas alınır). Belirgin akma gösteren çeliklerde ANSYS tablosu alt akma gerilmesinden başlar ve Lüders platosu yatay
+tutulur. E elle girilmişse ve ölçülen E bunun yarısından azsa (yalnızca travers verisi), makinenin elastik esnemesi
+uzamadan çıkarılır (makine esnekliği düzeltmesi).
+
+**Boyun verme sonrasına uzatma.** UTS'den sonra eğri, Swift–Voce karışımıyla uzatılır: α·Swift + (1−α)·Voce. Kesit
+daralması **Z** biliniyorsa α, Bridgman düzeltmeli kopma noktasından belirlenir (boyun şekli Le Roy'dan); bilinmiyorsa
+α = 0,5 alınır ve kaydırıcıyla değiştirilebilir.
+
 **Ağ yakınsaması.** Her durum önce kaba bir ağda çözülür, ardından ana çıktı (K<sub>t</sub>, F<sub>max</sub> ya da tepe kuvveti) %2'den az
 değişene kadar ağ sıklaştırılır; en fazla dört ağ denenir. Çekme şablonları, tepe kuvvetindeki en büyük von Mises
 gerilmesini ve plastik gerinimi de izler; bunlar kuvvetten daha geç oturur. Biri hâlâ %2'den fazla değişiyorsa uygulama
 bunu belirtir ve süre tahminiyle birlikte, altıncı ağa kadar ek sıklaştırma önerir. Önceki sonuçlar saklanır. Üç veya
 daha fazla ağ varsa sonsuz ince ağdaki değer Richardson ekstrapolasyonuyla tahmin edilir.
 
-**Ters çözümle kalibrasyon.** Boyun vermeye kadar olan eğri testten gelir ve değiştirilmez. Tek bir parametre,
-MaterialFit'in boyun verme sonrası tahminini yukarı ya da aşağı eğer; sınırlı aralıkta yapılan bir arama, parametre
-bulunana kadar her denemede (en fazla 40) numuneyi çözer. Ortalama fark %2'nin altındaysa uyum kabul edilir. Önce
-MaterialFit'in kendi eğrisi çözülür ve ondan daha kötü bir eğri hiçbir zaman önerilmez. Tepe kuvvetinden sonra da veri
-içeren bir test gerektirir; yuvarlak numunelerde yaklaşık 10–20 dakika, yassı numunelerde 1–2 saat sürer.
+**Ters çözümle kalibrasyon.** Boyun vermeye kadar olan eğri testten gelir ve değiştirilmez. Tek bir parametre, Malzeme
+adımının boyun verme sonrası uzatmasını yukarı ya da aşağı eğer; sınırlı aralıkta yapılan bir arama, parametre bulunana
+kadar her denemede (en fazla 40) numuneyi çözer. Ortalama fark %2'nin altındaysa uyum kabul edilir. Önce ilk uzatma
+çözülür ve ondan daha kötü bir eğri hiçbir zaman önerilmez. Tepe kuvvetinden sonra da veri içeren bir test gerektirir;
+yuvarlak numunelerde yaklaşık 10–20 dakika, yassı numunelerde 1–2 saat sürer.
 
 **Çatlak başlangıcı.** ε<sub>f</sub>, ya testin kopma uzamasına kadar çekilen bir çözümden okunur ya da elle girilir.
 
 ## Sınırlamalar
+
+SimLink yalnızca Windows'ta çalışır.
+
+### Malzeme adımının sınırları
+
+- Ölçülen gerçek gerilme–gerinim eğrisi boyun vermeye (UTS) kadar geçerlidir. Sonrası tümüyle Swift–Voce tahminidir;
+  Simülasyon adımındaki ters çözümle kalibrasyon bu tahmini belirli bir test için düzeltebilir.
+- Bridgman düzeltmesi yuvarlak çubuklar için geliştirilmiştir; yassı numunelerde yaklaşıktır.
+- Travers verisinden bulunan E çoğunlukla fazla düşüktür. E 40–450 GPa dışındaysa uygulama uyarır.
+- Poisson oranı bu verilerden bulunamaz; elle girilir (varsayılan 0,30, 0,5'ten küçük olmalı).
+- %0,2 plastik gerinimden önce kopan gevrek malzemelerde yalnızca E, UTS ve uzama verilir, plastisite tablosu verilmez.
+  Çekme ve çentikli çekme simülasyonları bu tabloyu gerektirir.
+- En az 20 veri noktası gerekir.
+- Johnson–Cook gibi gerinim hızına veya sıcaklığa bağlı bir model yoktur; bunun için başka testler gerekir.
+
+### Simülasyon adımının sınırları
 
 - Dört sabit şablon vardır. Geometri kodda kurulur; CAD dosyaları içe aktarılamaz.
 - Yalnızca çatlak başlangıcı tahmin edilir. Çatlak ilerlemesi ve kopmadaki kuvvet düşüşü modellenmez.
@@ -312,12 +483,20 @@ içeren bir test gerektirir; yuvarlak numunelerde yaklaşık 10–20 dakika, yas
 - Ağ yalnızca ana çıktı için otomatik sıklaştırılır; yerel değerler elle ek sıklaştırma gerektirebilir.
 - Ters çözümle kalibrasyon, tek bir alaşımın iki gerçek yassı numunesinde denendi ve bunlardan biri kabul sınırına
   ulaşamadı.
-- Yalnızca Windows.
 
 ## Geliştirme
 
 ```
-simlink/          hesaplar ve ANSYS modelleri
+materialfit/      Malzeme adımının hesapları (paket adı eski uygulamadan kaldı)
+  pipeline.py     giriş noktası: analyze() bütün analizi çalıştırır
+  io.py           test dosyalarını okur; units.py, meta.py, loops.py ve dropout.py makine çıktılarını ele alır
+  elastic.py      E, %0,2 ofset akma, üst ve alt akma
+  tensile.py      UTS, uzamalar, gerçek gerilme–gerinim
+  hardening.py    Hollomon, Ludwik, Swift ve Voce uyarlamaları
+  extrapolate.py  boyun verme sonrasına uzatma
+  average.py      tekrar testlerinin ortalaması
+  ansys_export.py Workbench tablosu ve APDL komutları
+simlink/          Simülasyon adımının hesapları ve ANSYS modelleri
   session.py      ANSYS'i bulur ve başlatır
   runner.py       durumları çözer, ağ yakınsaması, referans kontrolü, çalışma klasörünü yazar
   meshstats.py    ağlar arası değişim, Richardson ekstrapolasyonu, süre tahmini
@@ -327,7 +506,7 @@ simlink/          hesaplar ve ANSYS modelleri
   specimen.py     model ölçülerini test numunesinden doldurur
   sweep.py        parametre ızgarası (en fazla iki parametre)
   references.py   el hesapları
-  materials.py    MaterialFit bağlantısı
+  materials.py    malzemeyi Malzeme adımından alır
   history.py      önceki çalışmaları yeniden açar
   pictures.py     kontur görüntüleri (PyVista)
   report.py       PDF/Word raporu
@@ -335,13 +514,15 @@ simlink/          hesaplar ve ANSYS modelleri
   cleanup.py      geride kalan ANSYS süreçlerini kapatır
   templates/      plate.py, tensile.py, flat.py, notched.py
 webapi/           FastAPI sunucusu ve arka plan işleri (fake.py: testler için ANSYS taklidi)
-web/              Svelte 5 arayüzü; dist/ derlenmiş sürümdür
+  material/       Malzeme adımının sunucu tarafı, /api/mat altında
+web/              Svelte 5 arayüzü (src/material: Malzeme adımı); dist/ derlenmiş sürümdür
 i18n/en.json      uygulamadaki her Türkçe metnin İngilizcesi
+samples/          "Örnek veriyle dene" düğmesinin yapay çelik eğrisi
 validation/       geçerleme bölümünün dayandığı veriler ve betikler
 launcher.pyw      masaüstü penceresi
 ```
 
-Sunucu paketinin adı `webapi`'dir, çünkü Python yolunda bulunan MaterialFit'te zaten bir `server` paketi vardır.
+`materialfit/` ve `simlink/` içindeki hesaplar arayüzden bağımsızdır.
 
 Testler (ANSYS gerekmez; ANSYS testleri atlanır). Uçtan uca testten önce arayüzü derleyin; bu test Edge kullanır:
 
@@ -352,6 +533,8 @@ npm --prefix web test
 npm --prefix web run build
 npm --prefix web run e2e
 ```
+
+`.github/workflows/test.yml` içindeki iş akışı, aynı testleri GitHub'da her push'ta çalıştırmak için hazırlandı.
 
 Gerçek ANSYS ile testler:
 
@@ -366,8 +549,8 @@ $env:SIMLINK_FAKE_MAPDL = "1"; .venv\Scripts\python -m uvicorn webapi.main:app -
 npm --prefix web run dev
 ```
 
-`web/` içinde bir değişiklikten sonra `npm --prefix web run build` çalıştırın ve `web/dist/` klasörünü commit'leyin.
-`docs/` içindeki tasarım notları Türkçedir.
+`web/` içinde bir değişiklikten sonra `npm --prefix web run build` çalıştırın ve kullanıcıların Node.js'e ihtiyaç duymaması
+için `web/dist/` klasörünü commit'leyin. `docs/` içindeki tasarım notları Türkçedir.
 
 ### Dokümantasyon
 
@@ -378,8 +561,8 @@ eksikse `tests/test_readme.py` hata verir. Yazı içeren görseller çift olarak
 
 ### Diller
 
-Arayüzün, iletilerin, raporların ve görüntülerin bütün metinleri tek dosyadadır: `i18n/en.json`. Türkçe metin anahtar,
-İngilizce metin değerdir. Yeni bir metin eklemek için metni kodda Türkçe yazın (arayüzde `t('…')`, sunucu iletilerinde
-düz metin) ve İngilizce satırını bu dosyaya ekleyin. Çeviri eksikse testler hata verir ve metni belirtir. Cümle içindeki
-değerler `{name}` biçiminde yazılır. Çeviri yalnızca metin gösterilirken yapılır; bu yüzden hesaplar, birimler, çalışma
-dosyaları ve dosya okuma dilden etkilenmez.
+Arayüzün, iletilerin, Excel özetinin, raporların ve görüntülerin bütün metinleri tek dosyadadır: `i18n/en.json`. Türkçe
+metin anahtar, İngilizce metin değerdir. Yeni bir metin eklemek için metni kodda Türkçe yazın (arayüzde `t('…')`, sunucu
+iletilerinde düz metin) ve İngilizce satırını bu dosyaya ekleyin. Çeviri eksikse testler hata verir ve metni belirtir.
+Cümle içindeki değerler `{name}` biçiminde yazılır. Çeviri yalnızca metin gösterilirken yapılır; bu yüzden hesaplar,
+birimler, çalışma dosyaları ve dosya okuma dilden etkilenmez.

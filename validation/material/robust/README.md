@@ -1,7 +1,7 @@
-# Comparison with laboratory values (real machine files)
+# Material step: comparison with laboratory values (real machine files)
 
-Purpose: check that MaterialFit reads real test files correctly, not only clean examples: extensometer removed before
-fracture, kN and %, unit rows, German headers and so on.
+Purpose: check that the Material step reads real test files correctly, not only clean examples: extensometer removed
+before fracture, kN and %, unit rows, German headers and so on.
 
 ## Sources (all CC BY 4.0)
 
@@ -20,7 +20,7 @@ Rows whose name ends in `+devam` ("continued"): extensometer data continued with
 | Quantity | Cases | Median \|difference\| | Largest \|difference\| |
 |---|---|---|---|
 | UTS (Rm) | 23 | 0.04 % | 0.2 % |
-| Rp0.2 | 20 | 0.2 % | 11.4 % (Cu B_02: laboratory 352 MPa, MaterialFit 392 MPa, caused by the E difference) |
+| Rp0.2 | 20 | 0.2 % | 11.4 % (Cu B_02: laboratory 352 MPa, SimLink 392 MPa, caused by the E difference) |
 | E | 23 | 0.6 % | 18 % (Cu B_01/B_02: 86 GPa against 104–106 GPa) |
 
 `plot_errors.py` recomputes these numbers from `results.csv` and draws the chart in the main README.
@@ -34,7 +34,7 @@ dataset has no laboratory value.
 
 **Polymer (Shimadzu, 5 specimens in one file below size and result tables).** Could not be read at first; now read as 5
 specimens with the same UTS as in the file (39.8–40.1 MPa). E is higher than the laboratory value (3.1–8.2 against
-1.1–2.1 GPa): for polymers E has to be taken between 0.05 and 0.25 % strain (ISO 527). MaterialFit is made for metals,
+1.1–2.1 GPa): for polymers E has to be taken between 0.05 and 0.25 % strain (ISO 527). The Material step is made for metals,
 so this is out of scope.
 
 **Headers and column guesses.** The three header rows of Eurofer ("Eng. Stress" + "MPa" + "25C") become
@@ -47,13 +47,13 @@ error went from 2.9 % to 0.6 %. The rule was chosen using all sets with a known 
 Al 6061 18 with the handbook value as reference), so the copper and S355 results are not a blind test.
 
 **Known weak points.** For Cu B_01/B_02 the laboratory seems to have taken E from lower on the curve (about 2–10 % of
-Rp); MaterialFit finds 86 GPa. With the laboratory E entered, Rp0.2 is 334 and 351 MPa (laboratory 334 and 352). In the
+Rp); SimLink finds 86 GPa. With the laboratory E entered, Rp0.2 is 334 and 351 MPa (laboratory 334 and 352). In the
 Eurofer data the strain does not increase over the first ~170 MPa, so E (115 and 31 GPa) is not reliable.
 
 ## Running it again
 
-The raw files go into `validation/raw/robust/` (not in the repository):
+The raw files go into `validation/material/raw/robust/` (not in the repository). From the repository root:
 
 ```powershell
-$env:PYTHONUTF8 = "1"; .venv\Scripts\python validation\robust\run_robust.py
+$env:PYTHONUTF8 = "1"; .venv\Scripts\python validation\material\robust\run_robust.py
 ```

@@ -1,4 +1,4 @@
-"""Run MaterialFit's analysis on public real tensile datasets (see validation/README.md)."""
+"""Run the Material step's analysis on public real tensile datasets (see README.md in this folder)."""
 import glob, os, sys
 import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))

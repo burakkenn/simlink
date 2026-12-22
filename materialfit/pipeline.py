@@ -1,4 +1,4 @@
-"""One-call analysis: engineering curve -> all results. Used by the app and later by SimLink."""
+"""One-call analysis: engineering curve -> all results. Used by the Malzeme step."""
 from __future__ import annotations
 
 from dataclasses import dataclass, replace

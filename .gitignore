@@ -28,6 +28,6 @@ web/playwright-report/
 *.lic
 ansyslmd.ini
 
-# MaterialFit raw validation data and vendored plot library
+# raw data of the Malzeme step validation and vendored plot library
 validation/material/raw/
 docs/material/mockups/ui-v2/plotly.min.js

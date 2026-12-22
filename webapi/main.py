@@ -1,4 +1,4 @@
-"""FastAPI app for the SimLink UI (same look and API style as MaterialFit)."""
+"""FastAPI app of SimLink: the simulation routes, the settings and the built interface; Malzeme is in webapi/material."""
 from __future__ import annotations
 
 import os
@@ -147,7 +147,7 @@ def fit_material(body: FitIn, uploads: Path):
                      for n, i in zip(_included_names(body.average, included), included)]
             m = materials.material_from_fit(a, a.curve.strain, a.curve.stress, a.nu,
                                             f"Ortalama ({len(included)} numune)", extra=extra)
-    except ValueError as exc:  # MaterialFit's InputError is a ValueError: its message, in SimLink's error shape
+    except ValueError as exc:  # materialfit's InputError is a ValueError: its message, in SimLink's error shape
         raise ApiError(str(exc), "material") from exc
     return m, spec
 
@@ -319,7 +319,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
 
     @app.exception_handler(ValueError)
     async def _value_error(request: Request, exc: ValueError):
-        if matfit.owns(request):  # MaterialFit's routes keep MaterialFit's error JSON
+        if matfit.owns(request):  # the Malzeme routes have their own error JSON
             return matfit.unexpected_response(exc)
         return error_response(422, str(exc), "genel")
 
@@ -588,7 +588,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
             raise ApiError("Henüz bulunan bir eğri yok.", "calibrate", 404)
         return FileResponse(path, media_type="text/csv", filename="ters_cozum_egri.csv")
 
-    matfit.register(app, spath)  # MaterialFit's routes under /api/mat
+    matfit.register(app, spath)  # the Malzeme routes under /api/mat
 
     # ---- static front end: mounted last so the catch-all never shadows an API route
     if dist.exists():

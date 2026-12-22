@@ -34,7 +34,7 @@ def _patterns() -> list:
 
 
 def fill(text: str, params: dict) -> str:
-    """{name} is replaced by its value; {name|one|many} picks the English word for that count (MaterialFit's texts)."""
+    """{name} is replaced by its value; {name|one|many} picks the English word for that count (the Malzeme step's texts)."""
     def value(m):
         name, *forms = m[2].split("|")
         if name not in params:
@@ -72,5 +72,5 @@ def column(lang: str, name: str) -> str:
 
 
 def decimal(lang: str, number: str) -> str:
-    """MaterialFit's messages carry Turkish decimal commas."""
+    """The Malzeme step's messages carry Turkish decimal commas."""
     return number.replace(",", ".") if lang == "en" else number

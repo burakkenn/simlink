@@ -1,11 +1,11 @@
 """Post-necking hardening from the test: the material's own tail, tilted by one knob, fitted by solving.
 
-Before the neck the true curve comes straight from the test (MaterialFit's table). After it the test only
-gives force–elongation, and MaterialFit's tail is a guess. The knob tilts that tail softer or harder and is
+Before the neck the true curve comes straight from the test (the Malzeme step's table). After it the test only
+gives force–elongation, and that table's tail is a guess. The knob tilts that tail softer or harder and is
 searched until the simulated force–elongation curve matches the test past the peak; the untilted tail is
 one knob setting, so the result is never worse than the guess it started from.
 (Tried first on real ANSYS: Ling's linear/power blend, then a slope-matched saturation curve — both missed
-MaterialFit's sample by more than its own tail did.)
+materialfit's sample by more than its own tail did.)
 """
 from __future__ import annotations
 

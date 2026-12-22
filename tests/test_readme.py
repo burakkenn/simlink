@@ -1,5 +1,6 @@
 """README.md (English) and README.tr.md (Turkish) must say the same thing: same sections, tables, numbers,
-commands and pictures, and no dead local link. The wording itself is not checked."""
+commands and pictures, and no dead local link. They describe one product with two steps. The wording itself is
+not checked."""
 import re
 from collections import Counter
 from pathlib import Path
@@ -8,6 +9,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 EN, TR = ((ROOT / f).read_text(encoding="utf-8") for f in ("README.md", "README.tr.md"))
+# the pages the READMEs lead to: their local links are checked too
+PAGES = ["README.md", "README.tr.md", "validation/README.md", "validation/material/README.md",
+         "validation/material/robust/README.md", "docs/veri/AP50/README.md"]
 BLOCK = re.compile(r"^```(\w*)\n(.*?)^```", re.M | re.S)
 
 
@@ -63,11 +67,44 @@ def test_same_pictures_in_the_right_language():
     assert en and tr == [p.replace(".png", ".tr.png") for p in en]
 
 
-@pytest.mark.parametrize("text", [EN, TR], ids=["README.md", "README.tr.md"])
-def test_local_links_and_pictures_exist(text):
+@pytest.mark.parametrize("page", PAGES)
+def test_local_links_and_pictures_exist(page):
+    text = (ROOT / page).read_text(encoding="utf-8")
     anchors = {slug(h) for h in re.findall(r"^#+ (.*)$", prose(text), re.M)}
     for t in re.findall(r"\]\(([^)]+)\)", prose(text)) + re.findall(r'src="([^"]+)"', text):
         if t.startswith("#"):
             assert t[1:] in anchors, t
         elif not t.startswith("http"):
-            assert (ROOT / t).exists(), t
+            assert ((ROOT / page).parent / t).exists(), t
+
+
+@pytest.mark.parametrize("text", [EN, TR], ids=["README.md", "README.tr.md"])
+def test_contents_line_lists_every_section(text):
+    line = re.search(r"^\*\*(?:Contents|İçindekiler):\*\*(.*?)\n\n", text, re.M | re.S)[1]
+    assert re.findall(r"\(#([^)]+)\)", line) == [slug(h) for h in re.findall(r"^## (.*)$", prose(text), re.M)]
+
+
+@pytest.mark.parametrize("text", [EN, TR], ids=["README.md", "README.tr.md"])
+def test_headings_have_their_own_anchor(text):
+    """The Material and the Simulation step have similar parts; GitHub numbers a repeated anchor."""
+    slugs = [slug(h) for h in re.findall(r"^#+ (.*)$", prose(text), re.M)]
+    assert len(slugs) == len(set(slugs))
+
+
+@pytest.mark.parametrize("text", [EN, TR], ids=["README.md", "README.tr.md"])
+def test_one_product(text):
+    """The Material step was a separate app; its name is left only in the history note."""
+    assert text.count("MaterialFit") == 1
+    assert text.count("git clone") == 1
+    assert not re.search(r"companion|sibling|kardeş proje|setup_env", text, re.I)
+
+
+def test_material_validation_moved_in():
+    """Comparison with the laboratory, datasets and weak spots of the Material step, with their own pictures."""
+    for text, dot in ((EN, "."), (TR, ",")):
+        for doi in ("6778336", "10820299", "11393042", "17486793", "21239964", "14609769"):
+            assert f"zenodo.{doi}" in text
+        assert "`B_01`, `B_02`" in text and f"0{dot}04" in text and f"2{dot}9" in text
+        for f in ("validation/material/README.md", "validation/material/robust/README.md"):
+            assert f"]({f})" in text
+    assert "docs/img/material/screenshot.png" in EN and "docs/img/material/validation-errors.png" in EN

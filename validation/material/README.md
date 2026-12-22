@@ -1,4 +1,4 @@
-# Comparison with handbook values
+# Material step: comparison with handbook values
 
 Two public datasets without laboratory-reported parameters. The results are checked for plausibility only. The
 comparison with laboratory values is in [robust/README.md](robust/README.md).
@@ -27,8 +27,9 @@ standard tensile specimen, so it was not used.
 
 ## Running it again
 
-The raw files are not in the repository. Download them into `raw/al6061/` and `raw/qp1000/`, then:
+The raw files are not in the repository. Download them into `validation/material/raw/al6061/` and
+`validation/material/raw/qp1000/`, then run from the repository root:
 
 ```powershell
-$env:PYTHONUTF8 = "1"; .venv\Scripts\python validation\run_validation.py
+$env:PYTHONUTF8 = "1"; .venv\Scripts\python validation\material\run_validation.py
 ```

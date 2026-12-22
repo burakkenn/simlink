@@ -8,8 +8,8 @@ Figures 4.1, 4.5 and 4.9.
 
 | File | Content | Where it goes in SimLink |
 |---|---|---|
-| `AP50_malzeme.csv` | Hardening table (plastic strain, true stress in MPa) | Material → **Workbench CSV tablosu**, E = **200000** MPa, ν = **0.3** |
-| `AP50_r1.52_test1.csv`, `_test2.csv` | r = 1.52 mm (0.06") notch, two tests | Comparison test (Karşılaştırma testi) |
+| `AP50_malzeme.csv` | Hardening table (plastic strain, true stress in MPa) | Material step → **Load Workbench table** (Workbench tablosu yükle), E = **200** GPa, ν = **0.3** |
+| `AP50_r1.52_test1.csv`, `_test2.csv` | r = 1.52 mm (0.06") notch, two tests | Simulation step → Notched tensile specimen → Comparison test (Karşılaştırma testi) |
 | `AP50_r3.18_test1.csv`, `_test2.csv` | r = 3.18 mm (0.125") notch, two tests | Comparison test |
 | `AP50_r6.35_test1.csv`, `_test2.csv` | r = 6.35 mm (0.25") notch, two tests | Comparison test |
 | `olustur.py` | The values read from the figures and the unit conversion; writes the CSV files | – |

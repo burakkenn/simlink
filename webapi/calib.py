@@ -81,7 +81,7 @@ class CalibJob:
 
             with self._lock:
                 self.state = SOLVING
-            # the tail MaterialFit guessed, pulled just as far: the "eski tahmin" line
+            # the tail the Malzeme step guessed, pulled just as far: the "eski tahmin" line
             old_eng, pct = cal.solve_and_score(solve, m, cal.target_range(m))
             with self._lock:
                 self.old_eng = old_eng

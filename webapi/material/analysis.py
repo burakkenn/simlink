@@ -1,4 +1,4 @@
-"""MaterialFit's analysis core: request models and the cached, error-friendly runners."""
+"""Analysis core of the Malzeme step: request models and the cached, error-friendly runners."""
 from __future__ import annotations
 
 import logging
