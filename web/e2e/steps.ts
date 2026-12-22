@@ -22,7 +22,22 @@ const sizesLink = (page: Page) => page.locator('.sim .sum').getByRole('button', 
 /** Simülasyon is open: exactly one of these is on each of its screens, and none on Malzeme. */
 export const onSim = (page: Page) => chooseLink(page).or(examine(page)).or(pageBack(page)).or(sizesLink(page));
 
+const historyButton = (page: Page) => page.getByRole('button', { name: /^(Geçmiş|Run history)$/ });
+/** Geçmiş is opened, unless it is. Returns its rows, newest first. */
+export async function openHistory(page: Page): Promise<Locator> {
+  if ((await historyButton(page).getAttribute('aria-expanded')) !== 'true') await historyButton(page).click();
+  const list = page.getByRole('region', { name: /^(Geçmiş çalışmalar|Run history)$/ });
+  await expect(list).toBeVisible();
+  return list.getByRole('listitem');
+}
+/** It covers the right side: it goes before anything there is used. */
+export async function closeHistory(page: Page): Promise<void> {
+  if ((await historyButton(page).getAttribute('aria-expanded')) === 'true') await historyButton(page).click();
+  await expect(historyButton(page)).toHaveAttribute('aria-expanded', 'false');
+}
+
 async function closePage(page: Page): Promise<void> {
+  await closeHistory(page);
   if (!await pageBack(page).isVisible()) return;
   await pageBack(page).click();
   await expect(pageBack(page)).toHaveCount(0);
@@ -81,10 +96,8 @@ export async function openInverse(page: Page): Promise<Locator> {
 export async function resultFromHistory(page: Page): Promise<void> {
   await toSizes(page);
   await expect(page.getByRole('button', { name: 'Sonuç ›' })).toHaveCount(0);
-  const list = page.getByRole('region', { name: 'Geçmiş çalışmalar' });
-  if (!await list.isVisible()) await page.getByRole('button', { name: 'Geçmiş' }).click();
-  await list.getByRole('button', { name: 'Sonucu göster' }).click();
-  await page.getByRole('button', { name: 'Geçmiş' }).click();
+  await (await openHistory(page)).getByRole('button', { name: 'Sonucu göster' }).click();
+  await expect(historyButton(page)).toHaveAttribute('aria-expanded', 'false');
   await expect(sizesLink(page)).toBeVisible();
 }
 /** A size with its name, source and error: with a slider on the sizes, a plain box on "Diğer ölçüler". */

@@ -28,7 +28,7 @@
     <div class="old" role="status">
       <b>{t('Eski çalışma açık: {tarih}', { tarih: tr(job.old) })}</b>
       <span>{t('{şablon} · {n} durum. Ağı sıklaştırmak ya da ters çözüm için önce yeniden Çöz.', { şablon: t(TEMPLATE_NAMES[job.template ?? ''] ?? ''), n: job.n })}</span>
-      <button onclick={() => app.backToLatest()}>{t('Son çözüme dön')}</button>
+      <button onclick={() => app.backToLatest()}>{app.backToTyped ? t('Yazdığım ölçülere dön') : t('Son çözüme dön')}</button>
     </div>
   {/if}
   {#each notes as note}<p class="err" role="alert">{@html symHtml(note)}</p>{/each}

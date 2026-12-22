@@ -31,8 +31,8 @@
 
   const buttons: (HTMLButtonElement | undefined)[] = $state([]);
   const focusOn = (i: number) => buttons[i]?.focus({ preventScroll: true });
-  // coming back from the sizes: the arrow keys work at once
-  onMount(() => focusOn(specimens.findIndex((s) => s.key === chosen)));
+  // coming back from the sizes: the arrow keys work at once (Geçmiş, opened from Malzeme, keeps the focus)
+  onMount(() => { if (!app.historyOpen) focusOn(specimens.findIndex((s) => s.key === chosen)); });
   onMount(() => () => onhover(null));
 
   function press(key: TemplateKey) {
@@ -42,7 +42,7 @@
 
   function onkeydown(e: KeyboardEvent) {
     const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-    if (!move || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    if (!move || app.historyOpen || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
     const from = buttons.indexOf(e.target as HTMLButtonElement);
     if (from < 0 && e.target !== document.body) return; // another control is in use
     e.preventDefault();

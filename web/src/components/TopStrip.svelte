@@ -8,24 +8,22 @@
 
   let { theme = $bindable('light') }: { theme: Theme } = $props();
   const state = $derived(app.job?.state ?? 'boşta');
-  /** the history card stands beside the sizes and the result */
-  const historyShown = $derived(app.step === 'sim' && app.view !== 'pick' && app.historyOpen);
 
   /** From Malzeme back to where Simülasyon was; pressed there, to the specimens. */
   function openSim() {
     if (app.step === 'mat') app.setStep('sim');
     else app.show('pick');
+    app.closeHistory();
   }
-  /** From a screen without the card, the button first moves to one that has it. */
-  function openHistory() {
-    if (historyShown) { void app.toggleHistory(); return; }
+  /** The runs belong to Simülasyon: from Malzeme the button goes there first. */
+  function onHistory() {
+    if (app.historyOpen) { app.closeHistory(); return; }
     app.setStep('sim');
-    if (app.view === 'pick') app.show('sizes');
-    if (!app.historyOpen) void app.toggleHistory();
+    void app.openHistory();
   }
 </script>
 
-<header class="bar">
+<header class="bar" class:over={app.historyOpen}>
   <h1>SimLink</h1>
   <div class="steps" role="group" aria-label={t('Adım')}>
     <button class="word" class:on={app.step === 'mat'} aria-pressed={app.step === 'mat'} onclick={() => app.setStep('mat')}>{t('Malzeme')}</button>
@@ -33,10 +31,10 @@
   </div>
   {#if app.step === 'sim'}
     <span class="status" class:busy={app.busy} class:bad={state === 'hata'} aria-live="polite">
-      <span class="dot"></span>{jobText(app.job, app.templateKey)}
+      <span class="dot"></span><span class="say">{jobText(app.job, app.templateKey)}</span>
     </span>
   {/if}
-  <button class="word hist" class:on={historyShown} aria-expanded={historyShown} onclick={openHistory}>{t('Geçmiş')}</button>
+  <button class="word hist" class:on={app.historyOpen} aria-expanded={app.historyOpen} onclick={onHistory}>{t('Geçmiş')}</button>
   <LangToggle />
   <ThemeToggle bind:theme />
 </header>
@@ -45,11 +43,17 @@
   /* its own ground: a specimen seen from close up passes under it */
   header { position: sticky; top: 0; z-index: 8; display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 0 30px;
     height: var(--bar); padding: 0 var(--edge); background: var(--bg); transition: background-color 150ms; }
+  /* the shadow of the drawer goes on through the bar, under its words */
+  .over::before { content: ''; position: absolute; z-index: -1; inset: 0 0 auto auto; width: var(--drawer); height: 100vh; clip-path: inset(0 0 calc(100% - var(--bar)) -90px);
+    background: var(--bg); box-shadow: var(--shadow-drawer); pointer-events: none; animation: drawer-in 260ms var(--ease-out); transition: background-color 150ms; }
   h1 { margin: 0 8px 0 0; font-size: 26px; font-weight: 800; letter-spacing: -0.03em; }
   .steps { display: flex; gap: 30px; }
   .hist { margin-left: auto; }
   .status { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
+  .say { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* it ends where the drawer begins; 390px: what stands before it */
+  @media (min-width: 1100px) { .over .status { max-width: calc(100vw - var(--drawer) - var(--edge) - 390px); } }
+  .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
   .busy { color: var(--ink); }
   .busy .dot { background: var(--accent); animation: pulse 1s ease-in-out infinite; }
   .bad .dot { background: var(--bad); }

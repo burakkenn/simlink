@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
-import { AP50, bigChart, openResultRow, openRow, openSim, openTensile, pick, resultFromHistory, sizeBox, tableFromMalzeme, tableRows, toResult, toSizes } from './steps';
+import { AP50, bigChart, closeHistory, openHistory, openResultRow, openRow, openSim, openTensile, pick, resultFromHistory, sizeBox, tableFromMalzeme, tableRows, toResult, toSizes } from './steps';
 
 const stage = (page: Page) => page.locator('.stage canvas');
 const go = (page: Page) => page.getByRole('button', { name: /^Çöz/ });
@@ -98,9 +98,7 @@ test('an old run without 3D data shows the ANSYS picture, never an empty stage',
   await mkdir(old, { recursive: true });
   for (const f of await readdir(folder)) if (!f.endsWith('_scene.json')) await writeFile(path.join(old, f), await readFile(path.join(folder, f)));
   await toSizes(page);
-  await page.getByRole('button', { name: 'Geçmiş' }).click();
-  await page.locator('.history tbody tr', { hasText: '1 Oca 10:10' }).getByRole('button', { name: 'Aç' }).click();
-  await page.getByRole('button', { name: 'Geçmiş' }).click();
+  await (await openHistory(page)).filter({ hasText: '1 Ocak 10:10' }).getByRole('button', { name: 'Aç' }).click();
   await expect(page.getByText(/^Eski çalışma açık: /)).toBeVisible();
   await expect(picture(page)).toBeVisible();
   await expect.poll(() => picture(page).evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(500);
@@ -189,8 +187,16 @@ test('a slow file never lands on the next case', async ({ page }) => {
   await solve(page);
   await expect(page.getByText('3D sonuç yükleniyor…')).toBeVisible();
   await expect(scale(page)).toHaveCount(0);
+  // what stands below the curve keeps its place while a file is on its way
+  const below = async () => (await page.locator('[data-row=mesh]').boundingBox())!.y, waiting = await below();
+  await expect(page.getByRole('slider', { name: 'Yük' })).toHaveCount(0);
   await page.getByRole('combobox', { name: 'Durum' }).selectOption('1');
   await expect(scale(page)).toBeVisible();
+  await expect(page.getByRole('slider', { name: 'Yük' })).toBeVisible();
+  expect(await below()).toBeCloseTo(waiting, 0);
+  const dot = await page.locator('.sum svg .dot').getAttribute('cx');
+  expect(Number(dot)).toBeGreaterThan(Number(await page.locator('.sum svg .case').getAttribute('cx'))); // the wider hole
+  await guided(page);
   const label = await scale(page).getAttribute('aria-label');
   release();
   await page.waitForTimeout(500);
@@ -223,7 +229,7 @@ test('the scrubber moves the specimen and the reading, by mouse and by keyboard'
   const dot = page.locator('.sum svg .dot'), at = await dot.getAttribute('cx');
   await page.keyboard.press('End');
   await expect(slider).toHaveValue(String(top));
-  expect(await said.innerText()).toBe(endText);
+  await expect(said).toHaveText(endText, { useInnerText: true });
   await guided(page);
   expect(await dot.getAttribute('cx')).not.toBe(at);
   expect(differs(end, await colours(page))).toBeLessThan(1500);
@@ -268,16 +274,17 @@ test('an opened run belongs to its sizes again; one without cases has no result 
   await toSizes(page);
   await sizeBox(page, 'Geçiş yarıçapı R').fill('12');
   await solve(page);
-  await page.getByRole('button', { name: 'Geçmiş' }).click();
-  await page.locator('.history tbody tr').nth(1).getByRole('button', { name: 'Aç' }).click();
+  await (await openHistory(page)).nth(1).getByRole('button', { name: 'Aç' }).click();
   await expect(page.getByText(/^Eski çalışma açık: /)).toBeVisible();
   await toSizes(page);
   await expect(page.getByRole('button', { name: 'Sonuç ›' })).toBeVisible();
+  const rows = await openHistory(page);
   await expect(page.getByRole('button', { name: 'Sonucu göster' })).toBeVisible();
   await page.route('**/api/runs/open', async (r) => { const a = await r.fetch(); await r.fulfill({ json: { ...(await a.json()), rows: [] } }); });
-  await page.locator('.history tbody tr').first().getByRole('button', { name: 'Aç' }).click();
+  await rows.first().getByRole('button', { name: 'Aç' }).click();
   await expect(page.getByText('Bu çalışmada kayıtlı sonuç yok.')).toBeVisible();
-  await expect(page.locator('.history tbody tr').first()).toContainText('şu an açık');
+  await openHistory(page);
+  await expect(rows.first()).toContainText('şu an açık');
   await expect(page.getByRole('button', { name: 'Sonucu göster' })).toHaveCount(0);
 });
 
@@ -297,9 +304,8 @@ test('rows that go on behind the buttons are hinted at, and the hint goes at the
   await solve(page);
   await toSizes(page);
   await solve(page);
-  await page.getByRole('button', { name: 'Geçmiş' }).click();
-  await page.locator('.history tbody tr').nth(1).getByRole('button', { name: 'Karşılaştır' }).click();
-  await page.getByRole('button', { name: 'Geçmiş' }).click();
+  await (await openHistory(page)).nth(1).getByRole('button', { name: 'Karşılaştır' }).click();
+  await closeHistory(page);
   await page.setViewportSize({ width: 1360, height: 765 });
   const acts = page.locator('.sum .acts');
   await expect(acts).toHaveClass(/more/);
@@ -368,9 +374,7 @@ test('an old run open at 765 px: the hint says that the panel goes on', async ({
   await solve(page);
   await toSizes(page);
   await solve(page);
-  await page.getByRole('button', { name: 'Geçmiş' }).click();
-  await page.locator('.history tbody tr').nth(1).getByRole('button', { name: 'Aç' }).click();
-  await page.getByRole('button', { name: 'Geçmiş' }).click();
+  await (await openHistory(page)).nth(1).getByRole('button', { name: 'Aç' }).click();
   await page.setViewportSize({ width: 1360, height: 765 });
   await expect(page.getByText(/^Eski çalışma açık: /)).toBeVisible();
   const acts = page.locator('.sum .acts');

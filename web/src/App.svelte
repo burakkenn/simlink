@@ -97,7 +97,7 @@
     if (!sim || now.view === 'pick' || (now.view === before.view && now.page === before.page)) return;
     void tick().then(() => {
       if (panel) panel.scrollTop = 0;
-      if (now.page || document.activeElement !== document.body) return;
+      if (now.page || app.historyOpen || document.activeElement !== document.body) return;
       const row = now.view === before.view && before.page ? document.querySelector<HTMLElement>(`[data-row=${before.page}]`) : null;
       if (row) row.focus();
       else document.querySelector<HTMLElement>('.sim [data-first]')?.focus({ preventScroll: true });
@@ -110,7 +110,13 @@
     if (e.key !== 'Escape' || e.repeat || e.isComposing || !sim) return;
     if (e.target instanceof Element && e.target.closest('input, select, textarea, [contenteditable]')) return;
     if (document.querySelector('[role=dialog], dialog[open], [role=menu]')) return;
-    app.back();
+    if (app.historyOpen) closeHistory();
+    else app.back();
+  }
+
+  function closeHistory() {
+    app.closeHistory();
+    document.querySelector<HTMLElement>('header.bar .hist')?.focus();
   }
 </script>
 
@@ -140,6 +146,7 @@
   <Stage {specimens} selected={app.templateKey} mode={app.view} {scene} kind={app.look.kind} {load} cut={!!shown && app.look.cut} bind:zoom {hover} drag={grab} onlayout={(p) => (places = p)} bind:ok={solid} bind:stage />
 </div>
 <TopStrip bind:theme />
+{#if ready && app.historyOpen}<HistoryCard onclose={closeHistory} />{/if}
 {#if ready}
   <div class="step" style:display={app.step === 'mat' ? null : 'none'}><MaterialStep /></div>
 {/if}
@@ -157,13 +164,12 @@
     {:else}
       <div class="beside drawn"><Silhouette key={app.templateKey} params={shown?.params ?? app.sizesOf(app.templateKey)} /></div>
     {/if}
-    {#if shown && solved([shown]).length && !app.historyOpen}<div class="on-stage"><KindSwitch note={why} {gap} /></div>{/if}
-    {#if app.historyOpen}<div class="beside history"><HistoryCard /></div>{/if}
+    {#if shown && solved([shown]).length}<div class="on-stage"><KindSwitch note={why} {gap} /></div>{/if}
     <div class="panel" bind:this={panel}>
       <div class="inner">
         {#if app.page && (app.view === 'result' || app.page === 'inverse')}{@render resultPage(app.page as ResultPage)}
         {:else if app.page}{@render sizesPage(app.page as SizesPage)}
-        {:else if app.view === 'result'}<ResultPanel scale={!!scene && !instead} />
+        {:else if app.view === 'result'}<ResultPanel scale={!!scene && !instead} loading={solid && app.look.sceneState === 'loading'} />
         {:else}<SizesPanel />{/if}
         {@render generalError()}
       </div>
@@ -186,7 +192,6 @@
   .drawn { padding: 5vh 8%; color: var(--muted); }
   .picture { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; padding: 12px 12px 108px var(--edge); }
   .on-stage { position: fixed; left: calc(var(--edge) - 14px); bottom: 20px; max-width: calc(100% - var(--panel) - var(--edge)); }
-  .history { padding: 8px 0 20px var(--edge); overflow-y: auto; }
   .panel { position: fixed; inset: var(--bar) 0 0 auto; width: var(--panel); display: flex; padding: 0 var(--edge) 0 24px; overflow-y: auto; background: var(--bg);
     transition: background-color 150ms; }
   .inner { width: 100%; min-width: 0; margin: auto 0; padding: 4px 0 24px; }
@@ -198,7 +203,6 @@
     .drawn { padding: 12px 8%; }
     .picture { padding: 8px var(--edge) 88px; }
     .on-stage { bottom: 50%; max-width: calc(100% - var(--edge)); }
-    .history { padding: 8px var(--edge); }
     .panel { inset: 50% 0 0; width: auto; padding: 0 var(--edge); }
     .inner { max-width: 620px; margin: 0 auto; }
   }

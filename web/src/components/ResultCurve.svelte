@@ -7,7 +7,8 @@
   import { short } from '../lib/format';
   import { heywood, isTensile, solved } from '../lib/view';
 
-  let { row, onbig }: { row: CaseRow | null; onbig: () => void } = $props();
+  /** loading: the 3D of the case is on its way */
+  let { row, loading, onbig }: { row: CaseRow | null; loading: boolean; onbig: () => void } = $props();
 
   const L = 44, R = 10, T = 20, B = 28;
   let tall = $state(765);
@@ -43,6 +44,8 @@
   /** room for the longest number of the curve, in digits, so nothing moves with the scrubber */
   const room = $derived(plate ? [4] : [0, 1].map((k) => points.reduce((m, p) => Math.max(m, short(p[k]).length), 0)));
   const slides = $derived(plate ? look.sceneState === 'ready' : points.length > 1);
+  /** the plate's load has nothing to move yet; its place is kept */
+  const waits = $derived(plate && loading);
   const nTests = $derived(real.tests.length);
   /** where the lines leave room: under a pull curve, above the falling Kt */
   const keyAt = $derived([L + (width - L - R) * (plate ? 0.45 : 0.32), plate ? T + 10 : H - B - 14]);
@@ -82,13 +85,13 @@
       {/if}
     </svg>
   </div>
-  {#if slides}
-    <input class="slide" type="range" min="0" max={end} step="1" value={pos} aria-label={plate ? t('Yük') : t('Eğri üzerinde gez')} aria-valuetext={said}
+  {#if slides || waits}
+    <input class="slide" class:waits type="range" min="0" max={end} step="1" value={pos} aria-label={plate ? t('Yük') : t('Eğri üzerinde gez')} aria-valuetext={said}
       style:--p={`${(pos / end) * 100}%`} oninput={(e) => (look.pos = Number(e.currentTarget.value))} />
   {/if}
   <div class="under">
-    {#if slides}
-      <dl class="read">
+    {#if slides || waits}
+      <dl class="read" class:waits>
         {#each parts as p, i (i)}<div><dt>{p.name}</dt><dd style:min-width={`calc(${room[i]} * (1ch - 0.03em) + ${p.unit ? 38 : 0}px)`}>{p.value}{#if p.unit}<small>{p.unit}</small>{/if}</dd></div>{/each}
       </dl>
     {:else}<span></span>{/if}
@@ -119,6 +122,7 @@
   .key.thin { font-weight: 500; fill: var(--muted); }
   .under { display: flex; justify-content: space-between; align-items: last baseline; gap: 12px; font-size: 14px; }
   .read { display: flex; align-items: last baseline; gap: 14px; margin: 2px 0 4px; }
+  .waits { visibility: hidden; }
   .read div { min-width: 110px; }
   dt { font-size: 13px; font-weight: 600; color: var(--muted); }
   dd { margin: 0; font-size: 28px; font-weight: 800; line-height: 1.1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }

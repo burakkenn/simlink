@@ -15,8 +15,9 @@
   import { judge } from '../lib/verdict';
   import { solved, TEMPLATE_NAMES } from '../lib/view';
 
-  /** scale: the colours of the 3D are on screen (a picture brings its own scale) */
-  let { scale }: { scale: boolean } = $props();
+  /** scale: the colours of the 3D are on screen (a picture brings its own scale); loading: they are on their way,
+   *  and their place is kept so that the rows below stand still */
+  let { scale, loading }: { scale: boolean; loading: boolean } = $props();
 
   const key = $derived(app.templateKey);
   const rows = $derived(app.rows);
@@ -29,7 +30,7 @@
 </script>
 
 <div class="sum">
-  <h2>{t(TEMPLATE_NAMES[key])}</h2>
+  <h2 tabindex="-1">{t(TEMPLATE_NAMES[key])}</h2>
   <SolveBox />
   {#if rows.length > 1}
     <div class="cases">
@@ -44,8 +45,9 @@
     </div>
   {:else}<p class="note">{t('Bu numune için henüz sonuç yok; yalnızca karşılaştırılan çalışma görünüyor.')}</p>{/if}
   {#if app.job?.state === 'durduruldu' && rows.length}<p class="note">{t('Çalışma durduruldu; çözülenler kaydedildi.')}</p>{/if}
-  {#if solved(rows).length || app.hasOverlay}<ResultCurve row={look.row} onbig={() => (big = true)} />{/if}
-  {#if scale && max !== undefined}<ColourScale kind={look.kind} {max} />{/if}
+  {#if solved(rows).length || app.hasOverlay}<ResultCurve row={look.row} {loading} onbig={() => (big = true)} />{/if}
+  {#if scale && max !== undefined}<ColourScale kind={look.kind} {max} />
+  {:else if loading}<div class="kept"><ColourScale kind={look.kind} max={0} /></div>{/if}
   {#if rows.length}
     <div class="rows">
       {#each resultRows(key, !!app.material || !!app.calib?.best) as page (page)}
@@ -68,5 +70,6 @@
   p { margin: 0; }
   .main { font-size: 18px; font-weight: 700; line-height: 1.4; }
   .warn { font-size: 14px; font-weight: 700; line-height: 1.4; color: var(--warn); }
+  .kept { visibility: hidden; }
   .note { font-size: 14px; color: var(--muted); }
 </style>

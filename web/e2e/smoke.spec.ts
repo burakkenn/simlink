@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
-import { AP50, analysis, bigChart, goButton, matButton, openInverse, openResultRow, openRow, openSim, openTensile, pick, simButton, size, sizeBox, specimenBox, tableFromMalzeme, tableRows, toResult, toSizes } from './steps';
+import { AP50, analysis, bigChart, closeHistory, goButton, matButton, openHistory, openInverse, openResultRow, openRow, openSim, openTensile, pick, simButton, size, sizeBox, specimenBox, tableFromMalzeme, tableRows, toResult, toSizes } from './steps';
 
 const MF_FILE = path.resolve(process.cwd(), '../samples/ornek_celik.csv');
 
@@ -130,8 +130,8 @@ test('notched with a Workbench table from Malzeme', async ({ page }) => {
   await expect(page.locator('.sim .plot')).toHaveCount(0);
   await toSizes(page);
   // the tensile result itself, opened by a comparison: the notched run is not shown there
-  await page.getByRole('button', { name: 'Geçmiş' }).click();
-  await page.locator('section', { hasText: 'Geçmiş çalışmalar' }).locator('tbody tr', { hasText: 'Çekme numunesi' }).first().getByRole('button', { name: 'Karşılaştır' }).click();
+  await (await openHistory(page)).filter({ hasText: 'Çekme, yuvarlak' }).first().getByRole('button', { name: 'Karşılaştır' }).click();
+  await closeHistory(page);
   const result = page.locator('.sim .sum');
   await expect(result.getByRole('heading', { name: 'Çekme numunesi' })).toBeVisible();
   await expect(result.getByText('Bu numune için henüz sonuç yok; yalnızca karşılaştırılan çalışma görünüyor.')).toBeVisible();
@@ -361,19 +361,19 @@ test('history: open an older run, go back, compare a run as a grey curve', async
   };
   await solve('7');
   await solve('9');
-  await page.getByRole('button', { name: 'Geçmiş' }).click();
-  const hist = page.locator('section', { hasText: 'Geçmiş çalışmalar' });
-  const rows = hist.locator('tbody tr');
+  const rows = await openHistory(page);
   await expect(rows.first()).toContainText('şu an açık');
   await expect(rows.first()).toContainText('Delikli plaka');
   await expect(rows.first()).toContainText(/Kt \d/);
   await rows.nth(1).getByRole('button', { name: 'Aç' }).click();
   await expect(page.getByText(/^Eski çalışma açık: /)).toBeVisible();
+  await openHistory(page);
   await expect(rows.nth(1)).toContainText('şu an açık');
   await toSizes(page);
   await expect(sizeBox(page, 'Delik çapı d')).toHaveValue('7');
   await page.getByRole('button', { name: 'Son çözüme dön' }).click();
   await expect(page.getByText(/^Eski çalışma açık: /)).toHaveCount(0);
+  await openHistory(page);
   await expect(rows.first()).toContainText('şu an açık');
   await rows.nth(1).getByRole('button', { name: 'Karşılaştır' }).click();
   await expect(page.locator('.sum').getByText(/Gri noktalı çizgi: karşılaştırılan çalışma/)).toBeVisible(); // beside the small curve too
@@ -386,6 +386,7 @@ test('history: open an older run, go back, compare a run as a grey curve', async
   await expect(chart.locator('.plot').first().locator('.scatterlayer .trace')).toHaveCount(2);
   await page.keyboard.press('Escape');
   await pick(page, 'Çekme numunesi');
+  await openHistory(page);
   await expect(rows.nth(1)).toBeVisible();
   await expect(rows.nth(1).getByRole('button', { name: 'Karşılaştır' })).toHaveCount(0); // only same template
 });
@@ -481,8 +482,8 @@ test.describe('language', () => {
     await openInverse(page);
     await page.getByRole('button', { name: 'Boyun sonrası eğriyi testten bul' }).click();
     await expect(page.getByText(/denemede uyum sağlandı: tepeden sonra/)).toBeVisible({ timeout: 20_000 });
-    await page.getByRole('button', { name: 'Geçmiş' }).click();
-    await expect(page.getByRole('heading', { name: 'Geçmiş çalışmalar' })).toBeVisible();
+    await openHistory(page);
+    await expect(page.getByRole('heading', { name: 'Geçmiş', exact: true })).toBeVisible();
     const solves: string[] = [];
     page.on('request', (r) => { if (r.method() === 'POST') solves.push(r.url()); });
     const allBoxes = async (other: string) => { // on the sizes, then behind the row
@@ -513,6 +514,7 @@ test.describe('language', () => {
     const before = { boxes, onResult: await boxValues(page), results: await cells(page, 'Sonuç tablosu'), traces: await traces('Ters çözüm') };
     expect(before.traces).toBeGreaterThan(6);
 
+    await openHistory(page);
     await language(page, 'EN');
     await expect(page.getByText('Finished', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Run history' })).toBeVisible();

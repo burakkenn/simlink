@@ -4,7 +4,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./api', async (orig) => {
   const real = await orig<typeof import('./api')>();
   return { ...real, templates: vi.fn(), startRun: vi.fn(), runStatus: vi.fn(), countCases: vi.fn(), setCompare: vi.fn(),
-    calibStatus: vi.fn(), openRun: vi.fn(), refineRun: vi.fn(), runCurves: vi.fn(), backRun: vi.fn() };
+    calibStatus: vi.fn(), openRun: vi.fn(), refineRun: vi.fn(), runCurves: vi.fn(), backRun: vi.fn(), listRuns: vi.fn() };
 });
 vi.mock('./theme', () => ({ saveStep: vi.fn() }));
 
@@ -21,7 +21,7 @@ const ALL = (['plate', 'tensile', 'flat', 'notched'] as const).map(template);
 
 beforeEach(() => {
   vi.useFakeTimers();
-  for (const f of [api.templates, api.startRun, api.runStatus, api.countCases, api.setCompare, api.calibStatus, api.openRun, api.refineRun, api.runCurves, api.backRun]) m(f).mockReset();
+  for (const f of [api.templates, api.startRun, api.runStatus, api.countCases, api.setCompare, api.calibStatus, api.openRun, api.refineRun, api.runCurves, api.backRun, api.listRuns]) m(f).mockReset();
   m(api.templates).mockResolvedValue(ALL);
   m(api.runStatus).mockResolvedValue({ ...job('boşta'), template: null });
   m(api.calibStatus).mockResolvedValue({ state: 'boşta' });
@@ -333,11 +333,154 @@ describe('Geçmiş', () => {
     s.overlay = had as unknown as typeof s.overlay;
     m(api.runCurves).mockResolvedValue({ template: 'plate', label: 'b', curves: [] });
     await s.compareRun({ template: 'plate', folder: 'b' } as api.RunInfo);
-    expect([s.overlay?.folder, s.view, s.error?.field]).toEqual(['a', 'sizes', 'run']);
-    expect(s.error?.message).toContain('karşılaştırılacak eğri yok');
+    expect([s.overlay?.folder, s.view, s.error]).toEqual(['a', 'sizes', null]);
+    expect(s.historyError).toContain('karşılaştırılacak eğri yok'); // said in the list, where the button is
     m(api.runCurves).mockResolvedValue({ template: 'plate', label: 'c', curves: had.curves } as unknown as api.RunCurves);
     await s.compareRun({ template: 'plate', folder: 'c' } as api.RunInfo);
-    expect([s.overlay?.folder, s.error]).toEqual(['c', null]);
+    expect([s.overlay?.folder, s.historyError]).toEqual(['c', null]);
+  });
+});
+
+describe('what was typed before an old run is opened', () => {
+  const typed = { d: [1, 2, 3] as [number, number, number] };
+  const old = (d: number, sweep = {}, eps = 0.9) => ({ base: { d }, sweep, fracture: { mode: 'manual', eps_f: eps }, material: null });
+  const open = async (s: AppState, template: api.TemplateKey, inputs?: api.JobStatus['inputs']) => {
+    m(api.openRun).mockResolvedValue({ ...job('bitti', template), old: 'x', inputs });
+    await s.openRun({ template, folder: 'x' } as api.RunInfo);
+  };
+  const back = async (s: AppState, latest: api.JobStatus) => { m(api.backRun).mockResolvedValue(latest); await s.backToLatest(); };
+  /** the notched specimen with typed values, solved */
+  const work = () => {
+    const s = sizes();
+    s.selectTemplate('notched');
+    s.setParam('d', 44);
+    s.sweep = typed;
+    s.frac = { mode: 'manual', eps: 0.3 };
+    s.job = job('bitti', 'notched');
+    return s;
+  };
+  const state = (s: AppState, key = 'notched') => [s.bases[key].d, s.origins[key]?.d, s.sweeps[key], s.frac];
+  const mine = [44, 'elle', typed, { mode: 'manual', eps: 0.3 }];
+
+  it('comes back with Son çözüme dön', async () => {
+    const s = work();
+    await open(s, 'notched', old(7));
+    expect(state(s)).toEqual([7, 'run', {}, { mode: 'manual', eps: 0.9 }]);
+    await back(s, job('bitti', 'notched'));
+    expect(state(s)).toEqual(mine);
+    expect([s.view, s.templateKey]).toEqual(['result', 'notched']);
+  });
+  it('two old runs in a row, of the same or of another specimen: the first typed values stay', async () => {
+    const s = work();
+    s.selectTemplate('tensile');
+    s.setParam('d', 55);
+    await open(s, 'notched', old(7));
+    await open(s, 'notched', old(8, {}, 0.8));
+    await open(s, 'tensile', old(9, {}, 0.7));
+    await back(s, job('bitti', 'notched'));
+    expect(state(s)).toEqual(mine);
+    expect([s.bases.tensile.d, s.origins.tensile?.d]).toEqual([55, 'elle']);
+  });
+  it('a new solve after an old run: the older values are dropped', async () => {
+    const s = work();
+    await open(s, 'plate', old(7));
+    await solve(s, job('bitti'));
+    await open(s, 'plate', old(8));
+    await back(s, job('bitti'));
+    expect(state(s, 'plate').slice(0, 3)).toEqual([7, 'run', {}]);
+  });
+  it('a solve that did not start drops nothing', async () => {
+    const s = work();
+    await open(s, 'plate', old(7));
+    m(api.startRun).mockRejectedValue(new Error('x'));
+    await s.runStudy();
+    await back(s, job('bitti', 'notched'));
+    expect(state(s, 'plate')[0]).toBe(10);
+  });
+  it('nothing solved yet: back to the specimen and the values that were typed', async () => {
+    const s = work();
+    s.job = { ...job('boşta'), template: null };
+    expect(s.backToTyped).toBe(false);
+    await open(s, 'flat', old(7));
+    expect(s.backToTyped).toBe(true);
+    await open(s, 'plate', old(7));
+    await back(s, { ...job('boşta'), template: null });
+    expect([s.view, s.templateKey, s.backToTyped]).toEqual(['sizes', 'notched', false]);
+    expect(state(s)).toEqual(mine);
+    expect([s.bases.flat.d, s.bases.plate.d]).toEqual([10, 10]);
+  });
+  it('also from the sizes of the old run', async () => {
+    const s = work();
+    s.job = { ...job('boşta'), template: null };
+    await open(s, 'plate', old(7));
+    s.show('sizes');
+    await back(s, { ...job('boşta'), template: null });
+    expect([s.view, s.templateKey]).toEqual(['sizes', 'notched']);
+  });
+  it('a material that came meanwhile fills the kept boxes too', async () => {
+    const s = work();
+    s.applyFills({ tensile: { d: 20 } }, {});
+    await open(s, 'tensile', old(7));
+    s.applyFills({ tensile: { d: 21 } }, {});
+    await back(s, job('bitti', 'notched'));
+    expect([s.bases.tensile.d, s.origins.tensile?.d]).toEqual([21, 'test']);
+  });
+  it('a crack setting that the old run did not bring stays as it is', async () => {
+    const s = work();
+    await open(s, 'notched');
+    s.frac = { mode: 'off', eps: null };
+    await back(s, job('bitti', 'notched'));
+    expect(s.frac.mode).toBe('off');
+  });
+});
+
+describe('the list of runs', () => {
+  const run = { template: 'plate', folder: 'x' } as api.RunInfo;
+  const opened = async () => {
+    const s = sizes();
+    m(api.listRuns).mockResolvedValue([run]);
+    await s.openHistory();
+    return s;
+  };
+  it('closes when a run is opened, and stays when it cannot be', async () => {
+    const s = await opened();
+    expect([s.historyOpen, s.runs]).toEqual([true, [run]]);
+    m(api.openRun).mockRejectedValue(new api.ApiError('Zaten bir çözüm sürüyor.', 'history', 409));
+    await s.openRun(run);
+    expect([s.historyOpen, s.historyError]).toEqual([true, 'Zaten bir çözüm sürüyor.']);
+    m(api.openRun).mockResolvedValue(job('bitti'));
+    await s.openRun(run);
+    expect([s.historyOpen, s.historyError, s.view]).toEqual([false, null, 'result']);
+  });
+  it('stays while comparing, also from the specimens; the same button takes the curve away', async () => {
+    const s = await opened();
+    s.show('pick');
+    m(api.runCurves).mockResolvedValue({ template: 'plate', label: 'x', curves: [{ name: 'a', points: [[0, 1]] }] });
+    await s.compareRun(run);
+    expect([s.historyOpen, s.overlay?.folder, s.view]).toEqual([true, 'x', 'result']);
+    await s.compareRun(run);
+    expect([s.historyOpen, s.overlay]).toEqual([true, null]);
+  });
+  it('closes on the way to the result and to Malzeme; Escape closes it before anything else', async () => {
+    const s = await opened();
+    s.job = job('bitti');
+    s.showResult();
+    expect([s.historyOpen, s.view]).toEqual([false, 'result']);
+    await s.openHistory();
+    expect([s.back(), s.historyOpen, s.view]).toEqual([true, false, 'result']);
+    await s.openHistory();
+    s.setStep('mat');
+    expect(s.historyOpen).toBe(false);
+  });
+  it('is not called empty before the server has answered, and says why there is none', async () => {
+    const s = sizes();
+    m(api.listRuns).mockRejectedValue(new api.ApiError('Sunucu hatası (500).'));
+    await s.openHistory();
+    expect([s.listed, s.historyError]).toEqual([false, 'Sunucu hatası (500).']);
+    s.closeHistory();
+    m(api.listRuns).mockResolvedValue([]);
+    await s.openHistory();
+    expect([s.listed, s.historyError]).toEqual([true, null]);
   });
 });
 

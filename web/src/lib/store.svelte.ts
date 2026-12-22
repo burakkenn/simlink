@@ -19,6 +19,14 @@ export const EMPTY_NOTCH: Notch = { D: null, d: null, r: null, Le: null };
 /** template boxes filled by the material; the comparison card fills the notched template */
 const MATERIAL_KEYS = ['plate', 'tensile', 'flat'];
 const COMPARE_KEYS = ['notched'];
+/** What the boxes said before the first old run was opened: only what an old run replaced. */
+interface Typed {
+  boxes: Record<string, { base: Record<string, number>; origins: Record<string, Origin>; sweep: Sweep }>;
+  frac?: AppState['frac'];
+  key: TemplateKey;
+  /** false: there is no solution to go back to, only these values */
+  solved: boolean;
+}
 const FOUND_CURVE_LOST = 'Bulunan eğri artık kullanılmıyor: malzeme başka bir sekmede değişmiş ya da SimLink yeniden başlamış. Şimdi Malzeme adımındaki eğri yüklü; onunla çözmek istersen yeniden bas.';
 
 function toError(e: unknown): ErrorField {
@@ -55,8 +63,10 @@ export class AppState {
   job = $state<JobStatus | null>(null);
   /** Çatlak başlangıcı: shared by the templates, so a limit found on one specimen is used on another */
   #frac = $state<{ mode: 'off' | 'test' | 'manual'; eps: number | null }>({ mode: 'off', eps: null });
-  /** Geçmiş çalışmalar card */
+  /** the Geçmiş drawer */
   historyOpen = $state(false);
+  /** what went wrong with a button of the drawer: said there, the panel is behind it */
+  historyError = $state<string | null>(null);
   /** Which screen is open: Malzeme (MaterialFit) or Simülasyon. Both stay mounted, so a switch loses nothing. */
   step = $state<Step>('mat');
   /** set with `show`, which also closes the page */
@@ -65,6 +75,9 @@ export class AppState {
   /** the server has said what it holds, so the first screen of Simülasyon is settled */
   started = $state(false);
   runs = $state<api.RunInfo[]>([]);
+  /** the list has arrived once: an empty one is really empty */
+  listed = $state(false);
+  #typed = $state<Typed | null>(null);
   /** another run's curves drawn grey on the chart (Karşılaştır) */
   overlay = $state<(api.RunCurves & { folder: string }) | null>(null);
   /** what the result shows: the case, its colours and the point on its curve */
@@ -164,6 +177,7 @@ export class AppState {
   setStep(s: Step): void {
     if (this.step === s) return;
     this.step = s;
+    this.historyOpen = false;
     this.#unseen = false;
     void saveStep(s);
   }
@@ -181,6 +195,7 @@ export class AppState {
     if (isTensile(key)) this.tensileKey = key;
     this.selectTemplate(key as TemplateKey);
     this.show('result');
+    this.historyOpen = false;
   }
   /** The result is never empty: without a case or a curve to look at, the sizes. */
   #leaveEmpty(): void {
@@ -194,7 +209,8 @@ export class AppState {
 
   /** Escape: one step back. False: nothing to go back to. */
   back(): boolean {
-    if (this.page) this.closePage();
+    if (this.historyOpen) this.closeHistory();
+    else if (this.page) this.closePage();
     else if (this.view === 'result') this.show('sizes');
     else if (this.view === 'sizes') this.show('pick');
     else return false;
@@ -247,21 +263,26 @@ export class AppState {
     for (const t of this.templates) {
       const key = t.key;
       if (keys && !keys.includes(key)) continue;
-      const own = { ...(this.origins[key] ?? {}) };
-      const base = { ...(this.bases[key] ?? this.#defaults(key)) };
       const defaults = this.#defaults(key);
-      for (const [name, o] of Object.entries(own)) {
-        if (o !== 'test' && o !== 'malzeme') continue; // a saved run's value stays until the test brings its own
-        delete own[name];
-        base[name] = defaults[name]; // a dropped test value must not linger under a "varsayılan" label
-      }
-      for (const [name, v] of Object.entries(fills[key] ?? {})) {
-        if (own[name] === 'elle') continue;
-        base[name] = v;
-        own[name] = key === 'plate' ? 'malzeme' : 'test'; // the plate only takes E and ν, which may have been typed
-      }
-      this.bases[key] = base;
-      this.origins[key] = own;
+      const fill = (boxes: { base: Record<string, number>; origins: Record<string, Origin> }) => {
+        const own = { ...boxes.origins }, base = { ...boxes.base };
+        for (const [name, o] of Object.entries(own)) {
+          if (o !== 'test' && o !== 'malzeme') continue; // a saved run's value stays until the test brings its own
+          delete own[name];
+          base[name] = defaults[name]; // a dropped test value must not linger under a "varsayılan" label
+        }
+        for (const [name, v] of Object.entries(fills[key] ?? {})) {
+          if (own[name] === 'elle') continue;
+          base[name] = v;
+          own[name] = key === 'plate' ? 'malzeme' : 'test'; // the plate only takes E and ν, which may have been typed
+        }
+        return { base, origins: own };
+      };
+      const now = fill({ base: this.bases[key] ?? defaults, origins: this.origins[key] ?? {} });
+      this.bases[key] = now.base;
+      this.origins[key] = now.origins;
+      const typed = this.#typed?.boxes[key];
+      if (typed) Object.assign(typed, fill(typed)); // they come back with the material there is then
       this.missing[key] = { ...(missing[key] ?? {}) };
     }
     this.scheduleCount();
@@ -544,6 +565,7 @@ export class AppState {
         : await this.#startWith('run', (material_id) => api.startRun({ ...req, material_id }));
       if (!job) return;
       this.job = job;
+      this.#typed = null;
       this.#schedulePoll();
     } catch (e) {
       this.error = toError(e);
@@ -562,29 +584,35 @@ export class AppState {
   }
 
   // ---------------------------------------------------------------- Geçmiş
-  async toggleHistory() {
-    this.historyOpen = !this.historyOpen;
-    if (this.historyOpen) await this.loadRuns();
+  async openHistory() {
+    this.historyOpen = true;
+    this.historyError = null;
+    await this.loadRuns();
   }
+  closeHistory(): void { this.historyOpen = false; }
 
   async loadRuns() {
     try {
       this.runs = await api.listRuns();
+      this.listed = true;
     } catch (e) {
-      this.error = toError(e);
+      this.historyError = toError(e).message;
     }
   }
 
   /** Aç: the old run's results come on screen; its sizes fill the boxes. The material stays. */
   async openRun(run: api.RunInfo) {
-    this.error = null;
+    this.historyError = null;
+    const before = this.job;
     try {
       this.job = await api.openRun(run.folder);
     } catch (e) {
-      this.error = toError(e);
+      this.historyError = toError(e).message;
       return;
     }
     const key = run.template;
+    this.#typed ??= { boxes: {}, key: this.templateKey, solved: !!before?.old || !!before?.template };
+    this.#typed.boxes[key] ??= { base: this.sizesOf(key), origins: { ...this.origins[key] }, sweep: { ...this.sweeps[key] } };
     if (isTensile(key)) this.tensileKey = key;
     this.selectTemplate(key);
     // a run from before `inputs` was kept only knows its cases
@@ -594,20 +622,42 @@ export class AppState {
       this.origins[key] = Object.fromEntries(Object.keys(first).map((k) => [k, 'run' as Origin]));
     }
     this.sweeps[key] = { ...asked?.sweep };
-    if (asked && key !== 'plate') this.frac = { mode: (asked.fracture?.mode ?? 'off') as 'off' | 'test' | 'manual', eps: asked.fracture?.eps_f ?? null };
+    if (asked && key !== 'plate') {
+      this.#typed.frac ??= { ...this.frac };
+      this.frac = { mode: (asked.fracture?.mode ?? 'off') as 'off' | 'test' | 'manual', eps: asked.fracture?.eps_f ?? null };
+    }
     if (this.overlay && this.overlay.template !== key) this.overlay = null;
     this.show(this.rows.length ? 'result' : 'sizes');
     if (!this.rows.length && !this.job.error) this.error = { message: 'Bu çalışmada kayıtlı sonuç yok.', field: 'run' };
+    this.historyOpen = false;
     this.scheduleCount();
   }
 
-  /** Son çözüme dön */
+  /** An old run is open and nothing was solved before it: the way back leads to the typed values. */
+  get backToTyped(): boolean { return this.#typed?.solved === false; }
+
+  /** Son çözüme dön: also the boxes say again what they said before the old run. */
   async backToLatest() {
     try {
       this.job = await api.backRun();
     } catch (e) {
       this.error = toError(e);
       return;
+    }
+    const typed = this.#typed;
+    this.#typed = null;
+    if (typed) {
+      for (const [k, b] of Object.entries(typed.boxes)) {
+        this.bases[k] = b.base;
+        this.origins[k] = b.origins;
+        this.sweeps[k] = b.sweep;
+      }
+      if (typed.frac) this.frac = typed.frac;
+      this.scheduleCount();
+      if (!typed.solved && typed.key !== this.templateKey) {
+        if (isTensile(typed.key)) this.tensileKey = typed.key;
+        this.selectTemplate(typed.key);
+      }
     }
     if (this.view !== 'result') return;
     const key = this.job.template;
@@ -619,19 +669,20 @@ export class AppState {
     this.#leaveEmpty();
   }
 
-  /** Karşılaştır: that run's curves go grey onto the chart (one run at a time). */
+  /** Karşılaştır: that run's curves go grey onto the chart (one run at a time); pressed again, they go. */
   async compareRun(run: api.RunInfo) {
-    if (this.error?.field === 'run') this.error = null;
+    this.historyError = null;
+    if (this.overlay?.folder === run.folder) { this.removeOverlay(); return; }
     try {
       const got = await api.runCurves(run.folder);
       if (!got.curves.length) {
-        this.error = { message: 'Bu çalışmada karşılaştırılacak eğri yok.', field: 'run' };
+        this.historyError = 'Bu çalışmada karşılaştırılacak eğri yok.';
         return;
       }
       this.overlay = { ...got, folder: run.folder };
-      if (this.view === 'sizes' && this.hasOverlay) this.show('result'); // the chart is there
+      if (this.view !== 'result' && this.hasOverlay) this.show('result'); // the chart is there
     } catch (e) {
-      this.error = toError(e);
+      this.historyError = toError(e).message;
     }
   }
   removeOverlay(): void {

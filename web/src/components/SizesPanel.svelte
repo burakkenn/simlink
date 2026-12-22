@@ -20,7 +20,7 @@
     {#if app.offersResult}<button class="word" onclick={() => app.show('result')}>{t('Sonuç')} ›</button>{/if}
   </div>
   <div class="title">
-    <h2>{t(TEMPLATE_NAMES[key])}</h2>
+    <h2 tabindex="-1">{t(TEMPLATE_NAMES[key])}</h2>
     {#if isTensile(key)}
       <div class="shape" role="group" aria-label={t('Model şekli')}>
         <button class="word" class:on={app.modelShape === 'round'} aria-pressed={app.modelShape === 'round'} onclick={() => app.setModelShape('round')}>{t('Yuvarlak')}</button>

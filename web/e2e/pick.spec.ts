@@ -184,17 +184,19 @@ test('a run that ends does not pull the user away from the specimens', async ({ 
   await expect(title(page)).toBeVisible();
 });
 
-test('Geçmiş from the pick screen opens the list beside the sizes', async ({ page }) => {
+test('Geçmiş from the pick screen opens the list over the specimens', async ({ page }) => {
   await openPick(page);
   const history = page.getByRole('button', { name: 'Geçmiş' });
   await expect(history).toHaveAttribute('aria-expanded', 'false');
   await history.click();
-  await expect(page.getByRole('heading', { name: 'Geçmiş çalışmalar' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Geçmiş', exact: true })).toBeVisible();
   await expect(history).toHaveAttribute('aria-expanded', 'true');
+  await expect(title(page)).toBeVisible(); // the screen under it stays
   await page.keyboard.press('Escape');
   await expect(history).toHaveAttribute('aria-expanded', 'false');
-  await history.click(); // still open there: shown again, not closed
-  await expect(page.getByRole('heading', { name: 'Geçmiş çalışmalar' })).toBeVisible();
+  await expect(title(page)).toBeVisible(); // Escape closed the list, nothing else
+  await history.click();
+  await expect(page.getByRole('heading', { name: 'Geçmiş', exact: true })).toBeVisible();
 });
 
 test('nothing overlaps or runs out of the window, in both languages', async ({ page }) => {
