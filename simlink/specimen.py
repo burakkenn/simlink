@@ -45,7 +45,7 @@ class Specimen:
 
 @dataclass
 class Notch:
-    """The notched specimen of the comparison test (Karşılaştırma testi card), mm."""
+    """The notched specimen of the comparison test (the row Test karşılaştırması), mm."""
     D: float | None = None
     d: float | None = None
     r: float | None = None

@@ -155,6 +155,13 @@ describe('a run fails while a page of the sizes is open', () => {
     await solve(s, job('bitti'), () => s.openPage('more'));
     expect(s.failedHere).toBe(false);
   });
+  it('also when some cases were solved before; closing the page still leads to the result', async () => {
+    const s = sizes();
+    await solve(s, job('hata', 'plate', [row]), () => s.openPage('more'));
+    expect([s.failedHere, s.view, s.backTo]).toEqual([true, 'sizes', 'result']);
+    s.closePage();
+    expect([s.failedHere, s.view]).toEqual([false, 'result']);
+  });
 });
 
 describe('the error of Çatlak başlangıcı', () => {
@@ -571,6 +578,110 @@ describe('what was typed before an old run is opened', () => {
     s.frac = { mode: 'off', eps: null };
     await back(s, job('bitti', 'notched'));
     expect(s.frac.mode).toBe('off');
+  });
+});
+
+describe('a reload while an old run is open', () => {
+  const typed = { d: [1, 2, 3] as [number, number, number] };
+  const inputs = { base: { d: 7 }, sweep: {}, fracture: { mode: 'manual', eps_f: 0.9 }, material: null };
+  const old = (over: Partial<api.JobStatus> = {}): api.JobStatus => ({ ...job('bitti', 'notched'), old: 'x', folder: 'x', inputs, ...over });
+  const store = () => {
+    const m = new Map<string, string>();
+    return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); } };
+  };
+  /** typed on the notched and on the plate, then an old notched run is opened */
+  const before = async (kv: ReturnType<typeof store>, solved = true) => {
+    const s = new AppState(kv);
+    await s.init();
+    s.step = 'sim';
+    s.setParam('d', 17);
+    s.selectTemplate('notched');
+    s.setParam('d', 44);
+    s.sweep = typed;
+    s.frac = { mode: 'manual', eps: 0.3 };
+    if (solved) s.job = job('bitti', 'notched');
+    m(api.openRun).mockResolvedValue(old());
+    await s.openRun({ template: 'notched', folder: 'x' } as api.RunInfo);
+    return s;
+  };
+  /** the page is loaded again; the server says `now` */
+  const again = async (kv: ReturnType<typeof store> | null, now: api.JobStatus) => {
+    m(api.runStatus).mockResolvedValue(now);
+    const s = new AppState(kv);
+    await s.init();
+    return s;
+  };
+  const values = (s: AppState) => [s.bases.notched?.d, s.origins.notched?.d, s.sweeps.notched ?? {}, s.frac, s.bases.plate?.d];
+
+  it('the boxes are as they were, and the way back brings what was typed', async () => {
+    const kv = store();
+    const s = await before(kv);
+    s.selectTemplate('plate');
+    s.setParam('d', 18); // changed while the old run is open
+    s.saveTyped();
+    const n = await again(kv, old());
+    expect(values(n)).toEqual([7, 'run', {}, { mode: 'manual', eps: 0.9 }, 18]);
+    expect([n.view, n.templateKey, n.backToTyped, n.inputsMatch]).toEqual(['result', 'notched', false, true]);
+    m(api.backRun).mockResolvedValue(job('bitti', 'notched'));
+    await n.backToLatest();
+    expect(values(n)).toEqual([44, 'elle', typed, { mode: 'manual', eps: 0.3 }, 18]);
+    n.saveTyped();
+    expect(kv.m.size).toBe(0);
+  });
+  it('nothing was solved before: the way back is still to the typed values', async () => {
+    const kv = store();
+    (await before(kv, false)).saveTyped();
+    const n = await again(kv, old());
+    expect(n.backToTyped).toBe(true);
+  });
+  it('values of a test come from the material there is after the reload', async () => {
+    const kv = store();
+    const s = await before(kv);
+    s.applyFills({ tensile: { d: 20 }, plate: { d: 99 } }, {}, ['plate', 'tensile', 'flat']);
+    s.saveTyped();
+    const gone = await again(kv, old());
+    expect([gone.bases.tensile.d, gone.origins.tensile?.d, gone.bases.plate.d]).toEqual([10, undefined, 17]);
+    s.saveTyped();
+    const fast = new AppState(kv);
+    fast.material = { id: 'm', fills: { tensile: { d: 21 } }, missing: {} } as unknown as api.MaterialInfo; // it was first
+    await fast.init();
+    expect([fast.bases.tensile.d, fast.origins.tensile?.d]).toEqual([21, 'test']);
+  });
+  it.each([
+    ['the server shows no old run any more', { old: null }],
+    ['it shows another one', { folder: 'y' }],
+  ])('dropped when %s', async (_, over) => {
+    const kv = store();
+    (await before(kv)).saveTyped();
+    const n = await again(kv, old(over));
+    expect([n.bases.notched.d, n.frac.mode, kv.m.size, n.started]).toEqual([10, 'off', 0, true]);
+  });
+  it('kept while the server gives no answer', async () => {
+    const kv = store();
+    (await before(kv)).saveTyped();
+    m(api.runStatus).mockRejectedValue(new Error('x'));
+    const n = new AppState(kv);
+    await n.init();
+    n.saveTyped();
+    expect([n.started, kv.m.size]).toEqual([true, 1]);
+  });
+  it('a store that is broken, foreign or blocked never stops the start', async () => {
+    const kv = store();
+    (await before(kv)).saveTyped();
+    const [key, good] = [...kv.m][0], g = JSON.parse(good);
+    const bad = ['', '{', 'null', '7', '[]', '{}', JSON.stringify({ ...g, typed: null }), JSON.stringify({ ...g, bases: { notched: { d: 'x' } } }),
+      JSON.stringify({ ...g, bases: { ...g.bases, notched: {} } }), JSON.stringify({ ...g, frac: 3 }), JSON.stringify({ ...g, sweeps: { notched: { d: [1] } } }),
+      JSON.stringify({ ...g, typed: { ...g.typed, boxes: { notched: { base: { d: 1 } } } } }), JSON.stringify({ ...g, typed: { ...g.typed, key: 'x' } })];
+    for (const text of bad) {
+      kv.m.set(key, text);
+      const n = await again(kv, old());
+      expect([n.started, n.view, n.bases.notched.d, n.frac.mode, n.error], text).toEqual([true, 'result', 10, 'off', null]);
+    }
+    const no = () => { throw new Error('blocked'); };
+    const n = await again({ m: new Map(), getItem: no, setItem: no, removeItem: no }, old());
+    n.saveTyped();
+    expect(n.started).toBe(true);
+    expect((await again(null, old())).started).toBe(true);
   });
 });
 

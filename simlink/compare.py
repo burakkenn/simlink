@@ -1,4 +1,4 @@
-"""Force–elongation curves of the comparison tests (Karşılaştırma testi card)."""
+"""Force–elongation curves of the comparison tests (the row Test karşılaştırması)."""
 from __future__ import annotations
 
 from pathlib import Path

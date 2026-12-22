@@ -223,6 +223,19 @@ test('the scrubber moves the specimen and the reading, by mouse and by keyboard'
   expect(Number(await slider.inputValue())).toBeLessThan(top * 0.1);
   for (const i of [0, 1]) await expect(values.nth(i)).not.toHaveText(endValues[i]);
   expect(await place()).toEqual(second); // shorter or longer numbers push nothing
+  // the same at every step, the longest numbers of the curve among them
+  const steps = await slider.evaluate(async (el: HTMLInputElement) => {
+    const before = el.value, out: { x: number; long: number }[] = [];
+    for (const at of [...Array(Number(el.max) + 1).keys(), Number(before)]) {
+      el.value = String(at);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise(requestAnimationFrame);
+      out.push({ x: document.querySelectorAll('.sum .read dt')[1].getBoundingClientRect().x, long: document.querySelector('.sum .read dd')!.textContent!.length });
+    }
+    return out;
+  });
+  expect(new Set(steps.map((s) => s.long)).size).toBeGreaterThan(1); // there were short and long ones
+  expect(new Set(steps.map((s) => s.x))).toEqual(new Set([second!.x]));
   await guided(page);
   const start = await colours(page);
   expect(differs(end, start)).toBeGreaterThan(3000);
@@ -523,6 +536,33 @@ test('a partial curve and a failed case say so at the top', async ({ page }) => 
   await expect(verdict(page)).toContainText('Çözüm hatası.');
   await expect(page.locator('.sum svg .ansys')).toHaveCount(0);
   await expect(await tableRows(page)).toContainText('hata');
+});
+
+test('the names of the lines are not cut at the edge of the chart, in either language', async ({ page }) => {
+  await openSim(page);
+  await solve(page);
+  for (const lang of ['en', 'tr']) {
+    await page.request.put('/api/settings', { data: { lang } });
+    await page.reload();
+    const keys = page.locator('.sum svg .key');
+    await expect(keys).toHaveCount(2);
+    const over = await keys.evaluateAll((all) => all.map((e) => {
+      const k = e.getBoundingClientRect(), s = e.closest('svg')!.getBoundingClientRect();
+      return Math.max(k.right - s.right, s.left - k.left);
+    }));
+    expect(Math.max(...over)).toBeLessThanOrEqual(0);
+  }
+});
+
+test('a pull curve of one point: nothing to slide, but the point is marked and read', async ({ page }) => {
+  await openTensile(page);
+  await solve(page);
+  await changed(page, (job) => { job.rows[0].outputs.curve = [[0.1, 5000]]; job.rows[0].outputs.eng_curve = [[0.002, 41]]; });
+  await page.reload();
+  await expect(page.locator('.sum .read')).toBeVisible();
+  await expect(page.locator('.sum .read dd')).toHaveText(['0,002', '41MPa']);
+  await expect(page.getByRole('slider', { name: 'Eğri üzerinde gez' })).toHaveCount(0);
+  await expect(page.locator('.sum svg .dot')).toBeVisible();
 });
 
 test('the full chart is a dialog: focus stays inside, Escape closes only it and the focus comes back', async ({ page }) => {

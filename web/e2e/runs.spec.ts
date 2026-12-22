@@ -73,6 +73,27 @@ test('a size changed after opening an old run stays on the way back', async ({ p
   await expect(sizeBox(page, 'Delik çapı d')).toHaveValue('30');
 });
 
+test('a reload with an old run open: the way back still brings what was typed', async ({ page }) => {
+  await openSim(page);
+  await solve(page, '8');
+  await solve(page, '12');
+  await toSizes(page);
+  await sizeBox(page, 'Delik çapı d').fill('17');
+  await (await openHistory(page)).nth(1).getByRole('button', { name: 'Aç' }).click();
+  await expect(page.getByText(/^Eski çalışma açık: /)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/^Eski çalışma açık: /)).toBeVisible();
+  await toSizes(page);
+  await expect(sizeBox(page, 'Delik çapı d')).toHaveValue('8');
+  await page.getByRole('button', { name: 'Son çözüme dön' }).click();
+  await expect(page.getByText(/^Eski çalışma açık: /)).toHaveCount(0);
+  await toSizes(page);
+  await expect(sizeBox(page, 'Delik çapı d')).toHaveValue('17');
+  await page.reload(); // no old run is open any more: nothing of it is left behind
+  await toSizes(page);
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+});
+
 test('Son çözüme dön refused by the server: said on the screen, and the old run is gone', async ({ page }) => {
   await openSim(page);
   await solve(page, '8');

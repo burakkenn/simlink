@@ -45,8 +45,10 @@ export class Specimen {
     const restYaw = key === 'plate' ? Math.PI / 2 - 0.12 : key === 'flat' ? 0.95 : 0;
     this.motion = before ? { ...before.motion, restYaw, reveal: 0 } : newMotion(i, restYaw);
     this.params = { ...params };
+    // there is no last shape to keep yet: a size that is no number counts as 0 until a real one comes
+    params = Object.fromEntries(Object.entries(params).map(([name, v]) => [name, Number.isFinite(v) ? v : 0]));
     const length = bodyLength(key, params);
-    this.k0 = length > 0 && length < Infinity ? HEIGHT / length : 1;
+    this.k0 = length > 0 ? HEIGHT / length : 1;
     this.plain = this.body = plainBody(key, params);
     this.k = fit(this.k0, this.plain);
     this.mesh = new THREE.Mesh(this.plain.geometry, metal(common.ground));

@@ -2,8 +2,10 @@ import * as api from './api';
 import type { CaseCount, CaseRow, ErrorField, JobStatus, LoadInfo, MaterialInfo, Notch, PerTemplate, Sweep, TemplateInfo, TemplateKey, TestCurve } from './api';
 import { isTensile, paramBadge, type Origin } from './view';
 import { saveStep, type Step } from './theme';
+import { readKept, tabStore, writeKept, type Frac, type Typed } from './typed';
 import { Look } from './resultView.svelte';
 import { material as malzeme } from '../material/lib/store.svelte';
+import type { KV } from '../material/lib/works';
 
 export const POLL_MS = 500;
 export const DEBOUNCE_MS = 250;
@@ -19,17 +21,6 @@ const EMPTY_NOTCH: Notch = { D: null, d: null, r: null, Le: null };
 /** template boxes filled by the material; the comparison card fills the notched template */
 const MATERIAL_KEYS = ['plate', 'tensile', 'flat'];
 const COMPARE_KEYS = ['notched'];
-type Frac = AppState['frac'];
-/** What an old run replaced, until its view ends. `put`: what the run wrote there; anything else there by then is the
- *  user's own and stays (#typedBack). */
-interface Typed {
-  boxes: Record<string, { base: Record<string, number>; origins: Record<string, Origin>; sweep: Sweep;
-    put: { base: Record<string, number>; sweep: Sweep } }>;
-  frac?: { kept: Frac; put: Frac };
-  key: TemplateKey;
-  /** false: there is no solution to go back to, only these values */
-  solved: boolean;
-}
 const sweepText = (s: Sweep) => JSON.stringify(Object.keys(s).sort().map((k) => [k, ...s[k]]));
 const sameFrac = (a: Frac, b: Frac) => a.mode === b.mode && a.eps === b.eps;
 const FOUND_CURVE_LOST = 'Bulunan eğri artık kullanılmıyor: malzeme başka bir sekmede değişmiş ya da SimLink yeniden başlamış. Şimdi Malzeme adımındaki eğri yüklü; onunla çözmek istersen yeniden bas.';
@@ -67,7 +58,7 @@ export class AppState {
 
   job = $state<JobStatus | null>(null);
   /** Çatlak başlangıcı: shared by the templates, so a limit found on one specimen is used on another */
-  #frac = $state<{ mode: 'off' | 'test' | 'manual'; eps: number | null }>({ mode: 'off', eps: null });
+  #frac = $state<Frac>({ mode: 'off', eps: null });
   /** the Geçmiş drawer */
   historyOpen = $state(false);
   /** what went wrong with a button of the drawer: said there, the panel is behind it */
@@ -123,6 +114,10 @@ export class AppState {
   #finished = $state(false);
   /** a run failed while the open page was open: the page says so until it is closed or a new run starts */
   failedHere = $state(false);
+  /** where the typed values wait for a reload */
+  readonly #kv: KV | null;
+
+  constructor(kv: KV | null = tabStore()) { this.#kv = kv; }
 
   get template(): TemplateInfo | undefined { return this.templates.find((t) => t.key === this.templateKey); }
   get modelShape(): 'round' | 'flat' { return this.tensileKey === 'flat' ? 'flat' : 'round'; }
@@ -173,6 +168,7 @@ export class AppState {
       this.error = toError(e);
     }
     await this.refreshJob();
+    this.#restoreTyped();
     // after a reload "Çekme numunesi" opens the shape whose results the server still has
     if (this.job && isTensile(this.job.template)) this.tensileKey = this.job.template;
     if (this.view === 'pick' && this.template && this.job?.template && (this.busy || this.job.rows.length)) {
@@ -651,6 +647,31 @@ export class AppState {
     this.scheduleCount();
   }
 
+  /** The page goes away, perhaps to be loaded again: with an old run open, everything in the boxes is kept for that. */
+  saveTyped(): void {
+    if (!this.started || !this.job) return; // what was kept has not been looked at yet
+    const typed = this.#typed, folder = this.job.old ? this.job.folder : null;
+    writeKept(this.#kv, typed && folder ? { folder, typed, bases: this.bases, origins: this.origins, sweeps: this.sweeps, frac: this.frac } : null);
+  }
+
+  /** After a reload: the boxes as they were, if the server still shows the same old run. */
+  #restoreTyped(): void {
+    if (!this.job || !this.templates.length) return;
+    const kept = readKept(this.#kv, Object.fromEntries(this.templates.map((t) => [t.key, t.params.map((p) => p.name)])));
+    if (!kept || !this.job.old || kept.folder !== this.job.folder) {
+      writeKept(this.#kv, null);
+      return;
+    }
+    this.#typed = kept.typed;
+    this.bases = { ...this.bases, ...kept.bases };
+    this.origins = kept.origins;
+    this.sweeps = kept.sweeps;
+    this.#frac = kept.frac;
+    // values of a test are not kept: they come from the material and the tests there are now
+    this.applyFills(this.material?.fills ?? {}, this.material?.missing ?? {}, MATERIAL_KEYS);
+    this.applyFills({}, {}, COMPARE_KEYS);
+  }
+
   /** A new run ends that view as well. What it was solved with stays in the boxes; the plate has no crack limit. */
   #solved({ template, fracture }: api.StudyReq): void {
     const typed = this.#typed;
@@ -812,8 +833,9 @@ export class AppState {
   /** Never pulls the user away from Malzeme, the pick screen, another specimen or an open page. */
   #showFinished(): void {
     if (this.step !== 'sim' || this.view !== 'sizes' || this.job?.template !== this.templateKey) return;
-    if (!this.job.rows.length) this.failedHere = !!this.page && this.job.state === 'hata';
-    else if (this.page) this.#finished = true;
+    this.failedHere = !!this.page && this.job.state === 'hata';
+    if (!this.job.rows.length) return;
+    if (this.page) this.#finished = true;
     else this.view = 'result';
   }
 

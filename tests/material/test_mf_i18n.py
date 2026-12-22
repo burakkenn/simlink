@@ -58,12 +58,12 @@ def source_texts():
 
 # texts built from parts, as they really come out
 PARTS = {
-    "Y sütunu kuvvet (7)": "Seçilen Y sütunu kuvvet (kN); bu dosya için üstteki 'Kuvvet–Uzama' modunu seç.",
+    "Y sütunu kuvvet (7)": "Seçilen Y sütunu kuvvet (kN); bu dosya için 'Dosya ve numune bilgisi' satırında 'Kuvvet–Uzama' seç.",
     "X sütunu uzama (7), gerinim değil":
-        "Seçilen X sütunu uzama (mm), gerinim değil; bu dosya için üstteki 'Kuvvet–Uzama' modunu seç.",
-    "Y sütunu gerilme (7)": "Seçilen Y sütunu gerilme (MPa); bu dosya için üstteki 'Gerilme–Gerinim' modunu seç.",
-    "Seçilen 7; bu dosya için üstteki '7' modunu seç.":
-        "Seçilen Y sütunu kuvvet (kN); bu dosya için üstteki 'Kuvvet–Uzama' modunu seç.",
+        "Seçilen X sütunu uzama (mm), gerinim değil; bu dosya için 'Dosya ve numune bilgisi' satırında 'Kuvvet–Uzama' seç.",
+    "Y sütunu gerilme (7)": "Seçilen Y sütunu gerilme (MPa); bu dosya için 'Dosya ve numune bilgisi' satırında 'Gerilme–Gerinim' seç.",
+    "Seçilen 7; bu dosya için 'Dosya ve numune bilgisi' satırında '7' seç.":
+        "Seçilen Y sütunu kuvvet (kN); bu dosya için 'Dosya ve numune bilgisi' satırında 'Kuvvet–Uzama' seç.",
 }
 
 

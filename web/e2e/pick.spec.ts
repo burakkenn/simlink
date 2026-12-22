@@ -26,6 +26,15 @@ const settled = (page: Page, name: string) => specimen(page, name).click({ trial
 
 test.afterEach(async ({ request }) => { await request.put('/api/settings', { data: { step: 'mat', theme: 'light', lang: 'tr' } }); });
 
+test('an error is said once: its line is not inside the part that is read out at every choice', async ({ page }) => {
+  await openPick(page);
+  await page.route('**/api/cases', (r) => r.fulfill({ status: 500, json: { message: 'Deneme hatası.', field: 'genel' } }));
+  await specimen(page, 'Çentikli çekme').click();
+  await expect(page.locator('.pick').getByRole('alert')).toBeVisible();
+  await expect(page.locator('.pick [aria-live] h2')).toHaveText('Çentikli çekme');
+  await expect(page.locator(':is([aria-live], [role=status], [role=alert]) :is([aria-live], [role=status], [role=alert])')).toHaveCount(0);
+});
+
 for (const theme of ['light', 'dark'] as const) for (const lang of ['tr', 'en'] as const) {
   test(`each specimen by mouse: ${theme}, ${lang}`, async ({ page }) => {
     const { names, examine, back } = TEXT[lang];

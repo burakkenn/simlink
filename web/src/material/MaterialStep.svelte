@@ -113,6 +113,7 @@
   .rows :global(.row-link) { min-height: 42px; }
   .pane :global(:is(.results, .ansys, .pick small, .measured, .messages .notes)) { transition: opacity 150ms; }
   .pane.waiting :global(:is(.results, .ansys, .pick small, .measured, .messages .notes)) { opacity: 0.55; }
+  .pane.waiting :global(.results.stale :is(.row, .r2)) { opacity: 1; } /* outdated as well: dimmed once, not twice */
   /* boxes and buttons of the pages stand on the ground, not on a card */
   .pane :global(:is(.page input:not([type='checkbox']), .page select)) { background: var(--card); border-color: var(--muted); }
   .pane :global(input) { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }

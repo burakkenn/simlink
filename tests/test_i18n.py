@@ -100,7 +100,7 @@ def test_materialfit_errors_shown_in_simlink_have_english():
             if isinstance(n, ast.Raise) and isinstance(n.exc, ast.Call) and n.exc.args:
                 text = rendered(n.exc.args[0])
                 if text and getattr(n.exc.func, "id", "") == "_wrong_column":
-                    text = f"Seçilen {text}; bu dosya için üstteki '{rendered(n.exc.args[1])}' modunu seç."
+                    text = f"Seçilen {text}; bu dosya için 'Dosya ve numune bilgisi' satırında '{rendered(n.exc.args[1])}' seç."
                 if text and TURKISH.search(text) and i18n.tr("en", text) == text:
                     missing.append(f"{f.name}:{n.lineno}  {text!r}")
     assert not missing, "i18n/en.json is missing (copy from MaterialFit's):\n" + "\n".join(missing)

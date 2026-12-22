@@ -70,6 +70,22 @@ describe('engFigure', () => {
     expect(one.find((a) => a.text.includes('R<sub>')).y).toBeCloseTo(300, 0);
   });
 
+  it('one specimen: the yield value stays at its mark, also over a yield drop', () => {
+    const r = sample(false);
+    (r.charts.eng as any).stress = stress.map((s, i) => (i > 8 && i < 14 ? 260 : s)); // lower yield
+    const all = engFigure(r, colors).layout.annotations as any[];
+    expect(all.find((a) => a.text.includes('R<sub>')).y).toBe(300);
+  });
+
+  it('a very wide band stays in the plot, with the highest value over it', () => {
+    const r = sample(false); (r as any).stats = { n_specimens: 2, sd: {} };
+    (r.charts.eng as any).sd = stress.map((s) => s * 0.4);
+    const f = engFigure(r, colors), top = f.layout.annotations.find((a: any) => a.text.includes('en yüksek'));
+    expect(f.layout.yaxis.range[1]).toBeGreaterThanOrEqual(top.y * 1.14);
+    // a narrow one changes nothing worth seeing, and one specimen has the range it had
+    expect(engFigure(sample(false), colors).layout.yaxis.range).toEqual([0, 320 * 1.15]);
+  });
+
   it('brittle: no offset line and no yield mark', () => {
     const f = engFigure(sample(true), colors);
     expect(f.data.map((t) => t.name)).not.toContain('%0,2 offset');

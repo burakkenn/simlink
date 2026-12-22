@@ -43,12 +43,13 @@
   const parts = $derived(plate ? readParts(pos, key) : points.length ? readParts(points[pos], key) : []);
   /** room for the longest number of the curve, in digits, so nothing moves with the scrubber */
   const room = $derived(plate ? [4] : [0, 1].map((k) => points.reduce((m, p) => Math.max(m, short(p[k]).length), 0)));
+  /** a curve of one point (ANSYS stopped at once) has no way to go: no scrubber, but its point is read */
   const slides = $derived(plate ? look.sceneState === 'ready' : points.length > 1);
   /** the plate's load has nothing to move yet; its place is kept */
   const waits = $derived(plate && loading);
   const nTests = $derived(real.tests.length);
-  /** where the lines leave room: under a pull curve, above the falling Kt */
-  const keyAt = $derived([L + (width - L - R) * (plate ? 0.45 : 0.32), plate ? T + 10 : H - B - 14]);
+  /** where the lines leave room: under a pull curve, above the falling Kt, at its right edge */
+  const keyAt = $derived([plate ? width - R : L + (width - L - R) * 0.32, plate ? T + 10 : H - B - 14]);
   const thick = $derived(plate ? t('nokta: ANSYS') : t('kalın çizgi: ANSYS'));
   /** what the lines are; another run changes the scale, so then it stands under the drawing */
   const keys = $derived([...(points.length || dots.length ? [thick] : []),
@@ -81,7 +82,7 @@
         <circle class="dot" cx={x(mark[0])} cy={y(mark[1])} r="6.5" />
       {/if}
       {#if !old.length}
-        {#each keys as text, i (text)}<text class="key" class:thin={text !== thick} x={keyAt[0]} y={keyAt[1] - 18 * (plate ? 0 : keys.length - 1) + 18 * i}>{text}</text>{/each}
+        {#each keys as text, i (text)}<text class="key" class:thin={text !== thick} x={keyAt[0]} text-anchor={plate ? 'end' : 'start'} y={keyAt[1] - 18 * (plate ? 0 : keys.length - 1) + 18 * i}>{text}</text>{/each}
       {/if}
     </svg>
   </div>
@@ -90,7 +91,7 @@
       style:--p={`${(pos / end) * 100}%`} oninput={(e) => (look.pos = Number(e.currentTarget.value))} />
   {/if}
   <div class="under">
-    {#if slides || waits}
+    {#if slides || waits || points.length}
       <dl class="read" class:waits>
         {#each parts as p, i (i)}<div><dt>{p.name}</dt><dd style:min-width={`calc(${room[i]} * (1ch - 0.03em) + ${p.unit ? 38 : 0}px)`}>{p.value}{#if p.unit}<small>{p.unit}</small>{/if}</dd></div>{/each}
       </dl>

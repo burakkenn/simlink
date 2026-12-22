@@ -697,9 +697,9 @@
   "Malzeme adımının mesajları": {
     "Dosyada sayısal veri bulunamadı. Sütunlarda sayı olduğundan ve ayraç olarak ; , veya sekme kullanıldığından emin ol.": "No numeric data found in the file. Make sure the columns contain numbers and are separated by ; , or tabs.",
     "Seçilen sütunlarda sayısal veri yok.": "The selected columns contain no numeric data.",
-    "Seçilen Y sütunu kuvvet ({birim}); bu dosya için üstteki 'Kuvvet–Uzama' modunu seç.": "The selected Y column is force ({birim}); select 'Force–extension' above for this file.",
-    "Seçilen X sütunu uzama ({birim}), gerinim değil; bu dosya için üstteki 'Kuvvet–Uzama' modunu seç.": "The selected X column is extension ({birim}), not strain; select 'Force–extension' above for this file.",
-    "Seçilen Y sütunu gerilme ({birim}); bu dosya için üstteki 'Gerilme–Gerinim' modunu seç.": "The selected Y column is stress ({birim}); select 'Stress–strain' above for this file.",
+    "Seçilen Y sütunu kuvvet ({birim}); bu dosya için 'Dosya ve numune bilgisi' satırında 'Kuvvet–Uzama' seç.": "The selected Y column is force ({birim}); select 'Force–extension' in the row 'File and specimen details' for this file.",
+    "Seçilen X sütunu uzama ({birim}), gerinim değil; bu dosya için 'Dosya ve numune bilgisi' satırında 'Kuvvet–Uzama' seç.": "The selected X column is extension ({birim}), not strain; select 'Force–extension' in the row 'File and specimen details' for this file.",
+    "Seçilen Y sütunu gerilme ({birim}); bu dosya için 'Dosya ve numune bilgisi' satırında 'Gerilme–Gerinim' seç.": "The selected Y column is stress ({birim}); select 'Stress–strain' in the row 'File and specimen details' for this file.",
     "A₀ girilmeli (sıfırdan büyük).": "Enter A₀ (greater than zero).",
     "L₀ girilmeli (sıfırdan büyük).": "Enter L₀ (greater than zero).",
     "Kuvvet/gerilme değerleri pozitif değil. Sütun seçimini ve veri türünü kontrol et.": "The force/stress values are not positive. Check the column selection and the data type.",

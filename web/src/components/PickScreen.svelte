@@ -78,9 +78,11 @@
   </div>
 
   <div class="foot">
-    <div class="about" aria-live="polite">
-      <h2>{nameOf(chosen)}</h2>
-      <p>{t(ABOUT[chosen])}</p>
+    <div class="about">
+      <div aria-live="polite">
+        <h2>{nameOf(chosen)}</h2>
+        <p>{t(ABOUT[chosen])}</p>
+      </div>
       {#if app.error?.field === 'genel'}<p class="err" role="alert">{tr(app.error.message)}</p>{/if}
     </div>
     <div class="acts">

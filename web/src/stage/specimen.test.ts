@@ -44,6 +44,18 @@ describe('specimen', () => {
     expect(where(s)).toEqual(fresh);
   });
 
+  it('starts with a size that is no number: drawn without it, and the first real sizes put it right', () => {
+    for (const key of Object.keys(SIZES) as TemplateKey[]) {
+      for (const [name, bad] of [...Object.keys(SIZES[key]).map((n) => [n, NaN] as const), ['all', Infinity] as const]) {
+        const s = new Specimen(common, key, name === 'all' ? Object.fromEntries(Object.keys(SIZES[key]).map((n) => [n, bad])) : { ...SIZES[key], [name]: bad }, 0);
+        expect(where(s).every(Number.isFinite), `${key} ${name}`).toBe(true);
+        expect([...s.body.geometry.attributes.position.array].every(Number.isFinite), `${key} ${name}`).toBe(true);
+        expect(s.setParams(SIZES[key]), `${key} ${name}`).toBe(true);
+        expect(where(s)[3], `${key} ${name}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
   it('a very wide one gets smaller instead of reaching under the panel', () => {
     const s = new Specimen(common, 'plate', SIZES.plate, 0), fresh = where(s);
     s.setParams({ ...SIZES.plate, W: 1000 });

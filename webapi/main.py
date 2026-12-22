@@ -263,7 +263,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
     env_root = os.environ.get("SIMLINK_OUT_ROOT")  # tests / e2e: never write into Belgeler
     app.state.out_root = out_root if out_root is not None else (Path(env_root) if env_root else None)
     app.state.material = None
-    app.state.compare = []  # test curves of the Karşılaştırma testi card
+    app.state.compare = []  # test curves of the row Test karşılaştırması
     app.state.job = jobs.Job()
     app.state.calib = calib.CalibJob()  # ters çözüm; never runs together with app.state.job
     # "Klasörü aç": the test stand-in opens nothing; tests swap in a recorder

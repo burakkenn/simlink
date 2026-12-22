@@ -309,7 +309,7 @@ def load_table(source, filename: str) -> pd.DataFrame:
 
 
 def _wrong_column(what: str, mode_name: str) -> InputError:
-    return InputError(f"Seçilen {what}; bu dosya için üstteki '{mode_name}' modunu seç.", "columns")
+    return InputError(f"Seçilen {what}; bu dosya için 'Dosya ve numune bilgisi' satırında '{mode_name}' seç.", "columns")
 
 
 # "True strain (-)", "Gerçek gerilme (MPa)", "Plastic strain": not what the stress–strain mode expects

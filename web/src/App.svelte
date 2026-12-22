@@ -120,7 +120,7 @@
   }
 </script>
 
-<svelte:window onkeydowncapture={onEscape} />
+<svelte:window onkeydowncapture={onEscape} onpagehide={() => app.saveTyped()} />
 
 {#snippet sizesPage(page: SizesPage)}
   <PanelPage title={t(PAGE_NAMES[page])}>

@@ -55,7 +55,6 @@ export function engFigure(result: AnalyzeResult, c: ChartColors): Figure {
   const xEnd = [xs, ...others.map((o) => o.x)].map((x) => Math.max(...x)).reduce((m, v) => Math.max(m, v), 0.1) * 1.03;
   const layout = baseLayout(c);
   layout.xaxis = axis(c, { range: [0, xEnd] });
-  layout.yaxis = axis(c, { range: [0, Math.max(uts.stress, ...others.map((o) => Math.max(...o.y))) * 1.15] });
   layout.shapes = [];
   const label = (ad: string, v: number) => `${result.stats ? t('Ort. {ad}', { ad }) : ad} ${mpa(v)} MPa`;
   /** a value written beside its mark */
@@ -65,6 +64,11 @@ export function engFigure(result: AnalyzeResult, c: ChartColors): Figure {
   const sd: number[] = ch.eng.sd ?? [];
   const curves: { x: number[]; hi: number[]; lo: number[] }[] = [{ x: xs, hi: ys.map((v, i) => v + (sd[i] ?? 0)), lo: ys.map((v, i) => v - (sd[i] ?? 0)) },
     ...others.map((o) => ({ x: o.x, hi: o.y, lo: o.y }))];
+  /** one curve without a band: its values have nothing to stand clear of and stay at their marks */
+  const alone = !others.length && !sd.length;
+  // room over the highest of them for its value
+  const highest = alone ? uts.stress : curves.reduce((m, k) => k.hi.reduce((n, v) => Math.max(n, v), m), uts.stress);
+  layout.yaxis = axis(c, { range: [0, highest * 1.15] });
   const limit = (side: 'hi' | 'lo', from: number, to: number, start: number) =>
     curves.reduce((m, k) => k[side].reduce((n, v, i) => (k.x[i] < from || k.x[i] > to ? n : side === 'hi' ? Math.max(n, v) : Math.min(n, v)), m), start);
   const st: number | null = ch.eng.stitch_strain ?? null;
@@ -80,7 +84,7 @@ export function engFigure(result: AnalyzeResult, c: ChartColors): Figure {
     ...axisNames(c, t('uzama, %'), 'MPa'),
     ...(st !== null ? [{ x: st * 100, y: 1, xref: 'x', yref: 'paper', yanchor: 'bottom', xanchor: st * 100 > xEnd / 2 ? 'right' : 'left', showarrow: false,
       text: t('gerinim verisinin tahminî geçişi → travers yer değiştirmesi'), font: { family: SANS, size: 12, color: c.muted } }] : []),
-    ...(yld ? [mark(yld.strain * 100, limit('lo', yld.strain * 100, yld.strain * 100 + w, yld.stress), symHtml(label(t('Rp0,2'), yld.stress)), 14, { xanchor: 'left', yanchor: 'top', xshift: 12, yshift: -6 })] : []),
+    ...(yld ? [mark(yld.strain * 100, alone ? yld.stress : limit('lo', yld.strain * 100, yld.strain * 100 + w, yld.stress), symHtml(label(t('Rp0,2'), yld.stress)), 14, { xanchor: 'left', yanchor: 'top', xshift: 12, yshift: -6 })] : []),
     mark(x, limit('hi', from, to, uts.stress), `<b>${label(t('en yüksek'), uts.stress)}</b>`, 16,
       { xanchor: side, yanchor: 'bottom', yshift: 9 }),
   ];

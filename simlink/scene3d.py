@@ -67,7 +67,8 @@ def _spread(have: list[int], peak: int, n: int) -> list[int]:
 def save(mapdl, sets, folder: Path, index: int, *, kinds, shape: Shape, mirror=(), thickness=None,
          peak: int | None = None) -> str | None:
     """Read `sets` [(curve index, result set; None: the set in memory)] in /POST1 and write the case's file.
-    `peak`: the curve index of the force peak, kept when the size limit drops frames. Returns its name, or None on any failure: the 3D view must never cost the results."""
+    `peak`: the curve index of the force peak, kept when the size limit drops frames.
+    Returns its name, or None on any failure: the 3D view must never cost the results."""
     name = scene_name(index)
     path = Path(folder) / name
     try:

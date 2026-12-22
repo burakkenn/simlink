@@ -346,6 +346,26 @@ test('while the answer is on its way the old values are dimmed, what the user wo
   await expect(page.locator('.step .status')).not.toHaveCSS('display', 'none'); // a live region must be there before its text
 });
 
+test('outdated values with an answer on its way are dimmed once, not twice', async ({ page }) => {
+  await load(page);
+  const seen = () => page.locator('.step .results .val').first().evaluate((e) => { let o = 1; for (let n: Element | null = e; n; n = n.parentElement) o *= parseFloat(getComputedStyle(n).opacity); return o; });
+  await openMatRow(page, 'E hesap aralığı');
+  await page.getByLabel('E sabit (GPa)').fill('5000');
+  await closeMatRow(page);
+  await expect(page.getByText('Sonuçlar güncel değil')).toBeVisible();
+  let release!: () => void;
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route('**/api/mat/analyze', async (r) => { await held; await r.continue(); });
+  await openMatRow(page, 'E hesap aralığı');
+  await page.getByLabel('E sabit (GPa)').fill('205');
+  await closeMatRow(page);
+  await expect(page.locator('.step .status')).toHaveText('Hesaplanıyor…');
+  await page.waitForTimeout(300); // the change of opacity is over
+  expect(await seen()).toBeCloseTo(0.55, 2);
+  release();
+  await expect.poll(seen).toBe(1);
+});
+
 test('no curve runs through a value, no knob covers a number of the axes', async ({ page }) => {
   await load(page);
   await page.setViewportSize({ width: 900, height: 765 });
