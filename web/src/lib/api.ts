@@ -72,6 +72,8 @@ export interface CaseRow {
   flags: string[]; message: string;
   /** kind (vonmises, deform, plastic) -> PNG name in the run folder */
   pictures?: Record<string, string>;
+  /** 3D data file in the run folder (runScene); null or absent: only the pictures */
+  scene?: string | null;
   /** every mesh solved (coarse → fine) and the one the outputs come from; absent in older runs */
   mesh?: MeshStep[];
   mesh_level?: number | null;
@@ -154,6 +156,18 @@ export const runStatus = () => call<JobStatus>('/api/run');
 export const stopRun = () => post<{ ok: boolean }>('/api/run/stop');
 export const refineRun = () => post<JobStatus>('/api/run/refine');
 export const CSV_URL = '/api/run/csv';
+/** ANSYS result of one case as 3D data; arrays are base64 little-endian float32 (tris, edges: uint32) */
+export interface SceneFile {
+  v: 1; shape: 'revolve' | 'solid' | 'plane'; thickness: number | null; n_points: number;
+  tris: string; edges: string; points: string; kinds: string[];
+  /** per kind, the largest value of the last frame */
+  max: Record<string, number>;
+  /** i: index on outputs.curve (plate: one frame, 0); u: displacement, 3 per point */
+  frames: { i: number; u: string; vonmises?: string; plastic?: string; deform?: string }[];
+}
+/** version: changes when a refine rewrote the file */
+export const runScene = (name: string, folder: string, version = 0) =>
+  call<SceneFile>(`/api/run/scene/${name}?run=${encodeURIComponent(folder)}&v=${version}`);
 export const listRuns = () => call<RunInfo[]>('/api/runs');
 export const openRun = (folder: string) => post<JobStatus>('/api/runs/open', { folder });
 export const backRun = () => post<JobStatus>('/api/runs/back');

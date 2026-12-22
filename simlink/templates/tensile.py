@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from simlink import fracture, pictures
+from simlink import fracture, pictures, scene3d
 from simlink.materials import COLS, Material
 from simlink.references import elastic_force
 from simlink.sweep import ParamSpec
@@ -101,6 +101,7 @@ class TensileTemplate:
     mesh_dim = 2
     FORCE_SCALE = 1.0  # modelled share of the cross-section → whole specimen (axisymmetric: full 360°)
     PICTURE_LAYOUT = {"mirror": ("y",), "revolve": True}
+    SCENE_LAYOUT = {"shape": "revolve", "mirror": ("y",)}
 
     def __init__(self, material: Material, run_to: float | None = None):
         self.material = material
@@ -108,6 +109,7 @@ class TensileTemplate:
         self.rp = float(material.table[COLS[1]].iloc[0])
         self.ag = _uniform_elongation(material)
         self.picture_set: int | None = None  # set shown by save_pictures (last solve)
+        self.scene_frames: list = []  # (curve index, result set) of save_scene (last solve)
         self.fracture: fracture.Fracture | None = None  # Çatlak başlangıcı card; None: off, nothing changes
         self._strain_gap = False  # a plastic strain could not be read after yielding: no crack can be judged
         self._at_crack = False  # the curve given to _outputs was cut where the crack starts
@@ -339,6 +341,7 @@ class TensileTemplate:
     def solve(self, mapdl, p: dict, mesh_level: int) -> dict:
         m = mapdl
         self.picture_set = None  # never show an earlier case's moment
+        self.scene_frames = []
         hc, ytop = self._build(m, p, mesh_level)
         n_elem = int(m.get_value("ELEM", 0, "COUNT"))
         # step 1: small elastic step (the reference ΔL lies inside it)
@@ -383,6 +386,7 @@ class TensileTemplate:
         out.update(self._local_at_peak(m, out["curve"]))
         if len(self._sets) > 1:
             self.picture_set = picture_set_for(self._sets, len(out["curve"]))
+            self.scene_frames = scene3d.frame_sets(self._sets, out["curve"])
         return self._finish(out, reached, failed)
 
     def _pull_to_crack(self, m, ytop, u) -> bool:
@@ -455,6 +459,17 @@ class TensileTemplate:
             mapdl.set("LAST")
         try:
             return pictures.save_all(mapdl, self.picture_kinds, folder, index, **self.PICTURE_LAYOUT)
+        finally:
+            mapdl.finish()
+
+    def save_scene(self, mapdl, p: dict, folder, index: int) -> str | None:
+        """3D data at several moments of the curve; the last one is the pictures' moment."""
+        if not self.scene_frames:
+            return None
+        mapdl.post1()
+        try:
+            return scene3d.save(mapdl, self.scene_frames, folder, index, kinds=self.picture_kinds,
+                                **self.SCENE_LAYOUT)
         finally:
             mapdl.finish()
 

@@ -68,6 +68,7 @@ class FlatTensileTemplate(TensileTemplate):
     reference_label = "elastik el hesabı E·W·t·ΔL/L₀"
     FORCE_SCALE = 4.0  # a quarter of the cross-section is modelled
     PICTURE_LAYOUT = {"mirror": ("x", "y", "z"), "solid": True}
+    SCENE_LAYOUT = {"shape": "solid", "mirror": ("x", "y", "z")}
 
     def validate(self, p: dict) -> str | None:
         if min(p["W"], p["t"], p["L0"], p["R"]) <= 0:

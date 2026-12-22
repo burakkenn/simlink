@@ -47,6 +47,7 @@ class CaseResult:
     can_refine: bool = False  # "Ağı bir adım daha sıklaştır" may solve one more mesh
     refine_failed: bool = False  # a refine's finer mesh did not solve: no more refining
     compared: bool = True  # False: a swept size the uploaded tests are not of — no test comparison
+    scene: str | None = None  # 3D data file in the run folder (scene3d); None: only the pictures
 
 
 def default_out_root() -> Path:
@@ -207,6 +208,7 @@ def _refine_case(template, mapdl, p: dict, res: CaseResult, folder: Path, index:
     res.pictures = _pictures(template, mapdl, p, folder, index)  # the old mesh's pictures would mislead
     if not res.pictures and getattr(template, "save_pictures", None) is not None:
         res.pictures_ok = False
+    res.scene = _scene(template, mapdl, p, folder, index)
     _settle(template, res)
 
 
@@ -219,6 +221,18 @@ def _pictures(template, mapdl, p: dict, folder: Path, index: int) -> dict:
         return dict(save(mapdl, p, folder, index))
     except Exception:  # noqa: BLE001
         return {}
+
+
+def _scene(template, mapdl, p: dict, folder: Path, index: int) -> str | None:
+    """3D data of the case just solved; never costs the results. An older mesh's file never stays."""
+    save = getattr(template, "save_scene", None)
+    if save is None:
+        return None
+    try:
+        (folder / f"case_{index:03d}_scene.json").unlink(missing_ok=True)
+        return save(mapdl, p, folder, index)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _make_folder(root: Path, key: str) -> Path:
@@ -305,6 +319,7 @@ def run_study(template, cases: list[dict], mapdl_factory=start_mapdl,
                     res = _solve_case(template, mapdl, p, _matches_test(p, test_params))
                     if res.status == "tamam" and res.pictures_ok:
                         res.pictures = _pictures(template, mapdl, p, folder, i)
+                        res.scene = _scene(template, mapdl, p, folder, i)
                     results.append(res)
                 except Exception as exc:  # one bad case must not stop the study
                     if _died(exc):

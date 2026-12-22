@@ -94,15 +94,21 @@ def render(grid: pv.UnstructuredGrid, values: np.ndarray, path: Path, label: str
     pl.close()
 
 
+def node_order(mapdl, grid) -> np.ndarray:
+    """For every point of `grid`, its place in MAPDL's per-node result arrays."""
+    nnum, ids = np.asarray(mapdl.mesh.nnum), np.asarray(grid["ansys_node_num"])
+    order = np.searchsorted(nnum, ids)
+    if np.any(order >= len(nnum)) or np.any(nnum[np.minimum(order, len(nnum) - 1)] != ids):
+        raise ValueError("ağdaki bazı düğümlerin sonucu yok; renkler yanlış düğüme düşerdi")
+    return order
+
+
 def from_mapdl(mapdl, kind: str, warp: float | None = None) -> tuple[pv.UnstructuredGrid, np.ndarray]:
     """Mesh + one value per node for `kind`, from the active result set (call inside /POST1).
     `deform` moves the nodes: by the real displacement (warp=None) or scaled so the largest move
     is `warp` × the body size."""
     grid = mapdl.mesh.grid.copy()
-    nnum, ids = np.asarray(mapdl.mesh.nnum), np.asarray(grid["ansys_node_num"])
-    order = np.searchsorted(nnum, ids)
-    if np.any(order >= len(nnum)) or np.any(nnum[np.minimum(order, len(nnum) - 1)] != ids):
-        raise ValueError("ağdaki bazı düğümlerin sonucu yok; renkler yanlış düğüme düşerdi")
+    order = node_order(mapdl, grid)
     pp = mapdl.post_processing
     if kind == "vonmises":
         return grid, np.asarray(pp.nodal_eqv_stress(), float)[order]

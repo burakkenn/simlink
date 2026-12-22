@@ -13,7 +13,7 @@ import zlib
 import numpy as np
 from materialfit.ansys_export import COLS
 
-from simlink import pictures
+from simlink import pictures, scene3d
 from simlink.references import kt_net_heywood
 
 
@@ -52,6 +52,35 @@ def fake_factory():
     return FakeMapdl()
 
 
+def _fake_mesh(key, template, p):
+    """(points, cells) of the modelled part: a plate quarter with its hole, a specimen's half section or eighth."""
+    nx, ny = 8, 24
+    s, t = np.meshgrid(np.linspace(0, 1, nx + 1), np.linspace(0, 1, ny + 1))
+    if key == "plate":  # s: hole edge -> outer edge, t: angle 0..90°
+        a, hx, hy = t * np.pi / 2, p["L"] / 2, p["W"] / 2
+        with np.errstate(divide="ignore"):
+            far = np.minimum(hx / np.abs(np.cos(a)), hy / np.abs(np.sin(a)))
+        rho = p["d"] / 2 + s ** 2 * (far - p["d"] / 2)
+        x, y = rho * np.cos(a), rho * np.sin(a)
+        x[-1], y[0] = 0.0, 0.0
+    else:
+        length = p["Lc"] / 2 * 1.4
+        y = t * length
+        if key == "notched":
+            half = np.vectorize(lambda v: template.radius_at(v, p))(y)
+        else:
+            width, grip = (p["W"], p["Wg"]) if key == "flat" else (p["D"], p["Dg"])
+            half = np.interp(y, [0, p["Lc"] / 2, p["Lc"] / 2 * 1.15], [width / 2, width / 2, grip / 2])
+        x = s * half
+    points = np.c_[x.ravel(), y.ravel(), np.zeros(x.size)]
+    n = np.arange((nx + 1) * (ny + 1)).reshape(ny + 1, nx + 1)
+    quads = np.c_[n[:-1, :-1].ravel(), n[:-1, 1:].ravel(), n[1:, 1:].ravel(), n[1:, :-1].ravel()]
+    if key != "flat":
+        return points, {9: quads}
+    upper = points + [0.0, 0.0, p["t"] / 2]
+    return np.vstack([points, upper]), {12: np.c_[quads, quads + len(points)]}
+
+
 class FakeSolve:
     """Delegates everything to the real template except solve()."""
 
@@ -62,6 +91,11 @@ class FakeSolve:
         return getattr(self._t, name)
 
     def solve(self, mapdl, p, mesh_level):
+        out = self._solve(p, mesh_level)
+        self._curve = out.get("curve")  # for save_scene
+        return out
+
+    def _solve(self, p, mesh_level):
         _delay()
         if self._t.key == "plate":
             kt = kt_net_heywood(p["d"], p["W"]) * (1 + 0.002 * (1 - mesh_level))
@@ -93,6 +127,28 @@ class FakeSolve:
                 pictures.render(grid, grid.points[:, 0] * (1 + index), folder / name, pictures.LABELS[kind], **layout)
             done[kind] = name
         return done
+
+    def save_scene(self, mapdl, p, folder, index):
+        """A made-up mesh of the right shape, so the 3D view works without ANSYS (no VTK needed).
+        Four moments of the curve; the plate has no curve: one."""
+        key = self._t.key
+        if key == "plate":
+            moments, layout = [(0, 1.0)], {"shape": "plane", "mirror": ("x", "y"), "thickness": p["t"]}
+        else:
+            curve = self._curve
+            top = max(f for _, f in curve) or 1.0
+            chosen = scene3d.frame_sets([None] + list(range(1, len(curve))), curve, n=4)
+            moments, layout = [(i, curve[i][1] / top) for i, _ in chosen], self._t.SCENE_LAYOUT
+        points, cells = _fake_mesh(key, self._t, p)
+        x, y = points[:, 0], points[:, 1]
+        hot = 1 / (1 + np.hypot(x, y) / (np.hypot(x, y).max() / 4))  # highest at the middle / the hole
+        frames = []
+        for i, load in moments:
+            u = points * np.array([-0.02, 0.06, -0.02]) * load
+            frames.append((i, u, {"vonmises": 500 * load * (0.3 + hot), "plastic": 0.2 * load ** 2 * hot}))
+        name = f"case_{index:03d}_scene.json"
+        scene3d.write(folder / name, points, cells, frames, kinds=self._t.picture_kinds, **layout)
+        return name
 
     def _notched(self, p, stiff=1.0):
         """Hardening table → force on the notch section (×1.3 for the notch's constraint), past `pull`."""

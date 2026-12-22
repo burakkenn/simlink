@@ -1,6 +1,7 @@
 """FastAPI app of SimLink: the simulation routes, the settings and the built interface; Malzeme is in webapi/material."""
 from __future__ import annotations
 
+import gzip
 import os
 import re
 import uuid
@@ -39,6 +40,7 @@ from .serialize import material_json
 
 REPO = Path(__file__).resolve().parent.parent
 PICTURE_NAME = re.compile(r"^case_\d{3}_[a-z]+\.png$")
+SCENE_NAME = re.compile(r"^case_\d{3}_scene\.json$")
 MAX_STEPS = 20  # per swept parameter, as in v1: at most 20 x 20 = 400 cases
 # 409 with this field: the server holds another material than the page that asks (a second tab, a restart)
 OTHER_MATERIAL = "material_id"
@@ -517,6 +519,16 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
             raise ApiError("Bu görüntü yok.", "run", 404)
         # a refine rewrites the same file name: never let the browser keep the old mesh's picture
         return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/run/scene/{name}")
+    def run_scene(name: str, run: str | None = None):
+        folder = app.state.job.status()["folder"]
+        ok = folder and SCENE_NAME.fullmatch(name) and (run is None or run == folder)  # as run_picture
+        path = Path(folder) / name if ok else None
+        if path is None or not path.is_file():
+            raise ApiError("Bu görüntü yok.", "run", 404)
+        return Response(gzip.compress(path.read_bytes(), 5), media_type="application/json",
+                        headers={"Content-Encoding": "gzip", "Cache-Control": "no-store"})
 
     def runs_root() -> Path:
         return Path(app.state.out_root) if app.state.out_root else runner.default_out_root()

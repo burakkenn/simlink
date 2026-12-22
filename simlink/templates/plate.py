@@ -1,7 +1,7 @@
 """Plate with a central hole under tension: quarter-symmetry 2D model, checked against Heywood."""
 from __future__ import annotations
 
-from simlink import pictures
+from simlink import pictures, scene3d
 from simlink.references import kt_net_heywood
 from simlink.sweep import ParamSpec
 
@@ -114,6 +114,16 @@ class PlateTemplate:
         try:
             return pictures.save_all(mapdl, self.picture_kinds, folder, index,
                                      warp=pictures.PLATE_WARP, mirror=("x", "y"))
+        finally:
+            mapdl.finish()
+
+    def save_scene(self, mapdl, p: dict, folder, index: int) -> str | None:
+        """3D data of the last solve; linear, so one moment is enough."""
+        mapdl.post1()
+        mapdl.set("LAST")
+        try:
+            return scene3d.save(mapdl, [(0, None)], folder, index, kinds=self.picture_kinds, shape="plane",
+                                mirror=("x", "y"), thickness=float(p["t"]))
         finally:
             mapdl.finish()
 
