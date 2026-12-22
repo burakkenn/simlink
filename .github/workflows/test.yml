@@ -36,7 +36,7 @@ jobs:
       - name: Svelte denetimi
         if: ${{ !cancelled() }}
         working-directory: web
-        run: npx --yes svelte-check@4.8.2 --threshold error
+        run: npx --yes -p svelte-check@4.8.2 -p typescript@6.0.3 svelte-check --threshold error
       - name: Arayüz testleri
         if: ${{ !cancelled() }}
         working-directory: web
