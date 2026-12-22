@@ -40,9 +40,19 @@ describe('step', () => {
     const ms = three();
     step(ms, { ...base, mode: 'sizes', calm: true }, 0.008);
     expect(ms[2].x.x).toBeCloseTo(-2); // left of the panel
-    expect(ms[0].fade.x).toBeCloseTo(0.84);
     expect(sway(ms[2], 1.3, 2, true)).toEqual({ bob: 0, tilt: 0, lean: 0, yaw: 0 });
     expect(ms[2].swing).toEqual({ x: 0, v: 0 });
+  });
+
+  it('the others leave the screen, each on its own side, and come back for the next pick', () => {
+    for (const [width, narrow] of [[10, false], [3, true]] as const) {
+      const ms = three();
+      run({ ...base, width, narrow, active: 1, facing: 1, mode: 'sizes' }, ms, 3);
+      expect(ms[0].x.x).toBeLessThan(-width / 2 - 1.6); // 1.6: half of the widest specimen
+      expect(ms[2].x.x).toBeGreaterThan(width / 2 + 1.6);
+      run({ ...base, width, narrow, active: 1, facing: 1 }, ms, 3);
+      ms.forEach((m) => expect(Math.abs(m.x.x)).toBeLessThan(width / 2));
+    }
   });
 
   it('a turned specimen keeps its angle and slows down; an untouched one faces the viewer', () => {

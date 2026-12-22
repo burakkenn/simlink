@@ -72,7 +72,7 @@ export class Stage {
       this.cleanup.push(() => target.removeEventListener(type, fn));
     };
     const theme = () => {
-      readTheme(document.documentElement, this.common.ground.value, this.common.shadowColor);
+      readTheme(document.documentElement, this.common.shadowColor);
       for (const s of this.slots) s.shadow.material.color.copy(this.common.shadowColor);
     };
     theme();

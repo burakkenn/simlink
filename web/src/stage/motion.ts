@@ -7,8 +7,6 @@ export interface Motion {
   x: Spring; y: Spring; z: Spring; scale: Spring;
   /** sideways lean, fore and aft tilt, turn about the long axis */
   swing: Spring; tilt: Spring; yaw: Spring;
-  /** 0 clear … 1 lost in the background */
-  fade: Spring;
   /** how much it floats, 0..1 */
   float: Spring;
   /** how far the colours have spread from the middle; FULL = everywhere */
@@ -39,7 +37,7 @@ export const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a
 
 export function newMotion(i: number, restYaw: number): Motion {
   const at = (x: number): Spring => ({ x, v: 0 });
-  return { x: at(0), y: at(0), z: at(0), scale: at(1), swing: at(0), tilt: at(0), yaw: at(restYaw), fade: at(0),
+  return { x: at(0), y: at(0), z: at(0), scale: at(1), swing: at(0), tilt: at(0), yaw: at(restYaw),
     float: at(0), reveal: 0, restSwing: LEAN[i % LEAN.length], restYaw };
 }
 
@@ -62,11 +60,11 @@ export function step(all: Motion[], s: Scenario, h: number): void {
   all.forEach((m, i) => {
     const front = detail && i === s.active, facing = front || (!detail && i === s.facing);
     const o = i - (all.length - 1) / 2;
-    const pushed = spring(m.x, front ? side : detail ? side + o * (narrow ? 0.95 : 1.65) : o * gap, 75, 14.5, h, calm);
-    spring(m.y, front ? (narrow ? 1.32 : 0) : detail ? (narrow ? 1.35 : 0.25) : narrow ? 0.6 : 0.48, 75, 15, h, calm);
-    spring(m.z, front ? 0.3 : detail ? -3 : facing ? 0.35 : 0, 75, 15, h, calm);
-    spring(m.scale, front ? (narrow ? 0.43 : 1.08) : facing ? size * 1.12 : detail && narrow ? 0.5 : size, 110, 17, h, calm);
-    spring(m.fade, detail && !front ? 0.84 : 0, 90, 18, h, calm);
+    const away = side + Math.sign(i - s.active) * (width * 0.75 + 2); // the others leave the screen on their own side
+    const pushed = spring(m.x, front ? side : detail ? away : o * gap, 75, 14.5, h, calm);
+    spring(m.y, front ? (narrow ? 1.32 : 0) : narrow ? 0.6 : 0.48, 75, 15, h, calm);
+    spring(m.z, front ? 0.3 : detail ? -0.6 : facing ? 0.35 : 0, 75, 15, h, calm);
+    spring(m.scale, front ? (narrow ? 0.43 : 1.08) : facing ? size * 1.12 : size, 110, 17, h, calm);
     const still = s.mode === 'result';
     spring(m.float, still || calm ? 0 : front ? 0.6 : 1, 20, 9, h, calm);
     if (calm) { m.swing.x = 0; m.swing.v = 0; } else {

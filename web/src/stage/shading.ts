@@ -8,20 +8,19 @@ export const BANDS = ['#1f3fa8', '#1f78d1', '#1fb0d8', '#2cc9a0', '#8bd646', '#f
 const bands = { value: BANDS.map((c) => new THREE.Color(c)) };
 
 export interface Metal extends THREE.MeshStandardMaterial {
-  /** uReveal: how far from the middle the colours reach; uFade: 0 clear … 1 background */
-  userData: { uReveal: { value: number }; uFade: { value: number } };
+  /** uReveal: how far from the middle the colours reach */
+  userData: { uReveal: { value: number } };
 }
 
-/** `ground`: the page's background as sRGB 0..1, shared by all specimens. */
-export function metal(ground: { value: THREE.Vector3 }): Metal {
+export function metal(): Metal {
   const m = new THREE.MeshStandardMaterial({ color: 0xdde3e2, metalness: 1, roughness: 0.27 }) as Metal;
-  m.userData = { uReveal: { value: 0 }, uFade: { value: 0 } };
+  m.userData = { uReveal: { value: 0 } };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, m.userData, { uGround: ground, uBands: bands });
+    Object.assign(s.uniforms, m.userData, { uBands: bands });
     s.vertexShader = `attribute float value; attribute float along; attribute float axis;
 varying float vValue; varying float vAlong; varying float vAxis;\n${s.vertexShader}`
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvValue = value; vAlong = along; vAxis = axis;');
-    s.fragmentShader = `uniform float uReveal, uFade; uniform vec3 uGround; uniform vec3 uBands[9];
+    s.fragmentShader = `uniform float uReveal; uniform vec3 uBands[9];
 varying float vValue; varying float vAlong; varying float vAxis;\n${s.fragmentShader}`
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
 float on = 1. - smoothstep(uReveal - .085, uReveal, vAlong);
@@ -30,8 +29,7 @@ if (vAxis < fwidth(vAxis)) band *= .3; // a pixel-wide line parts the two faces 
 diffuseColor.rgb = mix(diffuseColor.rgb, band * .42, on);
 totalEmissiveRadiance += band * .52 * on;
 metalnessFactor = mix(metalnessFactor, 0., on);
-roughnessFactor = mix(roughnessFactor, .42, on);`)
-      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, uGround, uFade);');
+roughnessFactor = mix(roughnessFactor, .42, on);`);
   };
   m.customProgramCacheKey = () => 'simlink-metal';
   return m;
@@ -64,12 +62,10 @@ export function shadowTexture(): THREE.CanvasTexture {
 }
 
 /** Reads `--bg` (what faded specimens sink into) and `--ink`; the shadow is a deep tone of the darker of the two. */
-export function readTheme(el: Element, ground: THREE.Vector3, shadow: THREE.Color): void {
+export function readTheme(el: Element, shadow: THREE.Color): void {
   const css = getComputedStyle(el);
   const read = (name: string, or: string) => new THREE.Color().setStyle(css.getPropertyValue(name).trim() || or);
   const bg = read('--bg', '#bfe3d7'), ink = read('--ink', '#0c2b26');
-  const { r, g, b } = bg.getRGB({ r: 0, g: 0, b: 0 } as THREE.RGB, THREE.SRGBColorSpace);
-  ground.set(r, g, b);
   const sum = (c: THREE.Color) => c.r + c.g + c.b;
   shadow.copy(sum(bg) < sum(ink) ? bg : ink).multiplyScalar(0.25);
 }

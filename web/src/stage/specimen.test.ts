@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { TemplateKey } from '../lib/api';
 import { Specimen, type Common } from './specimen';
 
-const common = { scene: new Scene(), ground: { value: new Vector3() }, shadowColor: new Color(),
+const common = { scene: new Scene(), shadowColor: new Color(),
   shadowMap: new Texture(), shadowPlane: new PlaneGeometry(1, 1) } as unknown as Common;
 const SIZES: Record<TemplateKey, Record<string, number>> = {
   plate: { W: 50, L: 200, t: 5, d: 10 },

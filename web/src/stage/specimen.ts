@@ -15,8 +15,6 @@ export interface Place { key: TemplateKey; x: number; y: number; width: number; 
 /** What all specimens share. */
 export class Common {
   readonly scene = new THREE.Scene();
-  /** background colour, sRGB 0..1 */
-  readonly ground = { value: new THREE.Vector3() };
   readonly shadowColor = new THREE.Color();
   readonly shadowMap = shadowTexture();
   readonly shadowPlane = new THREE.PlaneGeometry(1, 1);
@@ -51,7 +49,7 @@ export class Specimen {
     this.k0 = length > 0 ? HEIGHT / length : 1;
     this.plain = this.body = plainBody(key, params);
     this.k = fit(this.k0, this.plain);
-    this.mesh = new THREE.Mesh(this.plain.geometry, metal(common.ground));
+    this.mesh = new THREE.Mesh(this.plain.geometry, metal());
     this.mesh.frustumCulled = false; // its points move without a new bounding sphere
     this.shadow = new THREE.Mesh(common.shadowPlane, new THREE.MeshBasicMaterial({
       map: common.shadowMap, color: common.shadowColor, transparent: true, depthWrite: false }));
@@ -90,13 +88,12 @@ export class Specimen {
     this.lean.rotation.set(m.tilt.x + w.tilt, 0, m.swing.x + w.lean);
     this.mesh.rotation.y = yaw;
     this.mesh.scale.setScalar(size);
-    this.mesh.material.userData.uFade.value = m.fade.x;
     this.mesh.material.userData.uReveal.value = m.reveal;
     const flat = this.key === 'plate' || this.key === 'flat';
     const wide = flat ? 2 * (Math.abs(Math.cos(yaw)) * b.halfX + Math.abs(Math.sin(yaw)) * b.halfZ) * size + 0.12 : 2 * b.halfX * size;
     this.shadow.position.set(m.x.x, m.y.x + b.bottom * size - (narrow ? 0.16 : 0.24), m.z.x - 0.1);
     this.shadow.scale.set(wide * 2.1 * (1 + w.bob * 1.5), 0.2, 1);
-    this.shadow.material.opacity = (0.34 - w.bob * 1.4) * (1 - m.fade.x);
+    this.shadow.material.opacity = 0.34 - w.bob * 1.4;
   }
 
   /** `eye`: the camera; `focal`: pixels a unit covers one unit away from it; `width`, `height`: the canvas. */
