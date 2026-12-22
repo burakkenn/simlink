@@ -5,6 +5,7 @@
   import { app } from '../lib/store.svelte';
   import { rich, t, tr } from '../lib/i18n.svelte';
   import { fmt } from '../lib/format';
+  import { rowError } from '../lib/mainSizes';
   import { caseLabel, isTensile, solved } from '../lib/view';
   import Field from './Field.svelte';
   import NumberBox from './NumberBox.svelte';
@@ -22,8 +23,12 @@
   const range = $derived(testDl.length ? [Math.min(...testDl), Math.max(...testDl)] : null);
   const pre = (r: CaseRow) => (rows.length > 1 ? `${caseLabel(rows, rows.indexOf(r))}: ` : '');
 
+  const err = $derived(settings ? rowError('crack', app) : null);
+
+  const limit = $derived(found ? Number((found.outputs.eps_f as number).toPrecision(4)) : null);
+  const inUse = $derived(limit !== null && mode === 'manual' && app.frac.eps === limit);
   function use() {
-    app.frac = { mode: 'manual', eps: Number((found!.outputs.eps_f as number).toPrecision(4)) };
+    app.frac = { mode: 'manual', eps: limit };
   }
 </script>
 
@@ -36,7 +41,7 @@
     {/each}
   </div>
   {#if mode === 'test'}
-    <p class="small">{t('Çöz deyince numune testteki tahmini kopma uzamasına kadar çekilir ve sınır (ε_f) oradan okunur. Testin kopmaya kadar gitmesi gerekir.')}{#if isTensile(app.templateKey)}{' '}{t('Önce ters çözümle boyun sonrası eğriyi bulup uygularsan daha doğru olur.')}{/if}</p>
+    <p class="small">{@html symHtml(t('Çöz deyince numune testteki tahmini kopma uzamasına kadar çekilir ve sınır (ε_f) oradan okunur. Testin kopmaya kadar gitmesi gerekir.'))}{#if isTensile(app.templateKey)}{' '}{t('Önce ters çözümle boyun sonrası eğriyi bulup uygularsan daha doğru olur.')}{/if}</p>
   {:else if mode === 'manual'}
     <Field label={t('Kritik eşdeğer plastik gerinim ε_f [-]')} wide>
       <NumberBox value={app.frac.eps} onchange={(v) => (app.frac = { ...app.frac, eps: v })} />
@@ -44,6 +49,7 @@
     <p class="small">{t('Çöz deyince numune bu sınıra ulaşana kadar çekilir. Sınır her yerde aynı tek sayıdır; testten çok farklı bir çentikte tahmin kabadır.')}</p>
   {/if}
 
+  {#if err}<p class="err" role="alert">{@html symHtml(err)}</p>{/if}
   {#if app.templateKey === 'notched' && mode !== 'off'}
     <p class="small">{t('Yer, eşdeğer plastik gerinimin en büyük olduğu noktadır. Gerçek çatlak çentikli numunede çoğu zaman içeride başlar; yere temkinli bak.')}</p>
   {/if}
@@ -56,6 +62,7 @@
           {#if found.outputs.eps_f_min != null && found.outputs.eps_f_max != null}<span class="muted">{t('(testlere göre {a}–{b})', { a: fmt(found.outputs.eps_f_min), b: fmt(found.outputs.eps_f_max) })}</span>{/if}
           {#if found.outputs.crack_place}{@html symInHtml(rich(t('· yer: **{yer}**', { yer: tr(found.outputs.crack_place) })))}{/if}</p>
         <button class="use" onclick={use}>{t('Bu değeri kullan')}</button>
+        <p class="used" role="status">{#if inUse}{@html symInHtml(rich(t('Şimdi kullanılan sınır: **`ε_f = {e}`**', { e: fmt(limit) })))}{/if}</p>
         <p class="small">{t('Sonra ölçüleri değiştirip Çöz: testi olmayan numunenin nerede çatlayacağını görürsün.')}</p>
       {:else if done.mode === 'test'}
         <p>{ok.some((r) => r.outputs.eps_max === 0) ? t('Eşdeğer plastik gerinim okunamadı; çatlak başlangıcı değerlendirilemedi.')
@@ -83,6 +90,8 @@
 <style>
   .content { display: flex; flex-direction: column; gap: 12px; }
   p { margin: 0; font-size: 13px; }
+  .err { color: var(--bad); line-height: 1.4; }
+  .used:empty { display: none; }
   .small { font-size: 12px; color: var(--muted); }
   .small b { color: var(--ink); }
   .muted { color: var(--muted); }

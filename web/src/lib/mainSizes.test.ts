@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
 import type { CaseCount, ErrorField, ParamSpec, Sweep, TemplateInfo, TemplateKey } from './api';
 import { faultyParam, invalidSize, MAIN_SIZES, nudge, otherSizes, rowError, rowNotes, rowState, sliderRange, sliderStep, snap, type RowSource } from './mainSizes';
 import { showLang } from './i18n.svelte';
@@ -91,11 +91,10 @@ describe('whose fault it is', () => {
   });
 
   it('knows every sentence the templates can say', () => {
-    const py = process.env.SL_PYTHON;
-    if (!py) return; // needs Python; the sentences above are the same ones
-    const out = execFileSync(py, ['-c', "import re,glob,sys;sys.stdout.reconfigure(encoding='utf-8');print('\\n'.join(m for f in glob.glob('../simlink/templates/*.py') for m in re.findall(r'\"(Geçersiz: [^\"]+)', open(f,encoding='utf-8').read())))"], { encoding: 'utf8' });
+    const dir = new URL('../../../simlink/templates/', import.meta.url);
+    const said = readdirSync(dir).filter((f) => f.endsWith('.py'))
+      .flatMap((f) => [...readFileSync(new URL(f, dir), 'utf8').matchAll(/"(Geçersiz: [^"]+)/g)].map((m) => m[1]));
     const zero = Object.fromEntries(Object.values(NAMES).flat().map((n) => [n, 0]));
-    const said = out.trim().split(/\r?\n/);
     expect(said.length).toBeGreaterThan(15);
     expect(said.filter((s) => !faultyParam(s, zero))).toEqual([]);
   });

@@ -79,7 +79,7 @@ def is_translated(text: str) -> bool:
     text = text.removeprefix(SAMPLE)  # {pre}: "Durum 2 (tarama öncesi ölçüler): "
     variants = [text, f"{SAMPLE} {text}", f"MaterialFit: x.csv {text}", f"boyun {text}", f"10 {text} 15:06"]
     if text.startswith("Testten bulmak için kopmaya kadar giden"):  # its end depends on the template
-        variants = [text.replace(SAMPLE, "Karşılaştırma testi kartından yükle.")]
+        variants = [text.replace(SAMPLE, "Test karşılaştırması satırından yükle.")]
     return any(i18n.tr("en", v) != v for v in variants)
 
 

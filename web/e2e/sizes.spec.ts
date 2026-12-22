@@ -67,6 +67,11 @@ test('an error in a closed row is on the row and named at Çöz', async ({ page 
   await openRow(page, 'Diğer ölçüler');
   await sizeBox(page, 'Ölçüm boyu').fill('5');
   await expect(size(page, 'Ölçüm boyu').getByRole('alert')).toContainText('uzun olmalı');
+  await expect(sizeBox(page, 'Ölçüm boyu')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('.page [aria-invalid]')).toHaveCount(1);
+  const ink = await page.locator('.page h2').evaluate((e) => getComputedStyle(e).color);
+  await expect(sizeBox(page, 'Ölçüm boyu')).toHaveCSS('outline', `3px solid ${ink}`); // the focus look of the rest
+  await expect(sizeBox(page, 'Ölçüm boyu')).toHaveCSS('box-shadow', 'none');
   await toSizes(page);
   await expect(row(page, 'Diğer ölçüler')).toContainText('hatalı');
   await expect(page.getByRole('complementary').getByRole('alert')).toContainText(/Diğer ölçüler: 1 durum geçersiz, çözülmeyecek: .*uzun olmalı/);
@@ -133,6 +138,26 @@ test('a run that ends while a page is open: the page stays, closing it shows the
   await page.getByRole('button', { name: 'Sonuca dön' }).click();
   await expect(page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody tr')).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Ölçülere dön' })).toBeFocused();
+});
+
+test('a run that fails while a page is open: the reason is on that page until it is closed', async ({ page }) => {
+  await openTensile(page);
+  let fail = false;
+  await page.route('**/api/run', async (r) => {
+    if (r.request().method() !== 'GET') return r.continue();
+    if (!fail) return r.fulfill({ json: { state: 'çözülüyor', i: 0, n: 1, rows: [], folder: null, error: null, template: 'tensile', stopping: false } });
+    return r.fulfill({ json: { state: 'hata', i: 0, n: 1, rows: [], folder: null, error: 'Deneme hatası.', template: 'tensile', stopping: false } });
+  });
+  await solve(page).click();
+  await openRow(page, 'Diğer ölçüler');
+  await expect(page.getByRole('button', { name: 'Durdur' })).toBeVisible();
+  fail = true;
+  await expect(page.locator('.page').getByRole('alert')).toHaveText('Deneme hatası.');
+  await expect(page.getByRole('button', { name: 'Durdur' })).toHaveCount(0);
+  await toSizes(page);
+  await expect(page.getByRole('complementary').getByRole('alert')).toHaveText('Deneme hatası.'); // at Çöz
+  await openRow(page, 'Diğer ölçüler');
+  await expect(page.locator('.page').getByRole('alert')).toHaveCount(0);
 });
 
 test('the specimen turns by drag and by the arrow keys', async ({ page }) => {

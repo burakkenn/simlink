@@ -149,7 +149,6 @@
     "**Kontroller:** Referans, yüklediğin test eğrilerinin tepe kuvvetlerinin ortalaması; ANSYS'in tepe kuvveti bundan %5'ten fazla saparsa uyarı çıkar. Çentikte basit bir el hesabı yok: çubuğu dilimlere bölen hesap çentiğin yanındaki malzemeyi de taşıyıcı sayıyor ve %10–15 yanılıyor.": "**Checks:** The reference is the mean peak force of the test curves you upload; a warning appears if the ANSYS peak force deviates from it by more than 5%. No simple hand calculation is accurate enough for the notch: dividing the bar into slices also counts the material beside the notch as load-bearing and is off by 10–15%."
   },
   "Karşılaştırma testi kartı": {
-    "Karşılaştırma testi": "Comparison test",
     "Çentikli numunenin kuvvet–uzama eğrisi. ANSYS sonucunun üstüne çizilir. Birden fazla dosya yükleyebilirsin. Sütun adında parantez içinde birim varsa (ör. [kN], [in]) N ve mm'ye çevrilir; yoksa değerler N ve mm sayılır.": "Force–extension curve of the notched specimen, plotted together with the ANSYS result. You can upload more than one file. A unit in brackets in the column name (e.g. [kN], [in]) is converted to N and mm; without one, the values are taken as N and mm.",
     "Test eğrisi yükle": "Upload test curve",
     "{ad} dosyasını kaldır": "Remove file {ad}",
@@ -257,6 +256,7 @@
     "(testlere göre {a}–{b})": "({a}–{b} across the tests)",
     "· yer: **{yer}**": "· location: **{yer}**",
     "Bu değeri kullan": "Use this value",
+    "Şimdi kullanılan sınır: **`ε_f = {e}`**": "Limit now in use: **`ε_f = {e}`**",
     "Sonra ölçüleri değiştirip Çöz: testi olmayan numunenin nerede çatlayacağını görürsün.": "Then change the dimensions and press Solve to see where an untested specimen would crack.",
     "Çözüm testteki tahmini kopma uzamasına ulaşamadı; sınır bulunamadı.": "The solution did not reach the estimated extension at fracture in the test, so the limit could not be determined.",
     "Eşdeğer plastik gerinim okunamadı; çatlak başlangıcı değerlendirilemedi.": "The equivalent plastic strain could not be read, so crack initiation could not be assessed.",
@@ -519,7 +519,7 @@
     "Hiçbir deneme testle karşılaştırılamadı: çözümler testin tepe sonrası bölümünün yeterli kısmına ulaşamadı.": "No trial could be compared with the test: the solutions did not cover enough of the post-peak part of the test.",
     "Kritik eşdeğer plastik gerinim ε_f {a} ile {b} arasında olmalı.": "The critical equivalent plastic strain ε_f must be between {a} and {b}.",
     "Testten bulmak için tarama olmadan tek durum çöz.": "To determine it from the test, solve a single case without a parameter sweep.",
-    "Testten bulmak için kopmaya kadar giden bir test eğrisi gerekli: Karşılaştırma testi kartından yükle.": "To determine it from the test, a test curve recorded up to fracture is needed: upload one in the Comparison test card.",
+    "Testten bulmak için kopmaya kadar giden bir test eğrisi gerekli: Test karşılaştırması satırından yükle.": "To determine it from the test, a test curve recorded up to fracture is needed: upload one in the \"Test comparison\" row.",
     "Testten bulmak için kopmaya kadar giden bir test eğrisi gerekli: malzemeyi çekme testi dosyasından yükle.": "To determine it from the test, a test curve recorded up to fracture is needed: load the material from a tensile test file.",
     "Önce test eğrili bir malzeme yükle.": "Load a material with a test curve first.",
     "Testte boyun sonrası veri yok.": "The test has no post-necking data.",

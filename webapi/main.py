@@ -316,7 +316,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
             raise ApiError("Testten bulmak için tarama olmadan tek durum çöz.", "fracture")
         if not points:
             raise ApiError("Testten bulmak için kopmaya kadar giden bir test eğrisi gerekli: " +
-                           ("Karşılaştırma testi kartından yükle." if body.template == "notched" else
+                           ("Test karşılaştırması satırından yükle." if body.template == "notched" else
                             "malzemeyi çekme testi dosyasından yükle."), "fracture")
         return fracture.Fracture(None, points)
 

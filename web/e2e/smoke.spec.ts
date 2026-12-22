@@ -113,6 +113,9 @@ test('notched with a Workbench table from Malzeme', async ({ page }) => {
   await expect(page.getByText('Ağ: Fmax 3. adımda yakınsadı, yerel değerler henüz yakınsamadı')).toBeVisible();
   await expect(page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody tr')).toContainText('3 ✓');
   await pick(page, 'Çekme numunesi');
+  await toResult(page);
+  await expect(page.getByRole('heading', { name: 'Boyun sonrası eğriyi testten bul (ters çözüm)' })).toBeVisible(); // the tensile result is open
+  await expect(page.locator('section', { hasText: 'Sonuçlar' })).toHaveCount(0);
   await expect(page.locator('.sim .plot')).toHaveCount(0); // the notched run is not shown under the tensile tab
 });
 
@@ -348,6 +351,7 @@ test('history: open an older run, go back, compare a run as a grey curve', async
   await chart.getByRole('button', { name: 'Kaldır' }).click();
   await expect(chart.locator('.plot').first().locator('.scatterlayer .trace')).toHaveCount(2);
   await pick(page, 'Çekme numunesi');
+  await expect(rows.nth(1)).toBeVisible();
   await expect(rows.nth(1).getByRole('button', { name: 'Karşılaştır' })).toHaveCount(0); // only same template
 });
 
@@ -363,14 +367,29 @@ test('fracture: find the limit from the tests, use it on another notch', async (
   await card.getByRole('button', { name: 'Testten bul' }).click();
   await toSizes(page);
   await page.getByRole('button', { name: /^Çöz/ }).click();
-  await expect(page.getByText(/kopmaya kadar giden bir test eğrisi gerekli/)).toBeVisible();
+  const missing = page.getByText(/kopmaya kadar giden bir test eğrisi gerekli: Test karşılaştırması satırından yükle/);
+  await expect(missing).toBeVisible();
+  const row = page.locator('.row-link', { hasText: 'Çatlak başlangıcı' });
+  await expect(row).toContainText('hatalı');
+  await openRow(page, 'Çatlak başlangıcı'); // the reason is on its page too, and goes with the setting
+  await expect(card.getByRole('alert')).toContainText('kopmaya kadar giden bir test eğrisi gerekli');
+  await card.getByRole('button', { name: 'Kapalı' }).click();
+  await expect(card.getByRole('alert')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Testten bul' }).click();
+  await toSizes(page);
+  await expect(row).toContainText('testten bulunacak');
+  await expect(missing).toHaveCount(0);
+  await page.getByRole('button', { name: /^Çöz/ }).click();
+  await expect(missing).toBeVisible();
   await openRow(page, 'Test karşılaştırması');
   await files.setInputFiles([AP50('AP50_r3.18_test1.csv'), AP50('AP50_r3.18_test2.csv')]);
   await expect(page.getByText(/2 test eğrisi okundu/)).toBeVisible();
   await toSizes(page);
+  await expect(row).toContainText('testten bulunacak'); // the test is there now
   await page.getByRole('button', { name: /^Çöz/ }).click();
   await expect(card.getByText(/Testten tahmin edilen sınır/)).toBeVisible();
   await card.getByRole('button', { name: 'Bu değeri kullan' }).click();
+  await expect(card.getByRole('status')).toContainText(/Şimdi kullanılan sınır: εf = 0[.]\d+/);
   await toSizes(page);
   await sizeBox(page, 'Çentik yarıçapı r').fill('2');
   await page.getByRole('button', { name: /^Çöz/ }).click();

@@ -99,7 +99,7 @@
     {:else if page === 'compare'}<CompareCard />
     {:else if page === 'crack'}<FractureCard {rows} />
     {:else}<SweepCard />{/if}
-    {#if app.busy}<SolveBox />{/if}
+    {#if app.busy || app.failedHere}<SolveBox />{/if}
   </PanelPage>
 {/snippet}
 {#snippet generalError()}{#if general}<p class="general err" role="alert">{general}</p>{/if}{/snippet}
@@ -183,7 +183,7 @@
   .inner { width: 100%; min-width: 0; margin: auto 0; padding: 4px 0 24px; }
   /* boxes and buttons of the pages stand on the ground, not on a card */
   .panel :global(:is(.page input:not([type='range']), .page select)) { background: var(--card); border-color: var(--muted); }
-  .panel :global(.page input:focus), .panel :global(.page select:focus) { border-color: var(--ink); }
+  .panel :global(.page input:focus), .panel :global(.page select:focus) { outline: 3px solid var(--ink); outline-offset: 0; border-color: var(--ink); box-shadow: none; }
   @media (max-width: 999px) {
     .beside { inset: var(--bar) 0 50%; }
     .drawn { padding: 12px 8%; }

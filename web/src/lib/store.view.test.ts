@@ -21,7 +21,7 @@ const ALL = (['plate', 'tensile', 'flat', 'notched'] as const).map(template);
 
 beforeEach(() => {
   vi.useFakeTimers();
-  for (const f of [api.templates, api.startRun, api.runStatus, api.countCases, api.setCompare, api.calibStatus, api.openRun, api.refineRun]) m(f).mockReset();
+  for (const f of [api.templates, api.startRun, api.runStatus, api.countCases, api.setCompare, api.calibStatus, api.openRun, api.refineRun, api.runCurves]) m(f).mockReset();
   m(api.templates).mockResolvedValue(ALL);
   m(api.runStatus).mockResolvedValue({ ...job('boşta'), template: null });
   m(api.calibStatus).mockResolvedValue({ state: 'boşta' });
@@ -128,6 +128,76 @@ describe('a run finishes while a page of the sizes is open', () => {
     s.openPage('more');
     s.closePage();
     expect(s.view).toBe('sizes');
+  });
+});
+
+describe('a run fails while a page of the sizes is open', () => {
+  it('is said on that page until it is closed', async () => {
+    const s = sizes();
+    await solve(s, job('hata'), () => s.openPage('more'));
+    expect(s.failedHere).toBe(true);
+    s.closePage();
+    expect(s.failedHere).toBe(false);
+    s.openPage('more');
+    expect(s.failedHere).toBe(false);
+  });
+  it('or until a new run starts', async () => {
+    const s = sizes();
+    await solve(s, job('hata'), () => s.openPage('more'));
+    m(api.startRun).mockResolvedValue(job('çözülüyor'));
+    await s.runStudy();
+    expect(s.failedHere).toBe(false);
+  });
+  it('not for a run of another specimen, and not when it brought results', async () => {
+    const s = sizes();
+    await solve(s, job('hata', 'notched'), () => s.openPage('more'));
+    expect(s.failedHere).toBe(false);
+    await solve(s, job('bitti'), () => s.openPage('more'));
+    expect(s.failedHere).toBe(false);
+  });
+});
+
+describe('the error of Çatlak başlangıcı', () => {
+  const wrong = (mode: 'test' | 'manual') => {
+    const s = sizes();
+    s.selectTemplate('notched');
+    s.frac = { mode, eps: null };
+    s.error = { message: 'x', field: 'fracture' };
+    return s;
+  };
+  const file = { file_id: 'a' } as unknown as AppState['cmp']['files'][number];
+  it('goes when its settings change', () => {
+    for (const next of [{ mode: 'off', eps: null }, { mode: 'manual', eps: 0.5 }] as const) {
+      const s = wrong('manual');
+      s.frac = next;
+      expect(s.error).toBeNull();
+    }
+  });
+  it('another error stays then', () => {
+    const s = wrong('manual');
+    s.error = { message: 'x', field: 'compare' };
+    s.frac = { mode: 'off', eps: null };
+    expect(s.error).not.toBeNull();
+  });
+  it('goes when the missing test is accepted', async () => {
+    const s = wrong('test');
+    s.cmp = { ...s.cmp, files: [file] };
+    await s.applyCompare();
+    expect(s.error).toBeNull();
+  });
+  it('stays when no test is there, or the limit is typed by hand', async () => {
+    const s = wrong('test');
+    await s.applyCompare();
+    expect(s.error?.field).toBe('fracture');
+    const byHand = wrong('manual');
+    byHand.cmp = { ...byHand.cmp, files: [file] };
+    await byHand.applyCompare();
+    expect(byHand.error?.field).toBe('fracture');
+  });
+  it('goes when the sweep it complained about changes', () => {
+    const s = wrong('test');
+    s.sweep = {};
+    expect(s.error).toBeNull();
   });
 });
 

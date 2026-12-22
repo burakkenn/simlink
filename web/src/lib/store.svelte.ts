@@ -53,7 +53,7 @@ export class AppState {
 
   job = $state<JobStatus | null>(null);
   /** Çatlak başlangıcı: shared by the templates, so a limit found on one specimen is used on another */
-  frac = $state<{ mode: 'off' | 'test' | 'manual'; eps: number | null }>({ mode: 'off', eps: null });
+  #frac = $state<{ mode: 'off' | 'test' | 'manual'; eps: number | null }>({ mode: 'off', eps: null });
   /** Geçmiş çalışmalar card */
   historyOpen = $state(false);
   /** Which screen is open: Malzeme (MaterialFit) or Simülasyon. Both stay mounted, so a switch loses nothing. */
@@ -94,12 +94,26 @@ export class AppState {
   #unseen = false;
   /** a run ended while a page of the sizes was open: closing the page leads to the result */
   #finished = $state(false);
+  /** a run failed while the open page was open: the page says so until it is closed or a new run starts */
+  failedHere = $state(false);
 
   get template(): TemplateInfo | undefined { return this.templates.find((t) => t.key === this.templateKey); }
   get modelShape(): 'round' | 'flat' { return this.tensileKey === 'flat' ? 'flat' : 'round'; }
   get base(): Record<string, number> { return this.bases[this.templateKey] ?? {}; }
   get sweep(): Sweep { return this.sweeps[this.templateKey] ?? {}; }
-  set sweep(s: Sweep) { this.sweeps[this.templateKey] = s; }
+  set sweep(s: Sweep) {
+    this.sweeps[this.templateKey] = s;
+    this.#testGiven();
+  }
+  get frac() { return this.#frac; }
+  set frac(f) {
+    this.#frac = f;
+    if (this.error?.field === 'fracture') this.error = null; // it was about the older settings
+  }
+  /** "Testten bul" complained about a missing test or a sweep, and that has changed: the next Çöz says what is still wrong. */
+  #testGiven(): void {
+    if (this.error?.field === 'fracture' && this.#frac.mode === 'test') this.error = null;
+  }
   get busy(): boolean { return !!this.job && api.BUSY_STATES.includes(this.job.state); }
   get calibBusy(): boolean { return !!this.calib && api.BUSY_STATES.includes(this.calib.state); }
 
@@ -135,7 +149,7 @@ export class AppState {
   show(view: View): void {
     this.view = view;
     this.page = null;
-    this.#finished = false;
+    this.#finished = this.failedHere = false;
   }
 
   openPage(page: PageKey): void { this.page = page; }
@@ -368,6 +382,7 @@ export class AppState {
       this.#fitSettled = key;
       this.#fitId = info?.id ?? null;
       this.material = info;
+      if (info) this.#testGiven();
       this.fitError = info ? null : failed;
       if (!info) {
         this.applyFills({}, {}, MATERIAL_KEYS);
@@ -474,6 +489,7 @@ export class AppState {
       this.cmpCurves = info.curves;
       this.applyFills(info.fills, info.missing, COMPARE_KEYS);
       if (this.error?.field === 'compare') this.error = null;
+      if (c.files.length) this.#testGiven();
     } catch (e) {
       if (seq !== this.#cmpSeq) return;
       this.cmpCurves = [];
@@ -486,6 +502,7 @@ export class AppState {
   async runStudy() {
     if (this.fitPending) return; // the server still has the older material
     this.error = null;
+    this.failedHere = false;
     const req = this.req();
     try {
       const job = req.template === 'plate' ? await api.startRun(req)
@@ -591,10 +608,10 @@ export class AppState {
 
   /** Never pulls the user away from Malzeme, the pick screen, another specimen or an open page. */
   #showFinished(): void {
-    if (this.step === 'sim' && this.view === 'sizes' && this.job?.rows.length && this.job.template === this.templateKey) {
-      if (this.page) this.#finished = true;
-      else this.view = 'result';
-    }
+    if (this.step !== 'sim' || this.view !== 'sizes' || this.job?.template !== this.templateKey) return;
+    if (!this.job.rows.length) this.failedHere = !!this.page && this.job.state === 'hata';
+    else if (this.page) this.#finished = true;
+    else this.view = 'result';
   }
 
   // ---------------------------------------------------------------- ters çözüm

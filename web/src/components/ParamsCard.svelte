@@ -17,8 +17,9 @@
     <div class="grid">
       {#each otherSizes(tpl) as p (p.name)}
         {@const badge = paramBadge(app.origins[tpl.key]?.[p.name], app.missing[tpl.key]?.[p.name])}
-        <Field label={`${tr(p.label)} [${p.unit}]`} error={bad?.page === 'more' && bad.name === p.name ? tr(bad.reason) : null} wide>
-          <NumberBox value={app.base[p.name] ?? p.default} onchange={(v) => app.setParam(p.name, v)} />
+        {@const error = bad?.page === 'more' && bad.name === p.name ? tr(bad.reason) : null}
+        <Field label={`${tr(p.label)} [${p.unit}]`} {error} wide>
+          <NumberBox invalid={!!error} value={app.base[p.name] ?? p.default} onchange={(v) => app.setParam(p.name, v)} />
           {#if badge}<span class="badge" class:warn={badge.warn}>{tr(badge.text)}</span>{/if}
         </Field>
       {/each}
