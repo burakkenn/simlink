@@ -58,6 +58,7 @@ export class AppState {
   overlay = $state<(api.RunCurves & { folder: string }) | null>(null);
   /** ters çözüm (tensile tab) */
   calib = $state<api.CalibStatus | null>(null);
+  /** the curve of the ters çözüm on the card is in use; see foundCurve for the material itself */
   calibApplied = $state(false);
   error = $state<ErrorField | null>(null);
 
@@ -66,6 +67,8 @@ export class AppState {
   #countTimer: ReturnType<typeof setTimeout> | null = null;
   /** the Malzeme body the server's material answers to; null: none, or a request is on its way */
   #fitSettled = $state<string | null>(null);
+  /** the material that came from Malzeme */
+  #fitId = $state<string | null>(null);
   #fitRun: Promise<boolean> | null = null; // one fit request at a time
   /** the other request that writes the server's material (found curve): a fit is sent after it */
   #otherWrite: Promise<unknown> | null = null;
@@ -243,6 +246,9 @@ export class AppState {
     return this.#askedKey !== null && this.#askedKey === this.#fitSettled ? this.fitError : null;
   }
 
+  /** The material is a curve found by a ters çözüm, not Malzeme's own; also while a further ters çözüm starts from it. */
+  get foundCurve(): boolean { return !!this.material && this.material.id !== this.#fitId; }
+
   /** Something is loaded in Malzeme, but a value there (a fixed E, a table's E) was refused: no material. */
   get malzemeRefused(): boolean {
     return malzeme.hasWork && !this.material && (malzeme.error !== null || this.fitError !== null);
@@ -260,7 +266,7 @@ export class AppState {
   async useFitMaterial(): Promise<boolean> {
     if (!malzeme.pending && !this.fitBody()) return false;
     // the button sends again, except where that would undo a found curve
-    if (!this.material || !this.calibApplied) this.#fitSettled = null;
+    if (!this.foundCurve) this.#fitSettled = null;
     const ok = await this.#pump();
     this.#askedKey = this.#fitSettled;
     return ok;
@@ -304,6 +310,7 @@ export class AppState {
       const now = this.fitBody();
       if (!now || JSON.stringify(now) !== key) continue;
       this.#fitSettled = key;
+      this.#fitId = info?.id ?? null;
       this.material = info;
       this.fitError = info ? null : failed;
       if (!info) {
@@ -333,7 +340,7 @@ export class AppState {
     try {
       if (this.#otherWrite) await this.#otherWrite.catch(() => {}); // a found curve on its way becomes the material
       if (this.fitPending) return null; // the server still has the older material
-      const id = this.material?.id, key = this.#fitSettled, found = this.calibApplied;
+      const id = this.material?.id, key = this.#fitSettled, found = this.foundCurve;
       try {
         return await start(id);
       } catch (e) {

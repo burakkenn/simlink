@@ -12,7 +12,7 @@
   const ready = $derived(!!app.material && (!!table || (!!res && !material.stale)));
   const r = $derived(res?.results ?? null);
   /** the file name, or "Ortalama (n numune)"; a found tail (ters çözüm) is named too, because it changes the material */
-  const name = $derived(material.isAverage || app.calibApplied ? tr(app.material?.source ?? '') : material.file?.name ?? '');
+  const name = $derived(material.isAverage || app.foundCurve ? tr(app.material?.source ?? '') : material.file?.name ?? '');
   /** as in Malzeme's results: the record stops early, so the true UTS can only be larger */
   const least = $derived(r?.open_end && !res?.stats?.sd ? '≥ ' : '');
   const nu = $derived(res?.nu ?? material.inputs.nu);

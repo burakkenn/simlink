@@ -201,7 +201,7 @@ describe('always one material', () => {
 
   it('a found curve survives until the Malzeme inputs really change', async () => {
     const s = await handedOff();
-    m(api.applyCalib).mockResolvedValue({ E: 1, nu: 0.3, yield_stress: 250, source: 't.csv + ters çözüm (w=0.50)', test_curve: null });
+    m(api.applyCalib).mockResolvedValue({ id: 'found', E: 1, nu: 0.3, yield_stress: 250, source: 't.csv + ters çözüm (w=0.50)', test_curve: null });
     await s.applyCalib();
     s.followMalzeme();
     expect(await s.useFitMaterial()).toBe(true); // the button does not undo it
@@ -471,5 +471,46 @@ describe('the server holds another material than this page (a second tab, a rest
     expect(m(api.startCalib)).toHaveBeenCalledTimes(1);
     expect(s.error?.field).toBe('calibrate');
     expect(s.error?.message).toContain('Bulunan eğri artık kullanılmıyor');
+  });
+
+  describe('a new ters çözüm started from a found curve in use', () => {
+    async function secondSearch(): Promise<AppState> {
+      const s = await onTensile();
+      m(api.applyCalib).mockResolvedValueOnce(found);
+      await s.applyCalib();
+      m(api.startCalib).mockResolvedValueOnce({ state: 'bitti', stale: false } as any);
+      await s.startCalib();
+      expect(m(api.startCalib)).toHaveBeenLastCalledWith('found');
+      expect(s.calibApplied).toBe(false); // the new search's own curve is not in use yet
+      return s;
+    }
+
+    it('Çöz after a restart solves nothing and says so', async () => {
+      const s = await secondSearch();
+      m(api.startRun).mockRejectedValueOnce(other());
+      m(api.fitMaterial).mockResolvedValueOnce(answer(1, 'new'));
+      await s.runStudy();
+      expect(ids(api.startRun)).toEqual(['found']);
+      expect(s.error?.field).toBe('run');
+      expect(s.error?.message).toContain('Bulunan eğri artık kullanılmıyor');
+      expect(s.foundCurve).toBe(false);
+    });
+
+    it('"Simülasyona geç →" sends nothing, so the search stays good', async () => {
+      const s = await secondSearch();
+      expect(await s.useFitMaterial()).toBe(true);
+      expect(m(api.fitMaterial)).not.toHaveBeenCalled();
+      expect(s.material?.id).toBe('found');
+    });
+
+    it('the material is still a found curve, until a setting in Malzeme changes', async () => {
+      const s = await secondSearch();
+      expect(s.foundCurve).toBe(true);
+      m(api.fitMaterial).mockResolvedValueOnce(answer(4));
+      change(10);
+      expect(await s.useFitMaterial()).toBe(true);
+      expect(s.material?.source).toBe('t.csv');
+      expect(s.foundCurve).toBe(false);
+    });
   });
 });

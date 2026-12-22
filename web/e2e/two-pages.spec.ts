@@ -66,4 +66,32 @@ test.describe('one server, two pages', () => {
     await expect(use).toBeVisible(); // and the curve can be taken again
     await two.close();
   });
+
+  test('a second ters çözüm from a found curve: the curve stays in use and the search is not lost', async ({ page }) => {
+    const calib = async () => (await page.request.get('/api/calibrate')).json();
+    const find = page.getByRole('button', { name: 'Boyun sonrası eğriyi testten bul' });
+    await openTensile(page);
+    await solveAndGetUts(page);
+    await find.click();
+    await page.getByRole('button', { name: 'Bu eğriyi kullan' }).click({ timeout: 20_000 });
+    await expect(summary(page)).toContainText('ters çözüm');
+    const started = page.waitForResponse((r) => r.url().endsWith('/api/calibrate') && r.request().method() === 'POST');
+    await find.click();
+    expect((await started).ok()).toBe(true);
+    await expect(find).toBeVisible({ timeout: 20_000 }); // finished
+    await expect(summary(page)).toContainText('ters çözüm');
+    await page.getByRole('button', { name: '1 · Malzeme' }).click();
+    await goButton(page).click();
+    await expect(summary(page)).toBeVisible();
+    await expect(summary(page)).toContainText('ters çözüm');
+    expect(await calib()).toMatchObject({ state: 'bitti', stale: false });
+
+    // another page takes the server's material: Çöz does not go on with the plain curve
+    const two = await secondPage(page);
+    const before = (await status(page)).folder;
+    await solve(page).click();
+    await expect(page.getByRole('complementary').getByRole('alert')).toContainText('Bulunan eğri artık kullanılmıyor');
+    expect((await status(page)).folder).toBe(before);
+    await two.close();
+  });
 });
