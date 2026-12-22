@@ -15,6 +15,18 @@ export function shownCurve(row: CaseRow, key: TemplateKey): Point[] {
 export const readout = ([x, y]: Point, key: TemplateKey): string =>
   isTensile(key) ? t('gerinim {x}, {y} MPa', { x: short(x), y: short(y) }) : `${short(x)} mm, ${short(y)} kN`;
 
+export interface ReadPart { name: string; value: string; unit: string }
+/** The same reading in parts, for the big numbers; the plate: its load in % instead of a point. */
+export function readParts(at: Point | number, key: TemplateKey): ReadPart[] {
+  if (typeof at === 'number') return [{ name: t('Yük'), value: t('%{v}', { v: at }), unit: '' }];
+  const [x, y] = at.map(short);
+  return isTensile(key) ? [{ name: t('Gerinim'), value: x, unit: '' }, { name: t('Gerilme'), value: y, unit: 'MPa' }]
+    : [{ name: t('Uzama'), value: x, unit: 'mm' }, { name: t('Kuvvet'), value: y, unit: 'kN' }];
+}
+
+/** The height of the chart in a window this high: small enough for the rows below at 765 px, higher where there is room. */
+export const chartHeight = (window: number): number => Math.round(Math.min(280, Math.max(174, 174 + (window - 765) * 0.4)));
+
 /** The real tests of a run. An averaged material has every specimen in specimen_curves; test_curve is then their mean. */
 export function testLines(job: JobStatus | null, key: TemplateKey): { tests: Point[][]; mean: Point[] | null } {
   if (!job || key === 'plate') return { tests: [], mean: null };

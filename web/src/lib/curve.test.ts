@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CaseRow } from './api';
 import type { JobStatus } from './api';
-import { linePath, readout, sceneGap, shownCurve, stageLoad, testLines, ticks } from './curve';
+import { chartHeight, linePath, readParts, readout, sceneGap, shownCurve, stageLoad, testLines, ticks } from './curve';
 import { showLang } from './i18n.svelte';
 
 const row = (outputs: Record<string, unknown>) => ({ params: {}, status: 'tamam', outputs, flags: [] }) as unknown as CaseRow;
@@ -19,6 +19,16 @@ describe('the curve on the result', () => {
     expect(readout([0.14213, 412.34], 'tensile')).toBe('gerinim 0,142, 412 MPa');
     showLang('en');
     expect(readout([0.42, 21.3], 'notched')).toBe('0.42 mm, 21.3 kN');
+  });
+  it('the reading in parts: name, value and unit of each axis', () => {
+    expect(readParts([0.0503, 451.2], 'tensile')).toEqual([{ name: 'Gerinim', value: '0,0503', unit: '' }, { name: 'Gerilme', value: '451', unit: 'MPa' }]);
+    expect(readParts([0.0503, 451.2], 'flat')).toEqual(readParts([0.0503, 451.2], 'tensile'));
+    expect(readParts([0.42, 21.34], 'notched')).toEqual([{ name: 'Uzama', value: '0,42', unit: 'mm' }, { name: 'Kuvvet', value: '21,3', unit: 'kN' }]);
+    expect(readParts(40, 'plate')).toEqual([{ name: 'Yük', value: '%40', unit: '' }]);
+    showLang('en');
+    expect(readParts([0.0503, 451.2], 'flat')).toEqual([{ name: 'Strain', value: '0.0503', unit: '' }, { name: 'Stress', value: '451', unit: 'MPa' }]);
+    expect(readParts([0.42, 21.34], 'notched')).toEqual([{ name: 'Extension', value: '0.42', unit: 'mm' }, { name: 'Force', value: '21.3', unit: 'kN' }]);
+    expect(readParts(40, 'plate')).toEqual([{ name: 'Load', value: '40%', unit: '' }]);
   });
   it('the scrubber drives the 3D by the index of outputs.curve', () => {
     const r = row({ curve: [[0, 0], [1, 1], [2, 2]], eng_curve: [[0, 0], [1, 1], [2, 2]] });
@@ -70,6 +80,10 @@ describe('a 3D file that does not cover the curve', () => {
 });
 
 describe('drawing', () => {
+  it('a higher window has a higher chart, within limits', () => {
+    expect([600, 765, 950, 1030, 1400].map(chartHeight)).toEqual([174, 174, 248, 280, 280]);
+    expect(chartHeight(800.5)).toBe(188);
+  });
   it('ticks are round and inside the range', () => {
     expect(ticks(0, 24.13)).toEqual([0, 10, 20]);
     expect(ticks(0, 0.57)).toEqual([0, 0.2, 0.4]);

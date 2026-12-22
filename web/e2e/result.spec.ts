@@ -46,6 +46,29 @@ const changed = (page: Page, change: (job: any) => void) => page.route('**/api/r
   if (job.rows?.length) change(job);
   await r.fulfill({ response: answer, json: job });
 });
+/** The dashed lines run from both axes to the dot. */
+async function guided(page: Page): Promise<void> {
+  const at = await page.locator('.sum svg').first().evaluate((svg) => {
+    const n = (e: Element, a: string) => Number(e.getAttribute(a));
+    const dot = svg.querySelector('.dot')!, guide = svg.querySelector<SVGPathElement>('.guide')!, axis = svg.querySelector<SVGPathElement>('.axis')!.getBBox();
+    const long = guide.getTotalLength(), from = guide.getPointAtLength(0), to = guide.getPointAtLength(long), box = guide.getBBox();
+    return { dot: [n(dot, 'cx'), n(dot, 'cy')], corner: [box.x + box.width, box.y], left: [from.x, axis.x], bottom: [to.y, axis.y + axis.height],
+      behind: !!(guide.compareDocumentPosition(dot) & Node.DOCUMENT_POSITION_FOLLOWING) };
+  });
+  for (const [a, b] of [[at.corner[0], at.dot[0]], [at.corner[1], at.dot[1]], at.left, at.bottom]) expect(a).toBeCloseTo(b, 1);
+  expect(at.behind).toBe(true);
+}
+/** Key texts that a curve runs through. */
+const covered = (page: Page) => page.locator('.sum svg').first().evaluate((svg) => {
+  const texts = [...svg.querySelectorAll<SVGTextElement>('.key')].map((e) => ({ text: e.textContent!, b: e.getBBox() }));
+  const bad = new Set<string>();
+  for (const line of svg.querySelectorAll<SVGPathElement>('.ansys, .test'))
+    for (let at = 0, long = line.getTotalLength(); at <= long; at += 1) {
+      const p = line.getPointAtLength(at);
+      for (const { text, b } of texts) if (p.x > b.x - 1 && p.x < b.x + b.width + 1 && p.y > b.y && p.y < b.y + b.height) bad.add(text);
+    }
+  return { bad: [...bad], keys: texts.length };
+});
 async function notched(page: Page): Promise<void> {
   await openSim(page);
   await pick(page, 'Çentikli çekme');
@@ -180,21 +203,28 @@ test('the scrubber moves the specimen and the reading, by mouse and by keyboard'
   page.on('request', (r) => { if (r.url().includes('/scene/')) files++; });
   await solve(page);
   const slider = page.getByRole('slider', { name: 'Eğri üzerinde gez' });
-  const said = page.locator('.sum .said');
+  const said = page.locator('.sum .read');
   const top = Number(await slider.getAttribute('max'));
   await expect(slider).toHaveValue(String(top)); // opens at the end of the curve
   await expect(slider).toHaveAttribute('aria-valuetext', /^gerinim 0,\d+, \d+ MPa$/);
-  const end = await colours(page), endText = await said.innerText();
+  await expect(said.locator('dt')).toHaveText(['Gerinim', 'Gerilme']);
+  const values = said.locator('dd');
+  const end = await colours(page), endText = await said.innerText(), endValues = await values.allInnerTexts();
+  const place = () => said.locator('dt').nth(1).boundingBox();
+  const second = await place();
   const box = (await slider.boundingBox())!;
   await page.mouse.click(box.x + box.width * 0.02, box.y + box.height / 2);
   expect(Number(await slider.inputValue())).toBeLessThan(top * 0.1);
-  await expect(said).not.toHaveText(endText);
+  for (const i of [0, 1]) await expect(values.nth(i)).not.toHaveText(endValues[i]);
+  expect(await place()).toEqual(second); // shorter or longer numbers push nothing
+  await guided(page);
   const start = await colours(page);
   expect(differs(end, start)).toBeGreaterThan(3000);
   const dot = page.locator('.sum svg .dot'), at = await dot.getAttribute('cx');
   await page.keyboard.press('End');
   await expect(slider).toHaveValue(String(top));
-  await expect(said).toHaveText(endText);
+  expect(await said.innerText()).toBe(endText);
+  await guided(page);
   expect(await dot.getAttribute('cx')).not.toBe(at);
   expect(differs(end, await colours(page))).toBeLessThan(1500);
   await page.keyboard.press('ArrowLeft');
@@ -298,6 +328,57 @@ test('the inverse page shows a run on its way, its Durdur and its failure', asyn
   await expect(at.getByRole('alert')).toHaveText('Deneme hatası.');
 });
 
+test('all four specimens: the key stands clear of the curves and the reading fits, at every window size', async ({ page }) => {
+  test.setTimeout(90_000);
+  const heights = new Map([[765, 174], [950, 248], [1080, 280]]);
+  const check = async (name: string) => {
+    for (const width of [900, 1000, 1360, 1700]) for (const [height, H] of heights) {
+      await page.setViewportSize({ width, height });
+      const where = `${name} ${width}x${height}`;
+      await expect(page.locator('.sum svg').first(), where).toHaveAttribute('height', String(H));
+      await expect.poll(() => covered(page), where).toEqual({ bad: [], keys: 2 });
+      const fit = await page.locator('.sum .under').evaluate((e) => {
+        const r = (x: Element) => x.getBoundingClientRect(), all = [...e.querySelectorAll('.read > div, .link')].map(r);
+        const base = (x: Element) => { const s = document.createElement('span'); s.style.cssText = 'display:inline-block;width:0;height:0'; x.append(s); const y = r(s).bottom; s.remove(); return y; };
+        return { apart: all.every((a, i) => !i || all[i - 1].right <= a.left), inside: all.at(-1)!.right <= r(e).right + 1,
+          level: Math.abs(base(e.querySelector('dd')!) - base(e.querySelector('.link')!)) < 1.5, wide: document.documentElement.scrollWidth };
+      });
+      expect(fit, where).toEqual({ apart: true, inside: true, level: true, wide: width });
+    }
+  };
+  await openTensile(page);
+  await solve(page);
+  await check('round');
+  await toSizes(page);
+  await page.getByRole('group', { name: 'Model şekli' }).getByRole('button', { name: 'Yassı' }).click();
+  await solve(page);
+  await check('flat');
+  await notched(page);
+  await solve(page);
+  await expect(page.locator('.sum .read dt')).toHaveText(['Uzama', 'Kuvvet']);
+  await check('notched');
+  await pick(page, 'Delikli plaka');
+  await solve(page);
+  await expect(page.locator('.sum .read')).toBeVisible();
+  await check('plate');
+});
+
+test('an old run open at 765 px: the hint says that the panel goes on', async ({ page }) => {
+  await openTensile(page);
+  await solve(page);
+  await toSizes(page);
+  await solve(page);
+  await page.getByRole('button', { name: 'Geçmiş' }).click();
+  await page.locator('.history tbody tr').nth(1).getByRole('button', { name: 'Aç' }).click();
+  await page.getByRole('button', { name: 'Geçmiş' }).click();
+  await page.setViewportSize({ width: 1360, height: 765 });
+  await expect(page.getByText(/^Eski çalışma açık: /)).toBeVisible();
+  const acts = page.locator('.sum .acts');
+  await expect(acts).toHaveClass(/more/);
+  await page.locator('.sim .panel').evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  await expect(acts).not.toHaveClass(/more/);
+});
+
 test('the kind changes the colours and the scale; İçini göster cuts a round body', async ({ page }) => {
   await openTensile(page);
   await solve(page);
@@ -330,6 +411,8 @@ test('plate: the exaggeration is said and Yük moves the drawing', async ({ page
   await load.focus();
   await page.keyboard.press('Home');
   await expect(load).toHaveAttribute('aria-valuetext', '%0');
+  await expect(page.locator('.sum .read')).toHaveText('Yük %0', { useInnerText: true });
+  await guided(page); // to the shown case
   expect(differs(full, await colours(page))).toBeGreaterThan(3000);
 });
 
@@ -456,7 +539,7 @@ test('the full chart is a dialog: focus stays inside, Escape closes only it and 
   await expect(page.locator('.sizes')).toBeVisible();
 });
 
-test('nothing overlaps or runs out of the window: both themes and languages, 1360 to 900 px', async ({ page }) => {
+test('nothing overlaps or runs out of the window: both themes and languages, 1700 to 900 px', async ({ page }) => {
   await notched(page);
   await sweepD(page, '5.35', '7.35', '2');
   await solve(page);
@@ -478,7 +561,7 @@ test('nothing overlaps or runs out of the window: both themes and languages, 136
   try {
     for (const lang of ['TR', 'EN']) {
       await page.getByRole('button', { name: lang, exact: true }).click();
-      for (const [width, height] of [[1360, 765], [1000, 765], [900, 765]]) {
+      for (const [width, height] of [[1700, 950], [1360, 765], [1000, 765], [900, 765]]) {
         await page.setViewportSize({ width, height });
         await check(`${lang} ${width}`);
         for (const key of ['mesh', 'crack', 'table']) {
@@ -498,7 +581,7 @@ test('nothing overlaps or runs out of the window: both themes and languages, 136
         const bg = lum(getComputedStyle(document.body).backgroundColor);
         const ratio = (c: string) => { const l = lum(c); return (Math.max(l, bg) + 0.05) / (Math.min(l, bg) + 0.05); };
         const bad: string[] = [];
-        for (const e of document.querySelectorAll('.sum p, .sum .state, .sum .name, .sum .said, .sum .link, .sum h2, .kinds button, .kinds p, .ends span')) if (ratio(getComputedStyle(e).color) < 4.5) bad.push(e.textContent!.slice(0, 40));
+        for (const e of document.querySelectorAll('.sum p, .sum .state, .sum .name, .sum dt, .sum dd, .sum .link, .sum h2, .kinds button, .kinds p, .ends span')) if (ratio(getComputedStyle(e).color) < 4.5) bad.push(e.textContent!.slice(0, 40));
         for (const e of document.querySelectorAll('.sum svg text')) if (ratio(getComputedStyle(e).fill) < 4.5) bad.push(e.textContent!);
         for (const e of document.querySelectorAll('.sum svg .ansys, .sum svg .test, .sum svg .axis')) if (ratio(getComputedStyle(e).stroke) < 3) bad.push(e.getAttribute('class')!);
         return bad;

@@ -3,13 +3,15 @@
   import type { CaseRow } from '../lib/api';
   import { app } from '../lib/store.svelte';
   import { t, tr } from '../lib/i18n.svelte';
-  import { inUnits, linePath, readout, shownCurve, testLines, ticks, type Point } from '../lib/curve';
+  import { chartHeight, inUnits, linePath, readParts, readout, shownCurve, testLines, ticks, type Point } from '../lib/curve';
   import { short } from '../lib/format';
   import { heywood, isTensile, solved } from '../lib/view';
 
   let { row, onbig }: { row: CaseRow | null; onbig: () => void } = $props();
 
-  const H = 156, L = 40, R = 10, T = 18, B = 26;
+  const L = 44, R = 10, T = 20, B = 28;
+  let tall = $state(765);
+  const H = $derived(chartHeight(tall));
   let width = $state(430);
   const look = $derived(app.look);
   const key = $derived(app.templateKey);
@@ -35,6 +37,11 @@
   const end = $derived(plate ? 100 : points.length - 1);
   const pos = $derived(Math.min(look.pos ?? end, end));
   const said = $derived(plate ? t('%{v}', { v: pos }) : points.length ? readout(points[pos], key) : '');
+  /** the point the reading is about: under the scrubber; the plate: its shown case */
+  const mark = $derived(plate ? dots.find((d) => d.r === row)?.at ?? null : points[pos] ?? null);
+  const parts = $derived(plate ? readParts(pos, key) : points.length ? readParts(points[pos], key) : []);
+  /** room for the longest number of the curve, in digits, so nothing moves with the scrubber */
+  const room = $derived(plate ? [4] : [0, 1].map((k) => points.reduce((m, p) => Math.max(m, short(p[k]).length), 0)));
   const slides = $derived(plate ? look.sceneState === 'ready' : points.length > 1);
   const nTests = $derived(real.tests.length);
   /** where the lines leave room: under a pull curve, above the falling Kt */
@@ -47,6 +54,7 @@
   const colour = (i: number) => (key === 'notched' ? ['var(--series-2)', 'var(--series-3)'][i] ?? 'var(--muted)' : i || mean ? 'var(--muted)' : 'var(--series-2)');
 </script>
 
+<svelte:window bind:innerHeight={tall} />
 <figure>
   <div bind:clientWidth={width}>
     <svg viewBox={`0 0 ${width} ${H}`} height={H} role="img" aria-label={plate ? t('Kt – d/W grafiği') : isTensile(key) ? t('Gerilme–gerinim (mühendislik)') : t('Kuvvet–uzama')}>
@@ -63,9 +71,12 @@
       {#if mean}<path class="test" style:stroke="var(--series-2)" d={linePath(mean, x, y)} />{/if}
       {#if points.length}
         <path class="ansys" d={linePath(points, x, y)} />
-        <circle class="dot" cx={x(points[pos][0])} cy={y(points[pos][1])} r="6.5" />
       {/if}
-      {#each dots as d (d.r)}<circle class={d.r === row ? 'dot' : 'case'} cx={x(d.at[0])} cy={y(d.at[1])} r={d.r === row ? 6.5 : 4.5} />{/each}
+      {#each dots as d (d.r)}{#if d.r !== row}<circle class="case" cx={x(d.at[0])} cy={y(d.at[1])} r="4.5" />{/if}{/each}
+      {#if mark}
+        <path class="guide" d={`M${L} ${y(mark[1])}H${x(mark[0])}V${H - B}`} />
+        <circle class="dot" cx={x(mark[0])} cy={y(mark[1])} r="6.5" />
+      {/if}
       {#if !old.length}
         {#each keys as text, i (text)}<text class="key" class:thin={text !== thick} x={keyAt[0]} y={keyAt[1] - 18 * (plate ? 0 : keys.length - 1) + 18 * i}>{text}</text>{/each}
       {/if}
@@ -76,7 +87,11 @@
       style:--p={`${(pos / end) * 100}%`} oninput={(e) => (look.pos = Number(e.currentTarget.value))} />
   {/if}
   <div class="under">
-    <span class="said">{#if slides}{plate ? `${t('Yük')} ${said}` : said}{/if}</span>
+    {#if slides}
+      <dl class="read">
+        {#each parts as p, i (i)}<div><dt>{p.name}</dt><dd style:min-width={`calc(${room[i]} * (1ch - 0.03em) + ${p.unit ? 38 : 0}px)`}>{p.value}{#if p.unit}<small>{p.unit}</small>{/if}</dd></div>{/each}
+      </dl>
+    {:else}<span></span>{/if}
     <button class="link" onclick={onbig}>{t('Grafiği büyüt')}</button>
   </div>
   {#if app.hasOverlay}
@@ -97,10 +112,16 @@
   .dot { fill: var(--accent); stroke: var(--ink); stroke-width: 2; }
   .case { fill: var(--ink); }
   .old-case { fill: var(--muted); }
-  .tick { font-size: 12.5px; fill: var(--muted); }
+  /* decoration: the value it points to is written below, so --accent may stay under 3:1 */
+  .guide { stroke: var(--accent); stroke-width: 1.6; stroke-dasharray: 4 4; }
+  .tick { font-size: 13.5px; fill: var(--muted); }
   .key { font-size: 13px; font-weight: 700; fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
   .key.thin { font-weight: 500; fill: var(--muted); }
-  .under { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
-  .said { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .under { display: flex; justify-content: space-between; align-items: last baseline; gap: 12px; font-size: 14px; }
+  .read { display: flex; align-items: last baseline; gap: 14px; margin: 2px 0 4px; }
+  .read div { min-width: 110px; }
+  dt { font-size: 13px; font-weight: 600; color: var(--muted); }
+  dd { margin: 0; font-size: 28px; font-weight: 800; line-height: 1.1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  dd small { margin-left: 5px; font-size: 15px; font-weight: 700; letter-spacing: 0; }
   p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
 </style>

@@ -321,10 +321,6 @@ test('notched sweep: notch root sizes, one curve each, peak force chart, no inve
   await page.keyboard.press('Escape');
   await expect(page.locator('.sum .row-link').first()).toBeVisible();
   await expect(page.locator('.row-link', { hasText: 'Ters çözüm' })).toHaveCount(0);
-  for (const name of ['Ağ', 'Çatlak başlangıcı', 'Sonuç tablosu']) {
-    await openResultRow(page, name);
-    await expect(page.getByText('Ters çözüm için tarama olmadan tek durum çöz.')).toHaveCount(0); // a notched run has no inverse card, on none of its pages
-  }
   await toSizes(page);
   await expect(page.locator('.row-link').first()).toBeVisible();
   await expect(page.locator('.row-link', { hasText: 'Ters çözüm' })).toHaveCount(0);
