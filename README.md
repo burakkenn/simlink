@@ -201,19 +201,14 @@ license server. **If Mechanical APDL starts on your computer, SimLink should be 
 
 ### Setup
 
-Clone both repositories into the same folder. In PowerShell:
+Clone the repository. In PowerShell:
 
 ```powershell
-git clone https://github.com/burakkenn/materialfit.git
 git clone https://github.com/burakkenn/simlink.git
 cd simlink
 py -3.14 -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
-.venv\Scripts\python setup_env.py
 ```
-
-`setup_env.py` makes the neighbouring `materialfit` folder importable in this environment; it does not change
-MaterialFit.
 
 SimLink uses the newest ANSYS under `C:\Program Files\ANSYS Inc`. If yours is somewhere else, give the full path of the
 program (replace `nnn` with your version) and open a new terminal:
@@ -229,7 +224,7 @@ setx SIMLINK_ANSYS_EXE "D:\ANSYS Inc\vnnn\ANSYS\bin\winx64\ANSYSnnn.exe"
 ```
 
 The app opens in its own window. Closing the window stops the local server and any ANSYS process it started.
-Alternatively `.\SimLink.bat` starts it with a console and opens http://127.0.0.1:8602 in the browser.
+Alternatively `.\SimLink.bat` starts it with a console and opens http://127.0.0.1:8502 in the browser.
 
 ### Looking at the interface without ANSYS
 

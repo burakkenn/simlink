@@ -31,4 +31,3 @@ ansyslmd.ini
 # MaterialFit raw validation data and vendored plot library
 validation/material/raw/
 docs/material/mockups/ui-v2/plotly.min.js
-_mf/web/node_modules/

@@ -34,7 +34,7 @@ def rendered(node) -> str | None:
 
 
 def source_texts():
-    files = [*ROOT.glob("materialfit/*.py"), *ROOT.glob("webapi/material/*.py"), ROOT / "_mf" / "launcher.pyw"]
+    files = [*ROOT.glob("materialfit/*.py"), *ROOT.glob("webapi/material/*.py")]
     for path in files:
         if path.name in READER_FILES or path.name == "i18n.py":
             continue

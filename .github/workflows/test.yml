@@ -1,4 +1,5 @@
 # Runs every test on each push and pull request, so a change that breaks something is caught on GitHub too.
+# No ANSYS here: the MAPDL tests are skipped and the browser tests use the fake MAPDL (web/playwright.config.ts).
 name: Testler
 
 on:
@@ -29,14 +30,17 @@ jobs:
       - name: Web paketleri
         working-directory: web
         run: npm ci
+      - name: Svelte denetimi
+        working-directory: web
+        run: npx --yes svelte-check@4.8.2 --threshold error
       - name: Arayüz testleri
         working-directory: web
-        run: npm test
+        run: npx vitest run
       - name: Arayüz derlenebiliyor mu
         working-directory: web
-        run: npm run build
+        run: npx vite build
       - name: Tarayıcı testleri (Edge)
         working-directory: web
         env:
-          MF_PYTHON: python
-        run: npx playwright test
+          SL_PYTHON: python
+        run: npx playwright test --trace off --reporter=line

@@ -205,18 +205,14 @@ lisansını orada zaten nasıl ayarlandıysa öyle alır: makinedeki bir lisanst
 
 ### Kurulum adımları
 
-İki depoyu da aynı klasöre klonlayın. PowerShell'de:
+Depoyu klonlayın. PowerShell'de:
 
 ```powershell
-git clone https://github.com/burakkenn/materialfit.git
 git clone https://github.com/burakkenn/simlink.git
 cd simlink
 py -3.14 -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
-.venv\Scripts\python setup_env.py
 ```
-
-`setup_env.py`, yandaki `materialfit` klasörünü bu ortamda içe aktarılabilir yapar; MaterialFit'i değiştirmez.
 
 SimLink, `C:\Program Files\ANSYS Inc` altındaki en yeni ANSYS'i kullanır. Sizinki başka bir yerdeyse programın tam
 yolunu verin (`nnn` yerine kendi sürümünüzü yazın) ve yeni bir terminal açın:
@@ -232,7 +228,7 @@ setx SIMLINK_ANSYS_EXE "D:\ANSYS Inc\vnnn\ANSYS\bin\winx64\ANSYSnnn.exe"
 ```
 
 Uygulama kendi penceresinde açılır. Pencere kapatılınca yerel sunucu ve uygulamanın başlattığı ANSYS süreçleri durur.
-Alternatif olarak `.\SimLink.bat` uygulamayı konsolla başlatır ve tarayıcıda http://127.0.0.1:8602 adresini açar.
+Alternatif olarak `.\SimLink.bat` uygulamayı konsolla başlatır ve tarayıcıda http://127.0.0.1:8502 adresini açar.
 
 ### Arayüze ANSYS olmadan bakmak
 
