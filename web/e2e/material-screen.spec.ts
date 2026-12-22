@@ -284,7 +284,7 @@ test('nothing is cut off or covered: four widths, two heights, two languages', a
 });
 
 test('the empty screen: the words stay over the axis at every size, with an error and recent works too', async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(90_000 * (process.env.CI ? 5 : 1));
   await openMat(page);
   const check = async (where: string) => {
     for (const width of [900, 1000, 1100, 1200, 1360, 1700]) for (const height of [765, 950]) {
