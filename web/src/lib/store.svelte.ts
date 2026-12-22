@@ -19,14 +19,19 @@ export const EMPTY_NOTCH: Notch = { D: null, d: null, r: null, Le: null };
 /** template boxes filled by the material; the comparison card fills the notched template */
 const MATERIAL_KEYS = ['plate', 'tensile', 'flat'];
 const COMPARE_KEYS = ['notched'];
-/** What the boxes said before the first old run was opened: only what an old run replaced. */
+type Frac = AppState['frac'];
+/** What an old run replaced, until its view ends. `put`: what the run wrote there; anything else there by then is the
+ *  user's own and stays (#typedBack). */
 interface Typed {
-  boxes: Record<string, { base: Record<string, number>; origins: Record<string, Origin>; sweep: Sweep }>;
-  frac?: AppState['frac'];
+  boxes: Record<string, { base: Record<string, number>; origins: Record<string, Origin>; sweep: Sweep;
+    put: { base: Record<string, number>; sweep: Sweep } }>;
+  frac?: { kept: Frac; put: Frac };
   key: TemplateKey;
   /** false: there is no solution to go back to, only these values */
   solved: boolean;
 }
+const sweepText = (s: Sweep) => JSON.stringify(Object.keys(s).sort().map((k) => [k, ...s[k]]));
+const sameFrac = (a: Frac, b: Frac) => a.mode === b.mode && a.eps === b.eps;
 const FOUND_CURVE_LOST = 'Bulunan eğri artık kullanılmıyor: malzeme başka bir sekmede değişmiş ya da SimLink yeniden başlamış. Şimdi Malzeme adımındaki eğri yüklü; onunla çözmek istersen yeniden bas.';
 
 function toError(e: unknown): ErrorField {
@@ -106,6 +111,10 @@ export class AppState {
   #testShape = '';
   #cmpTimer: ReturnType<typeof setTimeout> | null = null;
   #cmpSeq = 0;
+  /** the run whose curves are on their way (Karşılaştır); a later press or an opened run takes its place */
+  #comparing: api.RunInfo | null = null;
+  /** the screen the result was opened from */
+  #cameFrom: View = 'sizes';
   /** the template came from the server's last run and the user has not been on Simülasyon since */
   #unseen = false;
   /** a run ended while a page of the sizes was open: closing the page leads to the result */
@@ -141,9 +150,8 @@ export class AppState {
     const asked = job.inputs, now = this.req();
     // an old run does not say which material it had; the plate's is in its sizes
     if (!asked) return this.templateKey === 'plate' && rows.length === 1 && !Object.keys(now.sweep).length && same(rows[0].params, now.base);
-    const sweep = (s: Sweep) => JSON.stringify(Object.keys(s).sort().map((k) => [k, ...s[k]]));
     const limit = (f?: { mode: string; eps_f?: number | null } | null) => (f ? `${f.mode} ${f.mode === 'manual' ? f.eps_f : ''}` : '');
-    return same(asked.base, now.base) && sweep(asked.sweep) === sweep(now.sweep) && limit(asked.fracture) === limit(now.fracture)
+    return same(asked.base, now.base) && sweepText(asked.sweep) === sweepText(now.sweep) && limit(asked.fracture) === limit(now.fracture)
       && (this.templateKey === 'plate' || asked.material === (this.material?.digest ?? null))
       && (this.templateKey !== 'notched' || JSON.stringify(job.test_curves ?? []) === JSON.stringify(this.cmpCurves));
   }
@@ -183,6 +191,7 @@ export class AppState {
   }
 
   show(view: View): void {
+    if (view === 'result' && this.view !== 'result') this.#cameFrom = this.view;
     this.view = view;
     this.page = null;
     this.#finished = this.failedHere = false;
@@ -198,8 +207,8 @@ export class AppState {
     this.historyOpen = false;
   }
   /** The result is never empty: without a case or a curve to look at, the sizes. */
-  #leaveEmpty(): void {
-    if (this.view === 'result' && !this.rows.length && !this.hasOverlay) this.show('sizes');
+  #leaveEmpty(to: View = 'sizes'): void {
+    if (this.view === 'result' && !this.rows.length && !this.hasOverlay) this.show(to);
   }
 
   openPage(page: PageKey): void { this.page = page; }
@@ -565,7 +574,7 @@ export class AppState {
         : await this.#startWith('run', (material_id) => api.startRun({ ...req, material_id }));
       if (!job) return;
       this.job = job;
-      this.#typed = null;
+      this.#solved(req.template as TemplateKey);
       this.#schedulePoll();
     } catch (e) {
       this.error = toError(e);
@@ -600,19 +609,69 @@ export class AppState {
     }
   }
 
-  /** Aç: the old run's results come on screen; its sizes fill the boxes. The material stays. */
-  async openRun(run: api.RunInfo) {
+  /** A button of the drawer failed: said there, or on the screen if the drawer was closed meanwhile. */
+  #historyFailed(message: string): void {
+    if (this.historyOpen) { this.historyError = message; return; }
+    // the specimens and a page of the sizes have no line for errors of a run
+    const bare = this.view === 'pick' || (this.view === 'sizes' && !!this.page && !this.busy);
+    this.error = { message, field: bare ? 'genel' : 'run' };
+  }
+
+  /** What the user changed since the old run was opened takes the place of what was kept. */
+  #keepEdits(): void {
+    const typed = this.#typed;
+    if (!typed) return;
+    for (const [key, kept] of Object.entries(typed.boxes)) {
+      for (const [name, v] of Object.entries(this.bases[key] ?? {})) {
+        // a value that a test or the material brought is no edit: the kept boxes got it too
+        if (this.origins[key]?.[name] !== 'elle' || v === kept.put.base[name]) continue;
+        kept.base[name] = v;
+        kept.origins[name] = 'elle';
+      }
+      const sweep = this.sweeps[key] ?? {};
+      if (sweepText(sweep) !== sweepText(kept.put.sweep)) kept.sweep = { ...sweep };
+    }
+    if (typed.frac && !sameFrac(this.frac, typed.frac.put)) typed.frac.kept = { ...this.frac };
+  }
+
+  /** The view of the old run ends: the boxes say again what was typed. */
+  #typedBack(): void {
+    this.#keepEdits();
+    const typed = this.#typed;
+    this.#typed = null;
+    if (!typed) return;
+    for (const [key, kept] of Object.entries(typed.boxes)) {
+      this.bases[key] = kept.base;
+      this.origins[key] = kept.origins;
+      this.sweeps[key] = kept.sweep;
+    }
+    if (typed.frac && !sameFrac(this.frac, typed.frac.kept)) this.frac = typed.frac.kept;
+    this.scheduleCount();
+  }
+
+  /** A new run ends that view as well. What it was solved with stays in the boxes; the plate has no crack limit. */
+  #solved(key: TemplateKey): void {
+    if (!this.#typed) return;
+    delete this.#typed.boxes[key];
+    if (key !== 'plate') delete this.#typed.frac;
+    this.#typedBack();
+  }
+
+  /** Aç: the old run's results come on screen; its sizes fill the boxes. The material stays. True: it is open. */
+  async openRun(run: api.RunInfo): Promise<boolean> {
     this.historyError = null;
     const before = this.job;
     try {
       this.job = await api.openRun(run.folder);
     } catch (e) {
-      this.historyError = toError(e).message;
-      return;
+      this.#historyFailed(toError(e).message);
+      return false;
     }
     const key = run.template;
     this.#typed ??= { boxes: {}, key: this.templateKey, solved: !!before?.old || !!before?.template };
-    this.#typed.boxes[key] ??= { base: this.sizesOf(key), origins: { ...this.origins[key] }, sweep: { ...this.sweeps[key] } };
+    this.#keepEdits(); // since the old run before this one
+    const kept = this.#typed.boxes[key] ??= { base: this.sizesOf(key), origins: { ...this.origins[key] }, sweep: { ...this.sweeps[key] },
+      put: { base: {}, sweep: {} } };
     if (isTensile(key)) this.tensileKey = key;
     this.selectTemplate(key);
     // a run from before `inputs` was kept only knows its cases
@@ -622,45 +681,53 @@ export class AppState {
       this.origins[key] = Object.fromEntries(Object.keys(first).map((k) => [k, 'run' as Origin]));
     }
     this.sweeps[key] = { ...asked?.sweep };
+    kept.put = { base: { ...first }, sweep: { ...asked?.sweep } };
     if (asked && key !== 'plate') {
-      this.#typed.frac ??= { ...this.frac };
-      this.frac = { mode: (asked.fracture?.mode ?? 'off') as 'off' | 'test' | 'manual', eps: asked.fracture?.eps_f ?? null };
+      const put: Frac = { mode: (asked.fracture?.mode ?? 'off') as Frac['mode'], eps: asked.fracture?.eps_f ?? null };
+      this.#typed.frac = { kept: this.#typed.frac?.kept ?? { ...this.frac }, put };
+      this.frac = { ...put };
     }
-    if (this.overlay && this.overlay.template !== key) this.overlay = null;
+    // a run is not compared with itself, nor with one of another specimen
+    const apart = (r: { template: string; folder: string } | null) => !!r && (r.template !== key || r.folder === run.folder);
+    if (apart(this.overlay)) this.overlay = null;
+    if (apart(this.#comparing)) this.#comparing = null;
     this.show(this.rows.length ? 'result' : 'sizes');
     if (!this.rows.length && !this.job.error) this.error = { message: 'Bu çalışmada kayıtlı sonuç yok.', field: 'run' };
     this.historyOpen = false;
     this.scheduleCount();
+    return true;
   }
 
   /** An old run is open and nothing was solved before it: the way back leads to the typed values. */
   get backToTyped(): boolean { return this.#typed?.solved === false; }
 
-  /** Son çözüme dön: also the boxes say again what they said before the old run. */
+  /** Son çözüme dön: also the boxes say again what was typed. */
   async backToLatest() {
+    if (this.error?.field === 'run') this.error = null;
+    let refused: string | null = null;
     try {
-      this.job = await api.backRun();
+      this.job = await api.backRun().catch((e: unknown) => {
+        if (!(e instanceof api.ApiError) || e.field !== 'history') throw e;
+        refused = e.message; // the server shows no old run any more (restarted, or another tab went on): what it has now
+        return api.runStatus();
+      });
     } catch (e) {
-      this.error = toError(e);
+      this.error = { message: toError(e).message, field: 'run' }; // beside the button; it can be tried again
       return;
     }
+    if (this.busy) this.#schedulePoll();
     const typed = this.#typed;
-    this.#typed = null;
-    if (typed) {
-      for (const [k, b] of Object.entries(typed.boxes)) {
-        this.bases[k] = b.base;
-        this.origins[k] = b.origins;
-        this.sweeps[k] = b.sweep;
-      }
-      if (typed.frac) this.frac = typed.frac;
-      this.scheduleCount();
-      if (!typed.solved && typed.key !== this.templateKey) {
-        if (isTensile(typed.key)) this.tensileKey = typed.key;
-        this.selectTemplate(typed.key);
-      }
+    this.#typedBack();
+    if (typed && !typed.solved && typed.key !== this.templateKey) {
+      if (isTensile(typed.key)) this.tensileKey = typed.key;
+      this.selectTemplate(typed.key);
     }
+    this.#showLatest();
+    if (refused) this.error = { message: refused, field: 'run' };
+  }
+  #showLatest(): void {
     if (this.view !== 'result') return;
-    const key = this.job.template;
+    const key = this.job?.template;
     if (key && key !== this.templateKey) {
       if (isTensile(key)) this.tensileKey = key;
       this.selectTemplate(key as TemplateKey);
@@ -669,25 +736,36 @@ export class AppState {
     this.#leaveEmpty();
   }
 
-  /** Karşılaştır: that run's curves go grey onto the chart (one run at a time); pressed again, they go. */
+  /** Karşılaştır: that run's curves go grey onto the chart (one run at a time, the last pressed); pressed again, they go. */
   async compareRun(run: api.RunInfo) {
+    if (this.#comparing?.folder === run.folder) return;
     this.historyError = null;
-    if (this.overlay?.folder === run.folder) { this.removeOverlay(); return; }
+    if (this.overlay?.folder === run.folder) {
+      if (this.#comparing) this.#comparing = null; // back to the one that is still shown
+      else this.removeOverlay();
+      return;
+    }
+    this.#comparing = run;
     try {
       const got = await api.runCurves(run.folder);
+      if (this.#comparing !== run) return;
+      this.#comparing = null;
       if (!got.curves.length) {
-        this.historyError = 'Bu çalışmada karşılaştırılacak eğri yok.';
+        this.#historyFailed('Bu çalışmada karşılaştırılacak eğri yok.');
         return;
       }
       this.overlay = { ...got, folder: run.folder };
       if (this.view !== 'result' && this.hasOverlay) this.show('result'); // the chart is there
     } catch (e) {
-      this.historyError = toError(e).message;
+      if (this.#comparing !== run) return;
+      this.#comparing = null;
+      this.#historyFailed(toError(e).message);
     }
   }
+  /** If the curve was all there was to see, back to the screen the comparison began on. */
   removeOverlay(): void {
     this.overlay = null;
-    this.#leaveEmpty();
+    this.#leaveEmpty(this.#cameFrom);
   }
 
   async stop() {

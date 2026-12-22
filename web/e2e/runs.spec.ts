@@ -55,6 +55,38 @@ test('an old run with 3D is opened from the specimens; Son çözüme dön brings
   await expect(page.getByRole('button', { name: 'Çöz (5 durum)' })).toBeVisible();
 });
 
+test('a size changed after opening an old run stays on the way back', async ({ page }) => {
+  await openSim(page);
+  await solve(page, '8');
+  await solve(page, '12');
+  await toSizes(page);
+  await sizeBox(page, 'Delik çapı d').fill('17');
+  await sizeBox(page, 'Plaka genişliği W').fill('70');
+  await (await openHistory(page)).nth(1).getByRole('button', { name: 'Aç' }).click();
+  await expect(page.getByText(/^Eski çalışma açık: /)).toBeVisible();
+  await toSizes(page);
+  await expect(sizeBox(page, 'Plaka genişliği W')).not.toHaveValue('70');
+  await sizeBox(page, 'Delik çapı d').fill('30');
+  await page.getByRole('button', { name: 'Son çözüme dön' }).click();
+  await expect(page.getByText(/^Eski çalışma açık: /)).toHaveCount(0);
+  await expect(sizeBox(page, 'Plaka genişliği W')).toHaveValue('70');
+  await expect(sizeBox(page, 'Delik çapı d')).toHaveValue('30');
+});
+
+test('Son çözüme dön refused by the server: said on the screen, and the old run is gone', async ({ page }) => {
+  await openSim(page);
+  await solve(page, '8');
+  await solve(page, '12');
+  await (await openHistory(page)).nth(1).getByRole('button', { name: 'Aç' }).click();
+  await expect(page.getByText(/^Eski çalışma açık: /)).toBeVisible();
+  expect((await page.request.post('/api/runs/back')).ok()).toBe(true); // another tab
+  await page.getByRole('button', { name: 'Son çözüme dön' }).click();
+  await expect(page.locator('.sum').getByRole('alert')).toHaveText('Açık eski bir çalışma yok.');
+  await expect(page.getByText(/^Eski çalışma açık: /)).toHaveCount(0);
+  await toSizes(page);
+  await expect(sizeBox(page, 'Delik çapı d')).toHaveValue('12');
+});
+
 test('nothing solved yet: the way back leads to the typed sizes', async ({ page }) => {
   await openSim(page);
   await solve(page, '9'); // there is something to open

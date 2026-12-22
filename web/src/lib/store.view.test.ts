@@ -331,6 +331,7 @@ describe('Geçmiş', () => {
   it('comparing a run without a curve says so and keeps the comparison there was', async () => {
     const s = sizes(), had = { template: 'plate', label: 'a', folder: 'a', curves: [{ name: 'Kt', points: [[0.2, 2.5]] }] };
     s.overlay = had as unknown as typeof s.overlay;
+    s.historyOpen = true;
     m(api.runCurves).mockResolvedValue({ template: 'plate', label: 'b', curves: [] });
     await s.compareRun({ template: 'plate', folder: 'b' } as api.RunInfo);
     expect([s.overlay?.folder, s.view, s.error]).toEqual(['a', 'sizes', null]);
@@ -425,6 +426,109 @@ describe('what was typed before an old run is opened', () => {
     await back(s, job('bitti', 'notched'));
     expect([s.bases.tensile.d, s.origins.tensile?.d]).toEqual([21, 'test']);
   });
+  it('a size, a sweep and a crack limit changed after opening stay; the untouched boxes come back', async () => {
+    const s = work();
+    s.templates = ALL.map((x) => ({ ...x, params: [...x.params, { ...x.params[0], name: 'r' }] }));
+    s.setParam('r', 5);
+    const both = { ...old(7), base: { d: 7, r: 3 } };
+    await open(s, 'notched', both);
+    s.setParam('d', 60);
+    await back(s, job('bitti', 'notched'));
+    expect([s.base, s.origins.notched, s.sweep, s.frac.eps]).toEqual([{ d: 60, r: 5 }, { d: 'elle', r: 'elle' }, typed, 0.3]);
+    await open(s, 'notched', both);
+    s.sweep = { r: [1, 2, 2] };
+    s.frac = { mode: 'manual', eps: 0.5 };
+    await back(s, job('bitti', 'notched'));
+    expect([s.base, s.sweep, s.frac.eps]).toEqual([{ d: 60, r: 5 }, { r: [1, 2, 2] }, 0.5]);
+  });
+  it('a crack limit set on another specimen stays too', async () => {
+    const s = work();
+    await open(s, 'tensile', old(7));
+    s.selectTemplate('notched');
+    s.frac = { mode: 'manual', eps: 0.5 };
+    await back(s, job('bitti', 'notched'));
+    expect(state(s)).toEqual([44, 'elle', typed, { mode: 'manual', eps: 0.5 }]);
+  });
+  it('an edit between two old runs becomes what is kept; the rest keeps the first values', async () => {
+    const s = work();
+    await open(s, 'notched', old(7));
+    s.setParam('d', 60);
+    s.frac = { mode: 'manual', eps: 0.5 };
+    await open(s, 'notched', old(8, { d: [4, 5, 2] }, 0.8));
+    await back(s, job('bitti', 'notched'));
+    expect(state(s)).toEqual([60, 'elle', typed, { mode: 'manual', eps: 0.5 }]);
+    await open(s, 'notched', old(7));
+    s.sweep = { d: [6, 7, 2] };
+    await open(s, 'notched', old(8));
+    await back(s, job('bitti', 'notched'));
+    expect(state(s)).toEqual([60, 'elle', { d: [6, 7, 2] }, { mode: 'manual', eps: 0.5 }]);
+  });
+  it('a typed size survives a material that came while the old run was open', async () => {
+    const s = work();
+    s.setParam('d', 45);
+    await open(s, 'notched', old(7));
+    s.applyFills({ notched: { d: 21 } }, {});
+    await back(s, job('bitti', 'notched'));
+    expect(state(s).slice(0, 2)).toEqual([45, 'elle']);
+  });
+  it('the server has no old run any more: the values come back, the card goes and it is said', async () => {
+    const s = work();
+    await open(s, 'plate', old(7));
+    m(api.backRun).mockRejectedValue(new api.ApiError('Açık eski bir çalışma yok.', 'history', 400));
+    m(api.runStatus).mockResolvedValue({ ...job('boşta'), template: null });
+    await s.backToLatest();
+    expect([s.bases.plate.d, s.frac.eps, s.job?.old, s.view, s.backToTyped]).toEqual([10, 0.3, undefined, 'sizes', false]);
+    expect(s.error).toEqual({ message: 'Açık eski bir çalışma yok.', field: 'run' });
+  });
+  it('refused because another tab solves: its run is followed', async () => {
+    const s = work();
+    await open(s, 'notched', old(7));
+    m(api.backRun).mockRejectedValue(new api.ApiError('Zaten bir çözüm sürüyor.', 'history', 409));
+    m(api.runStatus).mockResolvedValue(job('çözülüyor', 'notched'));
+    await s.backToLatest();
+    expect([...state(s).slice(0, 2), s.busy, s.view]).toEqual([44, 'elle', true, 'sizes']);
+    m(api.runStatus).mockResolvedValue(job('bitti', 'notched'));
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(s.busy).toBe(false);
+  });
+  it.each(['back', 'status'])('no answer (%s): everything stays, and it can be tried again', async (which) => {
+    const s = work();
+    await open(s, 'notched', old(7));
+    m(api.backRun).mockRejectedValue(which === 'back' ? new api.ApiError('Sunucuya ulaşılamadı.') : new api.ApiError('x', 'history', 400));
+    m(api.runStatus).mockRejectedValue(new api.ApiError('Sunucuya ulaşılamadı.'));
+    await s.backToLatest();
+    expect([s.bases.notched.d, s.job?.old, s.view, s.error]).toEqual([7, 'x', 'result', { message: 'Sunucuya ulaşılamadı.', field: 'run' }]);
+    await back(s, job('bitti', 'notched'));
+    expect(state(s)).toEqual(mine);
+    expect(s.error).toBeNull();
+  });
+  it('a solve of another specimen ends the old run: what was typed comes back, also the crack limit a plate does not use', async () => {
+    const s = work();
+    s.selectTemplate('plate');
+    s.setParam('d', 17);
+    await open(s, 'plate', old(8));
+    await open(s, 'notched', old(7));
+    s.selectTemplate('plate');
+    s.setParam('d', 33);
+    await solve(s, job('bitti'));
+    expect(state(s)).toEqual(mine); // notched and the limit
+    expect(s.bases.plate.d).toBe(33);
+    const n = work();
+    n.material = { id: 'm', digest: 'm' } as api.MaterialInfo;
+    n.selectTemplate('plate');
+    n.setParam('d', 17);
+    await open(n, 'plate', old(8));
+    n.selectTemplate('notched');
+    await solve(n, job('bitti', 'notched'));
+    expect([n.bases.plate.d, n.origins.plate?.d]).toEqual([17, 'elle']);
+  });
+  it('a solve that used the crack limit keeps it', async () => {
+    const s = work();
+    s.material = { id: 'm', digest: 'm' } as api.MaterialInfo;
+    await open(s, 'notched', old(7));
+    await solve(s, job('bitti', 'notched'));
+    expect(state(s)).toEqual([7, 'run', {}, { mode: 'manual', eps: 0.9 }]);
+  });
   it('a crack setting that the old run did not bring stays as it is', async () => {
     const s = work();
     await open(s, 'notched');
@@ -460,6 +564,73 @@ describe('the list of runs', () => {
     expect([s.historyOpen, s.overlay?.folder, s.view]).toEqual([true, 'x', 'result']);
     await s.compareRun(run);
     expect([s.historyOpen, s.overlay]).toEqual([true, null]);
+  });
+  const curves = (label: string): api.RunCurves => ({ template: 'plate', label, curves: [{ name: 'a', points: [[0, 1]] }] });
+  /** answers that come when they are told to */
+  const held = (f: unknown) => {
+    const waiting: { ok: (v: unknown) => void; no: (e: unknown) => void }[] = [];
+    m(f).mockImplementation(() => new Promise((ok, no) => waiting.push({ ok, no })));
+    return waiting;
+  };
+  const other = { template: 'plate', folder: 'y' } as api.RunInfo;
+  it('Karşılaştır pressed twice before the answer asks once and shows the curve', async () => {
+    const s = await opened(), answers = held(api.runCurves);
+    const all = [s.compareRun(run), s.compareRun(run)];
+    expect(answers).toHaveLength(1);
+    answers[0].ok(curves('x'));
+    await Promise.all(all);
+    expect(s.overlay?.folder).toBe('x');
+  });
+  it('the run pressed last is compared, whichever answer comes first', async () => {
+    const s = await opened(), answers = held(api.runCurves);
+    const all = [s.compareRun(run), s.compareRun(other)];
+    answers[1].ok(curves('y'));
+    answers[0].ok(curves('x'));
+    await Promise.all(all);
+    expect(s.overlay?.folder).toBe('y');
+    const late = s.compareRun(run); // then back to the one that is still shown
+    await s.compareRun(other);
+    answers[2].ok(curves('x'));
+    await late;
+    expect(s.overlay?.folder).toBe('y');
+  });
+  it('taking the curve away leads back to where the comparison began', async () => {
+    const s = await opened();
+    m(api.runCurves).mockResolvedValue(curves('x'));
+    for (const view of ['pick', 'sizes'] as const) {
+      s.show(view);
+      await s.compareRun(run);
+      expect(s.view).toBe('result');
+      await s.compareRun(run);
+      expect(s.view).toBe(view);
+    }
+  });
+  it('closed while a run is being opened: a failure is said on the screen, success is reported', async () => {
+    const s = await opened();
+    for (const [view, field] of [['sizes', 'run'], ['pick', 'genel']] as const) {
+      s.show(view);
+      const answers = held(api.openRun), opening = s.openRun(run);
+      s.closeHistory();
+      answers[0].no(new api.ApiError('Dosya yok.', 'history', 409));
+      expect(await opening).toBe(false);
+      expect(s.error).toEqual({ message: 'Dosya yok.', field });
+    }
+    m(api.openRun).mockResolvedValue(job('bitti'));
+    expect(await s.openRun(run)).toBe(true);
+    expect(s.error).toBeNull();
+  });
+  it('opening the compared run ends the comparison, also one on its way', async () => {
+    const s = await opened();
+    m(api.runCurves).mockResolvedValue(curves('x'));
+    await s.compareRun(run);
+    m(api.openRun).mockResolvedValue(job('bitti'));
+    await s.openRun(run);
+    expect(s.overlay).toBeNull();
+    const answers = held(api.runCurves), late = s.compareRun(run);
+    await s.openRun(run);
+    answers[0].ok(curves('x'));
+    await late;
+    expect(s.overlay).toBeNull();
   });
   it('closes on the way to the result and to Malzeme; Escape closes it before anything else', async () => {
     const s = await opened();

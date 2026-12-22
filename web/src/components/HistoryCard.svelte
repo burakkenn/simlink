@@ -20,9 +20,8 @@
 
   /** Aç and Sonucu göster close the drawer; the keyboard goes on from the heading of what they show. */
   async function go(run: RunInfo | null) {
-    if (run) await app.openRun(run);
-    else app.showResult();
-    if (app.historyOpen) return;
+    if (run && !await app.openRun(run)) return;
+    if (!run) app.showResult();
     await tick();
     document.querySelector<HTMLElement>('.sim :is(.sum, .sizes) h2')?.focus();
   }
