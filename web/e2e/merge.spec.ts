@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { openMat, openSim, openTensile } from './steps';
 
@@ -100,10 +101,16 @@ test.describe('hand-off', () => {
 
     await page.getByRole('button', { name: '1 · Malzeme' }).click();
     const lo = page.getByLabel('Başlangıç (MPa)');
+    const resent = page.waitForResponse((r) => r.url().endsWith('/api/material/fit'), { timeout: 5000 });
     await lo.fill('60');
     await lo.press('Enter');
+    const answer = await resent;
+    expect(answer.request().postDataJSON().single.range[0]).toBe(60);
+    const E = (await answer.json()).E as number; // the material the server now holds
     await page.getByRole('button', { name: '2 · Simülasyon' }).click();
     await expect.poll(async () => summary(page).locator('.vals').innerText()).not.toBe(eBefore); // the summary follows Malzeme
+    await expect(summary(page).locator('.vals')).toContainText(`E ${(E / 1000).toFixed(1).replace('.', ',')} GPa`);
+    await expect(page.getByRole('button', { name: 'Çöz', exact: true })).toBeEnabled();
     // the run on screen keeps the material it was solved with
     expect(await page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody').innerText()).toBe(rowsBefore);
     expect(await testCurve()).toBe(curveBefore);
@@ -149,5 +156,46 @@ test.describe('hand-off', () => {
     await page.getByRole('button', { name: 'Simülasyona geç →' }).click();
     await expect(page.locator('.step').getByRole('alert').filter({ hasText: 'Bu eğriden malzeme kurulamadı.' })).toBeVisible();
     await expect(page.getByRole('button', { name: '1 · Malzeme' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('Çöz waits while the new material is on its way', async ({ page }) => {
+    await openTensile(page);
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    await page.route('**/api/material/fit', async (route) => { await held; await route.continue(); });
+    await page.getByRole('button', { name: '1 · Malzeme' }).click();
+    await page.getByLabel('Poisson ν').fill('0,33');
+    await page.getByRole('button', { name: '2 · Simülasyon' }).click();
+    const solve = page.getByRole('button', { name: 'Çöz', exact: true });
+    await expect(solve).toBeDisabled();
+    await expect(page.getByText('Malzeme güncelleniyor…')).toBeVisible();
+    await expect(summary(page)).toHaveClass(/dim/);
+    release();
+    await expect(solve).toBeEnabled();
+    await expect(summary(page)).not.toHaveClass(/dim/);
+    await expect(summary(page).locator('.vals')).toContainText('ν 0,33');
+  });
+
+  test('a reload on Simülasyon brings the material back', async ({ page }) => {
+    await openTensile(page);
+    const vals = await summary(page).locator('.vals').innerText();
+    await expect.poll(async () => (await (await page.request.get('/api/settings')).json()).step).toBe('sim');
+    const sent = page.waitForResponse((r) => r.url().endsWith('/api/material/fit'), { timeout: 5000 });
+    await page.reload();
+    await sent;
+    await page.getByRole('button', { name: 'Çekme numunesi' }).click(); // the analysis tab is not remembered
+    await expect(summary(page).locator('.vals')).toHaveText(vals, { useInnerText: true });
+    await expect(page.getByRole('button', { name: 'Çöz', exact: true })).toBeEnabled();
+  });
+
+  test('a record that stops early shows UTS as a lower bound, like Malzeme', async ({ page }) => {
+    const [head, ...rows] = (await readFile(T020(1), 'utf8')).trim().split(/\r?\n/);
+    const stress = rows.map((r) => Number(r.split(',')[1]));
+    const cut = rows.slice(0, stress.indexOf(Math.max(...stress)) + 1);
+    await openMat(page);
+    await page.locator('.step input[type=file]').first().setInputFiles({ name: 'kisa.csv', mimeType: 'text/csv', buffer: Buffer.from([head, ...cut].join('\n')) });
+    await expect(page.locator('.step .results .row', { hasText: 'UTS' })).toContainText('≥', { timeout: 5000 });
+    await page.getByRole('button', { name: 'Simülasyona geç →' }).click();
+    await expect(summary(page).locator('.vals')).toContainText(/UTS ≥ \d/);
   });
 });

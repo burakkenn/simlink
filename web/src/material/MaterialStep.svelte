@@ -9,6 +9,7 @@
   import Specimens from './components/Specimens.svelte';
   import AnsysBox from './components/AnsysBox.svelte';
   import { material as app } from './lib/store.svelte';
+  import { app as sim } from '../lib/store.svelte';
   import Icon from './components/Icon.svelte';
   import { num } from './lib/format';
   import { rich, showLang, t } from '../lib/i18n.svelte';
@@ -19,7 +20,8 @@
 
   let theme: Theme = $state('light');
   if (!untrack(() => embedded)) loadSettings().then((s) => { theme = s.theme; showLang(s.lang); });
-  void app.restore(); // reopens the work that was open before the page was reloaded
+  // reopens the work that was open before the page was reloaded, and hands it to Simülasyon again
+  void app.restore().then(() => { if (embedded) void sim.restoreFit(); });
 
   const res = $derived(app.result);
   const rangeError = $derived(app.error?.field === 'range' ? app.error.message : null);

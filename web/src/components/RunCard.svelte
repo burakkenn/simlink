@@ -76,10 +76,11 @@
     {#if job?.stopping}<p class="small">{stopText(job)}</p>{/if}
     {#if otherBusy}<p class="small">{t('{şablon} çözümü sürüyor.', { şablon: t(TEMPLATE_NAMES[job?.template ?? ''] ?? '') })}</p>{/if}
   {:else}
-    <button class="primary go" disabled={needMaterial || app.calibBusy} onclick={() => app.runStudy()}>
+    <button class="primary go" disabled={needMaterial || app.fitPending || app.calibBusy} onclick={() => app.runStudy()}>
       <Icon name="play" size={16} /> {n > 1 ? t('Çöz ({n} durum)', { n }) : t('Çöz')}
     </button>
-    {#if needMaterial}<p class="small">{fromMalzeme ? t('Önce Malzeme adımında bir test yükle.') : app.file ? t('Malzeme kartındaki eksikleri tamamla (⚠ işaretli satır).') : t('Önce malzemeyi yükle.')}</p>{/if}
+    {#if app.fitPending}<p class="small">{t('Malzeme güncelleniyor…')}</p>
+    {:else if needMaterial}<p class="small">{fromMalzeme ? t('Önce Malzeme adımında bir test yükle.') : app.file ? t('Malzeme kartındaki eksikleri tamamla (⚠ işaretli satır).') : t('Önce malzemeyi yükle.')}</p>{/if}
     {#if app.calibBusy}<p class="small">{t('Ters çözüm sürüyor; bitince çözebilirsin.')}</p>{/if}
     <p class="small">{@html rich(t('ANSYS lisansı için **İTÜ VPN açık olmalı.**'))}</p>
   {/if}

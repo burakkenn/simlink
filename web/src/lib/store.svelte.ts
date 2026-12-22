@@ -72,8 +72,12 @@ export class AppState {
   #countTimer: ReturnType<typeof setTimeout> | null = null;
   #matTimer: ReturnType<typeof setTimeout> | null = null;
   #matSeq = 0; // only the newest material answer may touch the boxes
-  #fitTimer: ReturnType<typeof setTimeout> | null = null;
-  #fitSeq = 0; // the same for the Malzeme hand-off
+  /** the Malzeme body the server's material answers to; null: none, or a request is on its way */
+  #fitSettled = $state<string | null>(null);
+  #fitRun: Promise<boolean> | null = null; // one fit request at a time
+  #fitEpoch = 0; // moves on when the card takes over: the answer on its way is not used
+  /** the other request that writes the server's material (card, found curve): a fit is sent after it */
+  #otherWrite: Promise<unknown> | null = null;
   #cmpTimer: ReturnType<typeof setTimeout> | null = null;
   #cmpSeq = 0;
 
@@ -89,6 +93,8 @@ export class AppState {
     try {
       this.templates = await api.templates();
       this.selectTemplate(this.templateKey);
+      // a material handed over before the templates arrived still has to fill their boxes
+      if (this.material) this.applyFills(this.material.fills, this.material.missing, MATERIAL_KEYS);
       void this.applyCompare(); // after a reload the card is empty: the server must forget older test curves
     } catch (e) {
       this.error = toError(e);
@@ -250,13 +256,18 @@ export class AppState {
   async applyMaterial() {
     if (!this.file) return;
     const m = this.mat;
+    this.#leaveFit(); // the card takes over
     const seq = ++this.#matSeq;
+    const req: api.MaterialReq = m.source === 'test'
+      ? { source: 'test', file_id: this.file.file_id, mode: m.mode, x_col: m.x_col, y_col: m.y_col, specimen: { ...this.spec }, nu: m.nu }
+      : { source: 'csv', file_id: this.file.file_id, E: m.E, nu: m.nu };
     try {
-      const material = await api.setMaterial(m.source === 'test'
-        ? { source: 'test', file_id: this.file.file_id, mode: m.mode, x_col: m.x_col, y_col: m.y_col, specimen: { ...this.spec }, nu: m.nu }
-        : { source: 'csv', file_id: this.file.file_id, E: m.E, nu: m.nu });
+      if (this.#fitRun) await this.#fitRun; // the server must get the card's material last
       if (seq !== this.#matSeq) return;
-      this.fromFit = false;
+      const write = api.setMaterial(req);
+      this.#otherWrite = write;
+      const material = await write;
+      if (seq !== this.#matSeq) return;
       this.material = material;
       this.calibApplied = false; // a rebuilt material drops the found tail
       void this.refreshCalib();
@@ -280,59 +291,91 @@ export class AppState {
     return single ? { single, specimen: null } : null;
   }
 
-  /** "Simülasyona geç →": the simulation material becomes what Malzeme shows. Returns false (and says why on Malzeme) if the server refuses. */
-  async useFitMaterial(): Promise<boolean> {
-    if (this.#fitTimer) clearTimeout(this.#fitTimer);
-    this.#fitTimer = null;
+  /**
+   * The server's material is not (yet) what Malzeme shows. Çöz waits and the summary is dimmed, so the numbers
+   * on screen, the material on the server and what Çöz solves are always the same material.
+   */
+  get fitPending(): boolean {
+    if (!this.fromFit || !malzeme.file || malzeme.stale) return false;
+    if (malzeme.pending) return true;
     const body = this.fitBody();
-    if (!body) return false;
-    this.fromFit = true;
-    return this.#sendFit(body);
+    return !!body && JSON.stringify(body) !== this.#fitSettled;
   }
 
-  async #sendFit(body: api.FitReq): Promise<boolean> {
-    const seq = ++this.#fitSeq;
-    ++this.#matSeq; // an older answer of the material card must not overwrite this one
-    try {
-      const info = await api.fitMaterial(body);
-      if (seq !== this.#fitSeq) return false;
+  /** Changes whenever followMalzeme has something to look at. */
+  get fitSignal(): string {
+    return JSON.stringify([!!malzeme.file, malzeme.pending, this.fitBody()]);
+  }
+
+  /** "Simülasyona geç →": the simulation material becomes what Malzeme shows. Returns false (and says why on Malzeme) if the server refuses. */
+  async useFitMaterial(): Promise<boolean> {
+    if (!this.fitBody()) return false;
+    this.fromFit = true;
+    this.#fitSettled = null; // the button always sends
+    return this.#pump();
+  }
+
+  /** After a reload: the work Malzeme reopened is handed over again, unless the card has loaded a material. */
+  async restoreFit(): Promise<void> {
+    if (this.fromFit || this.file || this.material) return;
+    await this.useFitMaterial();
+  }
+
+  /** While the material came from Malzeme, the simulation follows it, once Malzeme has its own answer. */
+  followMalzeme(): void {
+    if (!this.fromFit || malzeme.pending) return; // Malzeme debounces and recalculates first
+    if (this.fitBody()) { void this.#pump(); return; }
+    // no result there (emptied or failed): the summary is empty again and Çöz waits for a material
+    this.#fitSettled = null;
+    this.material = null;
+    this.applyFills({}, {}, MATERIAL_KEYS);
+    if (!malzeme.file) this.#leaveFit(); // "Boş hâle dön": the next test needs a new hand-off
+  }
+
+  #pump(): Promise<boolean> {
+    this.#fitRun ??= this.#sendLatest().finally(() => { this.#fitRun = null; });
+    return this.#fitRun;
+  }
+
+  /** Sends until the server holds what Malzeme shows now; an outdated answer is dropped. */
+  async #sendLatest(): Promise<boolean> {
+    for (;;) {
+      if (this.#otherWrite) await this.#otherWrite.catch(() => {});
+      const epoch = this.#fitEpoch;
+      const body = this.fromFit ? this.fitBody() : null;
+      if (!body) return false;
+      const key = JSON.stringify(body);
+      if (key === this.#fitSettled) return !!this.material;
+      this.#fitSettled = null;
+      ++this.#matSeq; // an older answer of the material card must not overwrite this one
+      let info: api.FitInfo | null = null;
+      let failed = '';
+      try {
+        info = await api.fitMaterial(body);
+      } catch (e) {
+        failed = toError(e).message;
+      }
+      const now = this.fitBody();
+      if (epoch !== this.#fitEpoch || !now || JSON.stringify(now) !== key) continue;
+      this.#fitSettled = key;
       this.material = info;
+      if (!info) {
+        this.applyFills({}, {}, MATERIAL_KEYS);
+        malzeme.error = { message: failed, field: 'genel' }; // shown in Malzeme's own error line: that is where the cause is fixed
+        return false;
+      }
       this.calibApplied = false; // a rebuilt material drops the found tail
       void this.refreshCalib();
       this.applyFills(info.fills, info.missing, MATERIAL_KEYS);
       if (malzeme.error?.field === 'genel') malzeme.error = null;
       return true;
-    } catch (e) {
-      if (seq !== this.#fitSeq) return false;
-      this.material = null;
-      this.applyFills({}, {}, MATERIAL_KEYS);
-      malzeme.error = { message: toError(e).message, field: 'genel' }; // shown in Malzeme's own error line: that is where the cause is fixed
-      return false;
     }
-  }
-
-  /** Called when what Malzeme shows changes: while the material came from it, the simulation follows (debounced). */
-  followMalzeme(): void {
-    if (!this.fromFit) return;
-    if (this.#fitTimer) clearTimeout(this.#fitTimer);
-    this.#fitTimer = null;
-    const body = this.fitBody();
-    if (!body) {
-      // no result there (emptied or failed): the summary is empty again and Çöz waits
-      ++this.#fitSeq;
-      this.material = null;
-      this.applyFills({}, {}, MATERIAL_KEYS);
-      if (!malzeme.file) this.fromFit = false; // "Boş hâle dön": the next test needs a new hand-off
-      return;
-    }
-    this.#fitTimer = setTimeout(() => { this.#fitTimer = null; void this.#sendFit(body); }, DEBOUNCE_MS);
   }
 
   #leaveFit() {
     this.fromFit = false;
-    if (this.#fitTimer) clearTimeout(this.#fitTimer);
-    this.#fitTimer = null;
-    ++this.#fitSeq;
+    this.#fitSettled = null;
+    ++this.#fitEpoch;
   }
 
   // ---------------------------------------------------------------- comparison test (notched)
@@ -389,6 +432,7 @@ export class AppState {
 
   // ---------------------------------------------------------------- run
   async runStudy() {
+    if (this.fitPending) return; // the server still has the older material
     this.error = null;
     try {
       this.job = await api.startRun(this.req());
@@ -507,7 +551,10 @@ export class AppState {
 
   async applyCalib() {
     try {
-      const m = await api.applyCalib();
+      if (this.#fitRun) await this.#fitRun;
+      const write = api.applyCalib();
+      this.#otherWrite = write;
+      const m = await write;
       if (this.material) this.material = { ...this.material, ...m };
       this.calibApplied = true;
       if (this.error?.field === 'calibrate') this.error = null;

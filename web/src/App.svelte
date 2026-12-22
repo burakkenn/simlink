@@ -27,8 +27,8 @@
   void app.init();
 
   /** the simulation material follows Malzeme while it came from there */
-  const fitKey = $derived(JSON.stringify(app.fitBody()));
-  $effect(() => { void fitKey; untrack(() => app.followMalzeme()); });
+  const fitSignal = $derived(app.fitSignal);
+  $effect(() => { void fitSignal; untrack(() => app.followMalzeme()); });
 
   const rows = $derived(app.job && app.job.template === app.templateKey ? app.job.rows : []);
   const overlay = $derived(app.overlay?.template === app.templateKey && (app.overlay?.curves.length ?? 0) > 0);
