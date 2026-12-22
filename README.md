@@ -282,11 +282,11 @@ notches.
 | Mesh: main output between the last two meshes | Plate 0.4–1.3 %; tensile and notched below 0.1 % |
 | Inverse calibration on simulated "tests" with a known answer | Both known curves recovered; mean stress difference after necking below 0.1 % |
 
-![Flat tensile specimen in the app: von Mises stress and stress–strain curve](docs/img/flat-mesh-contour.png)
+![Flat Al 6061 specimen in the app: von Mises stress, and the ANSYS curve with the measured test](docs/img/flat-mesh-contour.png)
 
-*A flat tensile specimen in the app: von Mises stress on the specimen, the curve, and the mesh at which the result settled.
-This run is not the Al 6061 specimen of the table. Its material is the synthetic steel curve of the sample data, so the
-dashed line is not a measurement, although the app labels it as a test.*
+*The flat Al 6061 specimen `T_020_A_1` in the app: von Mises stress on the specimen, the ANSYS curve (thick) with the
+measured test (dashed), and the mesh at which the result settled. The difference from the test curve is taken up to UTS;
+after it the two curves separate.*
 
 To repeat the plate analysis by hand in Workbench, see the [step-by-step guide](docs/elle-analiz-rehberi.md) (in
 Turkish).

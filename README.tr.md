@@ -286,11 +286,11 @@ değildir.
 | Ağ: son iki ağ arasında ana çıktı | Plaka %0,4–1,3; çekme ve çentikli %0,1'in altında |
 | Yanıtı bilinen simüle "testler" üzerinde ters çözümle kalibrasyon | Bilinen iki eğri de geri bulundu; boyun verme sonrası ortalama gerilme farkı %0,1'in altında |
 
-![Uygulamada yassı çekme numunesi: von Mises gerilmesi ve gerilme–gerinim eğrisi](docs/img/flat-mesh-contour.tr.png)
+![Uygulamada yassı Al 6061 numunesi: von Mises gerilmesi, ANSYS eğrisi ve ölçülen test](docs/img/flat-mesh-contour.tr.png)
 
-*Uygulamada yassı bir çekme numunesi: numunenin üzerinde von Mises gerilmesi, eğri ve sonucun oturduğu ağ. Bu çalışma
-tablodaki Al 6061 numunesi değildir. Malzemesi örnek verideki yapay çelik eğrisidir; bu yüzden uygulama kesikli çizgiyi
-test diye adlandırsa da bu çizgi bir ölçüm değildir.*
+*Uygulamada yassı Al 6061 numunesi `T_020_A_1`: numunenin üzerinde von Mises gerilmesi, ANSYS eğrisi (kalın) ile ölçülen
+test (kesikli) ve sonucun oturduğu ağ. Test eğrisinden fark UTS'ye kadar hesaplanır; UTS'den sonra iki eğri birbirinden
+ayrılır.*
 
 Plaka analizini Workbench'te elle tekrarlamak için [adım adım rehbere](docs/elle-analiz-rehberi.md) bakın (Türkçe).
 
