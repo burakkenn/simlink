@@ -159,6 +159,10 @@ class CalibJob:
     def is_stale(self, current: Material | None) -> bool:
         return self.material is not None and current is not self.material and current is not self.applied
 
+    def is_for(self, material_id: str) -> bool:
+        """The page shows the material of this search (or the curve found from it)."""
+        return any(m is not None and m.id == material_id for m in (self.material, self.applied))
+
     def status(self, current: Material | None) -> dict:
         with self._lock:
             best = self._best()

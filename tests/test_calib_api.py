@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from test_api import _ap50_material, _material, fake_client, wait_done  # noqa: F401 — fixture
+from test_api import _ap50_material, _material, _test_body, fake_client, wait_done  # noqa: F401 — fixture
 
 
 def _solved(c):
@@ -98,7 +98,8 @@ def test_apply_stale_409(fake_client):
     body = _solved(fake_client)
     fake_client.post("/api/calibrate")
     calib_done(fake_client)
-    fake_client.post("/api/material/fit", json=body)  # material rebuilt after the search
+    body["single"]["nu"] = 0.31
+    fake_client.post("/api/material/fit", json=body)  # a really different material after the search
     assert fake_client.get("/api/calibrate").json()["stale"]
     r = fake_client.post("/api/calibrate/apply")
     assert r.status_code == 409 and r.json()["error"]["message"] == "Malzeme değişti; ters çözümü yeniden çalıştır."
@@ -177,3 +178,80 @@ def test_calibrate_after_a_stopped_refine(fake_client, monkeypatch):
     monkeypatch.setenv("SIMLINK_FAKE_DELAY", "0")
     assert fake_client.post("/api/calibrate").status_code == 200  # the run's results are still good
     calib_done(fake_client)
+
+
+# ---- the search and the Malzeme step: the same material again, another one, another tab ------------------------
+def _other(c):
+    """Another tab's material: the same test cut by a different area."""
+    body = _test_body(c)
+    body["single"]["A0"] = 50.0
+    return body
+
+
+def test_the_same_material_again_keeps_a_finished_search(fake_client):
+    body = _solved(fake_client)
+    fake_client.post("/api/calibrate")
+    s = calib_done(fake_client)
+    r = fake_client.post("/api/material/fit", json=body)  # "Simülasyona geç →" once more, or a page reload
+    assert r.status_code == 200 and not fake_client.get("/api/calibrate").json()["stale"]
+    a = fake_client.post("/api/calibrate/apply", json={"material_id": r.json()["id"]})
+    assert a.status_code == 200, a.text
+    from webapi import main
+    assert fake_client.app.state.material.table[main.COLS[1]].iloc[-1] == pytest.approx(s["new_table"][-1][1])
+    assert a.json()["id"] == fake_client.app.state.material.id != r.json()["id"]
+
+
+def test_the_same_material_again_while_the_search_runs(fake_client, monkeypatch):
+    body = _solved(fake_client)
+    monkeypatch.setenv("SIMLINK_FAKE_DELAY", "0.02")
+    assert fake_client.post("/api/calibrate").status_code == 200
+    assert fake_client.post("/api/material/fit", json=body).status_code == 200
+    assert fake_client.get("/api/calibrate").json()["state"] in ("ANSYS açılıyor", "çözülüyor")
+    s = calib_done(fake_client)
+    assert s["state"] == "bitti" and not s["stale"]
+    assert fake_client.post("/api/calibrate/apply").status_code == 200
+
+
+def test_the_plain_material_after_an_applied_curve_is_the_searched_one(fake_client):
+    """A reload hands the plain material over again: the found curve is offered again, not lost and not kept in secret."""
+    body = _solved(fake_client)
+    plain = fake_client.app.state.material
+    fake_client.post("/api/calibrate")
+    calib_done(fake_client)
+    found = fake_client.post("/api/calibrate/apply").json()
+    r = fake_client.post("/api/material/fit", json=body).json()
+    assert fake_client.app.state.material is plain and r["id"] == plain.id != found["id"]
+    assert not fake_client.get("/api/calibrate").json()["stale"]
+    assert fake_client.post("/api/calibrate/apply").status_code == 200
+
+
+def test_a_found_curve_never_replaces_another_tabs_material(fake_client):
+    body = _solved(fake_client)
+    fake_client.post("/api/calibrate")
+    calib_done(fake_client)
+    other = fake_client.post("/api/material/fit", json=_other(fake_client)).json()
+    theirs = fake_client.app.state.material
+    r = fake_client.post("/api/calibrate/apply")
+    assert r.status_code == 409 and fake_client.app.state.material is theirs
+    # the searched material is current again, but the page that asks still shows the other one
+    fake_client.post("/api/material/fit", json=body)
+    r = fake_client.post("/api/calibrate/apply", json={"material_id": other["id"]})
+    assert r.status_code == 409 and r.json()["error"]["message"] == "Malzeme değişti; ters çözümü yeniden çalıştır."
+
+
+def test_apply_twice_from_one_page_is_harmless(fake_client):
+    _solved(fake_client)
+    fake_client.post("/api/calibrate")
+    calib_done(fake_client)
+    mine = {"material_id": fake_client.app.state.material.id}
+    a, b = (fake_client.post("/api/calibrate/apply", json=mine) for _ in range(2))  # a double click
+    assert a.status_code == b.status_code == 200 and a.json()["id"] == b.json()["id"]
+
+
+def test_a_search_never_starts_on_another_pages_material(fake_client):
+    _solved(fake_client)
+    mine = fake_client.app.state.material.id
+    fake_client.post("/api/material/fit", json=_other(fake_client))
+    r = fake_client.post("/api/calibrate", json={"material_id": mine})
+    assert r.status_code == 409 and r.json()["error"]["field"] == "material_id"
+    assert fake_client.get("/api/calibrate").json()["state"] == "boşta"

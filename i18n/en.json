@@ -164,6 +164,8 @@
     "Çöz": "Solve",
     "Çöz ({n} durum)": "Solve ({n} cases)",
     "Önce malzemeyi yükle.": "Load the material first.",
+    "SimLink'teki malzeme bu sayfadakiyle aynı değil: başka bir sekmede değişmiş ya da SimLink yeniden başlamış olabilir. Malzemeyi kontrol edip yeniden dene.": "The material in SimLink is not the one on this page: it may have been changed in another tab, or SimLink may have been restarted. Check the material and try again.",
+    "Bulunan eğri artık kullanılmıyor: malzeme başka bir sekmede değişmiş ya da SimLink yeniden başlamış. Şimdi Malzeme adımındaki eğri yüklü; onunla çözmek istersen yeniden bas.": "The curve that was found is no longer in use: the material was changed in another tab, or SimLink was restarted. The curve of the Material step is loaded now; press again to solve with it.",
     "Ters çözüm sürüyor; bitince çözebilirsin.": "The inverse analysis is running. You can solve when it has finished.",
     "ANSYS lisansı için **İTÜ VPN açık olmalı.**": "The ANSYS license requires a connection to the **İTÜ VPN**.",
     "durum tamam": "cases solved",

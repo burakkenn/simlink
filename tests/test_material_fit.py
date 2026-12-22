@@ -159,3 +159,99 @@ def test_fit_average_curves_reach_the_run(tmp_path, monkeypatch):
     assert s["state"] == "bitti", s
     assert [x["name"] for x in s["specimen_curves"]] == ["a.csv"] * 3
     assert len(s["specimen_curves"][0]["points"]) > 10
+
+
+# ---- one server, several pages: which material a request means -------------------------------------------------
+@pytest.fixture
+def fc(tmp_path, monkeypatch):
+    monkeypatch.setenv("SIMLINK_FAKE_MAPDL", "1")
+    monkeypatch.setenv("SIMLINK_FAKE_DELAY", "0")
+    return TestClient(create_app(dist_dir=tmp_path / "nodist", settings_path=tmp_path / "s.json", out_root=tmp_path / "runs"))
+
+
+def _fit(c, body):
+    r = c.post("/api/material/fit", json=body)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _curve(c, sigma0):
+    return {"single": upload_stress_strain(c, *make_curve(sigma0=sigma0))}
+
+
+def _run_body(c, template, **extra):
+    base = {p["name"]: p["default"] for t in c.get("/api/templates").json() if t["key"] == template for p in t["params"]}
+    return {"template": template, "base": base, "sweep": {}, **extra}
+
+
+def test_the_same_fit_keeps_the_material_and_its_id(c):
+    a = _curve(c, 300.0)
+    one = _fit(c, a)
+    held = c.app.state.material
+    again = _fit(c, a)
+    assert one["id"] and again["id"] == one["id"] and c.app.state.material is held
+    other = _fit(c, {"single": {**a["single"], "nu": 0.31}})
+    assert other["id"] != one["id"] and c.app.state.material.nu == 0.31
+    assert _fit(c, a)["id"] != other["id"]
+
+
+def test_the_same_average_and_the_same_table_keep_the_material_too(c):
+    avg = {"average": _avg_body(c)}
+    assert _fit(c, avg)["id"] == _fit(c, avg)["id"]
+    fewer = {"average": {**avg["average"], "specimens": [dict(s) for s in avg["average"]["specimens"]]}}
+    fewer["average"]["specimens"][2]["included"] = False
+    assert _fit(c, fewer)["id"] != _fit(c, avg)["id"]
+    table = {"table": {"file_id": _table_up(c).json()["file_id"], "E": 200000, "nu": 0.3}}
+    assert _fit(c, table)["id"] == _fit(c, table)["id"]
+
+
+@pytest.mark.parametrize("template", ["tensile", "flat", "notched"])
+def test_a_run_never_solves_another_pages_material(fc, template):
+    from test_api import wait_done
+    one, two = _curve(fc, 300.0), _curve(fc, 400.0)
+    first = _fit(fc, one)
+    _fit(fc, two)  # a second tab
+    r = fc.post("/api/run", json=_run_body(fc, template, material_id=first["id"]))
+    assert r.status_code == 409 and r.json()["error"]["field"] == "material_id", r.text
+    assert fc.get("/api/run").json()["state"] == "boşta"
+    back = _fit(fc, one)  # what the page then does
+    assert fc.post("/api/run", json=_run_body(fc, template, material_id=back["id"])).status_code == 200
+    s = wait_done(fc)
+    assert s["state"] == "bitti", s
+    if template != "notched":
+        assert s["test_curve"] == back["test_curve"]
+
+
+def test_a_run_after_a_restart_says_the_material_is_gone(fc):
+    r = fc.post("/api/run", json=_run_body(fc, "tensile", material_id="eski"))
+    assert r.status_code == 409 and r.json()["error"]["field"] == "material_id"
+
+
+def test_a_run_without_an_id_uses_the_current_material_and_the_plate_needs_none(fc):
+    from test_api import wait_done
+    _fit(fc, _curve(fc, 300.0))
+    two = _fit(fc, _curve(fc, 400.0))
+    assert fc.post("/api/run", json=_run_body(fc, "tensile")).status_code == 200
+    assert wait_done(fc)["test_curve"] == two["test_curve"]
+    assert fc.post("/api/run", json=_run_body(fc, "plate", material_id="eski")).status_code == 200
+    wait_done(fc)
+
+
+def test_a_run_reads_the_material_once(fc, monkeypatch):
+    """Another tab's material arriving while the run is being set up: template and test curve stay one material."""
+    from test_api import wait_done
+    from webapi import main
+    one = _fit(fc, _curve(fc, 300.0))
+    mine = fc.app.state.material
+    _fit(fc, _curve(fc, 400.0))
+    other, fc.app.state.material = fc.app.state.material, mine
+    seen, real = [], main.make_tensile
+
+    def slow(m):
+        seen.append(m)
+        fc.app.state.material = other
+        return real(m)
+    monkeypatch.setattr(main, "make_tensile", slow)
+    assert fc.post("/api/run", json=_run_body(fc, "tensile", material_id=one["id"])).status_code == 200
+    s = wait_done(fc)
+    assert all(m is mine for m in seen) and s["test_curve"] == one["test_curve"]

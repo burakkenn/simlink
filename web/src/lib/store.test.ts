@@ -272,8 +272,8 @@ describe('ters çözüm', () => {
 
   it('applyCalib swaps the material info but keeps the box fills', async () => {
     const s = new AppState();
-    s.material = { E: 1, nu: 0.3, yield_stress: 300, source: 'MaterialFit: a.csv', test_curve: null, fills: { tensile: { D: 10 } }, missing: {} };
-    m(api.applyCalib).mockResolvedValue({ E: 1, nu: 0.3, yield_stress: 300, source: 'MaterialFit: a.csv + ters çözüm (w=0.62)', test_curve: null });
+    s.material = { id: 'a', E: 1, nu: 0.3, yield_stress: 300, source: 'a.csv', test_curve: null, fills: { tensile: { D: 10 } }, missing: {} };
+    m(api.applyCalib).mockResolvedValue({ id: 'b', E: 1, nu: 0.3, yield_stress: 300, source: 'a.csv + ters çözüm (w=0.62)', test_curve: null });
     await s.applyCalib();
     expect(s.material?.source).toContain('ters çözüm') ;
     expect(s.material?.fills).toEqual({ tensile: { D: 10 } });

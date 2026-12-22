@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('./api', async (orig) => {
   const real = await orig<typeof import('./api')>();
   return { ...real, fitMaterial: vi.fn(), applyCalib: vi.fn(), startCalib: vi.fn(),
-    calibStatus: vi.fn(), countCases: vi.fn(), startRun: vi.fn() };
+    calibStatus: vi.fn(), countCases: vi.fn(), startRun: vi.fn(), runStatus: vi.fn() };
 });
 
 import * as api from './api';
@@ -12,8 +12,9 @@ import { AppState } from './store.svelte';
 import { material as malzeme } from '../material/lib/store.svelte';
 
 const m = (f: unknown) => f as ReturnType<typeof vi.fn>;
-const answer = (E: number): api.FitInfo => ({
-  E, nu: 0.3, yield_stress: 250, source: 't.csv', test_curve: null, fills: {}, missing: {}, extra: null,
+/** the material the fake server answers with; its id follows E */
+const answer = (E: number, id = `m${E}`): api.FitInfo => ({
+  id, E, nu: 0.3, yield_stress: 250, source: 't.csv', test_curve: null, fills: {}, missing: {}, extra: null,
 });
 
 function deferred<T>() {
@@ -26,7 +27,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 const sentE = (i: number) => (m(api.fitMaterial).mock.calls[i][0] as any).single.E_fixed;
 
 beforeEach(() => {
-  for (const f of [api.fitMaterial, api.applyCalib, api.startCalib, api.calibStatus, api.countCases, api.startRun]) m(f).mockReset();
+  for (const f of [api.fitMaterial, api.applyCalib, api.startCalib, api.calibStatus, api.countCases, api.startRun, api.runStatus]) m(f).mockReset();
   m(api.calibStatus).mockResolvedValue({ state: 'boşta' });
   malzeme.file = { file_id: 'f1', name: 't.csv', rows: 3, columns: ['e', 's'], guess: [0, 1], guess_x2: null,
     mode_guess: 'stress_strain', is_sample: false, defaults: { A0: null, L0: null } };
@@ -291,5 +292,168 @@ describe('always one material', () => {
     malzeme.inputs.shape = 'round'; s.followMalzeme(); await flush();
     malzeme.inputs.shape = 'flat'; s.followMalzeme(); await flush();
     expect(s.modelShape).toBe('flat');
+  });
+});
+
+describe('the server holds another material than this page (a second tab, a restart)', () => {
+  const other = () => new api.ApiError('Başka malzeme.', 'material_id', 409);
+  const job = { state: 'çözülüyor', rows: [], template: 'tensile' } as any;
+  const ids = (f: unknown) => m(f).mock.calls.map((c: any[]) => c[0].material_id);
+  const found = { id: 'found', E: 1, nu: 0.3, yield_stress: 250, source: 't.csv + ters çözüm (w=0.50)', test_curve: null };
+  async function onTensile(): Promise<AppState> {
+    const s = await handedOff();
+    s.templates = [{ key: 'tensile', params: [{ name: 'D', default: 12 }] }, { key: 'plate', params: [] }] as any;
+    s.selectTemplate('tensile');
+    m(api.runStatus).mockResolvedValue(job);
+    return s;
+  }
+
+  it('a run names the material on screen; the plate names none', async () => {
+    const s = await onTensile();
+    m(api.startRun).mockResolvedValue(job);
+    await s.runStudy();
+    s.selectTemplate('plate');
+    await s.runStudy();
+    expect(ids(api.startRun)).toEqual(['m1', undefined]);
+  });
+
+  it('sends the material again and repeats the run once, by itself', async () => {
+    const s = await onTensile();
+    m(api.startRun).mockRejectedValueOnce(other()).mockResolvedValueOnce(job);
+    m(api.fitMaterial).mockResolvedValueOnce(answer(1, 'new'));
+    await s.runStudy();
+    expect(m(api.fitMaterial)).toHaveBeenCalledTimes(1);
+    expect(ids(api.startRun)).toEqual(['m1', 'new']);
+    expect(s.job).toEqual(job);
+    expect(s.error).toBeNull();
+    expect(s.fitPending).toBe(false);
+  });
+
+  it('a second refusal is shown at Çöz, not repeated', async () => {
+    const s = await onTensile();
+    m(api.startRun).mockRejectedValue(other());
+    m(api.fitMaterial).mockResolvedValue(answer(1, 'new'));
+    await s.runStudy();
+    expect(m(api.startRun)).toHaveBeenCalledTimes(2);
+    expect(s.error).toEqual({ message: 'Başka malzeme.', field: 'run' });
+  });
+
+  it('"busy" is not a material refusal', async () => {
+    const s = await onTensile();
+    m(api.startRun).mockRejectedValue(new api.ApiError('Zaten bir çözüm sürüyor.', 'run', 409));
+    await s.runStudy();
+    expect(m(api.startRun)).toHaveBeenCalledTimes(1);
+    expect(m(api.fitMaterial)).not.toHaveBeenCalled();
+  });
+
+  it('with a found curve in use nothing is solved: the plain material comes back and the user decides', async () => {
+    const s = await onTensile();
+    m(api.applyCalib).mockResolvedValueOnce(found);
+    await s.applyCalib();
+    m(api.startRun).mockRejectedValueOnce(other());
+    m(api.fitMaterial).mockResolvedValueOnce(answer(1, 'new'));
+    await s.runStudy();
+    expect(ids(api.startRun)).toEqual(['found']);
+    expect(s.material?.source).toBe('t.csv');
+    expect(s.calibApplied).toBe(false);
+    expect(s.error?.field).toBe('run');
+    expect(s.error?.message).toContain('Bulunan eğri artık kullanılmıyor');
+    m(api.startRun).mockResolvedValueOnce(job);
+    await s.runStudy();
+    expect(ids(api.startRun)).toEqual(['found', 'new']);
+  });
+
+  it('a refused resend is not followed by a run', async () => {
+    const s = await onTensile();
+    m(api.startRun).mockRejectedValueOnce(other());
+    m(api.fitMaterial).mockRejectedValueOnce(new api.ApiError('Olmadı.', 'material', 422));
+    await s.runStudy();
+    expect(m(api.startRun)).toHaveBeenCalledTimes(1);
+    expect(s.fitError).toBe('Olmadı.');
+    expect(s.error).toEqual({ message: 'Başka malzeme.', field: 'run' });
+  });
+
+  it('a material changed on this page meanwhile is not what Çöz was pressed for', async () => {
+    const s = await onTensile();
+    const refusal = deferred<api.JobStatus>();
+    m(api.startRun).mockReturnValueOnce(refusal.promise);
+    m(api.fitMaterial).mockResolvedValue(answer(2));
+    const going = s.runStudy();
+    await flush();
+    change(10); s.followMalzeme(); await flush();
+    refusal.reject(other());
+    await going;
+    expect(m(api.startRun)).toHaveBeenCalledTimes(1);
+    expect(s.material?.E).toBe(2);
+    expect(s.error?.field).toBe('run');
+  });
+
+  it('a double click on Çöz starts one run', async () => {
+    const s = await onTensile();
+    const first = deferred<api.JobStatus>();
+    m(api.startRun).mockReturnValueOnce(first.promise);
+    const a = s.runStudy(), b = s.runStudy();
+    await flush();
+    first.resolve(job);
+    await Promise.all([a, b]);
+    expect(m(api.startRun)).toHaveBeenCalledTimes(1);
+  });
+
+  it('Çöz pressed while a found curve is being applied waits for it', async () => {
+    const s = await onTensile();
+    const apply = deferred<api.MaterialBasics>();
+    m(api.applyCalib).mockReturnValueOnce(apply.promise);
+    m(api.startRun).mockResolvedValueOnce(job);
+    const applying = s.applyCalib(), going = s.runStudy();
+    await flush();
+    expect(m(api.startRun)).not.toHaveBeenCalled();
+    apply.resolve(found);
+    await Promise.all([applying, going]);
+    expect(ids(api.startRun)).toEqual(['found']);
+  });
+
+  it('a found curve applied while the run was on its way stays', async () => {
+    const s = await onTensile();
+    const refusal = deferred<api.JobStatus>();
+    m(api.startRun).mockReturnValueOnce(refusal.promise);
+    const going = s.runStudy();
+    await flush();
+    m(api.applyCalib).mockResolvedValueOnce(found);
+    await s.applyCalib();
+    refusal.reject(other());
+    await going;
+    expect(m(api.fitMaterial)).not.toHaveBeenCalled();
+    expect(s.calibApplied).toBe(true);
+    expect(s.error?.field).toBe('run');
+  });
+
+  it('sizes taken from an old run stay in the boxes when the material is only sent again', async () => {
+    const s = await onTensile();
+    s.applyFills({ tensile: { D: 10 } }, {}, ['tensile']);
+    s.bases.tensile = { D: 8 };
+    s.origins.tensile = { D: 'run' };
+    m(api.startRun).mockRejectedValueOnce(other()).mockResolvedValueOnce(job);
+    m(api.fitMaterial).mockResolvedValueOnce({ ...answer(1, 'new'), fills: { tensile: { D: 10 } } });
+    await s.runStudy();
+    expect(m(api.startRun).mock.calls[1][0].base).toEqual({ D: 8 });
+    expect(s.base.D).toBe(8);
+  });
+
+  it('ters çözüm names its material, sends it again and starts once more; not after a found curve', async () => {
+    const s = await onTensile();
+    m(api.startCalib).mockRejectedValueOnce(other()).mockResolvedValueOnce({ state: 'bitti' } as any);
+    m(api.fitMaterial).mockResolvedValueOnce(answer(1, 'new'));
+    await s.startCalib();
+    expect(m(api.startCalib).mock.calls.map((c: any[]) => c[0])).toEqual(['m1', 'new']);
+    m(api.applyCalib).mockResolvedValueOnce(found);
+    await s.applyCalib();
+    expect(m(api.applyCalib).mock.calls[0][0]).toBe('new');
+    m(api.startCalib).mockReset();
+    m(api.startCalib).mockRejectedValueOnce(other());
+    m(api.fitMaterial).mockResolvedValueOnce(answer(1, 'newer'));
+    await s.startCalib();
+    expect(m(api.startCalib)).toHaveBeenCalledTimes(1);
+    expect(s.error?.field).toBe('calibrate');
+    expect(s.error?.message).toContain('Bulunan eğri artık kullanılmıyor');
   });
 });

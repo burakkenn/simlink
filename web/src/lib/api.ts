@@ -39,6 +39,8 @@ export interface Specimen {
 /** per template: box -> value (fills) or box -> why it stayed at its default (missing) */
 export type PerTemplate<T> = Record<string, Record<string, T>>;
 export interface MaterialInfo {
+  /** which material the server holds; a run and a ters çözüm name the one this page shows */
+  id: string;
   E: number; nu: number; yield_stress: number; source: string; test_curve: [number, number][] | null;
   fills: PerTemplate<number>; missing: PerTemplate<string>;
 }
@@ -58,7 +60,7 @@ export interface CompareReq { files: string[]; x_col: string; y_col: string; not
 export interface CompareInfo { curves: TestCurve[]; pull: number | null; fills: PerTemplate<number>; missing: PerTemplate<string> }
 
 export type Sweep = Record<string, [number, number, number]>;
-export interface StudyReq { template: string; base: Record<string, number>; sweep: Sweep; sources?: Record<string, string>; fracture?: FractureReq | null }
+export interface StudyReq { template: string; base: Record<string, number>; sweep: Sweep; sources?: Record<string, string>; fracture?: FractureReq | null; material_id?: string }
 /** Çatlak başlangıcı card: find ε_f from the tests, or pull until the given ε_f */
 export interface FractureReq { mode: 'test' | 'manual'; eps_f?: number | null }
 export interface CaseCount { n: number; n_invalid: number; first_reason: string | null }
@@ -90,6 +92,8 @@ export interface MeshStep {
 }
 export type JobState = 'boşta' | 'ANSYS açılıyor' | 'çözülüyor' | 'bitti' | 'durduruldu' | 'hata';
 export const BUSY_STATES: JobState[] = ['ANSYS açılıyor', 'çözülüyor'];
+/** error field of a 409: the server holds another material than this page (a second tab, a restart) */
+export const OTHER_MATERIAL = 'material_id';
 export interface JobStatus {
   state: JobState; i: number; n: number; rows: CaseRow[]; folder: string | null;
   error: string | null; template: string | null; stopping: boolean;
@@ -189,8 +193,8 @@ export interface CalibStatus {
   template: TemplateKey;
 }
 export type MaterialBasics = Omit<MaterialInfo, 'fills' | 'missing'>;
-export const startCalib = () => post<CalibStatus>('/api/calibrate');
+export const startCalib = (material_id?: string) => post<CalibStatus>('/api/calibrate', { material_id });
 export const calibStatus = () => call<CalibStatus>('/api/calibrate');
 export const stopCalib = () => post<{ ok: boolean }>('/api/calibrate/stop');
-export const applyCalib = () => post<MaterialBasics>('/api/calibrate/apply');
+export const applyCalib = (material_id?: string) => post<MaterialBasics>('/api/calibrate/apply', { material_id });
 export const CALIB_CSV_URL = '/api/calibrate/csv';

@@ -13,6 +13,7 @@ export const EMPTY_NOTCH: Notch = { D: null, d: null, r: null, Le: null };
 /** template boxes filled by the material; the comparison card fills the notched template */
 const MATERIAL_KEYS = ['plate', 'tensile', 'flat'];
 const COMPARE_KEYS = ['notched'];
+const FOUND_CURVE_LOST = 'Bulunan eğri artık kullanılmıyor: malzeme başka bir sekmede değişmiş ya da SimLink yeniden başlamış. Şimdi Malzeme adımındaki eğri yüklü; onunla çözmek istersen yeniden bas.';
 
 function toError(e: unknown): ErrorField {
   if (e instanceof api.ApiError) return { message: e.message, field: e.field };
@@ -68,6 +69,10 @@ export class AppState {
   #fitRun: Promise<boolean> | null = null; // one fit request at a time
   /** the other request that writes the server's material (found curve): a fit is sent after it */
   #otherWrite: Promise<unknown> | null = null;
+  /** the body being sent only because the server lost it: the boxes already follow it */
+  #resentKey: string | null = null;
+  /** a run or a ters çözüm is being started: a second press does nothing */
+  #starting = false;
   /** test file and shape the model shape last followed */
   #testShape = '';
   #cmpTimer: ReturnType<typeof setTimeout> | null = null;
@@ -302,9 +307,44 @@ export class AppState {
       }
       this.calibApplied = false; // a rebuilt material drops the found tail
       void this.refreshCalib();
+      if (key === this.#resentKey) return true;
       this.#followShape(body);
       this.applyFills(info.fills, info.missing, MATERIAL_KEYS);
       return true;
+    }
+  }
+
+  /**
+   * Starts a run or a ters çözüm with the material this page shows. The server holds one material for every page: if
+   * another tab or a restart changed it, the material is sent again and the start repeated once. Not where a found
+   * curve was in use: the material would silently become the plain one, so the user decides.
+   */
+  async #startWith<T>(field: string, start: (material_id?: string) => Promise<T>): Promise<T | null> {
+    if (this.#starting) return null;
+    this.#starting = true;
+    /** the refusal, to be shown where the button is */
+    const refused = (e: unknown) =>
+      e instanceof api.ApiError && e.field === api.OTHER_MATERIAL ? new api.ApiError(e.message, field, e.status) : null;
+    try {
+      if (this.#otherWrite) await this.#otherWrite.catch(() => {}); // a found curve on its way becomes the material
+      if (this.fitPending) return null; // the server still has the older material
+      const id = this.material?.id, key = this.#fitSettled, found = this.calibApplied;
+      try {
+        return await start(id);
+      } catch (e) {
+        const refusal = refused(e);
+        if (!refusal) throw e;
+        if (this.#otherWrite) await this.#otherWrite.catch(() => {});
+        if (this.material?.id !== id || this.#fitSettled !== key) throw refusal; // changed on this page meanwhile
+        this.#resentKey = key;
+        this.#fitSettled = null;
+        const back = await this.#pump().finally(() => { this.#resentKey = null; });
+        if (!back || this.#fitSettled !== key) throw refusal;
+        if (found) throw new api.ApiError(FOUND_CURVE_LOST, field, refusal.status);
+        return await start(this.material?.id).catch((again) => { throw refused(again) ?? again; });
+      }
+    } finally {
+      this.#starting = false;
     }
   }
 
@@ -377,8 +417,12 @@ export class AppState {
   async runStudy() {
     if (this.fitPending) return; // the server still has the older material
     this.error = null;
+    const req = this.req();
     try {
-      this.job = await api.startRun(this.req());
+      const job = req.template === 'plate' ? await api.startRun(req)
+        : await this.#startWith('run', (material_id) => api.startRun({ ...req, material_id }));
+      if (!job) return;
+      this.job = job;
       this.#schedulePoll();
     } catch (e) {
       this.error = toError(e);
@@ -476,7 +520,9 @@ export class AppState {
     if (this.fitPending) return; // the server still has the older material
     if (this.error?.field === 'calibrate') this.error = null;
     try {
-      this.calib = await api.startCalib();
+      const calib = await this.#startWith('calibrate', (material_id) => api.startCalib(material_id));
+      if (!calib) return;
+      this.calib = calib;
       this.calibApplied = false;
       this.#scheduleCalib();
     } catch (e) {
@@ -496,7 +542,7 @@ export class AppState {
   async applyCalib() {
     try {
       if (this.#fitRun) await this.#fitRun;
-      const write = api.applyCalib();
+      const write = api.applyCalib(this.material?.id);
       this.#otherWrite = write;
       const m = await write;
       if (this.material) this.material = { ...this.material, ...m };

@@ -1,7 +1,8 @@
 """Material input for SimLink: from the Malzeme step (a tensile test) or a Workbench CSV."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+import uuid
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -21,6 +22,23 @@ class Material:
     source: str
     # other specimens of an average, drawn grey beside the test: [{name, strain, stress}], engineering
     extra: list[dict] | None = None
+    # which object this is: a page names the material it shows, so a run never solves another page's.
+    # Not an init field: dataclasses.replace (a found curve) gives the copy an id of its own.
+    id: str = field(default_factory=lambda: uuid.uuid4().hex, init=False, repr=False)
+
+    def same_as(self, other: Material) -> bool:
+        """The same material in every value, whichever request built it."""
+        def equal(a, b):
+            return (a is None and b is None) or (a is not None and b is not None and np.array_equal(a, b, equal_nan=True))
+
+        def curves(m):
+            return [] if m.extra is None else m.extra
+        return (self.E == other.E and self.nu == other.nu and self.source == other.source
+                and equal(self.table[COLS].to_numpy(float), other.table[COLS].to_numpy(float))
+                and equal(self.eng_strain, other.eng_strain) and equal(self.eng_stress, other.eng_stress)
+                and (self.extra is None) == (other.extra is None) and len(curves(self)) == len(curves(other))
+                and all(a["name"] == b["name"] and equal(a["strain"], b["strain"]) and equal(a["stress"], b["stress"])
+                        for a, b in zip(curves(self), curves(other))))
 
 
 def _readable(fn, *args, **kw):

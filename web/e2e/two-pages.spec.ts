@@ -1,0 +1,69 @@
+import { test, expect, type Page } from '@playwright/test';
+import path from 'node:path';
+import { goButton, openMat, openTensile } from './steps';
+
+// The server holds one material for every page. These run after smoke.spec.ts: the ters çözüm stays on the server,
+// and its charts would be on the tensile tab of the tests there.
+const TRACKED = path.resolve(process.cwd(), '../validation/al6061/T_020_A_1_test.csv');
+const summary = (page: Page) => page.locator('.sim .summary');
+
+test.describe('one server, two pages', () => {
+  const solve = (page: Page) => page.getByRole('button', { name: 'Çöz', exact: true });
+  const status = async (page: Page) => (await page.request.get('/api/run')).json();
+  /** Presses Çöz and waits for that run (an older one may still be on screen): the highest stress of the test curve it used. */
+  const solveAndGetUts = async (page: Page) => {
+    const before = (await status(page)).folder;
+    await solve(page).click();
+    await expect.poll(async () => { const j = await status(page); return j.state === 'bitti' && j.folder !== before; }, { timeout: 10_000 }).toBe(true);
+    await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
+    return Math.max(...((await status(page)).test_curve as [number, number][]).map((p) => p[1]));
+  };
+  async function secondPage(page: Page): Promise<Page> {
+    const two = await page.context().newPage();
+    await openMat(two);
+    await two.getByRole('button', { name: 'Boş hâle dön' }).click();
+    const sent = two.waitForResponse((r) => r.url().endsWith('/api/material/fit'));
+    await two.locator('.step input[type=file]').first().setInputFiles(TRACKED);
+    await sent;
+    return two;
+  }
+
+  test('each page solves the material it shows', async ({ page }) => {
+    await openTensile(page); // the sample steel, UTS 506 MPa
+    const two = await secondPage(page); // the server's material is the aluminium now, UTS 277 MPa
+    await expect(summary(page)).toContainText('ornek_celik.csv');
+    const uts = Number((await summary(page).locator('.vals').innerText()).match(/UTS\s+(\d+)/)![1]);
+    expect(Math.abs((await solveAndGetUts(page)) - uts)).toBeLessThan(1);
+    await expect(page.getByRole('complementary').getByRole('alert')).toHaveCount(0);
+
+    await two.getByRole('button', { name: '2 · Simülasyon' }).click();
+    await two.getByRole('button', { name: 'Çekme numunesi' }).click();
+    await expect(summary(two)).toContainText('T_020_A_1_test.csv');
+    expect(await solveAndGetUts(two)).toBeCloseTo(277.08, 1);
+    await two.close();
+  });
+
+  test('a found curve in use is not silently replaced: Çöz stops and says so', async ({ page }) => {
+    await openTensile(page);
+    await solveAndGetUts(page);
+    await page.getByRole('button', { name: 'Boyun sonrası eğriyi testten bul' }).click();
+    const use = page.getByRole('button', { name: 'Bu eğriyi kullan' });
+    await expect(use).toBeVisible({ timeout: 20_000 });
+    // "Simülasyona geç →" once more: the finished search is still there
+    await page.getByRole('button', { name: '1 · Malzeme' }).click();
+    const again = page.waitForResponse((r) => r.url().endsWith('/api/calibrate'));
+    await goButton(page).click();
+    expect((await (await again).json()).stale).toBe(false);
+    await use.click();
+    await expect(summary(page)).toContainText('ters çözüm');
+
+    const two = await secondPage(page);
+    const before = (await status(page)).folder;
+    await solve(page).click();
+    await expect(page.getByRole('complementary').getByRole('alert')).toContainText('Bulunan eğri artık kullanılmıyor');
+    await expect(summary(page)).not.toContainText('ters çözüm');
+    expect((await status(page)).folder).toBe(before); // nothing was solved
+    await expect(use).toBeVisible(); // and the curve can be taken again
+    await two.close();
+  });
+});

@@ -39,6 +39,10 @@ from .serialize import material_json
 REPO = Path(__file__).resolve().parent.parent
 PICTURE_NAME = re.compile(r"^case_\d{3}_[a-z]+\.png$")
 MAX_STEPS = 20  # per swept parameter, as in v1: at most 20 x 20 = 400 cases
+# 409 with this field: the server holds another material than the page that asks (a second tab, a restart)
+OTHER_MATERIAL = "material_id"
+OTHER_MATERIAL_MSG = ("SimLink'teki malzeme bu sayfadakiyle aynı değil: başka bir sekmede değişmiş ya da SimLink yeniden "
+                      "başlamış olabilir. Malzemeyi kontrol edip yeniden dene.")
 
 
 class ApiError(Exception):
@@ -196,6 +200,11 @@ class StudyIn(BaseModel):
     sweep: dict[str, tuple[float, float, int]] = {}
     fracture: FractureIn | None = None  # Çatlak başlangıcı card; None: off
     sources: dict[str, str] = {}  # param -> where its value came from (testten / elle / varsayılan …)
+    material_id: str | None = None  # the material the page shows; None (a script): whatever the server holds
+
+
+class MaterialRef(BaseModel):
+    material_id: str | None = None  # as in StudyIn
 
 
 class SpaStaticFiles(StaticFiles):
@@ -255,32 +264,39 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
     if mapdl_factory is None:
         mapdl_factory = fake.fake_factory if fake.enabled() else session.start_mapdl
 
-    def template_for(key: str, need_material: bool, frac=None):
+    def wanted_material(material_id: str | None):
+        """The server's one material, unless the page that asks shows another one."""
+        m = app.state.material
+        if material_id is not None and (m is None or m.id != material_id):
+            raise ApiError(OTHER_MATERIAL_MSG, OTHER_MATERIAL, 409)
+        return m
+
+    def template_for(key: str, m, need_material: bool, frac=None):
         if key == "plate":
             t = PLATE
-        elif app.state.material is None:
+        elif m is None:
             if need_material:
                 raise ApiError("Önce malzemeyi yükle.", "material")
             return None
         elif key == "notched":
-            t = make_notched(app.state.material, app.state.compare)
+            t = make_notched(m, app.state.compare)
         elif key == "flat":
-            t = make_flat(app.state.material)
+            t = make_flat(m)
         else:
-            t = make_tensile(app.state.material)
+            t = make_tensile(m)
         if frac is not None:
             t.fracture = frac
             if frac.find and key in TENSILE_KEYS:
                 t.run_to = max(x for x, _ in frac.tests)  # a smooth test breaks far past the force peak
         return fake.FakeSolve(t) if fake.enabled() else t
 
-    def fracture_for(body: StudyIn) -> fracture.Fracture | None:
+    def fracture_for(body: StudyIn, m) -> fracture.Fracture | None:
         if body.fracture is None or body.template == "plate":
             return None
         if body.template == "notched":
             points = fracture.notched_test_points(app.state.compare, KEEP)
         else:
-            pt = fracture.smooth_test_point(app.state.material) if app.state.material else None
+            pt = fracture.smooth_test_point(m) if m else None
             points = [pt] if pt else []
         if body.fracture.mode == "manual":
             e = body.fracture.eps_f
@@ -370,6 +386,11 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
     @app.post("/api/material/fit")
     def material_fit(body: FitIn):
         m, spec = fit_material(body, uploads)
+        # the same material again (the button, a reload) stays the same object: a ters çözüm of it is still good
+        for held in (app.state.material, app.state.calib.material):
+            if held is not None and held.same_as(m):
+                m = held
+                break
         app.state.material = m
         return {**material_answer(m, spec), "extra": None if m.extra is None else [e["name"] for e in m.extra]}
 
@@ -391,21 +412,23 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
     @app.post("/api/cases")
     def cases(body: StudyIn):
         cs = cases_for(body)
-        t = template_for(body.template, need_material=False)
+        t = template_for(body.template, app.state.material, need_material=False)
         reasons = [r for r in (t.validate(c) for c in cs) if r] if t is not None else []
         return {"n": len(cs), "n_invalid": len(reasons), "first_reason": reasons[0] if reasons else None}
 
     @app.post("/api/run")
     def run(body: StudyIn):
-        template_for(body.template, need_material=True)  # a missing material is the first thing to say
-        frac = fracture_for(body)
-        t = template_for(body.template, need_material=True, frac=frac)
+        # read once: another tab may change it while this run is set up
+        mat = None if body.template == "plate" else wanted_material(body.material_id)
+        template_for(body.template, mat, need_material=True)  # a missing material is the first thing to say
+        frac = fracture_for(body, mat)
+        t = template_for(body.template, mat, need_material=True, frac=frac)
         cs = cases_for(body)
         if app.state.calib.busy:
             raise ApiError(jobs.BUSY_MSG, "run", 409)
         try:
             # the test curve of the material this run used, so a later material change can't mislabel the chart
-            m = app.state.material if body.template in TENSILE_KEYS else None
+            m = mat if body.template in TENSILE_KEYS else None
             extra = {"test_curve": material_json(m)["test_curve"] if m is not None else None}
             if body.template == "notched":
                 extra["test_curves"] = list(app.state.compare)
@@ -530,8 +553,8 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         return history.run_curves(run_folder(folder))
 
     @app.post("/api/calibrate")
-    def calibrate_start():
-        m = app.state.material
+    def calibrate_start(body: MaterialRef | None = None):
+        m = wanted_material(body.material_id if body else None)
         if m is None or m.eng_strain is None:
             raise ApiError("Önce test eğrili bir malzeme yükle.", "calibrate")
         if calibrate.target_range(m) is None:
@@ -565,20 +588,21 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         return {"ok": True}
 
     @app.post("/api/calibrate/apply")
-    def calibrate_apply():
-        c = app.state.calib
+    def calibrate_apply(body: MaterialRef | None = None):
+        c, m = app.state.calib, app.state.material
         if c.busy:
             raise ApiError(jobs.BUSY_MSG, "calibrate", 409)
-        if c.is_stale(app.state.material):
+        # the page that asks may show another tab's material although the searched one is current here
+        if c.is_stale(m) or (body and body.material_id and not c.is_for(body.material_id)):
             raise ApiError("Malzeme değişti; ters çözümü yeniden çalıştır.", "calibrate", 409)
-        if app.state.material is not c.applied:
+        if m is not c.applied:
             if c.is_worse():
                 raise ApiError("Bulunan eğri eski tahminden iyi değil; eski tahmin kalıyor.", "calibrate", 409)
             new = c.new_material()
             if new is None:
                 raise ApiError("Kullanılacak bir eğri yok.", "calibrate", 409)
-            c.applied = app.state.material = new
-        return material_json(app.state.material)
+            c.applied = app.state.material = m = new
+        return material_json(m)
 
     @app.get("/api/calibrate/csv")
     def calibrate_csv():
