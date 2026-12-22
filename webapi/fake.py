@@ -130,17 +130,16 @@ class FakeSolve:
 
     def save_scene(self, mapdl, p, folder, index):
         """A made-up mesh of the right shape, so the 3D view works without ANSYS (no VTK needed).
-        Four moments of the curve, each as long as the curve says there; the plate has no curve: one."""
+        The moments of a real export, each as long as the curve says there; the plate has no curve: one."""
         key = self._t.key
         if key == "plate":
-            moments, peak = [(0, (1.0, 1.0))], None
+            moments, curve = [(0, (1.0, 1.0))], None
             layout = {"shape": "plane", "mirror": ("x", "y"), "thickness": p["t"]}
         else:
             curve = self._curve
             top, end = max(f for _, f in curve) or 1.0, curve[-1][0] or 1.0
-            chosen = scene3d.frame_sets([None] + list(range(1, len(curve))), curve, n=4)
+            chosen = scene3d.frame_sets([None] + list(range(1, len(curve))), curve)
             moments, layout = [(i, (curve[i][1] / top, curve[i][0] / end)) for i, _ in chosen], self._t.SCENE_LAYOUT
-            peak = max(moments, key=lambda m: m[1][0])[0]
         points, cells = _fake_mesh(key, self._t, p)
         x, y = points[:, 0], points[:, 1]
         hot = 1 / (1 + np.hypot(x, y) / (np.hypot(x, y).max() / 4))  # highest at the middle / the hole
@@ -151,7 +150,7 @@ class FakeSolve:
             return u, {"vonmises": 500 * load * (0.3 + hot), "plastic": 0.2 * pulled * hot}
 
         name = scene3d.scene_name(index)
-        scene3d.write(folder / name, points, cells, moments, moment, kinds=self._t.picture_kinds, peak=peak,
+        scene3d.write(folder / name, points, cells, moments, moment, kinds=self._t.picture_kinds, curve=curve,
                       **layout)
         return name
 

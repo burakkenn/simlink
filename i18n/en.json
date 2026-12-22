@@ -234,6 +234,7 @@
     "renkli kesikli: testlerin ortalaması": "coloured dashed: mean of the tests",
     "3D kaydı bu eğriyle uyuşmuyor; renkler bu noktaya ait olmayabilir.": "The 3D record does not match this curve; the colours may not belong to this point.",
     "Eğrinin bu kısmının 3D kaydı yok; son kayıtlı an gösteriliyor ({an}).": "There is no 3D record for this part of the curve; the last recorded moment is shown ({an}).",
+    "Bu noktanın 3D kaydı yok; en yakın kayıtlı an gösteriliyor ({an}).": "There is no 3D record for this point; the nearest recorded moment is shown ({an}).",
     "Bu çalışmada karşılaştırılacak eğri yok.": "This run has no curve to compare.",
     "3D görüntü bu ekranda çizilemiyor; bu durumun ANSYS görüntüsü de yok.": "3D cannot be drawn on this screen, and this case has no ANSYS picture either.",
     "3D sonuç açılamadı; bu durumun ANSYS görüntüsü de yok.": "The 3D result could not be opened, and this case has no ANSYS picture either.",

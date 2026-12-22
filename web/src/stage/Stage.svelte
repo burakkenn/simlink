@@ -12,7 +12,7 @@
     /** a decoded result (decodeScene) of the selected specimen; keep it in $state.raw */
     scene?: Scene3D | null;
     kind?: string;
-    /** fractional curve index (plate: 0..1); default: the end */
+    /** curve.ts stageLoad (plate: 0..1); default: the end */
     load?: number;
     cut?: boolean;
     hover?: TemplateKey | null;

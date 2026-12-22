@@ -32,15 +32,15 @@ describe('the curve on the result', () => {
   });
   it('the scrubber drives the 3D by the index of outputs.curve', () => {
     const r = row({ curve: [[0, 0], [1, 1], [2, 2]], eng_curve: [[0, 0], [1, 1], [2, 2]] });
-    expect(stageLoad(r, 'tensile', 1)).toBe(1);
-    expect(stageLoad(r, 'tensile', null)).toBe(2);
-    expect(stageLoad(row({}), 'tensile', null)).toBe(Infinity);
+    expect(stageLoad(r, 'tensile', 1, null)).toBe(1);
+    expect(stageLoad(r, 'tensile', null, null)).toBe(2);
+    expect(stageLoad(row({}), 'tensile', null, null)).toBe(Infinity);
     // curves of different length: the same share of the way
-    expect(stageLoad(row({ curve: [[0, 0], [1, 1], [2, 2]], eng_curve: [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4]] }), 'tensile', 2)).toBe(1);
+    expect(stageLoad(row({ curve: [[0, 0], [1, 1], [2, 2]], eng_curve: [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4]] }), 'tensile', 2, null)).toBe(1);
   });
   it('the plate has a load from 0 to 100 %', () => {
-    expect(stageLoad(row({}), 'plate', 40)).toBe(0.4);
-    expect(stageLoad(row({}), 'plate', null)).toBe(1);
+    expect(stageLoad(row({}), 'plate', 40, null)).toBe(0.4);
+    expect(stageLoad(row({}), 'plate', null, null)).toBe(1);
   });
 });
 
@@ -64,7 +64,7 @@ describe('the real tests beside the curve', () => {
 
 describe('a 3D file that does not cover the curve', () => {
   const r = row({ curve: [[0, 0], [1, 1000], [2, 2000], [3, 1500]] });
-  const upTo = (i: number) => ({ frames: [{ i: 1 }, { i }] });
+  const upTo = (i: number) => ({ frames: [{ i: 1 }, { i: 2 }, { i }].slice(i === 2 ? 1 : 0) });
   it('says nothing while it does', () => {
     expect(sceneGap(r, 'notched', null, upTo(3))).toBeNull();
     expect(sceneGap(r, 'notched', 1, upTo(3))).toBeNull();
@@ -76,6 +76,16 @@ describe('a 3D file that does not cover the curve', () => {
   });
   it('is longer than the curve: said all the time', () => {
     expect(sceneGap(r, 'notched', 1, upTo(9))).toContain('uyuşmuyor');
+  });
+  it('between two moments too far apart: the nearest one is drawn, and named', () => {
+    const bent = row({ curve: [[0, 0], [0.1, 9000], [0.2, 10000], [1, 12000]] }), ends = { frames: [{ i: 3 }] };
+    expect(stageLoad(bent, 'notched', 2, ends)).toBe(3);
+    expect(sceneGap(bent, 'notched', 2, ends)).toBe('Bu noktanın 3D kaydı yok; en yakın kayıtlı an gösteriliyor (1 mm, 12 kN).');
+    expect(sceneGap(bent, 'notched', null, ends)).toBeNull();
+    const tensile = row({ curve: [[0, 0], [0.4, 9000], [1, 12000]], eng_curve: [[0, 0], [0.002, 300], [0.04, 400]] });
+    expect(sceneGap(tensile, 'tensile', 1, { frames: [{ i: 2 }] })).toContain('gerinim 0,04, 400 MPa');
+    showLang('en');
+    expect(sceneGap(bent, 'notched', 2, ends)).toBe('There is no 3D record for this point; the nearest recorded moment is shown (1 mm, 12 kN).');
   });
 });
 

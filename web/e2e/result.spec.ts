@@ -281,6 +281,22 @@ test('a 3D file that ends before the curve: said, not shown as the end', async (
   await expect(gap).toHaveCount(0);
 });
 
+test('a file with few moments: between them the nearest one is drawn as it is, and named', async ({ page }) => {
+  await page.route('**/api/run/scene/**', async (r) => {
+    const file = await (await r.fetch()).json();
+    file.frames = file.frames.slice(-1);
+    await r.fulfill({ json: file });
+  });
+  await openTensile(page);
+  await solve(page);
+  const gap = page.getByText(/^Bu noktanın 3D kaydı yok; en yakın kayıtlı an gösteriliyor \(gerinim 0,\d+, \d+ MPa\)\.$/);
+  await expect(gap).toHaveCount(0); // the end has its own
+  const end = await colours(page), slider = page.getByRole('slider', { name: 'Eğri üzerinde gez' });
+  await slider.fill(String(Math.round(Number(await slider.getAttribute('max')) * 0.8)));
+  await expect(gap).toBeVisible();
+  expect(differs(end, await colours(page))).toBeLessThan(1500);
+});
+
 test('an opened run belongs to its sizes again; one without cases has no result to go to', async ({ page }) => {
   await openTensile(page);
   await solve(page);

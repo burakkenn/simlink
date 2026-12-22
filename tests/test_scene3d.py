@@ -34,15 +34,50 @@ def _curve(forces):
     return [(float(i), float(f)) for i, f in enumerate(forces)]
 
 
-def test_frame_sets_keep_peak_and_end():
-    forces = list(range(38)) + list(range(36, -27, -1))  # peak at curve index 37, 101 points
-    sets = [None] + [2 * i for i in range(1, 101)]
-    got = scene3d.frame_sets(sets, _curve(forces))
+def _pull(n=69, knee=4, peak=60):
+    """A tensile curve as ANSYS solves one: a few steep elastic points, a sharp knee, a long rise, a short neck."""
+    dl = np.r_[np.linspace(0, 0.09, knee + 1), 0.09 + 12 * np.linspace(0, 1, n - knee) ** 2][:n]
+    i = np.arange(n)
+    f = np.where(i <= knee, 16000 * i / knee, 16000 + 3000 * np.clip((dl - 0.09) / (dl[peak] - 0.09), 0, None) ** 0.7)
+    f[peak:] = 19000 - 250 * np.arange(n - peak)
+    return [(float(x), float(y)) for x, y in zip(dl, f)]
+
+
+def _off(curve, idx):
+    """Largest force error of a blend by elongation between the moments `idx`, as a share of the highest force."""
+    c = np.array(curve)
+    x, y = c[[0, *idx]].T
+    return float(np.max(np.abs(np.interp(c[:, 0], x, y) - c[:, 1])) / c[:, 1].max())
+
+
+def test_frame_sets_follow_the_bends_of_the_curve():
+    curve = _pull()
+    got = scene3d.frame_sets([None] + [2 * i for i in range(1, 69)], curve)
     idx = [i for i, _ in got]
-    assert len(got) == 12 and idx == sorted(set(idx))
-    assert 37 in idx and idx[-1] == 100 and idx[0] == 1
-    assert all(s == sets[i] for i, s in got)
-    assert max(np.diff(idx)) <= 2 * 99 / 11  # evenly spaced
+    assert len(got) == 12 and idx == sorted(set(idx)) and all(s == 2 * i for i, s in got)
+    assert 4 in idx and 60 in idx and idx[-1] == 68  # the end of the elastic part, the peak, the last point
+    assert [i for i in idx if 60 < i < 68]  # the neck has one of its own
+    assert _off(curve, idx) <= scene3d.FOLLOWED
+    even = [int(round(k)) for k in np.linspace(1, 68, 12)]
+    assert _off(curve, even) > 0.05  # what an even spread over the points would do
+
+
+def test_a_few_moments_are_the_peak_the_end_and_the_knee():
+    def chosen(n):
+        return [i for i, _ in scene3d.frame_sets([None] + list(range(1, 69)), _pull(), n=n)]
+    assert chosen(1) == chosen(2) == [60, 68]
+    assert chosen(3)[1:] == [60, 68] and chosen(3)[0] in (4, 5, 6)  # the elastic part ends at 4
+
+
+def test_moments_left_over_divide_the_longest_stretches():
+    line = [(float(i), 10.0 * i) for i in range(41)]  # nothing bends
+    assert [i for i, _ in scene3d.frame_sets([None] + list(range(1, 41)), line, n=4)] == [10, 20, 30, 40]
+
+
+def test_frame_sets_when_the_elongation_stands_still_or_goes_back():
+    curve = [(0.0, 0.0), (1.0, 5.0), (1.0, 7.0), (0.9, 8.0), (1.2, 9.0), (1.2, 6.0)]
+    got = [i for i, _ in scene3d.frame_sets([None, 1, 2, 3, 4, 5], curve, n=4)]
+    assert len(got) == 4 and {4, 5} <= set(got)
 
 
 def test_frame_sets_stop_at_the_kept_curve():
@@ -133,10 +168,18 @@ def test_values_follow_node_numbers(tmp_path):
         u = np.c_[n * 0.01, n * 0.02, n * 0.03] * nset
         assert _f32(frame["u"]) == pytest.approx(u, rel=1e-6)
         assert _f32(frame["deform"], 1) == pytest.approx(np.linalg.norm(u, axis=1), rel=1e-6)
-    assert d["max"]["vonmises"] == pytest.approx(10 * g.n_points * 2)  # the last frame's
+    assert d["max"]["vonmises"] == pytest.approx(10 * g.n_points * 2)
     assert d["max"]["deform"] == pytest.approx(g.n_points * 2 * np.linalg.norm([0.01, 0.02, 0.03]))
     tris = _u32(d["tris"], 3)
     assert len(tris) == 2 * 6 and tris.max() < d["n_points"]
+
+
+def test_the_scale_ends_at_the_largest_value_of_all_frames(tmp_path):
+    m = _Mapdl(_quads())
+    m.post_processing.nodal_eqv_stress = lambda: m.nnum * {1: 1.0, 2: 9.0, 3: 5.0}[m.nset]  # highest in the middle
+    d = _read(tmp_path / scene3d.save(m, [(1, 1), (2, 2), (3, 3)], tmp_path, 1, kinds=("vonmises", "deform"), shape="plane"))
+    top = {k: max(float(_f32(f[k], 1).max()) for f in d["frames"]) for k in ("vonmises", "deform")}
+    assert d["max"] == pytest.approx(top) and d["max"]["vonmises"] == pytest.approx(54)
 
 
 def test_missing_node_gives_no_file(tmp_path):
@@ -268,6 +311,13 @@ def test_one_name_for_the_file():
 SETS = [(i, i) for i in range(1, 13)]
 
 
+def _peak_at(k):
+    """13 points with the force peak at `k` and the bend at 3."""
+    force = [min(17.0 * i, 50.0 + i) for i in range(13)]
+    force[k] = 70.0
+    return _curve(force)
+
+
 def _sets_read(m):
     return [c[2]["nset"] for c in m.calls if c[0] == "set"]
 
@@ -275,7 +325,7 @@ def _sets_read(m):
 def test_large_mesh_gets_fewer_frames_and_reads_no_more(tmp_path):
     m = _Mapdl(_bricks(36, 180, 12))  # 12 frames of it would be about 32 MB
     name = scene3d.save(m, SETS, tmp_path, 1, kinds=("vonmises", "plastic", "deform"), shape="solid",
-                        mirror=("x", "y", "z"), peak=5)
+                        mirror=("x", "y", "z"), curve=_peak_at(5))
     size = (tmp_path / name).stat().st_size
     d = _read(tmp_path / name)
     idx = [f["i"] for f in d["frames"]]
@@ -290,12 +340,25 @@ def test_large_mesh_gets_fewer_frames_and_reads_no_more(tmp_path):
 def test_never_below_the_peak_and_the_last_point(tmp_path, monkeypatch, peak, want):
     monkeypatch.setattr(scene3d, "MAX_BYTES", 100)
     m = _Mapdl(_quads())
-    d = _read(tmp_path / scene3d.save(m, SETS, tmp_path, 1, kinds=("vonmises",), shape="plane", peak=peak))
+    d = _read(tmp_path / scene3d.save(m, SETS, tmp_path, 1, kinds=("vonmises",), shape="plane", curve=_peak_at(peak)))
     assert [f["i"] for f in d["frames"]] == want == _sets_read(m)
 
 
+def test_the_frames_that_fit_are_those_at_the_bends(tmp_path, monkeypatch):
+    def frames():
+        m = _Mapdl(_quads())
+        return [f["i"] for f in _read(tmp_path / scene3d.save(m, SETS, tmp_path, 1, kinds=("vonmises",), shape="plane", curve=_peak_at(8)))["frames"]]
+    frames()
+    size = (tmp_path / "case_001_scene.json").stat().st_size
+    monkeypatch.setattr(scene3d, "MAX_BYTES", size - 1)
+    assert len(frames()) == 11
+    one = (size - (tmp_path / "case_001_scene.json").stat().st_size)
+    monkeypatch.setattr(scene3d, "MAX_BYTES", size - 8 * one - 1)  # room for three
+    assert frames() == [3, 8, 12]
+
+
 def test_a_small_mesh_keeps_all_its_frames(tmp_path):
-    d = _read(tmp_path / scene3d.save(_Mapdl(_quads()), SETS, tmp_path, 1, kinds=("vonmises",), shape="plane", peak=5))
+    d = _read(tmp_path / scene3d.save(_Mapdl(_quads()), SETS, tmp_path, 1, kinds=("vonmises",), shape="plane", curve=_peak_at(5)))
     assert [f["i"] for f in d["frames"]] == list(range(1, 13))
 
 
@@ -347,7 +410,7 @@ def test_tensile_templates_export_their_frames(tmp_path, monkeypatch, make, shap
     tpl = {"tensile": make_tensile, "flat": make_flat, "notched": make_notched}[make](_mat())
     assert tpl.save_scene(None, {}, tmp_path, 1) is None  # nothing solved yet: ANSYS is not asked
     tpl.scene_frames = [(1, 1), (5, 3)]
-    tpl.scene_peak = 1
+    tpl.scene_curve = _peak_at(1)
     m = _Mapdl(_bricks() if shape == "solid" else _quads())
     d = _read(tmp_path / tpl.save_scene(m, {}, tmp_path, 1))
     assert d["shape"] == shape and d["thickness"] is None and [f["i"] for f in d["frames"]] == [1, 5]
@@ -356,7 +419,7 @@ def test_tensile_templates_export_their_frames(tmp_path, monkeypatch, make, shap
     assert [c[2]["nset"] for c in m.calls if c[0] == "set"] == [1, 3]
     monkeypatch.setattr(scene3d, "MAX_BYTES", 100)  # too big: the template's peak and the last point stay
     tpl.scene_frames = [(1, 1), (3, 2), (5, 3), (8, 4)]
-    tpl.scene_peak = 3
+    tpl.scene_curve = _peak_at(3)
     d = _read(tmp_path / tpl.save_scene(m, {}, tmp_path, 1))
     assert [f["i"] for f in d["frames"]] == [3, 8]
 
@@ -436,21 +499,21 @@ def test_fake_tensile_run_serves_the_scene(fake_client, monkeypatch):
     assert d["shape"] == "revolve" and d["kinds"] == ["vonmises", "plastic", "deform"]
     curve = row["outputs"]["curve"]
     idx = [f["i"] for f in d["frames"]]
-    assert len(idx) == 4 and idx[-1] == len(curve) - 1 and int(np.argmax(np.array(curve)[:, 1])) in idx
+    assert len(idx) == scene3d.FRAMES and idx[-1] == len(curve) - 1 and int(np.argmax(np.array(curve)[:, 1])) in idx
 
 
 @pytest.mark.parametrize("key,shape", [("plate", "plane"), ("flat", "solid"), ("notched", "revolve")])
 def test_fake_scene_has_the_right_shape(tmp_path, monkeypatch, key, shape):
     from simlink.templates.flat import make_flat
     from simlink.templates.notched import make_notched
-    from test_notched import _ap50  # a real hardening table: more than four points on the curve
+    from test_notched import _ap50  # a real hardening table
     monkeypatch.setenv("SIMLINK_FAKE_DELAY", "0")
     tpl = {"plate": lambda: PLATE, "flat": lambda: make_flat(_ap50()), "notched": lambda: make_notched(_ap50())}[key]()
     t = fake.FakeSolve(tpl)
     p = {q.name: q.default for q in tpl.params}
     t.solve(None, p, 0)
     d = _read(tmp_path / t.save_scene(None, p, tmp_path, 1))
-    assert d["shape"] == shape and len(d["frames"]) == (1 if key == "plate" else 4)
+    assert d["shape"] == shape and 1 <= len(d["frames"]) <= scene3d.FRAMES and (len(d["frames"]) == 1) == (key == "plate")
     assert d["thickness"] == (p["t"] if key == "plate" else None)
     assert len(_u32(d["tris"], 3)) > 10 and (d["edges"] == "") == (shape == "solid")
 
@@ -512,7 +575,8 @@ def _solve_and_export(tpl, p, tmp_path, monkeypatch, level=1):  # level 1: the c
     assert seconds < 20 and size <= scene3d.MAX_BYTES
     if out.get("curve"):
         assert int(np.argmax(np.array(out["curve"])[:, 1])) in [f["i"] for f in d["frames"]]
-    assert d["max"]["vonmises"] == pytest.approx(tops["vonmises"], rel=0.005)
+    last = float(_f32(d["frames"][-1]["vonmises"], 1).max())  # the PNG is the last moment; the 3D scale covers all
+    assert last == pytest.approx(tops["vonmises"], rel=0.005) and d["max"]["vonmises"] >= last * (1 - 1e-6)
     return d, out
 
 

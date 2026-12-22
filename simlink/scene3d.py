@@ -22,6 +22,7 @@ from simlink import pictures
 Shape = Literal["revolve", "solid", "plane"]
 SCENE_NAME = re.compile(r"^case_\d{3}_scene\.json$")
 FRAMES = 12
+FOLLOWED = 0.015  # force error of a blend between moments, as a share of the force peak, that needs no moment more
 MAX_BYTES = 24 * 1024 * 1024  # a bigger file gets fewer frames, but never less than the force peak and the last one
 VALUE_KINDS = ("vonmises", "plastic")  # one number per node, read from ANSYS; `deform` is the size of u
 # VTK cell type -> corner count (quadratic cells list their corners first)
@@ -41,33 +42,45 @@ def scene_name(index: int) -> str:
 
 
 def frame_sets(sets: list, curve: list, n: int = FRAMES) -> list[tuple[int, int]]:
-    """(curve index, result set) of up to `n` moments of the kept curve, evenly spaced, always with the
+    """(curve index, result set) of up to `n` moments of the kept curve, where the curve bends; always with the
     force peak and the last point. A point without a result set (None) is never chosen."""
     have = [i for i in range(min(len(sets), len(curve))) if sets[i] is not None]
-    if not have:
-        return []
-    peak = max(have, key=lambda i: curve[i][1])
-    return [(i, sets[i]) for i in _spread(have, peak, n)]
+    return [(i, sets[i]) for i in _bends(have, curve, n)]
 
 
-def _spread(have: list[int], peak: int, n: int) -> list[int]:
-    """Up to `n` of the ascending curve indexes `have`, evenly spaced, with `peak` and the last one among them;
-    n below 2 still gives those two."""
-    if len(have) <= n:
+def _bends(have: list[int], curve, n: int) -> list[int]:
+    """Up to `n` of the ascending curve indexes `have`, with the force peak and the last one among them (n below 2
+    still gives those two). The page blends two moments by elongation (web/src/stage/result.ts, momentAt), so the
+    point whose force such a blend misses most comes next. Once the curve is followed: one in the neck, where the
+    force hardly tells how fast the strain grows, then the middle of the longest stretches of the drawn curve.
+    A smaller `n` gives the first ones of the same order."""
+    if len(have) <= max(n, 1):
         return have
-    if n <= 2:
-        return sorted({peak, have[-1]})
-    chosen = [have[int(round(k))] for k in np.linspace(0, len(have) - 1, n)]
-    if peak not in chosen:  # it takes the place of its nearest neighbour; first and last stay
-        k = min(range(1, len(chosen) - 1), key=lambda j: abs(chosen[j] - peak))
-        chosen[k] = peak
-    return sorted(set(chosen))
+    ids = np.asarray(have)
+    c = np.asarray(curve, float)[:, :2]
+    dl, force = (c / np.where(c.max(axis=0) > 0, c.max(axis=0), 1.0)).T
+    peak, last = int(ids[np.argmax(force[ids])]), have[-1]
+    chosen = {peak, last}
+    while len(chosen) < n:
+        knots = np.array([0, *sorted(chosen - {0})])  # 0: the unloaded body
+        right = np.clip(np.searchsorted(knots, ids), 1, len(knots) - 1)
+        a, b = knots[right - 1], knots[right]
+        way = dl[b] - dl[a]
+        share = np.clip(np.divide(dl[ids] - dl[a], way, out=np.zeros(len(ids)), where=way > 0), 0, 1)
+        score = np.abs(force[a] + share * (force[b] - force[a]) - force[ids])
+        if score.max() <= FOLLOWED:
+            score = np.minimum(np.hypot(dl[ids] - dl[a], force[ids] - force[a]), np.hypot(dl[b] - dl[ids], force[b] - force[ids]))
+            if not any(peak < i < last for i in chosen) and np.any((ids > peak) & (ids < last)):
+                score[ids <= peak] = -1.0
+        score[np.isin(ids, list(chosen))] = -1.0
+        chosen.add(int(ids[np.argmax(score)]))
+    return sorted(chosen)
 
 
 def save(mapdl, sets, folder: Path, index: int, *, kinds, shape: Shape, mirror=(), thickness=None,
-         peak: int | None = None) -> str | None:
+         curve=None) -> str | None:
     """Read `sets` [(curve index, result set; None: the set in memory)] in /POST1 and write the case's file.
-    `peak`: the curve index of the force peak, kept when the size limit drops frames.
+    `curve`: the case's (ΔL, F) points, which say what stays when the size limit drops frames.
     Returns its name, or None on any failure: the 3D view must never cost the results."""
     name = scene_name(index)
     path = Path(folder) / name
@@ -87,7 +100,7 @@ def save(mapdl, sets, folder: Path, index: int, *, kinds, shape: Shape, mirror=(
             return u, {k: np.asarray(read[k](), float)[order] for k in VALUE_KINDS if k in kinds}
 
         write(path, np.asarray(grid.points, float), grid.cells_dict, sets, moment, kinds=kinds, shape=shape,
-              mirror=mirror, thickness=thickness, peak=peak)
+              mirror=mirror, thickness=thickness, curve=curve)
         return name
     except Exception:  # noqa: BLE001
         logging.exception("3D export of %s failed", name)
@@ -95,9 +108,10 @@ def save(mapdl, sets, folder: Path, index: int, *, kinds, shape: Shape, mirror=(
 
 
 def write(path: Path, points: np.ndarray, cells: dict, moments, read, *, kinds, shape: Shape, mirror=(),
-          thickness=None, peak: int | None = None) -> None:
+          thickness=None, curve=None) -> None:
     """`cells`: VTK cell type -> (n, corners) point numbers; `moments`: (curve index, key) in curve order;
-    `read(key)` -> (u (n, 3), {kind: (n,)}), called only for the frames that fit into MAX_BYTES."""
+    `read(key)` -> (u (n, 3), {kind: (n,)}), called only for the frames that fit into MAX_BYTES; `curve`, needed
+    with more than one moment, says which those are."""
     cells = _linear(cells)
     all_points, source, sign, cells = _mirrored(points, cells, mirror)
     edges = np.empty((0, 2), int)
@@ -120,8 +134,7 @@ def write(path: Path, points: np.ndarray, cells: dict, moments, read, *, kinds, 
     moments = list(moments)
     keys = dict(moments)
     fit = (MAX_BYTES - len(_json(data))) // _frame_bytes(len(keep), kinds, max(keys))
-    have = [i for i, _ in moments]
-    for i in _spread(have, have[-1] if peak is None else peak, int(fit)):
+    for i in _bends([i for i, _ in moments], curve, int(fit)):
         u, values = read(keys[i])
         values = dict(values)
         if "deform" in kinds:
@@ -130,8 +143,8 @@ def write(path: Path, points: np.ndarray, cells: dict, moments, read, *, kinds, 
         for kind in kinds:
             row[kind] = _pack(values[kind][src], "<f4")
         data["frames"].append(row)
-        # the last frame's largest value on what is drawn: the whole section, or a solid's outer surface
-        data["max"] = {kind: float(np.max(values[kind][src])) for kind in kinds}
+        # the largest value of all frames on what is drawn: the whole section, or a solid's outer surface
+        data["max"] = {kind: max(top, float(np.max(values[kind][src]))) for kind, top in data["max"].items()}
     path = Path(path)
     part = path.with_suffix(".part")
     try:

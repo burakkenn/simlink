@@ -10,6 +10,7 @@ export interface Scene3D {
   tris: Uint32Array;
   edges: Uint32Array;
   kinds: string[];
+  /** per kind, the largest value of all moments: the end of the colour scale */
   max: Record<string, number>;
   frames: Frame[];
   /** what the displacement is multiplied by on screen; 1 except for the plate */
@@ -55,7 +56,14 @@ export function decodeScene(json: SceneFile): Scene3D {
     if (top > 0) exaggeration = (PLATE_WARP * 2 * end) / top;
   }
   return { shape: json.shape, thickness: json.thickness, points, tris: ids(json.tris, 3), edges: ids(json.edges, 2),
-    kinds: json.kinds, max: json.max, frames, exaggeration };
+    kinds: json.kinds, max: Object.fromEntries(json.kinds.map((k) => [k, largest(json.max[k], frames.map((f) => f.values[k]))])), frames, exaggeration };
+}
+
+/** Of every moment: older files give the last one's largest value, which an earlier one can pass. */
+function largest(said: number, of: Float32Array[]): number {
+  let top = said;
+  for (const values of of) for (const v of values) if (v > top) top = v;
+  return top;
 }
 
 /** A quarter turn about z, in place: x becomes y. */
@@ -67,7 +75,30 @@ function upright(a: Float32Array): void {
   }
 }
 
-/** The state at curve index `x` is (1 - f) · frame a + f · frame b; frame -1 is the unloaded body.
+/** Largest force error of a blend that is still drawn, as a share of the highest force of the curve. */
+export const CLOSE = 0.03;
+
+/** What to draw for the place `q` on the case's curve (force over elongation): `x` for frameAt. Between two saved
+ *  moments they are blended by elongation, and the curve says how good that is: where the blended force misses its
+ *  own, the saved moment nearest on the drawn curve is shown as it is (`snapped`: its curve index, 0: unloaded). */
+export function momentAt(frames: { i: number }[], curve: [number, number][], q: number): { x: number; snapped: number | null } {
+  const last = frames[frames.length - 1].i, whole = { x: q, snapped: null };
+  if (last >= curve.length) return whole; // of another curve: the page says so
+  if (q >= last) return { x: last, snapped: null };
+  const next = frames.findIndex((f) => f.i > q), from = next > 0 ? frames[next - 1].i : 0, to = frames[next].i;
+  if (q <= from) return { x: from, snapped: null };
+  const i = Math.floor(q), part = q - i, [A, B] = [curve[from], curve[to]];
+  const [dl, force] = part ? [0, 1].map((k) => curve[i][k] * (1 - part) + curve[i + 1][k] * part) : curve[i];
+  const way = B[0] - A[0], f = way > 0 ? Math.min(1, Math.max(0, (dl - A[0]) / way)) : 0;
+  const [wide, high] = [0, 1].map((k) => curve.reduce((m, p) => Math.max(m, p[k]), 0) || 1);
+  if (Math.abs(A[1] + f * (B[1] - A[1]) - force) <= CLOSE * high) return { x: from + f * (to - from), snapped: null };
+  const far = (k: number) => Math.hypot((curve[k][0] - dl) / wide, (curve[k][1] - force) / high);
+  const snapped = [0, ...frames.map((m) => m.i)].reduce((best, k) => (far(k) < far(best) ? k : best));
+  return { x: snapped, snapped };
+}
+
+/** The state at `x` is (1 - f) · frame a + f · frame b; frame -1 is the unloaded body. A frame stands at its curve
+ *  index; between two of them `x` is only the share of the way (momentAt), not a point of the curve.
  *  The plate's single frame sits at index 0: there x is the load itself, 0..1. */
 export function frameAt(scene: Scene3D, x: number): { a: number; b: number; f: number } {
   const { frames } = scene, last = frames.length - 1;
@@ -80,7 +111,7 @@ export function frameAt(scene: Scene3D, x: number): { a: number; b: number; f: n
   return { a, b: a + 1, f: (x - frames[a].i) / (frames[a + 1].i - frames[a].i) };
 }
 
-/** Writes the displacement to draw (mm) and value / max of `kind` (0..1) at curve index `x` into `u` and `v`. */
+/** Writes the displacement to draw (mm) and value / max of `kind` (0..1) at `x` (frameAt) into `u` and `v`. */
 export function poseAt(scene: Scene3D, kind: string, x: number, u: Float32Array, v: Float32Array): void {
   const { a, b, f } = frameAt(scene, x);
   const A = scene.frames[a], B = scene.frames[b], k = scene.exaggeration;

@@ -153,7 +153,7 @@ export class Stage {
     this.sync();
   }
 
-  /** Fractional index on the case's curve; for the plate the load itself, 0..1. Kept for later results; starts at the end. */
+  /** The place between the saved moments (frameAt); for the plate the load itself, 0..1. Kept for later results; starts at the end. */
   setLoad(x: number): void {
     if (x === this.load) return;
     this.load = x;

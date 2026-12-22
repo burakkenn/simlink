@@ -71,7 +71,7 @@
   const instead = $derived(!!why && pictured);
   const scene = $derived(shown ? app.look.scene : null);
   const gap = $derived(shown && scene ? sceneGap(shown, app.templateKey, app.look.pos, scene) : null);
-  const load = $derived(shown ? stageLoad(shown, app.templateKey, app.look.pos) : Infinity);
+  const load = $derived(shown ? stageLoad(shown, app.templateKey, app.look.pos, scene) : Infinity);
   /** how near a result is looked at first; the wheel changes it */
   const NEAR: Record<TemplateKey, number> = { plate: 1.5, tensile: 1.35, flat: 1.35, notched: 1.9 };
   let zoom = $state(1);

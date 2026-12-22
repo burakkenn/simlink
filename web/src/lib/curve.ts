@@ -3,6 +3,7 @@ import type { CaseRow, JobStatus, TemplateKey } from './api';
 import { short } from './format';
 import { t } from './i18n.svelte';
 import { isTensile } from './view';
+import { momentAt } from '../stage/result';
 
 export type Point = [number, number];
 /** Points in the units of the axes: N becomes kN where the chart shows a force. */
@@ -35,23 +36,33 @@ export function testLines(job: JobStatus | null, key: TemplateKey): { tests: Poi
   return each.length ? { tests: each, mean: one } : { tests: one ? [one] : [], mean: null };
 }
 
-/** Where the 3D stands for a scrubber at `pos` (null: the end): an index on outputs.curve; the plate: its load, 0–1. */
-export function stageLoad(row: CaseRow, key: TemplateKey, pos: number | null): number {
-  if (key === 'plate') return pos === null ? 1 : pos / 100;
+type Saved = { frames: { i: number }[] };
+
+/** The place of a scrubber at `pos` (null: the end) as an index on outputs.curve. */
+function placeOn(row: CaseRow, key: TemplateKey, pos: number | null): number {
   const shown = shownCurve(row, key).length, solved = row.outputs.curve?.length ?? shown;
   if (pos === null) return solved ? solved - 1 : Infinity;
   return shown === solved || shown < 2 ? pos : (pos * (solved - 1)) / (shown - 1);
 }
+const moment = (row: CaseRow, key: TemplateKey, pos: number | null, scene: Saved) =>
+  momentAt(scene.frames, row.outputs.curve ?? row.outputs.eng_curve ?? [], placeOn(row, key, pos));
 
-/** What to say when the 3D file has no moment for the point under the scrubber; null: it has. */
-export function sceneGap(row: CaseRow, key: TemplateKey, pos: number | null, scene: { frames: { i: number }[] }): string | null {
+/** What the 3D shows for a scrubber at `pos` (null: the end), for Stage.setLoad; the plate: its load, 0–1. */
+export function stageLoad(row: CaseRow, key: TemplateKey, pos: number | null, scene: Saved | null): number {
+  if (key === 'plate') return pos === null ? 1 : pos / 100;
+  return scene ? moment(row, key, pos, scene).x : placeOn(row, key, pos);
+}
+
+/** What to say when the 3D does not show the point under the scrubber itself; null: it does. */
+export function sceneGap(row: CaseRow, key: TemplateKey, pos: number | null, scene: Saved): string | null {
   const points = shownCurve(row, key), solved = row.outputs.curve?.length ?? points.length;
   if (key === 'plate' || !points.length) return null;
   const last = scene.frames[scene.frames.length - 1].i;
   if (last > solved - 1) return t('3D kaydı bu eğriyle uyuşmuyor; renkler bu noktaya ait olmayabilir.');
-  if (stageLoad(row, key, pos) <= last) return null;
-  const at = points[Math.round((last * (points.length - 1)) / (solved - 1))];
-  return t('Eğrinin bu kısmının 3D kaydı yok; son kayıtlı an gösteriliyor ({an}).', { an: readout(at, key) });
+  const an = (i: number) => readout(points[Math.round((i * (points.length - 1)) / (solved - 1 || 1))], key);
+  if (placeOn(row, key, pos) > last) return t('Eğrinin bu kısmının 3D kaydı yok; son kayıtlı an gösteriliyor ({an}).', { an: an(last) });
+  const { snapped } = moment(row, key, pos, scene);
+  return snapped === null ? null : t('Bu noktanın 3D kaydı yok; en yakın kayıtlı an gösteriliyor ({an}).', { an: an(snapped) });
 }
 
 /** Two or three steps of 1, 2 or 5 × 10ⁿ from the first round value on. */

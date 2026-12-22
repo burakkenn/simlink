@@ -164,7 +164,7 @@ export const CSV_URL = '/api/run/csv';
 export interface SceneFile {
   v: 1; shape: 'revolve' | 'solid' | 'plane'; thickness: number | null; n_points: number;
   tris: string; edges: string; points: string; kinds: string[];
-  /** per kind, the largest value of the last frame */
+  /** per kind, the largest value of all frames (older files: of the last one) */
   max: Record<string, number>;
   /** i: index on outputs.curve (plate: one frame, 0); u: displacement, 3 per point */
   frames: { i: number; u: string; vonmises?: string; plastic?: string; deform?: string }[];
