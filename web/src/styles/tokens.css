@@ -1,56 +1,62 @@
 :root {
-  --bg: #f4f6f8;
-  --card: #ffffff;
-  --ink: #141a22;
-  --muted: #5f6b7a;
-  --line: #e4e8ee;
-  --field: #f1f3f6;
-  --accent: #0f9d87;
-  --accent-ink: #0b7a69;
-  --tint: #e7f5f2;
-  --accent-fill: #0b7a69; /* filled main buttons: white text reads at 5:1 */
-  --accent-fill-ink: #ffffff;
-  --tab-active: #141a22;
-  --tab-active-ink: #ffffff;
-  --series-1: #0f9d87;
-  --series-2: #c8741f;
-  --series-3: #4a5fc1;
-  --ok: #0f9d87;
-  --bad: #b23b3b;
-  --warn: #9a5a12;
-  --off: #8a94a3;
-  --grid: #e9edf2;
-  --axis: #c3cbd5;
-  --shadow-card: 0 1px 2px rgba(20, 26, 34, 0.04), 0 6px 20px rgba(20, 26, 34, 0.06);
+  /* --bg and --ink are plain colours: the 3D stage reads them (stage/shading.ts) */
+  --bg: #bfe3d7;
+  --card: #e6f4ee;
+  --ink: #0c2b26;
+  --muted: #2f5a51;
+  --line: #c3ddd3;
+  --field: #d3eae1;
+  --accent: #ff6b2c;
+  --accent-ink: #12594a;
+  --tint: #cdebdf;
+  --accent-fill: #ff6b2c;
+  --accent-fill-ink: #2a0e02;
+  --tab-active: #0c2b26;
+  --tab-active-ink: #e6f4ee;
+  --series-1: #0b7a69;
+  --series-2: #c2540f;
+  --series-3: #3f54b8;
+  --ok: #0b7a5c;
+  --bad: #a82a2a;
+  --warn: #854707;
+  --off: #6f8f86;
+  --grid: #cfe4db;
+  --axis: #9dbfb3;
+  --shadow-card: 0 1px 2px rgba(12, 43, 38, 0.05), 0 6px 20px rgba(12, 43, 38, 0.07);
   --radius-card: 14px;
   --radius-input: 9px;
+  --edge: clamp(18px, 4vw, 52px); /* left and right margin of the bar and the pick screen */
+  --bar: 76px; /* height of the bar */
   --font-ui: 'Manrope Variable', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 [data-theme='dark'] {
-  --bg: #0f1216;
-  --card: #171b21;
-  --ink: #e6ebf1;
-  --muted: #9aa5b3;
-  --line: #262c35;
-  --field: #1f242c;
-  --accent: #3fd0b5;
-  --accent-ink: #3fd0b5;
-  --tint: #133029;
-  --accent-fill: #3fd0b5;
-  --accent-fill-ink: #0f1216;
-  --tab-active: #e6ebf1;
-  --tab-active-ink: #0f1216;
-  --series-1: #26a891;
-  --series-2: #d1853a;
-  --series-3: #7488e0;
-  --ok: #3fd0b5;
-  --bad: #e57373;
-  --warn: #e0954a;
-  --off: #7d8794;
-  --grid: #242a33;
-  --axis: #3a424e;
+  --bg: #10302a;
+  --card: #173e36;
+  --ink: #e4f5ef;
+  --muted: #a5cabf;
+  --line: #2a554b;
+  --field: #1f4a41;
+  --accent: #ff6b2c;
+  --accent-ink: #8fe0c8;
+  --tint: #1d5145;
+  --accent-fill: #ff6b2c;
+  --accent-fill-ink: #2a0e02;
+  --tab-active: #e4f5ef;
+  --tab-active-ink: #10302a;
+  --series-1: #3fd0b5;
+  --series-2: #f0a45c;
+  --series-3: #9fb0ff;
+  --ok: #5fd6b4;
+  --bad: #ff9c93;
+  --warn: #f3b26a;
+  --off: #7fa79b;
+  --grid: #265046;
+  --axis: #4a786c;
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
+
+/* the job status gets a line of its own */
+@media (max-width: 1099px) { :root { --bar: 98px; } }

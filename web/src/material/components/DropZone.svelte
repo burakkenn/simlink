@@ -114,7 +114,7 @@
   .zone {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
     min-height: 360px; padding: 32px; text-align: center;
-    border: 2px dashed var(--line); border-radius: var(--radius-card);
+    border: 2px dashed var(--off); border-radius: var(--radius-card);
     transition: background-color 150ms, border-color 150ms;
   }
   .zone.dragging { background: var(--tint); border-color: var(--accent); }

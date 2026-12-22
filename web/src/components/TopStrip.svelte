@@ -1,75 +1,59 @@
 <script lang="ts">
-  import { segPill } from '../lib/segPill';
   import ThemeToggle from './ThemeToggle.svelte';
   import LangToggle from './LangToggle.svelte';
-  import Icon from './Icon.svelte';
   import { app } from '../lib/store.svelte';
   import { t } from '../lib/i18n.svelte';
-  import { isTensile, jobText, TEMPLATE_NAMES } from '../lib/view';
+  import { jobText } from '../lib/view';
   import type { Theme } from '../lib/theme';
 
   let { theme = $bindable('light') }: { theme: Theme } = $props();
   const state = $derived(app.job?.state ?? 'boşta');
-  /** On Malzeme the history card does not exist, so the button first moves to Simülasyon. */
+  /** the history card stands beside the sizes and the result */
+  const historyShown = $derived(app.step === 'sim' && app.view !== 'pick' && app.historyOpen);
+
+  /** From Malzeme back to where Simülasyon was; pressed there, to the specimens. */
+  function openSim() {
+    if (app.step === 'mat') app.setStep('sim');
+    else app.show('pick');
+  }
+  /** From a screen without the card, the button first moves to one that has it. */
   function openHistory() {
-    if (app.step === 'mat') {
-      app.setStep('sim');
-      if (!app.historyOpen) void app.toggleHistory();
-    } else void app.toggleHistory();
+    if (historyShown) { void app.toggleHistory(); return; }
+    app.setStep('sim');
+    if (app.view === 'pick') app.show('sizes');
+    if (!app.historyOpen) void app.toggleHistory();
   }
 </script>
 
-<header class="strip card">
-  <div class="row">
-    <h1>SimLink</h1>
-    <div class="seg" role="group" aria-label={t('Adım')} use:segPill={'button.on'}>
-      <button class:on={app.step === 'mat'} aria-pressed={app.step === 'mat'} onclick={() => app.setStep('mat')}>1 · {t('Malzeme')}</button>
-      <button class:on={app.step === 'sim'} aria-pressed={app.step === 'sim'} onclick={() => app.setStep('sim')}>2 · {t('Simülasyon')}</button>
-    </div>
-    <span class="spacer"></span>
-    <button class="hist" class:on={app.step === 'sim' && app.historyOpen} aria-expanded={app.step === 'sim' && app.historyOpen} onclick={openHistory}>
-      <Icon name="clock" size={16} /> {t('Geçmiş')}
-    </button>
-    {#if app.step === 'sim'}
-      <span class="status" class:busy={app.busy} class:bad={state === 'hata'} aria-live="polite">
-        <span class="dot"></span>{jobText(app.job, app.templateKey)}
-      </span>
-    {/if}
-    <LangToggle />
-    <ThemeToggle bind:theme />
+<header class="bar">
+  <h1>SimLink</h1>
+  <div class="steps" role="group" aria-label={t('Adım')}>
+    <button class="word" class:on={app.step === 'mat'} aria-pressed={app.step === 'mat'} onclick={() => app.setStep('mat')}>{t('Malzeme')}</button>
+    <button class="word" class:on={app.step === 'sim'} aria-pressed={app.step === 'sim'} onclick={openSim}>{t('Simülasyon')}</button>
   </div>
   {#if app.step === 'sim'}
-    <div class="row">
-      <span class="lbl">{t('Analiz')}:</span>
-      <div class="seg" role="group" aria-label={t('Analiz')} use:segPill={'button.on'}>
-        {#each app.templates.filter((x) => x.key !== 'flat') as tpl}
-          {@const pull = tpl.key === 'tensile'}
-          <button class:on={pull ? isTensile(app.templateKey) : app.templateKey === tpl.key}
-                  onclick={() => app.selectTemplate(pull ? app.tensileKey : tpl.key)}>
-            {t(TEMPLATE_NAMES[tpl.key])}
-          </button>
-        {/each}
-      </div>
-    </div>
+    <span class="status" class:busy={app.busy} class:bad={state === 'hata'} aria-live="polite">
+      <span class="dot"></span>{jobText(app.job, app.templateKey)}
+    </span>
   {/if}
+  <button class="word hist" class:on={historyShown} aria-expanded={historyShown} onclick={openHistory}>{t('Geçmiş')}</button>
+  <LangToggle />
+  <ThemeToggle bind:theme />
 </header>
 
 <style>
-  .strip { padding: 12px 18px; display: flex; flex-direction: column; gap: 10px; }
-  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
-  .lbl { font-size: 12px; color: var(--muted); margin-right: -6px; }
-  h1 { margin: 0 8px 0 0; font-size: 18px; }
-  .seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--field); }
-  .seg button { background: transparent; padding: 5px 14px; }
-  .seg button.on { color: var(--tab-active-ink); } /* the sliding pill (lib/segPill.ts) is the dark box */
-  .spacer { flex: 1; }
-  .hist { display: inline-flex; align-items: center; gap: 6px; background: transparent; color: var(--muted); }
-  .hist.on { background: var(--field); color: var(--ink); }
-  .status { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  /* its own ground: a specimen seen from close up passes under it */
+  header { position: sticky; top: 0; z-index: 8; display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 0 30px;
+    height: var(--bar); padding: 0 var(--edge); background: var(--bg); transition: background-color 150ms; }
+  h1 { margin: 0 8px 0 0; font-size: 26px; font-weight: 800; letter-spacing: -0.03em; }
+  .steps { display: flex; gap: 30px; }
+  .hist { margin-left: auto; }
+  .status { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
   .busy { color: var(--ink); }
   .busy .dot { background: var(--accent); animation: pulse 1s ease-in-out infinite; }
   .bad .dot { background: var(--bad); }
-  @media (max-width: 1099px) { .row { gap: 10px 8px; } .seg button { padding: 5px 10px; } } /* the longer English names fit on one line */
+  @media (max-width: 1099px) { .status { order: 1; flex-basis: 100%; } }
+  @media (max-width: 799px) { header { gap: 0 16px; } .steps { gap: 16px; } h1 { font-size: 20px; } header :global(.word) { font-size: 15px; } }
   @keyframes pulse { 50% { opacity: 0.3; } }
 </style>

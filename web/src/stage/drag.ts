@@ -4,8 +4,8 @@ export interface DragTarget {
   hold(down: boolean, resting: boolean): void;
   /** moved by dx, dy pixels in dt seconds */
   move(dx: number, dy: number, dt: number): void;
-  /** multiply the zoom */
-  zoomBy(factor: number): void;
+  /** multiply the zoom; false: there is nothing to zoom now, the page may scroll */
+  zoomBy(factor: number): boolean;
 }
 
 /** Returns a function that lets go of the element again. */
@@ -28,9 +28,10 @@ export function dragOn(el: HTMLElement, target: DragTarget): () => void {
     target.hold(false, e.timeStamp - time > 80);
   };
   const wheel = (e: WheelEvent) => {
-    e.preventDefault();
-    target.zoomBy(Math.exp(-e.deltaY * 0.0015));
+    if (target.zoomBy(Math.exp(-e.deltaY * 0.0015))) e.preventDefault();
   };
+  const touch = el.style.touchAction;
+  el.style.touchAction = 'none'; // a finger turns the specimen instead of scrolling
   el.addEventListener('pointerdown', down);
   el.addEventListener('pointermove', move);
   el.addEventListener('pointerup', up);
@@ -39,6 +40,7 @@ export function dragOn(el: HTMLElement, target: DragTarget): () => void {
   return () => {
     if (id !== null) target.hold(false, true);
     id = null;
+    el.style.touchAction = touch;
     el.removeEventListener('pointerdown', down);
     el.removeEventListener('pointermove', move);
     el.removeEventListener('pointerup', up);

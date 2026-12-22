@@ -26,9 +26,7 @@
     const ok = await sim.useFitMaterial();
     going = false;
     if (!ok) return; // the reason is shown on this step
-    // the last used of Çekme / Çentikli stays; after Delikli plaka, Çekme
-    if (sim.templateKey === 'plate') sim.selectTemplate(sim.tensileKey);
-    sim.setStep('sim');
+    sim.fromMalzeme();
   }
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
 

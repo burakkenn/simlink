@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
-import { goButton, openMat, openTensile } from './steps';
+import { goButton, matButton, openMat, openTensile, pick, simButton } from './steps';
 
 // The server holds one material for every page. These run after smoke.spec.ts: the ters çözüm stays on the server,
 // and its charts would be on the tensile tab of the tests there.
@@ -36,8 +36,8 @@ test.describe('one server, two pages', () => {
     expect(Math.abs((await solveAndGetUts(page)) - uts)).toBeLessThan(1);
     await expect(page.getByRole('complementary').getByRole('alert')).toHaveCount(0);
 
-    await two.getByRole('button', { name: '2 · Simülasyon' }).click();
-    await two.getByRole('button', { name: 'Çekme numunesi' }).click();
+    await simButton(two).click();
+    await pick(two, 'Çekme numunesi');
     await expect(summary(two)).toContainText('T_020_A_1_test.csv');
     expect(await solveAndGetUts(two)).toBeCloseTo(277.08, 1);
     await two.close();
@@ -50,7 +50,7 @@ test.describe('one server, two pages', () => {
     const use = page.getByRole('button', { name: 'Bu eğriyi kullan' });
     await expect(use).toBeVisible({ timeout: 20_000 });
     // "Simülasyona geç →" once more: the finished search is still there
-    await page.getByRole('button', { name: '1 · Malzeme' }).click();
+    await matButton(page).click();
     const again = page.waitForResponse((r) => r.url().endsWith('/api/calibrate'));
     await goButton(page).click();
     expect((await (await again).json()).stale).toBe(false);
@@ -80,7 +80,7 @@ test.describe('one server, two pages', () => {
     expect((await started).ok()).toBe(true);
     await expect(find).toBeVisible({ timeout: 20_000 }); // finished
     await expect(summary(page)).toContainText('ters çözüm');
-    await page.getByRole('button', { name: '1 · Malzeme' }).click();
+    await matButton(page).click();
     await goButton(page).click();
     await expect(summary(page)).toBeVisible();
     await expect(summary(page)).toContainText('ters çözüm');

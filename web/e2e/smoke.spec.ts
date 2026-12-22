@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
-import { AP50, goButton, openSim, openTensile, specimenBox, tableFromMalzeme } from './steps';
+import { AP50, analysis, goButton, matButton, openSim, openTensile, pick, simButton, specimenBox, tableFromMalzeme } from './steps';
 
 const MF_FILE = path.resolve(process.cwd(), '../samples/ornek_celik.csv');
 
@@ -47,12 +47,12 @@ test('plate sweep solves and draws Kt against Heywood', async ({ page }) => {
 
 test('tensile with a test file compares to the test curve', async ({ page }) => {
   await openSim(page);
-  await page.getByRole('button', { name: 'Çekme numunesi' }).click();
+  await pick(page, 'Çekme numunesi');
   await expect(page.getByRole('button', { name: 'Çöz' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Örnek veri' })).toHaveCount(0);
   await openTensile(page);
   // the sizes are typed once, on the Malzeme step
-  await page.getByRole('button', { name: '1 · Malzeme' }).click();
+  await matButton(page).click();
   await specimenBox(page, 'Çap D').locator('input').fill('10');
   await specimenBox(page, 'Ölçü boyu').locator('input').fill('50');
   await goButton(page).click();
@@ -63,9 +63,9 @@ test('tensile with a test file compares to the test curve', async ({ page }) => 
   await box('Ölçü bölgesi çapı D').locator('input').fill('10.5');
   await expect(box('Ölçü bölgesi çapı D')).toContainText('elle');
   await box('Ölçü bölgesi çapı D').locator('input').fill('10');
-  await page.getByRole('button', { name: 'Delikli plaka' }).click();
+  await pick(page, 'Delikli plaka');
   await expect(box('Elastisite modülü E')).toContainText('malzemeden');
-  await page.getByRole('button', { name: 'Çekme numunesi' }).click();
+  await pick(page, 'Çekme numunesi');
   await page.getByRole('button', { name: 'Çöz' }).click();
   await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
   await expect(page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody tr')).toHaveCount(1);
@@ -77,10 +77,10 @@ test('tensile with a test file compares to the test curve', async ({ page }) => 
 
 test('notched with a Workbench table from Malzeme', async ({ page }) => {
   await openSim(page);
-  await page.getByRole('button', { name: 'Çentikli çekme' }).click();
+  await pick(page, 'Çentikli çekme');
   await expect(page.getByRole('button', { name: 'Çöz' })).toBeDisabled();
   await tableFromMalzeme(page);
-  await expect(page.getByRole('button', { name: 'Çentikli çekme' })).toHaveClass(/on/); // the last used analysis
+  await expect(analysis(page, 'Çentikli çekme')).toBeVisible(); // the last used analysis
   await expect(page.locator('.sim .summary')).toContainText('Workbench tablosu');
   await expect(page.locator('.sim .summary')).not.toContainText('UTS');
   await page.locator('.sim input[type=file]').setInputFiles([AP50('AP50_r3.18_test1.csv'), AP50('AP50_r3.18_test2.csv')]);
@@ -105,7 +105,7 @@ test('notched with a Workbench table from Malzeme', async ({ page }) => {
   await expect(mesh.getByText(/Kuvvet 3. ağda yakınsadı, ama modeldeki/)).toBeVisible();
   await expect(page.getByText('Ağ: Fmax 3. adımda yakınsadı, yerel değerler henüz yakınsamadı')).toBeVisible();
   await expect(page.locator('section', { hasText: 'Sonuçlar' }).locator('tbody tr')).toContainText('3 ✓');
-  await page.getByRole('button', { name: 'Çekme numunesi' }).click();
+  await pick(page, 'Çekme numunesi');
   await expect(page.locator('.sim .plot')).toHaveCount(0); // the notched run is not shown under the tensile tab
 });
 
@@ -173,7 +173,7 @@ test('flat: the test shape moves the model, flat boxes, solve, ters çözüm tex
   await openTensile(page);
   const modelShape = page.getByRole('group', { name: 'Model şekli' });
   const testShape = page.getByRole('group', { name: 'Numune şekli', includeHidden: true });
-  await page.getByRole('button', { name: '1 · Malzeme' }).click();
+  await matButton(page).click();
   await testShape.getByRole('button', { name: 'Yassı' }).click();
   await specimenBox(page, 'Genişlik W').locator('input').fill('12.7');
   await specimenBox(page, 'Kalınlık t').locator('input').fill('3.175');
@@ -192,8 +192,8 @@ test('flat: the test shape moves the model, flat boxes, solve, ters çözüm tex
   await expect(box('Ölçü boyu L0').locator('input')).toHaveValue('50.8');
   await modelShape.getByRole('button', { name: 'Yassı' }).click();
   // the tab button stays "on" and reopens flat after a visit elsewhere
-  await page.getByRole('button', { name: 'Delikli plaka' }).click();
-  await page.getByRole('button', { name: 'Çekme numunesi' }).click();
+  await pick(page, 'Delikli plaka');
+  await pick(page, 'Çekme numunesi');
   await expect(box('Kalınlık t').locator('input')).toHaveValue('3.175');
   await page.getByRole('button', { name: 'Çöz' }).click();
   await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
@@ -231,7 +231,7 @@ test('mesh: a local value not settled, refine one more mesh', async ({ page }) =
 
 test('notched sweep: notch root sizes, one curve each, peak force chart, no inverse', async ({ page }) => {
   await openSim(page);
-  await page.getByRole('button', { name: 'Çentikli çekme' }).click();
+  await pick(page, 'Çentikli çekme');
   await tableFromMalzeme(page);
   const files = page.locator('.sim input[type=file]');
   await files.setInputFiles([AP50('AP50_r3.18_test1.csv'), AP50('AP50_r3.18_test2.csv')]);
@@ -306,13 +306,13 @@ test('history: open an older run, go back, compare a run as a grey curve', async
   await expect(chart.locator('.plot').first().locator('.scatterlayer .trace')).toHaveCount(3); // grey + Heywood + ANSYS
   await chart.getByRole('button', { name: 'Kaldır' }).click();
   await expect(chart.locator('.plot').first().locator('.scatterlayer .trace')).toHaveCount(2);
-  await page.getByRole('button', { name: 'Çekme numunesi' }).click();
+  await pick(page, 'Çekme numunesi');
   await expect(rows.nth(1).getByRole('button', { name: 'Karşılaştır' })).toHaveCount(0); // only same template
 });
 
 test('fracture: find the limit from the tests, use it on another notch', async ({ page }) => {
   await openSim(page);
-  await page.getByRole('button', { name: 'Çentikli çekme' }).click();
+  await pick(page, 'Çentikli çekme');
   const card = page.locator('section', { has: page.getByRole('heading', { name: 'Çatlak başlangıcı', exact: true }) });
   await expect(card.getByRole('button', { name: 'Kapalı' })).toHaveAttribute('aria-pressed', 'true');
   await tableFromMalzeme(page);
@@ -403,20 +403,23 @@ test.describe('language', () => {
   test('plate, flat and notched in English: no Turkish left, fracture limit found', async ({ page }) => {
     await openSim(page);
     await language(page, 'EN');
+    await expect(analysis(page, 'Plate with a hole')).toBeVisible();
+    expect(await turkish(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Choose specimen' }).click();
     await expect(page.getByRole('button', { name: 'Notched tensile specimen' })).toBeVisible();
     expect(await turkish(page)).toEqual([]);
-    await page.getByRole('button', { name: 'Tensile specimen', exact: true }).click();
+    await pick(page, 'Tensile specimen');
     await page.getByRole('group', { name: 'Model shape' }).getByRole('button', { name: 'Flat' }).click();
     await expect(page.getByText(/eighth/).first()).toBeVisible();
     expect(await turkish(page)).toEqual([]);
 
-    await page.getByRole('button', { name: 'Notched tensile specimen' }).click();
+    await pick(page, 'Notched tensile specimen');
     await tableFromMalzeme(page);
-    await page.getByRole('button', { name: '1 · Material' }).click();
+    await matButton(page).click();
     await expect(page.getByRole('heading', { name: 'Values in the table' })).toBeVisible();
     await expect(page.locator('.step .plot')).toContainText('True stress, MPa');
     expect(await turkish(page)).toEqual([]);
-    await page.getByRole('button', { name: '2 · Simulation' }).click();
+    await simButton(page).click();
     const files = page.locator('.sim input[type=file]');
     await page.getByRole('button', { name: 'Determine from test' }).click();
     await page.getByRole('button', { name: /^Solve/ }).click();

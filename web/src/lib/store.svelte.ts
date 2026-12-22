@@ -8,6 +8,11 @@ export const POLL_MS = 500;
 export const DEBOUNCE_MS = 250;
 export const MAX_SWEPT = 2;
 
+/** The screens of Simülasyon: choose a specimen, set its sizes, look at the result. */
+export type View = 'pick' | 'sizes' | 'result';
+/** A row of the side panel that is open over the sizes or the result. */
+export type PageKey = 'more' | 'compare' | 'crack' | 'sweep' | 'mesh' | 'table' | 'inverse';
+
 export interface CmpInputs { files: LoadInfo[]; x_col: string; y_col: string; notch: Notch }
 export const EMPTY_NOTCH: Notch = { D: null, d: null, r: null, Le: null };
 /** template boxes filled by the material; the comparison card fills the notched template */
@@ -53,6 +58,11 @@ export class AppState {
   historyOpen = $state(false);
   /** Which screen is open: Malzeme (MaterialFit) or Simülasyon. Both stay mounted, so a switch loses nothing. */
   step = $state<Step>('mat');
+  /** set with `show`, which also closes the page */
+  view = $state<View>('pick');
+  page = $state<PageKey | null>(null);
+  /** the server has said what it holds, so the first screen of Simülasyon is settled */
+  started = $state(false);
   runs = $state<api.RunInfo[]>([]);
   /** another run's curves drawn grey on the chart (Karşılaştır) */
   overlay = $state<(api.RunCurves & { folder: string }) | null>(null);
@@ -80,6 +90,8 @@ export class AppState {
   #testShape = '';
   #cmpTimer: ReturnType<typeof setTimeout> | null = null;
   #cmpSeq = 0;
+  /** the template came from the server's last run and the user has not been on Simülasyon since */
+  #unseen = false;
 
   get template(): TemplateInfo | undefined { return this.templates.find((t) => t.key === this.templateKey); }
   get modelShape(): 'round' | 'flat' { return this.tensileKey === 'flat' ? 'flat' : 'round'; }
@@ -100,18 +112,56 @@ export class AppState {
       this.error = toError(e);
     }
     await this.refreshJob();
-    // after a reload the "Çekme numunesi" tab opens the shape whose results the server still has
+    // after a reload "Çekme numunesi" opens the shape whose results the server still has
     if (this.job && isTensile(this.job.template)) this.tensileKey = this.job.template;
+    if (this.view === 'pick' && this.template && this.job?.template && (this.busy || this.job.rows.length)) {
+      this.#unseen = this.step === 'mat';
+      this.selectTemplate(this.job.template as TemplateKey);
+      this.show('result');
+    }
+    this.started = true;
     await this.refreshCalib();
   }
 
   setStep(s: Step): void {
     if (this.step === s) return;
     this.step = s;
+    this.#unseen = false;
     void saveStep(s);
   }
 
+  show(view: View): void {
+    this.view = view;
+    this.page = null;
+  }
+
+  openPage(page: PageKey): void { this.page = page; }
+  closePage(): void { this.page = null; }
+
+  /** Escape: one step back. False: nothing to go back to. */
+  back(): boolean {
+    if (this.page) this.closePage();
+    else if (this.view === 'result') this.show('sizes');
+    else if (this.view === 'sizes') this.show('pick');
+    else return false;
+    return true;
+  }
+
+  /** "Simülasyona geç →": the last used of Çekme / Çentikli stays; after Delikli plaka, Çekme. */
+  fromMalzeme(): void {
+    if (this.templateKey === 'plate' || this.#unseen) this.selectTemplate(this.tensileKey);
+    this.show('sizes');
+    this.setStep('sim');
+  }
+
+  /** The sizes a template would be solved with now, also of one that was never opened. */
+  sizesOf(key: TemplateKey): Record<string, number> {
+    return { ...this.#defaults(key), ...this.bases[key] };
+  }
+
+  /** Results stay as they are; another template on screen means its sizes come first. */
   selectTemplate(key: TemplateKey) {
+    if (key !== this.templateKey && this.view !== 'pick') this.show('sizes');
     this.templateKey = key;
     const t = this.template;
     if (t && !this.bases[key]) this.bases[key] = Object.fromEntries(t.params.map((p) => [p.name, p.default]));
@@ -485,6 +535,7 @@ export class AppState {
       this.origins[key] = Object.fromEntries(Object.keys(first).map((k) => [k, 'run' as Origin]));
     }
     this.sweeps[key] = {};
+    this.show('result');
     if (this.overlay && this.overlay.template !== key) this.overlay = null;
     this.scheduleCount();
   }
@@ -524,8 +575,18 @@ export class AppState {
       this.error = toError(e);
       return;
     }
-    if (this.busy) this.#schedulePoll();
-    else if (was && this.historyOpen) void this.loadRuns(); // the run just finished: it joins the list
+    if (this.busy) { this.#schedulePoll(); return; }
+    if (!was) return;
+    // the run just finished
+    if (this.historyOpen) void this.loadRuns();
+    this.#showFinished();
+  }
+
+  /** Never pulls the user away from Malzeme, the pick screen or another specimen; an open page stays open. */
+  #showFinished(): void {
+    if (this.step === 'sim' && this.view === 'sizes' && this.job?.rows.length && this.job.template === this.templateKey) {
+      this.view = 'result';
+    }
   }
 
   // ---------------------------------------------------------------- ters çözüm

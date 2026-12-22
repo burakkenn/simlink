@@ -22,16 +22,17 @@
     onlayout?: (places: Place[]) => void;
     /** for `turn` and `exaggerated` */
     stage?: Stage | null;
+    /** false: no WebGL, or it was lost */
+    ok?: boolean;
     fallback?: Snippet;
   }
   let {
     specimens, selected, mode, scene = null, kind = 'vonmises', load = Infinity, cut = false, hover = null,
-    zoom = $bindable(1), drag = null, onlayout, stage = $bindable(null), fallback,
+    zoom = $bindable(1), drag = null, onlayout, stage = $bindable(null), ok = $bindable(true), fallback,
   }: Props = $props();
 
   let canvas: HTMLCanvasElement;
   let current = $state.raw<Stage | null>(null);
-  let ok = $state(true);
 
   onMount(() => {
     const s = new Stage(canvas);

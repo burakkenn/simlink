@@ -71,9 +71,10 @@ function upright(a: Float32Array): void {
  *  The plate's single frame sits at index 0: there x is the load itself, 0..1. */
 export function frameAt(scene: Scene3D, x: number): { a: number; b: number; f: number } {
   const { frames } = scene, last = frames.length - 1;
-  if (last === 0 && frames[0].i === 0) return { a: -1, b: 0, f: Math.min(1, Math.max(0, x)) };
+  x = Math.max(0, x);
+  if (last === 0 && frames[0].i === 0) return { a: -1, b: 0, f: Math.min(1, x) };
   if (x >= frames[last].i) return { a: last, b: last, f: 0 };
-  if (x < frames[0].i) return { a: -1, b: 0, f: Math.max(0, x) / frames[0].i };
+  if (x < frames[0].i) return { a: -1, b: 0, f: x / frames[0].i };
   let a = 0;
   while (frames[a + 1].i <= x) a++;
   return { a, b: a + 1, f: (x - frames[a].i) / (frames[a + 1].i - frames[a].i) };

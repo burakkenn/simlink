@@ -58,6 +58,10 @@ describe('frameAt', () => {
     expect(frameAt(s, 1)).toEqual({ a: -1, b: 0, f: 0.25 });
     expect(frameAt(s, -3)).toEqual({ a: -1, b: 0, f: 0 });
   });
+  it('a first frame at index 0 has nothing below it: still a number', () => {
+    const zero = { ...s, frames: [{ ...s.frames[0], i: 0 }, s.frames[1]] };
+    expect(frameAt(zero, -3)).toEqual({ a: 0, b: 1, f: 0 });
+  });
   it('the plate has one frame: 0..1 scales it', () => {
     const p = { ...s, frames: [{ ...s.frames[0], i: 0 }] };
     expect(frameAt(p, 0.3)).toEqual({ a: -1, b: 0, f: 0.3 });

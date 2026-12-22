@@ -79,7 +79,7 @@ export class Stage {
     const themed = new MutationObserver(theme);
     themed.observe(document.documentElement, { attributes: true });
     on(matchMedia('(prefers-color-scheme: dark)'), 'change', theme);
-    const sized = new ResizeObserver(() => this.resize());
+    const sized = new ResizeObserver(() => { this.resize(); this.run(); }); // also when it is hidden or shown again
     sized.observe(canvas);
     this.cleanup.push(() => { themed.disconnect(); sized.disconnect(); });
     on(document, 'visibilitychange', () => this.run());
@@ -171,7 +171,7 @@ export class Stage {
 
   setZoom(z: number): void {
     const to = clamp(z, 1, MAX_ZOOM);
-    if (to === this.zoomTo) return;
+    if (to === this.zoomTo && to === z) return;
     this.zoomTo = to;
     this.zoomCbs.forEach((cb) => cb(to));
   }
@@ -205,7 +205,11 @@ export class Stage {
         m.tilt.v = 0;
         if (!this.reduce.matches && this.mode !== 'result') m.swing.v += yaw * 0.35;
       },
-      zoomBy: (f) => { if (chosen()) this.setZoom(this.zoomTo * f); },
+      zoomBy: (f) => {
+        if (!chosen()) return false;
+        this.setZoom(this.zoomTo * f);
+        return true;
+      },
     });
     this.cleanup.push(detach);
     return () => {
@@ -261,7 +265,8 @@ export class Stage {
       else if (old) this.drop();
       return;
     }
-    if (old?.slot === slot && old.scene === scene && old.cut === this.cut) {
+    const cut = this.cut && scene.shape === 'revolve'; // only a round body can be opened
+    if (old?.slot === slot && old.scene === scene && old.cut === cut) {
       this.stale = true; // it may have been unloaded on its way out
       return;
     }
@@ -269,7 +274,7 @@ export class Stage {
     this.drop();
     if (!again) slot.motion.reveal = 0;
     const n = scene.points.length / 3;
-    this.shown = { slot, scene, cut: this.cut, body: resultBody(scene, this.cut), u: new Float32Array(3 * n), v: new Float32Array(n) };
+    this.shown = { slot, scene, cut, body: resultBody(scene, cut), u: new Float32Array(3 * n), v: new Float32Array(n) };
     slot.show(this.shown.body);
     this.stale = true;
   }
@@ -296,7 +301,7 @@ export class Stage {
 
   private run(): void {
     cancelAnimationFrame(this.request);
-    if (!this.renderer || document.hidden) return;
+    if (!this.renderer || document.hidden || !this.canvas.clientWidth) return; // nobody sees it: no work
     this.last = performance.now();
     const next = (now: number) => {
       this.request = requestAnimationFrame(next);

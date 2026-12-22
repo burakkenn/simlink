@@ -1,12 +1,14 @@
 *, *::before, *::after { box-sizing: border-box; }
 
 html, body { margin: 0; height: 100%; }
+html { scroll-padding-top: calc(var(--bar) + 8px); } /* nothing hides under the bar */
 
 body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-ui);
   font-size: 14px;
+  font-weight: 500;
   line-height: 1.45;
   transition: background-color 150ms, color 150ms;
 }
@@ -32,7 +34,7 @@ input, select, textarea {
 }
 input:focus, select:focus, textarea:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 4px var(--tint);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 button {
@@ -45,7 +47,13 @@ button {
   cursor: pointer;
   transition: transform 160ms var(--ease-out), background-color 150ms ease, color 150ms ease;
 }
-button.primary { background: var(--accent-fill); color: var(--accent-fill-ink); }
+button.primary { background: var(--accent-fill); color: var(--accent-fill-ink); border-radius: 12px; font-weight: 700; }
+:where(button, a, summary, [tabindex]):focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+/* a choice written as plain words: the chosen one is underlined (bar, Yuvarlak / Yassı) */
+button.word { position: relative; min-height: 44px; padding: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 18px; font-weight: 600; }
+button.word:hover, button.word.on { color: var(--ink); }
+button.word.on::after { content: ''; position: absolute; inset: auto 0 4px; height: 3px; background: var(--accent); }
 /* buttons answer the pointer: darker on hover (mouse only), a slight press on click.
    :where() keeps these weaker than a component's own button colours. */
 @media (hover: hover) and (pointer: fine) {

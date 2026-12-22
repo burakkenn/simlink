@@ -1,6 +1,5 @@
 {
   "Üst bölüm": {
-    "Analiz": "Analysis",
     "Adım": "Step",
     "Simülasyon": "Simulation",
     "Delikli plaka": "Plate with a hole",
@@ -20,7 +19,13 @@
     "Koyu temaya geç": "Switch to dark theme",
     "Açık temaya geç": "Switch to light theme",
     "Koyu tema": "Dark theme",
-    "Açık tema": "Light theme"
+    "Açık tema": "Light theme",
+    "Numune seç": "Choose specimen",
+    "Bunu incele": "Examine this",
+    "Ortasında delik olan plaka çekilir. Gerilme deliğin iki yanında yığılır.": "A plate with a hole in the middle is pulled. Stress builds up on both sides of the hole.",
+    "Yuvarlak çubuk uzar, sonra ortasından incelir. Buna boyun verme denir.": "The round bar stretches, then thins in the middle. This is called necking.",
+    "Levhadan kesilen yassı çubuk uzar, sonra ortasından daralır ve incelir.": "A flat bar cut from sheet stretches, then gets narrower and thinner in the middle.",
+    "Çubuğun ortasına çentik açılmış. Çentik keskinleştikçe yük dar bir yere toplanır.": "The bar has a notch around its middle. The sharper the notch, the smaller the area that takes the load."
   },
   "Malzeme kartı": {
     "Malzeme": "Material",
