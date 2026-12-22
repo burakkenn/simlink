@@ -133,21 +133,25 @@ class FakeSolve:
         Four moments of the curve; the plate has no curve: one."""
         key = self._t.key
         if key == "plate":
-            moments, layout = [(0, 1.0)], {"shape": "plane", "mirror": ("x", "y"), "thickness": p["t"]}
+            moments, peak = [(0, 1.0)], None
+            layout = {"shape": "plane", "mirror": ("x", "y"), "thickness": p["t"]}
         else:
             curve = self._curve
             top = max(f for _, f in curve) or 1.0
             chosen = scene3d.frame_sets([None] + list(range(1, len(curve))), curve, n=4)
             moments, layout = [(i, curve[i][1] / top) for i, _ in chosen], self._t.SCENE_LAYOUT
+            peak = max(moments, key=lambda m: m[1])[0]
         points, cells = _fake_mesh(key, self._t, p)
         x, y = points[:, 0], points[:, 1]
         hot = 1 / (1 + np.hypot(x, y) / (np.hypot(x, y).max() / 4))  # highest at the middle / the hole
-        frames = []
-        for i, load in moments:
+
+        def moment(load):
             u = points * np.array([-0.02, 0.06, -0.02]) * load
-            frames.append((i, u, {"vonmises": 500 * load * (0.3 + hot), "plastic": 0.2 * load ** 2 * hot}))
+            return u, {"vonmises": 500 * load * (0.3 + hot), "plastic": 0.2 * load ** 2 * hot}
+
         name = f"case_{index:03d}_scene.json"
-        scene3d.write(folder / name, points, cells, frames, kinds=self._t.picture_kinds, **layout)
+        scene3d.write(folder / name, points, cells, moments, moment, kinds=self._t.picture_kinds, peak=peak,
+                      **layout)
         return name
 
     def _notched(self, p, stiff=1.0):

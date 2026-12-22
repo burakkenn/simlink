@@ -110,6 +110,7 @@ class TensileTemplate:
         self.ag = _uniform_elongation(material)
         self.picture_set: int | None = None  # set shown by save_pictures (last solve)
         self.scene_frames: list = []  # (curve index, result set) of save_scene (last solve)
+        self.scene_peak: int | None = None  # curve index of the force peak, never dropped from them
         self.fracture: fracture.Fracture | None = None  # Çatlak başlangıcı card; None: off, nothing changes
         self._strain_gap = False  # a plastic strain could not be read after yielding: no crack can be judged
         self._at_crack = False  # the curve given to _outputs was cut where the crack starts
@@ -341,7 +342,7 @@ class TensileTemplate:
     def solve(self, mapdl, p: dict, mesh_level: int) -> dict:
         m = mapdl
         self.picture_set = None  # never show an earlier case's moment
-        self.scene_frames = []
+        self.scene_frames, self.scene_peak = [], None
         hc, ytop = self._build(m, p, mesh_level)
         n_elem = int(m.get_value("ELEM", 0, "COUNT"))
         # step 1: small elastic step (the reference ΔL lies inside it)
@@ -387,6 +388,7 @@ class TensileTemplate:
         if len(self._sets) > 1:
             self.picture_set = picture_set_for(self._sets, len(out["curve"]))
             self.scene_frames = scene3d.frame_sets(self._sets, out["curve"])
+            self.scene_peak = max((i for i, _ in self.scene_frames), key=lambda i: out["curve"][i][1], default=None)
         return self._finish(out, reached, failed)
 
     def _pull_to_crack(self, m, ytop, u) -> bool:
@@ -469,7 +471,7 @@ class TensileTemplate:
         mapdl.post1()
         try:
             return scene3d.save(mapdl, self.scene_frames, folder, index, kinds=self.picture_kinds,
-                                **self.SCENE_LAYOUT)
+                                peak=self.scene_peak, **self.SCENE_LAYOUT)
         finally:
             mapdl.finish()
 

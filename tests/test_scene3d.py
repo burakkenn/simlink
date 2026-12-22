@@ -229,16 +229,62 @@ def test_solid_is_the_outer_surface_of_the_whole_body(tmp_path):
     assert np.linalg.norm(normal, axis=1).sum() / 2 == pytest.approx(2 * (4 * 8 + 4 * 2 + 8 * 2))
 
 
-def test_max_counts_inner_nodes_too(tmp_path):
+def test_solid_max_is_the_outer_surface(tmp_path):
     g = _bricks()
     ids = np.arange(1, g.n_points + 1)
     inner = 13  # the centre node of the 3 x 3 x 3 block
     ids[inner], ids[-1] = ids[-1], ids[inner]
     g["ansys_node_num"] = ids
-    name = scene3d.save(_Mapdl(g), [(0, None)], tmp_path, 1, kinds=("vonmises",), shape="solid")
+    name = scene3d.save(_Mapdl(g), [(0, None)], tmp_path, 1, kinds=("vonmises", "deform"), shape="solid")
     d = _read(tmp_path / name)
-    assert d["max"]["vonmises"] == pytest.approx(270)
-    assert _f32(d["frames"][0]["vonmises"], 1).max() < 270  # that node is not on the surface
+    values = _f32(d["frames"][0]["vonmises"], 1)
+    assert d["max"]["vonmises"] == pytest.approx(values.max()) and values.max() < 270  # as the PNG's colour bar
+    assert d["max"]["deform"] == pytest.approx(_f32(d["frames"][0]["deform"], 1).max())
+
+
+def test_section_max_counts_every_node_of_the_section(tmp_path):
+    g = _quads(2, 2)
+    ids = np.arange(1, g.n_points + 1)
+    ids[4], ids[-1] = ids[-1], ids[4]  # the largest value in the middle of the section
+    g["ansys_node_num"] = ids
+    name = scene3d.save(_Mapdl(g), [(0, None)], tmp_path, 1, kinds=("vonmises",), shape="revolve", mirror=("y",))
+    assert _read(tmp_path / name)["max"]["vonmises"] == pytest.approx(90)
+
+
+# ---------------------------------------------------------------- the size limit
+
+SETS = [(i, i) for i in range(1, 13)]
+
+
+def _sets_read(m):
+    return [c[2]["nset"] for c in m.calls if c[0] == "set"]
+
+
+def test_large_mesh_gets_fewer_frames_and_reads_no_more(tmp_path):
+    m = _Mapdl(_bricks(24, 120, 8))  # 12 frames of it would be about 14 MB
+    name = scene3d.save(m, SETS, tmp_path, 1, kinds=("vonmises", "plastic", "deform"), shape="solid",
+                        mirror=("x", "y", "z"), peak=5)
+    size = (tmp_path / name).stat().st_size
+    d = _read(tmp_path / name)
+    idx = [f["i"] for f in d["frames"]]
+    assert scene3d.MAX_BYTES == 8 * 1024 * 1024
+    assert 2 < len(idx) < 12 and 5 in idx and idx[-1] == 12 and idx == sorted(idx)
+    assert _sets_read(m) == idx  # only the frames that are written are read from ANSYS
+    one = len(json.dumps(d["frames"][-1], separators=(",", ":")))
+    assert size <= scene3d.MAX_BYTES < size + one  # as many as fit
+
+
+@pytest.mark.parametrize("peak,want", [(5, [5, 12]), (1, [1, 12]), (12, [12])])
+def test_never_below_the_peak_and_the_last_point(tmp_path, monkeypatch, peak, want):
+    monkeypatch.setattr(scene3d, "MAX_BYTES", 100)
+    m = _Mapdl(_quads())
+    d = _read(tmp_path / scene3d.save(m, SETS, tmp_path, 1, kinds=("vonmises",), shape="plane", peak=peak))
+    assert [f["i"] for f in d["frames"]] == want == _sets_read(m)
+
+
+def test_a_small_mesh_keeps_all_its_frames(tmp_path):
+    d = _read(tmp_path / scene3d.save(_Mapdl(_quads()), SETS, tmp_path, 1, kinds=("vonmises",), shape="plane", peak=5))
+    assert [f["i"] for f in d["frames"]] == list(range(1, 13))
 
 
 def test_midside_points_are_dropped(tmp_path):
@@ -281,7 +327,7 @@ def test_templates_export_and_leave_the_session_finished(tmp_path):
 
 
 @pytest.mark.parametrize("make,shape", [("tensile", "revolve"), ("flat", "solid"), ("notched", "revolve")])
-def test_tensile_templates_export_their_frames(tmp_path, make, shape):
+def test_tensile_templates_export_their_frames(tmp_path, monkeypatch, make, shape):
     from simlink.templates.flat import make_flat
     from simlink.templates.notched import make_notched
     from simlink.templates.tensile import make_tensile
@@ -289,12 +335,18 @@ def test_tensile_templates_export_their_frames(tmp_path, make, shape):
     tpl = {"tensile": make_tensile, "flat": make_flat, "notched": make_notched}[make](_mat())
     assert tpl.save_scene(None, {}, tmp_path, 1) is None  # nothing solved yet: ANSYS is not asked
     tpl.scene_frames = [(1, 1), (5, 3)]
+    tpl.scene_peak = 1
     m = _Mapdl(_bricks() if shape == "solid" else _quads())
     d = _read(tmp_path / tpl.save_scene(m, {}, tmp_path, 1))
     assert d["shape"] == shape and d["thickness"] is None and [f["i"] for f in d["frames"]] == [1, 5]
     assert d["kinds"] == ["vonmises", "plastic", "deform"]
     assert m.calls[0] == ("post1",) and m.calls[-1] == ("finish",)
     assert [c[2]["nset"] for c in m.calls if c[0] == "set"] == [1, 3]
+    monkeypatch.setattr(scene3d, "MAX_BYTES", 100)  # too big: the template's peak and the last point stay
+    tpl.scene_frames = [(1, 1), (3, 2), (5, 3), (8, 4)]
+    tpl.scene_peak = 3
+    d = _read(tmp_path / tpl.save_scene(m, {}, tmp_path, 1))
+    assert [f["i"] for f in d["frames"]] == [3, 8]
 
 
 # ---------------------------------------------------------------- runner, API, history
@@ -445,7 +497,9 @@ def _solve_and_export(tpl, p, tmp_path, monkeypatch, level=1):  # level 1: the c
     packed = len(gzip.compress((tmp_path / name).read_bytes(), 5))
     print(f"\n{tpl.key} level {level}: export {seconds:.1f} s, {size / 1e6:.2f} MB ({packed / 1e6:.2f} MB gzip), "
           f"{d['n_points']} points, {len(d['frames'])} frames\n  scene max {d['max']}\n  PNG bar top {tops}")
-    assert seconds < 20 and size < 8e6
+    assert seconds < 20 and size <= scene3d.MAX_BYTES
+    if out.get("curve"):
+        assert int(np.argmax(np.array(out["curve"])[:, 1])) in [f["i"] for f in d["frames"]]
     assert d["max"]["vonmises"] == pytest.approx(tops["vonmises"], rel=0.005)
     return d, out
 

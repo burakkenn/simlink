@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import json
+import sys
 from pathlib import Path
 from typing import Literal
 
@@ -18,6 +19,7 @@ from simlink import pictures
 
 Shape = Literal["revolve", "solid", "plane"]
 FRAMES = 12
+MAX_BYTES = 8 * 1024 * 1024  # a bigger file gets fewer frames, but never less than the force peak and the last one
 VALUE_KINDS = ("vonmises", "plastic")  # one number per node, read from ANSYS; `deform` is the size of u
 # VTK cell type -> corner count (quadratic cells list their corners first)
 CORNERS = {5: 3, 8: 4, 9: 4, 10: 4, 11: 8, 12: 8, 13: 6, 14: 5, 22: 3, 23: 4, 24: 4, 25: 8, 26: 6, 27: 5}
@@ -36,19 +38,28 @@ def frame_sets(sets: list, curve: list, n: int = FRAMES) -> list[tuple[int, int]
     have = [i for i in range(min(len(sets), len(curve))) if sets[i] is not None]
     if not have:
         return []
-    if len(have) > n:
-        peak = max(have, key=lambda i: curve[i][1])
-        chosen = [have[int(round(k))] for k in np.linspace(0, len(have) - 1, n)]
-        if peak not in chosen:  # it takes the place of its nearest neighbour; first and last stay
-            k = min(range(1, len(chosen) - 1), key=lambda j: abs(chosen[j] - peak))
-            chosen[k] = peak
-        have = sorted(set(chosen))
-    return [(i, sets[i]) for i in have]
+    peak = max(have, key=lambda i: curve[i][1])
+    return [(i, sets[i]) for i in _spread(have, peak, n)]
 
 
-def save(mapdl, sets, folder: Path, index: int, *, kinds, shape: Shape, mirror=(), thickness=None) -> str | None:
+def _spread(have: list[int], peak: int, n: int) -> list[int]:
+    """Up to `n` of the ascending curve indexes `have`, evenly spaced, with `peak` and the last one among them;
+    n below 2 still gives those two."""
+    if len(have) <= n:
+        return have
+    if n <= 2:
+        return sorted({peak, have[-1]})
+    chosen = [have[int(round(k))] for k in np.linspace(0, len(have) - 1, n)]
+    if peak not in chosen:  # it takes the place of its nearest neighbour; first and last stay
+        k = min(range(1, len(chosen) - 1), key=lambda j: abs(chosen[j] - peak))
+        chosen[k] = peak
+    return sorted(set(chosen))
+
+
+def save(mapdl, sets, folder: Path, index: int, *, kinds, shape: Shape, mirror=(), thickness=None,
+         peak: int | None = None) -> str | None:
     """Read `sets` [(curve index, result set; None: the set in memory)] in /POST1 and write the case's file.
-    Returns its name, or None on any failure: the 3D view must never cost the results."""
+    `peak`: the curve index of the force peak, kept when the size limit drops frames. Returns its name, or None on any failure: the 3D view must never cost the results."""
     name = f"case_{index:03d}_scene.json"
     path = Path(folder) / name
     try:
@@ -59,24 +70,25 @@ def save(mapdl, sets, folder: Path, index: int, *, kinds, shape: Shape, mirror=(
         order = pictures.node_order(mapdl, grid)
         pp = mapdl.post_processing
         read = {"vonmises": pp.nodal_eqv_stress, "plastic": pp.nodal_plastic_eqv_strain}
-        frames = []
-        for i, nset in sets:
+
+        def moment(nset):
             if nset is not None:
                 mapdl.set(nset=nset)
             u = np.asarray(pp.nodal_displacement("ALL"), float)[order]
-            frames.append((i, u, {k: np.asarray(read[k](), float)[order] for k in VALUE_KINDS if k in kinds}))
-        write(path, np.asarray(grid.points, float), grid.cells_dict, frames, kinds=kinds, shape=shape,
-              mirror=mirror, thickness=thickness)
+            return u, {k: np.asarray(read[k](), float)[order] for k in VALUE_KINDS if k in kinds}
+
+        write(path, np.asarray(grid.points, float), grid.cells_dict, sets, moment, kinds=kinds, shape=shape,
+              mirror=mirror, thickness=thickness, peak=peak)
         return name
     except Exception:  # noqa: BLE001
         return None
 
 
-def write(path: Path, points: np.ndarray, cells: dict, frames, *, kinds, shape: Shape, mirror=(),
-          thickness=None) -> None:
-    """`cells`: VTK cell type -> (n, corners) point numbers; `frames`: (curve index, u (n, 3), {kind: (n,)})."""
+def write(path: Path, points: np.ndarray, cells: dict, moments, read, *, kinds, shape: Shape, mirror=(),
+          thickness=None, peak: int | None = None) -> None:
+    """`cells`: VTK cell type -> (n, corners) point numbers; `moments`: (curve index, key) in curve order;
+    `read(key)` -> (u (n, 3), {kind: (n,)}), called only for the frames that fit into MAX_BYTES."""
     cells = _linear(cells)
-    used = np.unique(np.concatenate([c.ravel() for c in cells.values()]))
     all_points, source, sign, cells = _mirrored(points, cells, mirror)
     edges = np.empty((0, 2), int)
     if shape == "solid":
@@ -91,27 +103,45 @@ def write(path: Path, points: np.ndarray, cells: dict, frames, *, kinds, shape: 
     new[keep] = np.arange(len(keep))
     src, sgn = source[keep], sign[keep]
 
-    out_frames, top = [], {}
-    for i, u, values in frames:
+    data = {"v": 1, "shape": shape, "thickness": None if thickness is None else float(thickness),
+            "n_points": int(len(keep)), "tris": _pack(new[tris], "<u4"), "edges": _pack(new[edges], "<u4"),
+            "points": _pack(all_points[keep], "<f4"), "kinds": list(kinds),
+            "max": {kind: -sys.float_info.max for kind in kinds}, "frames": []}  # max: its longest, for the size
+    moments = list(moments)
+    keys = dict(moments)
+    fit = (MAX_BYTES - len(_json(data))) // _frame_bytes(len(keep), kinds, max(keys))
+    have = [i for i, _ in moments]
+    for i in _spread(have, have[-1] if peak is None else peak, int(fit)):
+        u, values = read(keys[i])
         values = dict(values)
         if "deform" in kinds:
             values["deform"] = np.linalg.norm(u, axis=1)
         row = {"i": int(i), "u": _pack(u[src] * sgn, "<f4")}
         for kind in kinds:
             row[kind] = _pack(values[kind][src], "<f4")
-        out_frames.append(row)
-        # the last frame's largest value over every node of the model, inner ones too
-        top = {kind: float(np.max(values[kind][used])) for kind in kinds}
-    data = {"v": 1, "shape": shape, "thickness": None if thickness is None else float(thickness),
-            "n_points": int(len(keep)), "tris": _pack(new[tris], "<u4"), "edges": _pack(new[edges], "<u4"),
-            "points": _pack(all_points[keep], "<f4"), "kinds": list(kinds), "max": top, "frames": out_frames}
+        data["frames"].append(row)
+        # the last frame's largest value on what is drawn: the whole section, or a solid's outer surface
+        data["max"] = {kind: float(np.max(values[kind][src])) for kind in kinds}
     path = Path(path)
     part = path.with_suffix(".part")
     try:
-        part.write_text(json.dumps(data, allow_nan=False, separators=(",", ":")), encoding="utf-8")
+        part.write_text(_json(data), encoding="utf-8")
         part.replace(path)  # never a half-written file
     finally:
         part.unlink(missing_ok=True)
+
+
+def _json(data: dict) -> str:
+    return json.dumps(data, allow_nan=False, separators=(",", ":"))
+
+
+def _frame_bytes(n: int, kinds, i: int) -> int:
+    """Length of one frame in the file, comma included, from the point count alone."""
+    def packed(size):  # base64 of `size` bytes
+        return 4 * ((size + 2) // 3)
+
+    empty = {"i": int(i), "u": "", **{kind: "" for kind in kinds}}
+    return len(_json(empty)) + packed(12 * n) + len(kinds) * packed(4 * n) + 1
 
 
 def _pack(values: np.ndarray, dtype: str) -> str:
