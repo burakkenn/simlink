@@ -1,0 +1,191 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Face, PartRow, PartStatus, PartView } from './api';
+import { boxesOf, materialOf, NOTHING, wrong } from './material';
+import { arrows, decodePart, onStage, spots } from './shape';
+import { PartState } from './store.svelte';
+import { faceName, sayPart } from './words';
+import type { Scene3D } from '../stage/result';
+
+const b64 = (a: ArrayBufferView) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64');
+const face = (id: number, normal: number[] | null, center: number[], over: Partial<Face> = {}): Face =>
+  ({ id, tags: [id], kind: normal ? 'plane' : 'hole', dims: [20, 10], area: 200, normal, center, ...over });
+/** two faces of a box 20 × 10 × 30 that stands at (5, 5, 0): the bottom and the top */
+const view: PartView = {
+  id: 'a', name: 'kutu.step', size: [20, 10, 30], low: [5, 5, 0], volume: 6000, area: 2200,
+  faces: [face(1, [0, 0, -1], [15, 10, 0]), face(2, [0, 0, 1], [15, 10, 30]), face(3, null, [15, 10, 15])],
+  points: b64(new Float32Array([5, 5, 0, 25, 5, 0, 25, 15, 0, 5, 15, 0, 5, 5, 30, 25, 5, 30, 25, 15, 30, 5, 15, 30])),
+  tris: b64(new Uint32Array([0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7])), tri_face: b64(new Uint32Array([1, 1, 2, 2])),
+};
+const row = (over: Partial<PartRow> = {}, say = {}): PartRow => ({
+  params: {}, status: 'tamam', outputs: { s_watch: 138, s_edge: 200, u_max: 0.1 }, reference: null, ref_error_pct: null, mesh_change_pct: 1, flags: [], message: '',
+  scene: 'case_001_scene.json', mesh_level: 1,
+  say: { code: 'holds', factor: 2, yield: 276, settled: true, edge_higher: false, all_near: false, large: false, ...say }, ...over });
+
+describe('the shape', () => {
+  const s = decodePart(view);
+  it('stands upright with its middle at the origin', () => {
+    expect(s.half).toEqual([10, 15, 5]);
+    const top = Array.from(s.position).filter((_, i) => i % 3 === 1 && s.pointFace[(i - 1) / 3] === 2);
+    expect(new Set(top)).toEqual(new Set([15]));
+    expect(s.pointFace.length).toBe(8);
+    const [spot] = spots(s, view.faces[1], 1);
+    expect(spot.at.toArray().map((v) => v + 0)).toEqual([0, 15, 0]);
+    expect(spot.normal.y).toBeCloseTo(1); // still facing out
+  });
+  it('draws a pushing arrow outside, ending at the face, and a pulling one starting there', () => {
+    const [push] = arrows(s, view.faces[1], { unit: 'N', dir: 'n', sign: 1 }), [pull] = arrows(s, view.faces[1], { unit: 'N', dir: 'Z', sign: 1 });
+    expect(push.dir.y).toBeCloseTo(-1);
+    expect(push.tip.y).toBeCloseTo(15);
+    expect(pull.dir.y).toBeCloseTo(1);
+    expect(pull.tip.y).toBeCloseTo(15 + pull.long);
+    const [along] = arrows(s, view.faces[1], { unit: 'N', dir: 'Y', sign: 1 });
+    expect(along.dir.z).toBeCloseTo(-1); // y of the file goes into the screen
+    expect(arrows(s, view.faces[1], { unit: 'MPa', dir: 'n', sign: 1 }).length).toBeGreaterThan(1);
+  });
+  it('turns the result with the part and enlarges what is too small to see', () => {
+    const scene: Scene3D = { shape: 'solid', thickness: null, points: new Float32Array([15, 10, 30, 15, 10, 0]), tris: new Uint32Array(), edges: new Uint32Array(),
+      kinds: ['vonmises', 'deform'], max: { vonmises: 9, deform: 0.01 }, exaggeration: 1,
+      frames: [{ i: 0, u: new Float32Array([0, 0, 0.01, 0, 0, 0]), values: { vonmises: new Float32Array([1, 9]), deform: new Float32Array([0.01, 0]) } }] };
+    const r = onStage(scene, s);
+    expect(r.points[1]).toBe(15);
+    expect(r.frames[0].u[1]).toBeCloseTo(0.01);
+    expect(r.peak.vonmises).toEqual({ point: 1, value: 9 });
+    expect(r.exaggeration * 0.01).toBeCloseTo(0.05 * s.diagonal);
+    expect(scene.points[0]).toBe(15); // the decoded one is not touched
+  });
+});
+
+describe('the material', () => {
+  it('needs E and ν only', () => {
+    expect(materialOf(NOTHING)).toBeNull();
+    expect(materialOf({ from: null, own: true, text: { E: '70', nu: '0,33', sy: '', rho: '' } })).toEqual({ E: 70000, nu: 0.33, sy: null, rho: null, name: '' });
+    expect([wrong('E', '0,5'), wrong('nu', '0,5'), wrong('nu', '0'), wrong('sy', '-1'), wrong('sy', ''), wrong('rho', 'x'), wrong('E', '')])
+      .toEqual(['range', 'range', '', 'range', '', 'number', 'empty']);
+  });
+  it('comes back as it was', () => {
+    const boxes = boxesOf({ E: 113800, nu: 0.342, sy: 880, rho: 4.43, name: 'Ti-6Al-4V' }, true);
+    expect(boxes).toEqual({ from: 'Ti-6Al-4V', own: false, text: { E: '113,8', nu: '0,342', sy: '880', rho: '4,43' } });
+    expect(boxesOf({ E: 113800, nu: 0.342, sy: 900, rho: 4.43, name: 'Ti-6Al-4V' }, true).own).toBe(true);
+  });
+});
+
+describe('the words', () => {
+  it('never call it safe when the result does not say so', () => {
+    expect(sayPart(row())!.main).toBe('Dayanıyor: en yüksek gerilme, akmanın %50 kadarı.');
+    for (const code of ['no_yield', 'over', 'sharp', 'rough'] as const) expect(sayPart(row({}, { code, factor: null }))!.main).not.toContain('Dayanıyor');
+    expect(sayPart(row({}, { code: 'edge', edge_higher: true }))!.warn).toEqual([]);
+    expect(sayPart(row({}, { edge_higher: true, large: true, all_near: true }))!.warn).toHaveLength(3);
+    expect(sayPart(row({}, { code: 'no_yield', yield: null, settled: false }))!.warn).toEqual(['Ağ yetersiz: gerilme yaklaşık.']);
+  });
+  it('name the faces', () => {
+    expect(faceName(view.faces[0])).toBe('Düz yüzey 20 × 10 mm');
+    expect(faceName(face(4, null, [0, 0, 0], { dims: [8.5] }))).toBe('Delik Ø8,5 mm');
+  });
+});
+
+describe('the store', () => {
+  let answers: Record<string, unknown>, posted: Record<string, any>;
+  beforeEach(() => {
+    posted = {};
+    answers = { '/api/part/open': view, '/api/part/view/a': view, '/api/part/view/b': { ...view, id: 'b' } };
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (typeof init?.body === 'string') posted[url] = JSON.parse(init.body);
+      return url in answers ? Response.json(answers[url]) : Response.json({ error: { message: 'yok', field: 'part' } }, { status: 404 });
+    });
+    vi.useFakeTimers();
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+  const ready = async () => {
+    const p = new PartState();
+    await p.open(new File([], 'kutu.step'));
+    p.tap(1);
+    p.tool = 'load';
+    p.tap(2);
+    p.choose('Al 6061-T6', null);
+    return p;
+  };
+  const solved = (p: PartState, over: Partial<PartStatus> = {}): PartStatus => ({ state: 'bitti', i: 1, n: 1, rows: [row()], folder: 'C:/runs/x_part', error: null, template: 'part',
+    stopping: false, part: { id: 'a', name: 'kutu.step', setup: p.setup!, thickness: 5 }, ...over });
+
+  it('asks for what is missing, in order', async () => {
+    const p = new PartState();
+    await p.open(new File([], 'kutu.step'));
+    expect(p.screen).toBe('setup');
+    expect(p.missing).toBe('material');
+    p.choose('Al 6061-T6', null);
+    expect(p.missing).toBe('fix');
+    p.tap(1);
+    expect(p.missing).toBe('load');
+    p.tool = 'load';
+    p.tap(1);
+    expect([p.hint, p.loads.length]).toEqual(['fixed', 0]); // a face is never both
+    p.tap(2);
+    expect(p.missing).toBeNull();
+    for (const text of ['', '0', '-5', 'x']) { p.setLoad(2, { text }); expect(p.missing).toBe('value'); }
+    p.setLoad(2, { text: '12,5' });
+    expect(p.setup!.loads).toEqual([{ face: 2, value: 12.5, unit: 'N', dir: 'n', sign: 1 }]);
+    expect(p.mass).toBeCloseTo(16.2);
+  });
+  it('keeps directions possible', async () => {
+    const p = await ready();
+    p.setLoad(2, { dir: 'X' });
+    p.setLoad(2, { unit: 'MPa' });
+    expect(p.loads[0]).toMatchObject({ unit: 'MPa', dir: 'n', text: '1', sign: 1 });
+    p.tap(3); // a hole takes no force square to it
+    expect(p.loads[1]).toMatchObject({ dir: 'Z', sign: -1 });
+    p.setLoad(3, { unit: 'MPa' });
+    p.setLoad(3, { unit: 'N' });
+    expect(p.loads[1].dir).toBe('Z');
+  });
+  it('goes to the result when it is ready and hides it when something is changed', async () => {
+    const p = await ready();
+    answers['/api/part/run'] = solved(p, { state: 'çözülüyor', rows: [] });
+    await p.run();
+    expect(posted['/api/part/run']).toMatchObject({ id: 'a', fixed: [1], material: { E: 68900 } });
+    expect(p.busy).toBe(true);
+    p.tap(3);
+    expect(p.loads).toHaveLength(1); // nothing changes while it is solved
+    answers['/api/part/run'] = solved(p);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(p.screen).toBe('result');
+    p.go('setup');
+    p.setLoad(2, { text: '600' });
+    expect(p.row).toBeNull();
+    p.setLoad(2, { text: '500' });
+    expect(p.row).not.toBeNull();
+  });
+  it('does not pull the user away from another screen', async () => {
+    const p = await ready();
+    answers['/api/part/run'] = solved(p, { state: 'çözülüyor', rows: [] });
+    await p.run();
+    p.go('pick');
+    answers['/api/part/run'] = solved(p);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(p.screen).toBe('pick');
+  });
+  it('drops the faces and the result when another file is opened', async () => {
+    const p = await ready();
+    answers['/api/part/run'] = solved(p);
+    await p.refresh();
+    expect(p.row).not.toBeNull();
+    answers['/api/part/open'] = { ...view, id: 'b', name: 'baska.step' };
+    await p.open(new File([], 'baska.step'));
+    expect([p.fixed, p.loads, p.row, p.scene, p.screen]).toEqual([[], [], null, null, 'setup']);
+    expect(p.mat.from).toBe('Al 6061-T6'); // the material stays
+  });
+  it('opens an old run with its choices', async () => {
+    const p = new PartState(), was = await ready();
+    answers['/api/part/runs/open'] = solved(was, { part: { ...solved(was).part!, id: 'b' } });
+    expect(await p.openRun('C:/runs/x_part')).toBeNull();
+    expect([p.screen, p.bay, p.view!.id, p.fixed]).toEqual(['result', 'own', 'b', [1]]);
+    delete answers['/api/part/runs/open'];
+    expect(await p.openRun('C:/runs/y_part')).toBe('yok');
+    expect(p.screen).toBe('result'); // what was there stays
+  });
+  it('says why a file was refused and stays where it is', async () => {
+    const p = new PartState();
+    delete answers['/api/part/open'];
+    await p.open(new File([], 'x.step'));
+    expect([p.error, p.screen, p.opening]).toEqual(['yok', 'pick', null]);
+  });
+});

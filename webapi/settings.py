@@ -7,9 +7,10 @@ from pathlib import Path
 
 THEMES = ("light", "dark")
 LANGS = ("tr", "en")
+BAYS = ("own", "ready")  # Simülasyon's first screen: Kendi parçan or Hazır numuneler
 STEPS = ("mat", "sim")  # which step the app opens on: Malzeme or Simülasyon
-DEFAULT = {"theme": "light", "lang": "tr", "step": "mat"}
-_CHOICES = (("theme", THEMES), ("lang", LANGS), ("step", STEPS))
+DEFAULT = {"theme": "light", "lang": "tr", "step": "mat", "bay": "ready"}
+_CHOICES = (("theme", THEMES), ("lang", LANGS), ("step", STEPS), ("bay", BAYS))
 _FROM_MATERIALFIT = ("theme", "lang")
 
 

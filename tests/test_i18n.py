@@ -84,7 +84,7 @@ def is_translated(text: str) -> bool:
 
 
 def test_every_turkish_text_in_the_code_has_english():
-    files = [*ROOT.glob("simlink/*.py"), *ROOT.glob("simlink/templates/*.py"), *ROOT.glob("webapi/*.py"), ROOT / "launcher.pyw"]
+    files = [*ROOT.glob("simlink/*.py"), *ROOT.glob("simlink/templates/*.py"), *ROOT.glob("simlink/part/*.py"), *ROOT.glob("webapi/*.py"), ROOT / "launcher.pyw"]
     missing = sorted({f"{where}  {text!r}" for f in files if f.name != "i18n.py" for where, text in texts_in(f)
                       if text.strip() not in INTERNAL | STATES and not is_translated(text)})
     assert not missing, "i18n/en.json is missing:\n" + "\n".join(missing)

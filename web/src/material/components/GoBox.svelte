@@ -4,6 +4,7 @@
   import { tip } from '../../lib/tip';
   import { t, tr } from '../../lib/i18n.svelte';
   import { app as sim } from '../../lib/store.svelte';
+  import { part } from '../../part/store.svelte';
   import { material as app } from '../lib/store.svelte';
 
   const off = $derived(app.table ? app.tableE === null : !app.result || app.stale);
@@ -15,6 +16,7 @@
     const ok = await sim.useFitMaterial();
     going = false;
     if (!ok) return; // the reason is shown on this step
+    part.setBay('ready');
     sim.fromMalzeme();
   }
 

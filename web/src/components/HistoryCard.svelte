@@ -6,12 +6,16 @@
   import type { RunInfo } from '../lib/api';
   import { app } from '../lib/store.svelte';
   import { t, tr } from '../lib/i18n.svelte';
+  import { part } from '../part/store.svelte';
   import { runDate, runExtra, runName, runResult } from '../lib/runs';
 
   /** closes and gives the focus back to the bar */
   let { onclose }: { onclose: () => void } = $props();
 
-  const shown = $derived(app.job?.folder ?? null);
+  const own = $derived(part.bay === 'own');
+  const shown = $derived((own ? part.job?.folder : app.job?.folder) ?? null);
+  const result = $derived(own ? part.screen === 'result' : app.view === 'result');
+  const busy = $derived(app.busy || part.busy);
   /** the buttons of the newest run that can be opened are in sight, so it is known that there are some */
   const hint = $derived(app.runs.find((r) => r.folder !== shown)?.folder);
 
@@ -20,10 +24,19 @@
 
   /** Aç and Sonucu göster close the drawer; the keyboard goes on from the heading of what they show. */
   async function go(run: RunInfo | null) {
-    if (run && !await app.openRun(run)) return;
-    if (!run) app.showResult();
+    if (run?.template === 'part') {
+      app.historyError = await part.openRun(run.folder);
+      if (app.historyError) return;
+      app.closeHistory();
+    } else if (run) {
+      if (!await app.openRun(run)) return;
+      part.setBay('ready');
+    } else if (own) {
+      part.go(part.row ? 'result' : 'setup');
+      app.closeHistory();
+    } else app.showResult();
     await tick();
-    document.querySelector<HTMLElement>('.sim :is(.sum, .sizes) h2')?.focus();
+    document.querySelector<HTMLElement>('.sim :is(.sum, .sizes) h2, .own .panel h2')?.focus();
   }
   function onfocusin(e: FocusEvent) {
     if (e.target instanceof Element && !e.target.closest('.history, header.bar')) app.closeHistory();
@@ -58,11 +71,11 @@
           {#if cur}<span class="open">{t('şu an açık')}</span>{/if}
           <div class="acts">
             {#if !cur}
-              <button aria-label={`${t('Aç')}: ${who}`} disabled={app.busy} onclick={() => go(r)}>{t('Aç')}</button>
-              {#if r.template === app.templateKey}
+              <button aria-label={`${t('Aç')}: ${who}`} disabled={busy} onclick={() => go(r)}>{t('Aç')}</button>
+              {#if !own && r.template === app.templateKey}
                 <button aria-label={`${t('Karşılaştır')}: ${who}`} class:on aria-pressed={on} onclick={() => app.compareRun(r)}>{t('Karşılaştır')}</button>
               {/if}
-            {:else if app.view !== 'result' && app.job?.rows.length}
+            {:else if !result && (own ? part.row : app.job?.rows.length)}
               <button aria-label={`${t('Sonucu göster')}: ${who}`} onclick={() => go(null)}>{t('Sonucu göster')}</button>
             {/if}
           </div>

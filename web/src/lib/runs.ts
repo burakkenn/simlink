@@ -3,7 +3,7 @@ import type { RunInfo, TemplateKey } from './api';
 import { short } from './format';
 import { t, tr } from './i18n.svelte';
 
-const NAMES: Record<TemplateKey, string> = { plate: 'Delikli plaka', tensile: 'Çekme, yuvarlak', flat: 'Çekme, yassı', notched: 'Çentikli çekme' };
+const NAMES: Record<TemplateKey | 'part', string> = { part: 'Kendi parçan', plate: 'Delikli plaka', tensile: 'Çekme, yuvarlak', flat: 'Çekme, yassı', notched: 'Çentikli çekme' };
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 
 export const runName = (r: RunInfo): string => t(NAMES[r.template] ?? r.template);
@@ -21,5 +21,5 @@ export const runResult = (r: RunInfo): string =>
 /** The cases when there are several or one failed, then what else the folder says. */
 export function runExtra(r: RunInfo): string {
   const cases = r.n_ok < r.n ? t('{n} durum · {k} tamam', { n: r.n, k: r.n_ok }) : r.n > 1 ? t('{#n} durum', { n: r.n }) : '';
-  return [cases, ...r.note.split(' · ').map(tr)].filter(Boolean).join(' · ');
+  return [cases, ...(r.template === 'part' ? [r.note] : r.note.split(' · ').map(tr))].filter(Boolean).join(' · ');
 }

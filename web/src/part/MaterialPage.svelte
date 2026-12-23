@@ -1,0 +1,62 @@
+<script lang="ts">
+  /** The material of the part: a short list, the tested one, or typed by hand. */
+  import { t } from '../lib/i18n.svelte';
+  import { app } from '../lib/store.svelte';
+  import { BOXES, READY, TEST, wrong, type Box } from './material';
+  import { part } from './store.svelte';
+
+  const TEXT: Record<Box, [name: string, unit: string, note: string, range: string]> = {
+    E: ['Elastisite modülü, E', 'GPa', 'Şart', '1 ile 1000 GPa arasında olmalı'],
+    nu: ['Poisson oranı, ν', '', 'Şart', '0 ile 0,5 arasında olmalı'],
+    sy: ['Akma gerilmesi', 'MPa', 'Boşsa “Dayanıyor” demez', 'Sıfırdan büyük olmalı'],
+    rho: ['Yoğunluk', 'g/cm³', 'Boşsa kütle yazmaz', 'Sıfırdan büyük olmalı'],
+  };
+  const on = (name: string) => part.mat.from === name && !part.mat.own;
+  const source = $derived(!part.mat.from ? t('Listeden seç ya da değerleri elle yaz.') : part.mat.own ? t('Değerleri elle değiştirdin.')
+    : part.mat.from === TEST ? t('E, ν ve akma çekme testinden geldi. Yoğunluğu istersen elle yaz.')
+    : t('Tipik değerler. Malzemenin belgesi varsa oradaki sayıları yaz.'));
+</script>
+
+<section class="screen" aria-label={t('Malzeme')}>
+  <div class="nav"><button class="word" onclick={() => part.go('setup')}>‹ {t('Kendi parçan')}</button></div>
+  <h2 tabindex="-1">{t('Malzeme')}</h2>
+  <div role="group" aria-label={t('Hazır malzemeler')}>
+    <p class="title">{t('Hazır malzemeler')}</p>
+    <div class="list">{#each READY as [name] (name)}<button class="word" class:on={on(name)} aria-pressed={on(name)} onclick={() => part.choose(name, null)}>{t(name)}</button>{/each}</div>
+  </div>
+  {#if app.material}
+    <div role="group" aria-label={t('Malzeme adımından')}>
+      <p class="title">{t('Malzeme adımından')}</p>
+      <div class="list"><button class="word" class:on={on(TEST)} aria-pressed={on(TEST)} onclick={() => part.choose(TEST, app.material)}>{t(TEST)}</button></div>
+    </div>
+  {/if}
+  <div class="boxes">
+    {#each BOXES as b (b)}
+      {@const [name, unit, note, range] = TEXT[b]}
+      {@const bad = wrong(b, part.mat.text[b])}
+      {@const red = bad === 'number' || bad === 'range'}
+      <label class="box">
+        <span><b>{t(name)}</b><small class:red>{red ? (bad === 'number' ? t('Sayı değil') : t(range)) : part.mat.text[b].trim() ? '' : t(note)}</small></span>
+        <input inputmode="decimal" autocomplete="off" aria-label={unit ? `${t(name)} (${unit})` : t(name)} aria-invalid={red} value={part.mat.text[b]} oninput={(e) => part.type(b, e.currentTarget.value)} />
+        <i>{unit}</i>
+      </label>
+    {/each}
+  </div>
+  <p class="small">{source}</p>
+  <button class="primary wide" disabled={!part.material} onclick={() => part.go('setup')}>{t('Bunu kullan')}</button>
+</section>
+
+<style>
+  .title { font-size: 16px; font-weight: 700; }
+  .list { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
+  .list .word { font-size: 16px; }
+  .boxes { border-top: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); }
+  .box { display: grid; grid-template-columns: 1fr 104px 46px; align-items: center; gap: 10px; min-height: 56px; padding: 5px 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); }
+  .box > span { display: grid; }
+  b { font-size: 15px; font-weight: 700; }
+  small { font-size: 13px; color: var(--muted); }
+  small.red { color: var(--bad); font-weight: 700; }
+  i { font-style: normal; font-size: 14px; color: var(--muted); }
+  input { width: 100%; text-align: right; }
+</style>

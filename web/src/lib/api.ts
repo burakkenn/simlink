@@ -119,7 +119,7 @@ export interface JobStatus {
 
 /** one run folder in the Geçmiş list */
 export interface RunInfo {
-  folder: string; name: string; label: string; template: TemplateKey;
+  folder: string; name: string; label: string; template: TemplateKey | 'part';
   n: number; n_ok: number; summary: string; note: string;
 }
 /** the curves of a run drawn grey on the chart (Karşılaştır) */

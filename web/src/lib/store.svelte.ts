@@ -761,7 +761,7 @@ export class AppState {
     const before = this.job;
     this.job = job;
     this.#openedWith = this.material?.digest ?? (malzeme.hasWork ? null : '');
-    const key = run.template;
+    const key = run.template as TemplateKey; // a part has a store of its own
     this.#typed ??= { boxes: {}, key: this.templateKey, solved: !!before?.old || !!before?.template };
     this.#keepEdits(); // since the old run before this one
     const kept = this.#typed.boxes[key] ??= { base: this.sizesOf(key), origins: { ...this.origins[key] }, sweep: { ...this.sweeps[key] },

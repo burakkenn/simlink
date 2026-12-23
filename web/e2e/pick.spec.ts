@@ -59,7 +59,7 @@ for (const theme of ['light', 'dark'] as const) for (const lang of ['tr', 'en'] 
     await settled(page, names[0]);
     const box = (await specimen(page, names[0]).boundingBox())!;
     const metal = await page.screenshot({ clip: box });
-    const ground = await page.screenshot({ clip: { ...box, x: 4, width: Math.min(box.width, box.x - 8) } });
+    const ground = await page.screenshot({ clip: { ...box, x: 4, width: Math.min(box.width, box.x - 8) }, style: '.bays { visibility: hidden }' });
     expect(metal.length).toBeGreaterThan(4 * ground.length);
     expect(errors).toEqual([]);
   });

@@ -23,7 +23,8 @@ NO_GMSH = ("STEP dosyası açmak için Gmsh gerekli, ama kurulu değil. SimLink 
 UNREADABLE = "Bu dosya okunamadı. STEP (.step, .stp) dosyası olduğunu ve bozuk olmadığını kontrol et."
 NO_SOLID = "Bu dosyada katı gövde yok, yalnızca yüzeyler var. CAD programından katı parça olarak kaydet."
 NO_MESH = "Parçaya ağ örülemedi. Çok küçük yuvarlatmaları, yazıları ve ince ayrıntıları kaldırıp yeniden dene."
-TOO_SLOW = "Bu parça çok karmaşık: {what} {s} saniyede bitmedi. Parçayı sadeleştirip yeniden dene."
+READ_SLOW = "Bu parça çok karmaşık: dosya {s} saniyede okunamadı. Parçayı sadeleştirip yeniden dene."
+MESH_SLOW = "Bu parça çok karmaşık: ağ {s} saniyede örülemedi. Parçayı sadeleştirip yeniden dene."
 
 
 class PartError(ValueError):
@@ -82,7 +83,7 @@ def read_part(step: Path, work: Path, stop=None) -> Part:
     head = step.open("rb").read(4096)
     if b"ISO-10303-21" not in head:
         raise PartError(UNREADABLE)
-    info, a = _run({"do": "read", "step": str(step)}, work, READ_SECONDS, "okuma", UNREADABLE, stop)
+    info, a = _run({"do": "read", "step": str(step)}, work, READ_SECONDS, READ_SLOW, UNREADABLE, stop)
     faces = [Face(**f) for f in info.pop("faces")]
     return Part(faces=faces, points=a["points"], tris=a["tris"], tri_face=a["tri_face"], **info)
 
@@ -92,11 +93,11 @@ def mesh_part(step: Path, work: Path, size: float, curvature: int, balls=(), sto
     with smaller elements."""
     job = {"do": "mesh", "step": str(step), "size": float(size), "curvature": int(curvature),
            "balls": [[float(v) for v in b] for b in balls]}
-    info, a = _run(job, work, MESH_SECONDS, "ağ örme", NO_MESH, stop)
+    info, a = _run(job, work, MESH_SECONDS, MESH_SLOW, NO_MESH, stop)
     return Mesh(a["xyz"], a["tets"], {i: a[f"face_{i}"] for i in info["ids"]})
 
 
-def _run(job: dict, work: Path, seconds: float, what: str, failed: str, stop) -> tuple[dict, dict]:
+def _run(job: dict, work: Path, seconds: float, slow: str, failed: str, stop) -> tuple[dict, dict]:
     if not available():
         raise PartError(NO_GMSH)
     work = Path(work).resolve()
@@ -114,7 +115,7 @@ def _run(job: dict, work: Path, seconds: float, what: str, failed: str, stop) ->
             if stop is not None and stop():
                 raise Stopped()
             if time.monotonic() > end:
-                raise PartError(TOO_SLOW.format(what=what, s=int(seconds)))
+                raise PartError(slow.format(s=int(seconds)))
             time.sleep(0.05)
     finally:
         if child.poll() is None:

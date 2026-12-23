@@ -1,0 +1,210 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, expect, type Page } from '@playwright/test';
+import { PYTHON } from './server';
+import { openHistory } from './steps';
+
+// Kendi parçan: a STEP file is opened, held, loaded and solved (Gmsh is real, ANSYS is not).
+let dir: string, step: string;
+test.beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), 'simlink-part-'));
+  step = join(dir, 'braket.step');
+  execFileSync(PYTHON, ['../tests/parts.py', 'bracket', step]);
+});
+test.afterAll(() => rmSync(dir, { recursive: true, force: true }));
+test.afterEach(async ({ request }) => { await request.put('/api/settings', { data: { step: 'mat', bay: 'ready', theme: 'light', lang: 'tr' } }); });
+
+const bay = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const own = (page: Page) => page.locator('.own');
+const solve = (page: Page) => own(page).getByRole('button', { name: 'Çöz', exact: true });
+const part = (page: Page) => page.getByRole('group', { name: /^Parça/ });
+
+async function start(page: Page): Promise<void> {
+  await page.request.put('/api/settings', { data: { step: 'sim', bay: 'own' } });
+  await page.goto('/');
+  await expect(page.getByRole('group', { name: 'Neyi çözeceksin' }).or(part(page))).toBeVisible();
+  if (await part(page).isVisible()) await page.getByRole('button', { name: 'Simülasyon' }).click();
+}
+async function open(page: Page): Promise<void> {
+  await start(page);
+  await page.getByTestId('step-file').setInputFiles(step);
+  await expect(own(page).locator('.about')).toHaveText(/^braket\.step · 70 × 50 × 70 mm/);
+}
+/** by the keyboard: the faces come one after the other */
+async function choose(page: Page, tool: 'Sabitle' | 'Yük uygula', name: string): Promise<void> {
+  await own(page).getByRole('button', { name: tool, exact: true }).click();
+  await part(page).focus();
+  for (let i = 0; i < 25; i++) {
+    await page.keyboard.press('ArrowDown');
+    if ((await own(page).locator('.hidden').textContent()) === name) {
+      await page.keyboard.press('Enter');
+      return;
+    }
+  }
+  throw new Error(`no face ${name}`);
+}
+/** a point where the part is, not the gap of the L: a face is lit there */
+async function onPart(page: Page, b: { x: number; y: number; width: number; height: number }): Promise<{ x: number; y: number }> {
+  for (let i = 3; i < 12; i++) {
+    const at = { x: b.x + (b.width * i) / 14, y: b.y + b.height / 2 };
+    await page.mouse.move(at.x, at.y);
+    await page.waitForTimeout(60);
+    if (await own(page).locator('.hidden').textContent()) return at;
+  }
+  throw new Error('the part is not on the screen');
+}
+async function material(page: Page, name: string): Promise<void> {
+  await own(page).getByRole('button', { name: /^Malzeme/ }).click();
+  await expect(own(page).getByRole('heading', { name: 'Malzeme' })).toBeFocused();
+  await own(page).getByRole('button', { name, exact: true }).click();
+  await own(page).getByRole('button', { name: 'Bunu kullan' }).click();
+}
+async function solved(page: Page): Promise<void> {
+  await open(page);
+  await material(page, 'Al 6061-T6');
+  await choose(page, 'Sabitle', 'Düz yüzey 70 × 50 mm');
+  await choose(page, 'Yük uygula', 'Delik Ø12 mm');
+  await solve(page).click();
+  await expect(own(page).getByRole('heading', { name: 'Kendi parçan' })).toBeFocused({ timeout: 20_000 });
+  await expect(page.getByRole('img', { name: /^Renk ölçeği/ })).toBeVisible({ timeout: 20_000 });
+}
+
+test('a part is opened, held, loaded, solved, changed and opened again from Geçmiş', async ({ page }) => {
+  test.slow();
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await open(page);
+  await expect(solve(page)).toBeDisabled();
+  await expect(own(page).getByText('Önce malzemeyi gir.')).toBeVisible();
+  await material(page, 'Al 6061-T6');
+  await expect(own(page).locator('.about')).toContainText('138 g'); // 51 264 mm³ by hand × 2.7 g/cm³
+  await choose(page, 'Sabitle', 'Düz yüzey 70 × 50 mm');
+  await expect(own(page).getByText('Şimdi bir yüzeye yük uygula.')).toBeVisible();
+  await choose(page, 'Yük uygula', 'Delik Ø12 mm');
+  await expect(own(page).getByText('500 N')).toBeVisible();
+  const amount = own(page).getByRole('textbox', { name: /büyüklük/ });
+  await amount.fill('0');
+  await expect(solve(page)).toBeDisabled();
+  await amount.fill('750');
+  await solve(page).click();
+  await expect(page.getByRole('img', { name: /^Renk ölçeği/ })).toBeVisible({ timeout: 20_000 });
+  await expect(own(page).locator('.verdict')).not.toBeEmpty();
+  await expect(own(page).locator('.nums')).toContainText('MPa');
+  await expect(own(page).locator('.tags .pin').last()).toHaveText(/MPa$/);
+  await own(page).getByRole('button', { name: 'Yer değiştirme', exact: true }).click();
+  await expect(own(page).locator('.tags span.pin')).toHaveText(/mm$/);
+  await own(page).getByRole('slider').fill('0');
+  await expect(own(page).locator('.tags span.pin')).toBeHidden();
+  await expect(own(page).locator('.tags span.load')).toBeVisible();
+  await own(page).getByRole('button', { name: /^Ağ/ }).click();
+  await expect(own(page).locator('tbody tr').first()).toContainText('1. ağ');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(amount).toHaveValue('750');
+  await amount.fill('800');
+  await expect(own(page).getByRole('button', { name: 'Sonuç ›' })).toHaveCount(0); // that result is of another load
+  await page.keyboard.press('Tab');
+
+  const row = (await openHistory(page)).first();
+  await expect(row).toContainText('Kendi parçan');
+  await expect(row).toContainText('braket.step');
+  await expect(row.getByRole('button', { name: 'Karşılaştır' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Simülasyon' }).click();
+  await bay(page, 'Hazır numuneler').click();
+  await (await openHistory(page)).first().getByRole('button', { name: 'Aç' }).click();
+  await expect(page.getByRole('img', { name: /^Renk ölçeği/ })).toBeVisible({ timeout: 10_000 });
+  await expect(own(page).getByText(/Eski çalışma açık/)).toBeVisible();
+  await own(page).getByRole('button', { name: '‹ Yüzeyler' }).click();
+  await expect(amount).toHaveValue('750');
+  expect(errors).toEqual([]);
+});
+
+test('only the side that is chosen is on the screen', async ({ page }) => {
+  await start(page);
+  const sides = () => page.evaluate(() => ['.side.left', '.side.right'].map((s) => {
+    const r = document.querySelector(s)!.getBoundingClientRect();
+    return r.width > 0 && r.right > 1 && r.left < innerWidth - 1;
+  }));
+  await expect.poll(sides).toEqual([true, false]);
+  await expect(page.getByRole('button', { name: 'Delikli plaka' })).toHaveCount(0);
+  await bay(page, 'Hazır numuneler').click();
+  await expect.poll(sides).toEqual([false, true]);
+  await expect(page.getByRole('button', { name: 'STEP dosyası seç' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Delikli plaka' })).toBeVisible();
+  await page.reload(); // the last side comes back
+  await expect.poll(sides).toEqual([false, true]);
+  await page.getByRole('button', { name: 'Simülasyon' }).click(); // from a specimen that was left open
+  await bay(page, 'Kendi parçan').click();
+  await expect.poll(sides).toEqual([true, false]);
+});
+
+test('a tap picks the face under it, a drag does not, and a file that is no STEP is refused in words', async ({ page }) => {
+  await open(page);
+  const b = (await part(page).boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height * 0.55;
+  await page.waitForTimeout(900); // the part has come to its place
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y, { steps: 4 });
+  await page.mouse.up();
+  await expect(own(page).locator('li')).toHaveCount(0);
+  await page.waitForTimeout(900); // it has stopped turning
+  await page.mouse.click(b.x + 8, b.y + 8); // beside the part
+  await expect(own(page).locator('li')).toHaveCount(0);
+  const at = await onPart(page, b);
+  await page.mouse.click(at.x, at.y);
+  await expect(own(page).locator('li')).toHaveCount(1);
+  await page.mouse.click(at.x, at.y);
+  await expect(own(page).locator('li')).toHaveCount(0);
+  await page.getByRole('button', { name: '‹ Dosya seç' }).click();
+  const bad = join(dir, 'x.step');
+  writeFileSync(bad, 'hello');
+  await page.getByTestId('step-file').setInputFiles(bad);
+  await expect(own(page).getByRole('alert')).toContainText('Bu dosya okunamadı');
+  await own(page).getByRole('button', { name: 'Açık parçaya dön' }).click();
+  await expect(own(page).locator('.about')).toContainText('braket.step');
+});
+
+test('what was chosen is still there after a reload, and the solve can be stopped', async ({ page }) => {
+  await open(page);
+  await material(page, 'S235 çeliği');
+  await choose(page, 'Sabitle', 'Düz yüzey 70 × 50 mm');
+  await choose(page, 'Yük uygula', 'Düz yüzey 50 × 8 mm');
+  const before = await own(page).locator('li b').allTextContents();
+  await page.reload();
+  await expect(own(page).locator('li b').first()).toBeVisible();
+  const text = await own(page).locator('li b').allTextContents();
+  expect(text).toEqual(before);
+  await solve(page).click();
+  await own(page).getByRole('button', { name: 'Durdur' }).click();
+  await expect(solve(page)).toBeEnabled({ timeout: 15_000 });
+});
+
+for (const [name, size, theme, lang] of [['wide', { width: 1400, height: 860 }, 'dark', 'tr'], ['narrow', { width: 390, height: 780 }, 'dark', 'en'], ['low', { width: 1100, height: 640 }, 'light', 'en']] as const) {
+  test(`nothing sticks out or is cut: ${name}`, async ({ page }) => {
+    test.slow();
+    await page.setViewportSize(size);
+    const fits = async (where: string) => {
+      const wrong = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.own :is(h2, p, b, small, button, input, label, table, li)')].filter((e) => {
+        const r = e.getBoundingClientRect();
+        return r.width && !e.closest('.scroll, .hidden') && !e.matches('.file') && (r.left < -1 || r.right > innerWidth + 1 || e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline');
+      }).map((e) => `${e.tagName} ${e.textContent?.slice(0, 40)}`));
+      expect(wrong, where).toEqual([]);
+    };
+    await start(page);
+    await fits('pick');
+    await solved(page);
+    await page.request.put('/api/settings', { data: { theme, lang } });
+    await page.reload();
+    await expect(own(page).locator('.nums')).toBeVisible();
+    await fits('result');
+    await own(page).locator('.row-link').click();
+    await fits('mesh');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await fits('setup');
+    await own(page).locator('.material').click();
+    await fits('material');
+  });
+}

@@ -1,0 +1,50 @@
+/** The material of a part: four boxes, filled from a short list, from the Malzeme step or by hand. */
+import { parseNum } from '../lib/parse';
+import type { PartMaterial } from './api';
+
+export type Box = 'E' | 'nu' | 'sy' | 'rho';
+export interface MaterialBoxes {
+  /** a name of READY, TEST, or null: typed by hand */
+  from: string | null;
+  /** changed by hand since */
+  own: boolean;
+  /** as typed; E in GPa, sy in MPa, rho in g/cm³ */
+  text: Record<Box, string>;
+}
+export const TEST = 'Çekme testim';
+/** typical values: E GPa, ν, yield MPa, density g/cm³ */
+export const READY: [name: string, E: number, nu: number, sy: number, rho: number][] = [
+  ['Al 6061-T6', 68.9, 0.33, 276, 2.7], ['S235 çeliği', 210, 0.3, 235, 7.85],
+  ['304 paslanmaz', 193, 0.29, 215, 8], ['Ti-6Al-4V', 113.8, 0.342, 880, 4.43],
+];
+export const BOXES: Box[] = ['E', 'nu', 'sy', 'rho'];
+export const NOTHING: MaterialBoxes = { from: null, own: false, text: { E: '', nu: '', sy: '', rho: '' } };
+
+export const write = (v: number | null | undefined, comma: boolean): string => {
+  const s = v == null ? '' : String(Number(v.toPrecision(6)));
+  return comma ? s.replace('.', ',') : s;
+};
+
+export type Wrong = '' | 'empty' | 'number' | 'range';
+export function wrong(box: Box, text: string): Wrong {
+  const v = parseNum(text);
+  if (v === null) return box === 'E' || box === 'nu' ? 'empty' : '';
+  if (v === undefined) return 'number';
+  const fits = box === 'E' ? v >= 1 && v <= 1000 : box === 'nu' ? v >= 0 && v < 0.5 : v > 0;
+  return fits ? '' : 'range';
+}
+
+/** null: something in the boxes is missing or wrong */
+export function materialOf(m: MaterialBoxes): PartMaterial | null {
+  if (BOXES.some((b) => wrong(b, m.text[b]))) return null;
+  const v = (b: Box) => parseNum(m.text[b]) ?? null;
+  return { E: Number((v('E')! * 1000).toPrecision(9)), nu: v('nu')!, sy: v('sy'), rho: v('rho'), name: m.own && m.from === TEST ? '' : m.from ?? '' };
+}
+
+/** The boxes of a run that was solved with `m`. */
+export function boxesOf(m: PartMaterial, comma: boolean): MaterialBoxes {
+  const list = READY.find(([name]) => name === m.name);
+  const same = !list || (list[1] * 1000 === m.E && list[2] === m.nu && list[3] === m.sy && list[4] === m.rho);
+  return { from: list || m.name === TEST ? m.name : null, own: !same,
+    text: { E: write(m.E / 1000, comma), nu: write(m.nu, comma), sy: write(m.sy, comma), rho: write(m.rho, comma) } };
+}

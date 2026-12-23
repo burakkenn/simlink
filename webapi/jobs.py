@@ -16,8 +16,8 @@ NOTHING_MSG = "Sıklaştırılacak bir durum yok."
 NO_OLD_MSG = "Açık eski bir çalışma yok."
 
 
-class StopRequested(Exception):
-    """Raised from on_update when the user pressed Durdur; run_study then keeps finished cases."""
+class StopRequested(BaseException):
+    """No Exception, so what catches one bad case lets it through. Raised from on_update when the user pressed Durdur; run_study then keeps finished cases."""
 
 
 class Job:
@@ -27,6 +27,7 @@ class Job:
         self._thread: threading.Thread | None = None
         self._set(IDLE, n=0, template=None)
         self.extra: dict = {"test_curve": None}
+        self._on_folder = self._on_end = None
         self._last: dict | None = None  # the finished study a refine continues: template, cases, results, folder, meta
         self.old: str | None = None  # label of an old run shown from its folder (Geçmiş → Aç)
         self._saved: dict | None = None  # the latest run, kept while an old one is shown ("Son çözüme dön")
@@ -44,13 +45,15 @@ class Job:
         return self.state in (OPENING, SOLVING)
 
     def start(self, template, cases: list[dict], mapdl_factory, out_root=None, extra: dict | None = None,
-              meta: dict | None = None, test_params: dict | None = None) -> None:
+              meta: dict | None = None, test_params: dict | None = None, on_folder=None, on_end=None) -> None:
+        """`on_folder(folder)`: once, when the run folder is there; `on_end()`: when the run or a refine of it is over."""
         with self._lock:
             if self.busy:
                 raise RuntimeError(BUSY_MSG)
             self._stop.clear()
             self._set(OPENING, n=len(cases), template=template.key)
             self._last = None
+            self._on_folder, self._on_end = on_folder, on_end
             self.extra = {"test_curve": None, **(extra or {})}
             self._thread = threading.Thread(target=self._run, args=(template, cases, mapdl_factory, out_root, meta, test_params),
                                             daemon=True)
@@ -58,6 +61,9 @@ class Job:
 
     def _run(self, template, cases, mapdl_factory, out_root, meta=None, test_params=None):
         def on_update(results, folder):
+            keep, self._on_folder = self._on_folder, None
+            if keep:
+                keep(folder)
             with self._lock:
                 self.rows = [case_json(r) for r in results]
                 self.folder, self.i, self.state = str(folder), len(results), SOLVING
@@ -80,6 +86,7 @@ class Job:
             self.error, final = str(exc), FAILED
         except Exception as exc:  # noqa: BLE001 — shown to the user, never crashes the server
             self.error, final = f"Beklenmeyen hata: {type(exc).__name__}: {exc}", FAILED
+        self._ended()
         with self._lock:
             self.state = final
 
@@ -129,9 +136,18 @@ class Job:
         if final == DONE and any(r.message == runner.REFINE_DIED_MSG for r in results):
             self.error = "ANSYS kapandı; sıklaştırılamayan durumlar önceki ağdaki sonuçlarıyla kaldı."
             final = FAILED
+        self._ended()
         with self._lock:
             self.rows = [case_json(r) for r in results]  # every case, refined or kept on its previous mesh
             self.state = final
+
+    def _ended(self) -> None:
+        if self._on_end:
+            self._on_end()
+
+    @property
+    def stop_asked(self) -> bool:
+        return self._stop.is_set()
 
     def stop(self) -> None:
         if self.busy:
@@ -153,7 +169,7 @@ class Job:
             self.state, self.mode, self.error = DONE, "solve", None
             self.n = self.i = len(st["rows"])
             self.rows, self.folder, self.template = list(st["rows"]), st["folder"], st["template"]
-            self.extra = {k: st[k] for k in ("test_curve", "test_curves", "specimen_curves", "fracture", "inputs") if k in st}
+            self.extra = {k: st[k] for k in ("test_curve", "test_curves", "specimen_curves", "fracture", "inputs", "part") if k in st}
             self._last, self.old = None, label
 
     def back(self) -> None:

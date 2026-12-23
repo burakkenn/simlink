@@ -13,11 +13,13 @@ import pandas as pd
 
 from simlink import runner, scene3d
 from simlink.report import PARTIAL, PICTURE_LABELS, TEMPLATES, _case_label
+from simlink.part.template import PartTemplate
 from simlink.templates.flat import TENSILE_KEYS
 
 RUN_NAME = re.compile(r"^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})(?:-(\d+))?_([a-z]+)$")
 MONTHS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"]
 MAX_RUNS = 300
+KNOWN = {**TEMPLATES, PartTemplate.key: PartTemplate}  # Kendi parçan has no report and no curves
 # results.csv columns that are not outputs
 _META = {"durum", "referans", "referans_sapma_yuzde", "ag_degisim_yuzde", "ag_adimi", "uyarilar", "mesaj"}
 
@@ -69,16 +71,19 @@ def list_runs(root: Path) -> list[dict]:
         except Exception:  # noqa: BLE001 — an interrupted or foreign folder is simply not listed
             continue
         key = inp.get("template") or RUN_NAME.match(f.name).group(8)
-        if key not in TEMPLATES:
+        if key not in KNOWN:
             continue
         ok = res[res["durum"] == "tamam"] if "durum" in res else res.iloc[0:0]
         if key == "plate":
             r = _range(ok["kt_net"].tolist()) if "kt_net" in ok else ""
             summary = f"Kt {r}" if r else ""
+        elif key == "part":
+            r = _range(ok["s_watch"].tolist()) if "s_watch" in ok else ""
+            summary = f"{r} MPa" if r else ""
         else:
             r = _range(ok["F_max"].tolist(), 1000.0) if "F_max" in ok else ""
             summary = f"F_max {r} kN" if r else ""
-        notes = []
+        notes = [inp["part_name"]] if inp.get("part_name") else []
         swept = _swept(inp.get("cases") or [])
         if swept:
             notes.append(f"{', '.join(swept)} taraması")
@@ -96,7 +101,7 @@ def load_run(folder: Path) -> dict:
     folder = Path(folder)
     inp = json.loads((folder / "inputs.json").read_text(encoding="utf-8"))
     key = inp["template"]
-    tpl = TEMPLATES[key]
+    tpl = KNOWN[key]
     cases = inp.get("cases") or []
     res = pd.read_csv(folder / "results.csv", encoding="utf-8-sig")
     mh_path = folder / "ag_gecmisi.csv"
@@ -153,6 +158,8 @@ def run_curves(folder: Path) -> dict:
     """The curves of a run for the Karşılaştır overlay: engineering stress–strain (round/flat) or force–extension."""
     st = load_run(folder)
     key = st["template"]
+    if key == "part":
+        return {"template": key, "label": run_label(Path(folder).name), "curves": []}
     inp = json.loads((Path(folder) / "inputs.json").read_text(encoding="utf-8"))
     cases = inp.get("cases") or []
     curves = []

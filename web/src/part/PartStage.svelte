@@ -1,0 +1,70 @@
+<script lang="ts">
+  /** The canvas and its labels around partStage.ts. */
+  import { onMount } from 'svelte';
+  import { short } from '../lib/format';
+  import { parseNum } from '../lib/parse';
+  import { t } from '../lib/i18n.svelte';
+  import type { Face, Load } from './api';
+  import { PartStage, type Box, type StageMode } from './partStage';
+  import { arrows } from './shape';
+  import { part } from './store.svelte';
+
+  let { grab, hover, ok = $bindable(true), stage = $bindable(null), onsign }: {
+    /** lies over the part and takes dragging and taps */
+    grab: HTMLElement | null;
+    hover: number | null;
+    ok?: boolean;
+    stage?: PartStage | null;
+    onsign: (box: Box) => void;
+  } = $props();
+
+  let canvas: HTMLCanvasElement, layer: HTMLDivElement;
+  let current = $state.raw<PartStage | null>(null);
+  onMount(() => {
+    const s = new PartStage(canvas, layer);
+    s.onlost = () => (ok = false);
+    s.onsign = (box) => onsign(box);
+    ok = s.ok;
+    current = stage = s;
+    return () => { s.destroy(); current = stage = null; };
+  });
+
+  const mode = $derived<StageMode>(part.screen === 'pick' || !part.shape ? 'pick' : part.screen === 'result' || part.screen === 'mesh' ? 'result' : 'setup');
+  const face = (id: number): Face | undefined => part.face(id);
+  const marks = $derived.by(() => {
+    const { shape } = part;
+    if (!shape) return { fixed: [], loads: [] };
+    return {
+      fixed: part.fixed.flatMap((id) => { const f = face(id); return f ? [{ face: f, text: t('Sabit') }] : []; }),
+      loads: part.loads.flatMap((q) => {
+        const f = face(q.face), v = parseNum(q.text);
+        return f ? [{ face: f, text: v ? `${short(v)} ${q.unit}` : '?', arrows: arrows(shape, f, q as Pick<Load, 'unit' | 'dir' | 'sign'>) }] : [];
+      }),
+    };
+  });
+  const words = (v: number, kind: string) => `${short(v)} ${kind === 'deform' ? 'mm' : 'MPa'}`;
+
+  $effect(() => {
+    current?.setShape(part.shape);
+    current?.setMode(mode);
+    current?.setMarks(marks, part.tool);
+  });
+  $effect(() => current?.setResult(mode === 'result' ? part.scene : null, part.kind, words));
+  $effect(() => current?.setAmount(part.amount));
+  $effect(() => current?.setHover(hover));
+</script>
+
+<canvas bind:this={canvas} class:gone={!ok} aria-hidden="true"></canvas>
+<div class="tags" bind:this={layer} aria-hidden="true"></div>
+
+<style>
+  canvas { display: block; width: 100%; height: 100%; }
+  .gone { display: none; }
+  .tags :global(:is(span, i)) { position: fixed; left: 0; top: 0; pointer-events: none; }
+  .tags :global(span) { padding: 3px 9px; border-radius: 8px; color: #fff; font-size: 13px; font-weight: 800; white-space: nowrap; }
+  .tags :global(i) { width: 2px; height: 30px; }
+  .tags :global(i::after) { content: ''; position: absolute; left: -3px; bottom: -4px; width: 8px; height: 8px; border-radius: 50%; background: inherit; box-shadow: 0 0 0 1.5px #fff; }
+  .tags :global(.fix) { background: #3f54b8; }
+  .tags :global(.load) { background: #b03d08; }
+  .tags :global(.pin) { background: var(--ink); color: var(--bg); }
+</style>

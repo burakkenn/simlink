@@ -35,11 +35,11 @@ def test_import_only_fills_keys_simlink_lacks(local):
     fake_materialfit(local, {"theme": "dark", "lang": "en"})
     path = settings.default_path()
     settings.save(path, {"theme": "light"})
-    assert settings.load(path) == {"theme": "light", "lang": "en", "step": "mat"}
+    assert settings.load(path) == {"theme": "light", "lang": "en", "step": "mat", "bay": "ready"}
 
 
 def test_defaults_without_any_file(local):
-    assert settings.load(settings.default_path()) == {"theme": "light", "lang": "tr", "step": "mat"}
+    assert settings.load(settings.default_path()) == {"theme": "light", "lang": "tr", "step": "mat", "bay": "ready"}
 
 
 def test_odd_materialfit_values_are_ignored(local):

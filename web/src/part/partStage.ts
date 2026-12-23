@@ -1,0 +1,571 @@
+/** The stage of "Kendi parçan": the file sign while picking, then the part with its marks, then the part with its
+ *  ANSYS colours. It has a canvas of its own; the specimens' stage (stage/stage.ts) never sees the part.
+ *  Without WebGL `ok` is false and every method is still safe to call. */
+import * as THREE from 'three';
+import { skin, type Body } from '../stage/body';
+import { dragOn } from '../stage/drag';
+import { clamp } from '../stage/motion';
+import { poseAt } from '../stage/result';
+import { light, metal, type Metal } from '../stage/shading';
+import type { Face } from './api';
+import { arrows, spots, type Arrow, type PartScene, type PartShape } from './shape';
+import { SIGN, stepSign } from './sign';
+
+export type StageMode = 'pick' | 'setup' | 'result';
+export interface Mark { face: Face; text: string }
+export interface LoadMark extends Mark { arrows: Arrow[] }
+export interface Marks { fixed: Mark[]; loads: LoadMark[] }
+export interface Box { left: number; top: number; width: number; height: number }
+
+const FIX = '#3f54b8', LOAD = '#ff6b2c';
+const EYE = 12, HALF = EYE * Math.tan(Math.PI / 12); // camera distance; half the height it sees
+const ROUND = 4; // the part's diagonal on the stage at scale 1
+const FRONT = { yaw: -0.62, tilt: 0.36 };
+const MAX_ZOOM = 4;
+
+interface Tag { el: HTMLElement; line: HTMLElement | null; at: THREE.Vector3[]; now: THREE.Vector3 | null; load: boolean }
+
+export class PartStage {
+  private renderer: THREE.WebGLRenderer | null = null;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(30, 1, 0.1, 60);
+  private turnable = new THREE.Group(); // place, size and turn of the part
+  private sign = stepSign();
+  private signShadow = shadow();
+  private partShadow = shadow();
+  private paintable = tinted();
+  private coloured: Metal = metal();
+  private arrowMaterial = new THREE.MeshStandardMaterial({ color: LOAD, emissive: LOAD, emissiveIntensity: 0.35, roughness: 0.5 });
+  private ghost = new THREE.MeshBasicMaterial({ color: LOAD, transparent: true, opacity: 0.3, depthTest: false, depthWrite: false });
+  private rod = new THREE.CylinderGeometry(1, 1, 1, 16);
+  private head = new THREE.ConeGeometry(1, 1, 24);
+  private arrowGroup = new THREE.Group();
+  private ray = new THREE.Raycaster();
+
+  private mode: StageMode = 'pick';
+  private shape: PartShape | null = null;
+  private plain: THREE.Mesh | null = null;
+  private marks: Marks = { fixed: [], loads: [] };
+  private tool: 'fix' | 'load' = 'fix';
+  private hovered: number | null = null;
+  private result: { scene: PartScene; body: Body; mesh: THREE.Mesh; u: Float32Array; v: Float32Array } | null = null;
+  private kind = 'vonmises';
+  private amount = 1;
+  private stale = false;
+  private words: (value: number, kind: string) => string = String;
+  private tags: Tag[] = [];
+  private pin: Tag | null = null;
+  private turnTag = 0;
+
+  private yaw = FRONT.yaw; private tilt = FRONT.tilt; private speed = 0;
+  private goal: { yaw: number; tilt: number } | null = null;
+  private held = false;
+  private zoom = 1;
+  private x = 0; private y = 0; private size = 0; private signSize = 0;
+  private placed = false;
+  private area: HTMLElement | null = null;
+  private width = 1; private height = 1;
+  private clock = 0; private last = 0; private request = 0;
+  private box = '';
+  private cleanup: (() => void)[] = [];
+  private reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  onlost: () => void = () => {};
+  /** where the sign stands on screen */
+  onsign: (box: Box) => void = () => {};
+
+  /** `layer`: an element over the canvas for the labels */
+  constructor(private canvas: HTMLCanvasElement, private layer: HTMLElement) {
+    const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true });
+    if (!gl) return;
+    try {
+      this.renderer = new THREE.WebGLRenderer({ canvas, context: gl, antialias: true, alpha: true });
+      const room = light(this.scene, this.renderer);
+      this.cleanup.push(() => room.dispose());
+    } catch {
+      this.renderer?.dispose();
+      this.renderer = null;
+      return;
+    }
+    this.camera.position.z = EYE;
+    this.turnable.add(this.arrowGroup);
+    this.scene.add(this.turnable, this.sign, this.signShadow, this.partShadow);
+    const on = (target: EventTarget, type: string, fn: () => void) => {
+      target.addEventListener(type, fn);
+      this.cleanup.push(() => target.removeEventListener(type, fn));
+    };
+    const theme = () => {
+      const dark = document.documentElement.dataset.theme === 'dark';
+      for (const s of [this.signShadow, this.partShadow]) s.material.opacity = dark ? 1 : 0.55;
+    };
+    theme();
+    const themed = new MutationObserver(theme);
+    themed.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    const sized = new ResizeObserver(() => { this.resize(); this.run(); }); // also when it is hidden or shown again
+    sized.observe(canvas);
+    this.cleanup.push(() => { themed.disconnect(); sized.disconnect(); });
+    on(document, 'visibilitychange', () => this.run());
+    on(canvas, 'webglcontextlost', () => { this.stop(); this.onlost(); });
+    this.resize();
+    this.run();
+  }
+
+  get ok(): boolean { return this.renderer !== null; }
+
+  setMode(mode: StageMode): void {
+    if (mode === this.mode) return;
+    if (mode === 'pick') { this.zoom = 1; this.speed = 0; }
+    this.mode = mode;
+    this.hovered = null;
+    this.sync();
+  }
+
+  setShape(shape: PartShape | null): void {
+    if (shape === this.shape) return;
+    this.setResult(null, this.kind);
+    if (this.plain) { this.turnable.remove(this.plain); this.plain.geometry.dispose(); this.plain = null; }
+    this.shape = shape;
+    this.marks = { fixed: [], loads: [] };
+    if (!shape || !this.ok) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(shape.position, 3));
+    g.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(4 * shape.pointFace.length), 4));
+    g.setIndex(new THREE.BufferAttribute(shape.index, 1));
+    g.computeVertexNormals();
+    this.plain = new THREE.Mesh(g, this.paintable);
+    this.plain.frustumCulled = false;
+    this.turnable.add(this.plain);
+    this.yaw = FRONT.yaw; this.tilt = FRONT.tilt; this.goal = null; this.speed = 0; this.zoom = 1; this.size = 0;
+    this.sync();
+  }
+
+  setMarks(marks: Marks, tool: 'fix' | 'load'): void {
+    this.marks = marks;
+    this.tool = tool;
+    this.sync();
+  }
+
+  /** The face under the pointer, or chosen with the arrow keys */
+  setHover(id: number | null): void {
+    if (id === this.hovered) return;
+    this.hovered = id;
+    this.paint();
+  }
+
+  /** `words`: the label at the highest place */
+  setResult(scene: PartScene | null, kind: string, words = this.words): void {
+    this.words = words;
+    const fresh = scene !== (this.result?.scene ?? null);
+    this.stale = true;
+    this.kind = kind;
+    if (!fresh) return;
+    if (this.result) { this.turnable.remove(this.result.mesh); this.result.body.geometry.dispose(); this.result = null; }
+    if (scene && this.ok) {
+      const body = skin(scene.points, scene.tris), mesh = new THREE.Mesh(body.geometry, this.coloured);
+      mesh.frustumCulled = false;
+      this.turnable.add(mesh);
+      this.coloured.userData.uReveal.value = 0;
+      this.result = { scene, body, mesh, u: new Float32Array(scene.points.length), v: new Float32Array(scene.points.length / 3) };
+      this.repose();
+      this.sync();
+      this.look();
+    } else this.sync();
+  }
+
+  /** the share of the load, 0..1 */
+  setAmount(x: number): void {
+    if (x === this.amount) return;
+    this.amount = x;
+    this.stale = true;
+  }
+
+  /** Arrow keys, 1 = one press to the right */
+  turn(dx: number): void {
+    this.goal = null;
+    if (this.reduce.matches) this.yaw += dx * 0.35; else this.speed = dx * 2.2;
+  }
+  /** Turns the part until the face can be seen. */
+  show(face: Face): void {
+    const [s] = this.shape ? spots(this.shape, face, 1) : [];
+    if (s) this.aim(s.at, s.normal);
+  }
+
+  /** `el` lies over the part: dragging turns it, the wheel zooms, a tap picks a face. Returns the function that lets go. */
+  attach(el: HTMLElement, on: { tap(id: number): void; hover(id: number | null): void }): () => void {
+    this.area = el;
+    this.placed = false;
+    const free = dragOn(el, {
+      hold: (down, resting) => {
+        this.held = down;
+        if (down) this.goal = null;
+        if (down || resting || this.reduce.matches) this.speed = 0;
+      },
+      move: (dx, dy, dt) => {
+        if (!this.held) return;
+        this.yaw += dx * 0.011;
+        this.tilt = clamp(this.tilt + dy * 0.008, -1.4, 1.4);
+        this.speed = clamp((dx * 0.011) / dt, -8, 8);
+      },
+      zoomBy: (f) => { this.zoom = clamp(this.zoom * f, 1, MAX_ZOOM); return true; },
+    });
+    let from: [number, number] | null = null, over = 0;
+    const down = (e: PointerEvent) => { from = e.button === 0 ? [e.clientX, e.clientY] : null; };
+    const up = (e: PointerEvent) => {
+      const still = from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 6;
+      from = null;
+      if (!still || this.mode !== 'setup') return;
+      this.speed = 0;
+      const id = this.near(e.clientX, e.clientY);
+      if (id !== null) on.tap(id);
+    };
+    const move = (e: PointerEvent) => {
+      if (from || e.pointerType !== 'mouse' || this.mode !== 'setup') return;
+      cancelAnimationFrame(over);
+      over = requestAnimationFrame(() => {
+        const id = this.faceAt(e.clientX, e.clientY);
+        el.style.cursor = id === null ? '' : 'pointer';
+        on.hover(id);
+      });
+    };
+    const leave = () => { cancelAnimationFrame(over); el.style.cursor = ''; on.hover(null); };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerleave', leave);
+    return () => {
+      free();
+      cancelAnimationFrame(over);
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerleave', leave);
+      if (this.area === el) this.area = null;
+    };
+  }
+
+  faceAt(clientX: number, clientY: number): number | null {
+    if (!this.plain || !this.shape) return null;
+    const r = this.canvas.getBoundingClientRect();
+    this.turnable.updateMatrixWorld();
+    this.ray.far = Infinity;
+    this.ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2), this.camera);
+    const hit = this.ray.intersectObject(this.plain, false)[0];
+    return hit?.faceIndex == null ? null : this.shape.triFace[hit.faceIndex];
+  }
+  /** Where a face is on screen; null: it cannot be seen from here */
+  screenOf(face: Face): { x: number; y: number } | null {
+    if (!this.shape || !this.plain) return null;
+    for (const s of spots(this.shape, face, 12)) {
+      const p = this.project(this.world(s.at));
+      if (this.faceAt(p.x, p.y) === face.id) return p;
+    }
+    return null;
+  }
+
+  destroy(): void {
+    this.stop();
+    this.setResult(null, this.kind);
+    this.setShape(null);
+    this.layer.replaceChildren();
+    this.scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      o.geometry.dispose();
+      (o.material as THREE.Material).dispose();
+    });
+    [this.paintable, this.coloured, this.arrowMaterial, this.ghost, this.rod, this.head, shadowMap()].forEach((d) => d.dispose());
+  }
+
+  private stop(): void {
+    cancelAnimationFrame(this.request);
+    this.cleanup.splice(0).forEach((fn) => fn());
+    this.renderer?.dispose();
+    this.renderer?.forceContextLoss();
+    this.renderer = null;
+    this.layer.replaceChildren();
+    this.tags = [];
+    this.pin = null;
+  }
+
+  /** a tap in a hole or just beside a small face still means that face */
+  private near(x: number, y: number): number | null {
+    const here = this.faceAt(x, y);
+    if (here !== null) return here;
+    for (const d of [6, 12]) {
+      for (let i = 0; i < 8; i++) {
+        const id = this.faceAt(x + d * Math.cos((i * Math.PI) / 4), y + d * Math.sin((i * Math.PI) / 4));
+        if (id !== null) return id;
+      }
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------- what is drawn
+  /** Which body, arrows and labels are there now. */
+  private sync(): void {
+    if (!this.ok) return;
+    const colours = this.mode === 'result' && !!this.result;
+    if (this.plain) this.plain.visible = !colours;
+    if (this.result) this.result.mesh.visible = colours;
+    this.arrowGroup.clear();
+    this.layer.replaceChildren();
+    this.tags = [];
+    this.pin = null;
+    if (this.shape && this.mode !== 'pick') {
+      for (const m of this.marks.loads) {
+        m.arrows.forEach((a) => this.arrow(a));
+        const [a] = m.arrows;
+        if (a) this.tags.push(this.tag(m.text, 'load', [a.tip.clone().addScaledVector(a.dir, -1.12 * a.long)], false));
+      }
+      for (const m of this.marks.fixed) this.tags.push(this.tag(m.text, 'fix', spots(this.shape, m.face, 8).map((s) => s.at), true));
+      if (colours) this.pin = this.tag('', 'pin', [], true);
+    }
+    this.paint();
+  }
+
+  private paint(): void {
+    if (!this.plain || !this.shape) return;
+    const of = new Map<number, number[]>(), rgb = (c: string, a: number) => [...new THREE.Color(c).toArray(), a];
+    if (this.mode === 'setup' && this.hovered !== null) of.set(this.hovered, rgb(this.tool === 'fix' ? FIX : LOAD, 0.62));
+    if (this.mode !== 'pick') {
+      for (const m of this.marks.fixed) of.set(m.face.id, rgb(FIX, 0.88));
+      for (const m of this.marks.loads) of.set(m.face.id, rgb(LOAD, 0.88));
+    }
+    const tint = this.plain.geometry.getAttribute('tint') as THREE.BufferAttribute, none = [0, 0, 0, 0];
+    this.shape.pointFace.forEach((f, i) => (tint.array as Float32Array).set(of.get(f) ?? none, 4 * i));
+    tint.needsUpdate = true;
+  }
+
+  /** Also seen, faintly, where the part hides it */
+  private arrow({ tip, dir, long }: Arrow): void {
+    const g = new THREE.Group(), thin = 0.05 * long;
+    for (const m of [this.arrowMaterial, this.ghost]) {
+      const rod = new THREE.Mesh(this.rod, m), head = new THREE.Mesh(this.head, m);
+      rod.scale.set(thin, 0.72 * long, thin);
+      rod.position.y = -0.64 * long;
+      head.scale.set(2.8 * thin, 0.3 * long, 2.8 * thin);
+      head.position.y = -0.15 * long;
+      g.add(rod, head);
+    }
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    g.position.copy(tip);
+    this.arrowGroup.add(g);
+  }
+
+  private tag(text: string, kind: 'fix' | 'load' | 'pin', at: THREE.Vector3[], lead: boolean): Tag {
+    const el = document.createElement('span'), line = lead ? document.createElement('i') : null;
+    el.textContent = text;
+    el.className = kind;
+    if (line) line.className = kind;
+    this.layer.append(...(line ? [line, el] : [el]));
+    return { el, line, at, now: at[0] ?? null, load: kind === 'load' };
+  }
+
+  private repose(): void {
+    const r = this.result;
+    if (!r) return;
+    poseAt(r.scene, this.kind, this.amount, r.u, r.v);
+    r.body.pose(r.u, r.v);
+    r.body.geometry.boundingSphere = r.body.geometry.boundingBox = null;
+    this.stale = false;
+  }
+
+  /** The highest place of the result as it is drawn now */
+  private peak(): THREE.Vector3 | null {
+    const r = this.result;
+    if (!r) return null;
+    const i = 3 * r.scene.peak[this.kind].point;
+    return new THREE.Vector3().fromArray(r.scene.points, i).add(new THREE.Vector3().fromArray(r.u, i));
+  }
+
+  /** Turns to the highest stress. */
+  private look(): void {
+    const r = this.result, at = this.peak();
+    if (!r || !at) return;
+    const { position, normal } = r.body.geometry.attributes, n = new THREE.Vector3(), p = new THREE.Vector3();
+    for (let i = 0; i < position.count; i++) {
+      if (p.fromBufferAttribute(position, i).distanceToSquared(at) < 1e-12) n.add(p.fromBufferAttribute(normal, i));
+    }
+    this.aim(at, n.normalize());
+  }
+
+  /** Of a few views, the nearest to the usual one that shows the place. */
+  private aim(at: THREE.Vector3, normal: THREE.Vector3): void {
+    const { yaw, tilt } = this, n = new THREE.Vector3();
+    let best: { cost: number; yaw: number; tilt: number } | null = null;
+    this.turnable.scale.setScalar(this.size || 0.2);
+    for (const t of [FRONT.tilt, 0.7, -0.5]) {
+      for (let k = -12; k < 12; k++) {
+        const q = FRONT.yaw + (k * Math.PI) / 12;
+        this.turnable.rotation.set(t, q, 0);
+        this.turnable.updateMatrixWorld();
+        const facing = n.copy(normal).applyQuaternion(this.turnable.quaternion).z;
+        const cost = Math.max(0, 0.45 - facing) * 4 + Math.abs(q - FRONT.yaw) * 0.5 + (t === FRONT.tilt ? 0 : 0.3);
+        if (best && cost >= best.cost) continue;
+        if (!this.hidden(at)) best = { cost, yaw: q, tilt: t };
+      }
+    }
+    this.turnable.rotation.set(tilt, yaw, 0);
+    if (!best) return;
+    best.yaw += 2 * Math.PI * Math.round((yaw - best.yaw) / (2 * Math.PI)); // the short way round
+    this.goal = best;
+    this.speed = 0;
+  }
+
+  // ---------------------------------------------------------------- every frame
+  private resize(): void {
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    if (!this.renderer || !w || !h) return;
+    this.width = w; this.height = h;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.placed = false;
+    this.advance(0);
+  }
+
+  private run(): void {
+    cancelAnimationFrame(this.request);
+    if (!this.renderer || document.hidden || !this.canvas.clientWidth) return; // nobody sees it: no work
+    this.last = performance.now();
+    const next = (now: number) => {
+      this.request = requestAnimationFrame(next);
+      const dt = clamp((now - this.last) / 1000, 0, 0.05);
+      this.last = now;
+      this.advance(dt);
+    };
+    this.request = requestAnimationFrame(next);
+  }
+
+  private advance(dt: number): void {
+    if (!this.renderer) return;
+    const calm = this.reduce.matches, { width: W, height: H } = this, unit = H / (2 * HALF), narrow = W < 1000;
+    const ease = (speed: number) => (calm || !this.placed ? 1 : 1 - Math.exp(-dt * speed));
+    const to = (a: number, b: number, speed: number) => a + (b - a) * ease(speed);
+    this.clock += dt;
+    const wave = (period: number, by: number) => (calm ? 0 : Math.sin((this.clock * 1000) / period + 4) * by);
+
+    const picking = this.mode === 'pick';
+    this.signSize = to(this.signSize, picking ? Math.min((H * (narrow ? 0.42 : 0.5)) / unit / 2.6, (W * 0.62) / unit / 1.9) : 0, 9);
+    const signY = (1 - (narrow ? 0.4 : 0.44) * 2) * HALF;
+    this.sign.visible = this.signShadow.visible = this.signSize > 0.01;
+    this.sign.position.set(0, signY + wave(1400, 0.04), 0);
+    this.sign.scale.setScalar(this.signSize);
+    this.sign.rotation.set(0.13, -0.42 + wave(2600, 0.14), 0);
+    this.signShadow.position.set(0, signY - 1.72 * this.signSize, -0.5);
+    this.signShadow.scale.set(2.3 * this.signSize, 0.5 * this.signSize, 1);
+
+    if (this.shape) {
+      const r = this.area?.getBoundingClientRect(), low = this.mode === 'result' ? 46 : 0;
+      const [cx, cy, w, h] = r ? [r.left + r.width / 2, r.top + (r.height - low) / 2, r.width, r.height - low] : [W / 2, H / 2, W, H];
+      const fit = picking || !r ? 0 : Math.min(w / 4.3, h / 4.4) / unit;
+      this.size = to(this.size, fit * this.zoom, 7);
+      if (r) { this.x = to(this.x, ((cx / W) * 2 - 1) * HALF * (W / H), 7); this.y = to(this.y, (1 - (cy / H) * 2) * HALF, 7); }
+      if (this.goal && !this.held) {
+        this.yaw = to(this.yaw, this.goal.yaw, 5);
+        this.tilt = to(this.tilt, this.goal.tilt, 5);
+        if (Math.abs(this.yaw - this.goal.yaw) + Math.abs(this.tilt - this.goal.tilt) < 0.004) this.goal = null;
+      } else if (!this.held) { this.yaw += this.speed * dt; this.speed *= Math.exp(-dt * 3); }
+      const mm = ROUND / this.shape.diagonal, s = Math.max(this.size * mm, 1e-6);
+      this.turnable.visible = this.partShadow.visible = this.size > 0.01;
+      this.turnable.position.set(this.x, this.y + (this.mode === 'setup' ? wave(1400, 0.03) : 0), 0);
+      this.turnable.rotation.set(this.tilt, this.yaw, 0);
+      this.turnable.scale.setScalar(s);
+      const [a, b, c] = this.shape.half;
+      this.partShadow.position.set(this.x, this.y - s * (b + 0.12 * this.shape.diagonal), -1.5);
+      this.partShadow.scale.set(2.5 * s * Math.hypot(a, c), 0.55 * s * Math.hypot(a, c), 1);
+      this.turnable.updateMatrixWorld();
+    } else this.turnable.visible = this.partShadow.visible = false;
+
+    if (this.result && this.mode === 'result') {
+      const reveal = this.coloured.userData.uReveal;
+      reveal.value = calm ? 1.1 : Math.min(1.1, reveal.value + dt * 1.4);
+      if (this.stale) this.repose();
+    }
+    this.arrowGroup.visible = this.mode === 'setup' || (this.mode === 'result' && this.amount === 0);
+    this.placed = true;
+    this.label();
+    if (picking) this.tellSign(unit);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  private world(at: THREE.Vector3): THREE.Vector3 { return this.turnable.localToWorld(at.clone()); }
+  /** in pixels of the canvas, which fills the page unless it is sliding in or out */
+  private project(world: THREE.Vector3): { x: number; y: number } {
+    const p = world.project(this.camera);
+    return { x: ((p.x + 1) / 2) * this.width, y: ((1 - p.y) / 2) * this.height };
+  }
+  /** The part stands before this place of it. */
+  private hidden(at: THREE.Vector3): boolean {
+    const body = this.mode === 'result' && this.result ? this.result.mesh : this.plain;
+    if (!body) return false;
+    const w = this.world(at), d = w.sub(this.camera.position), far = d.length();
+    this.ray.set(this.camera.position, d.normalize());
+    this.ray.far = far - 0.03 * this.turnable.scale.x * (this.shape?.diagonal ?? 1);
+    return this.ray.intersectObject(body, false).length > 0;
+  }
+
+  private label(): void {
+    const area = this.area?.getBoundingClientRect(), n = this.tags.length;
+    if (n) { // one of them looks for a visible place per frame: rays through a large part take their time
+      const tag = this.tags[this.turnTag = (this.turnTag + 1) % n];
+      if (tag.line) tag.now = tag.at.find((p) => !this.hidden(p)) ?? null;
+    }
+    const { pin } = this;
+    if (pin && this.result) {
+      const at = this.peak()!;
+      pin.now = this.hidden(at) ? null : at;
+      const text = this.words(this.result.scene.peak[this.kind].value * this.amount, this.kind);
+      if (pin.el.textContent !== text) pin.el.textContent = text;
+    }
+    for (const tag of pin ? [...this.tags, pin] : this.tags) {
+      const setup = this.mode === 'setup' || (this.mode === 'result' && this.amount === 0 && tag.load);
+      const wanted = !!tag.now && !!area && (tag === pin ? this.amount > 0.02 : setup);
+      const p = wanted ? this.project(this.world(tag.now!)) : null, y = p ? p.y - (tag.line ? 42 : 0) : 0;
+      const seen = !!p && y > area!.top + 4 && p.y < area!.bottom - 4 && p.x > area!.left && p.x < area!.right;
+      tag.el.style.display = seen ? '' : 'none';
+      if (tag.line) tag.line.style.display = seen ? '' : 'none';
+      if (!seen) continue;
+      tag.el.style.transform = `translate(${p!.x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+      if (tag.line) tag.line.style.transform = `translate(${(p!.x - 1).toFixed(1)}px, ${(p!.y - 30).toFixed(1)}px)`;
+    }
+  }
+
+  private tellSign(unit: number): void {
+    const s = this.signSize * unit, w = SIGN.width * s, h = SIGN.height * s;
+    const box = { left: (this.width - w) / 2, top: (this.height / 2 - ((1 - (this.width < 1000 ? 0.4 : 0.44) * 2) * HALF) * unit) - h / 2, width: w, height: h };
+    const now = Object.values(box).map(Math.round).join();
+    if (now === this.box) return;
+    this.box = now;
+    this.onsign(box);
+  }
+}
+
+let map: THREE.CanvasTexture | null = null;
+function shadowMap(): THREE.CanvasTexture {
+  if (map) return map;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!, spot = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (let i = 0; i <= 12; i++) spot.addColorStop(i / 12, `rgba(0,0,0,${(0.7 * (1 - i / 12) ** 1.7).toFixed(3)})`);
+  g.fillStyle = spot;
+  g.fillRect(0, 0, 128, 128);
+  return (map = new THREE.CanvasTexture(c));
+}
+function shadow(): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
+  return new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: shadowMap(), transparent: true, depthWrite: false }));
+}
+
+/** Metal whose points carry a colour: `tint` = rgb and how much of it */
+function tinted(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ color: 0xdde3e2, metalness: 1, roughness: 0.27 });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = `attribute vec4 tint; varying vec4 vTint;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = tint;');
+    s.fragmentShader = `varying vec4 vTint;\n${s.fragmentShader}`.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+diffuseColor.rgb = mix(diffuseColor.rgb, vTint.rgb * .6, vTint.a);
+totalEmissiveRadiance += vTint.rgb * .42 * vTint.a;
+metalnessFactor = mix(metalnessFactor, 0., vTint.a);
+roughnessFactor = mix(roughnessFactor, .42, vTint.a);`);
+  };
+  m.customProgramCacheKey = () => 'simlink-part';
+  return m;
+}

@@ -4,10 +4,11 @@
   import type { TemplateKey } from '../lib/api';
   import { flatShape, plateShape, profile, type Params } from '../stage/shapes';
 
-  let { key, params }: { key: TemplateKey; params?: Params } = $props();
+  let { key, params }: { key: TemplateKey | 'part'; params?: Params } = $props();
 
   /** in a box of 32 x 84: the flat one is wider than the round one, the notched one has its neck in the middle */
-  const SIGN: Record<TemplateKey, string> = {
+  const SIGN: Record<TemplateKey | 'part', string> = {
+    part: 'M0 22H20V34H32V62H0ZM23 22L32 31H23Z',
     plate: 'M5 0H27V84H5ZM16 35.5A6.5 6.5 0 1 0 16 48.5A6.5 6.5 0 1 0 16 35.5Z',
     tensile: 'M3.5 0H28.5V17Q21 21 21 31V53Q21 63 28.5 67V84H3.5V67Q11 63 11 53V31Q11 21 3.5 17Z',
     flat: 'M0 0H32V17Q23.5 21 23.5 31V53Q23.5 63 32 67V84H0V67Q8.5 63 8.5 53V31Q8.5 21 0 17Z',
@@ -15,7 +16,7 @@
   };
 
   const rings = $derived.by((): [number, number][][] => {
-    if (!params) return [];
+    if (!params || key === 'part') return [];
     if (key === 'plate' || key === 'flat') {
       const { outline, holes } = key === 'plate' ? plateShape(params) : flatShape(params);
       return [outline, ...holes];

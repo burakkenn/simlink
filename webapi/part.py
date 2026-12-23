@@ -1,0 +1,241 @@
+"""Kendi parçan: open a STEP part, solve it, open an old one. Its job is its own; the specimens' page never sees it."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import shutil
+import time
+import uuid
+from collections import OrderedDict
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Literal
+
+import numpy as np
+from fastapi import FastAPI, File, UploadFile
+from pydantic import BaseModel
+
+from simlink import history
+from simlink.part import mesher
+from simlink.part.loads import Load
+from simlink.part.template import PartMaterial, PartTemplate, Setup
+from simlink.part.verdict import summary
+
+from . import fake, jobs
+from .errors import ApiError
+
+STEP_NAME, VIEW_NAME = "parca.step", "parca.json"  # in the run folder
+KEPT = 6  # parts that stay open on the server
+LOST = "Parça SimLink'te artık açık değil. STEP dosyasını yeniden seç."
+CHANGED = "STEP dosyası açıldıktan sonra değişmiş; seçtiğin yüzeyler tutmayabilir. Dosyayı yeniden seç."
+FIRST = "Parça çözülüyor. Önce bitmesini bekle ya da durdur."
+_ARRAYS = {"points": "<f4", "tris": "<u4", "tri_face": "<u4"}
+
+
+class LoadIn(BaseModel):
+    face: int
+    value: float
+    unit: Literal["N", "MPa"]
+    dir: Literal["n", "X", "Y", "Z"]
+    sign: Literal[1, -1] = 1
+
+
+class PartMaterialIn(BaseModel):
+    E: float  # MPa
+    nu: float
+    sy: float | None = None
+    rho: float | None = None
+    name: str = ""
+
+
+class PartRunIn(BaseModel):
+    id: str
+    material: PartMaterialIn
+    fixed: list[int]
+    loads: list[LoadIn]
+
+
+class FolderIn(BaseModel):
+    folder: str
+
+
+@dataclass
+class Opened:
+    step: Path
+    name: str
+    part: mesher.Part
+    digest: str
+    own: Path | None  # the folder made for it here; None: it lies in a run folder
+
+
+def digest_of(path: Path) -> str:
+    try:
+        return hashlib.sha1(Path(path).read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+def part_json(p: mesher.Part) -> dict:
+    out = asdict(p)
+    for k, kind in _ARRAYS.items():
+        out[k] = base64.b64encode(np.ascontiguousarray(getattr(p, k), dtype=kind).tobytes()).decode("ascii")
+    return out
+
+
+def part_from(d: dict) -> mesher.Part:
+    a = {k: np.frombuffer(base64.b64decode(d[k]), kind) for k, kind in _ARRAYS.items()}
+    return mesher.Part(size=d["size"], low=d["low"], volume=d["volume"], area=d["area"], faces=[mesher.Face(**f) for f in d["faces"]],
+                       points=a["points"].reshape(-1, 3), tris=a["tris"].reshape(-1, 3), tri_face=a["tri_face"])
+
+
+class Parts:
+    """The parts opened on this server, the last few."""
+
+    def __init__(self, root: Path):
+        self.root, self._all = Path(root), OrderedDict()
+
+    def add(self, o: Opened) -> str:
+        key = uuid.uuid4().hex
+        self._all[key] = o
+        while len(self._all) > KEPT:
+            _, old = self._all.popitem(last=False)
+            if old.own:
+                shutil.rmtree(old.own, ignore_errors=True)
+        return key
+
+    def get(self, key: str) -> Opened:
+        if key not in self._all:
+            raise ApiError(LOST, "part", 404)
+        self._all.move_to_end(key)
+        return self._all[key]
+
+    def folder(self) -> Path:
+        """A new one; what an earlier SimLink left behind goes after a day."""
+        self.root.mkdir(parents=True, exist_ok=True)
+        for old in self.root.iterdir():
+            if old.is_dir() and time.time() - old.stat().st_mtime > 86400 and all(o.own != old for o in self._all.values()):
+                shutil.rmtree(old, ignore_errors=True)
+        new = self.root / uuid.uuid4().hex[:12]
+        new.mkdir()
+        return new
+
+
+def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_answer) -> None:
+    """`busy()`: ANSYS is at work for any page; `run_folder(name)`: a checked run folder; `scene_answer(path)`: its 3D file."""
+    parts, job = Parts(root), jobs.Job()
+    app.state.part_job, app.state.parts = job, parts
+
+    def view(key: str) -> dict:
+        o = parts.get(key)
+        return {"id": key, "name": o.name, **part_json(o.part)}
+
+    def status() -> dict:
+        st = job.status()
+        about = st.get("part")
+        for r in st["rows"] if about else ():
+            values = [m["value"] for m in r["mesh"] if m["value"] is not None]
+            if r["status"] == "tamam" and values:
+                r["say"] = summary(r["outputs"], values, about["setup"]["material"]["sy"], about["thickness"])
+        return st
+
+    def about(key: str, o: Opened, setup: Setup) -> dict:
+        return {"id": key, "name": o.name, "setup": setup.to_json(), "thickness": 2 * o.part.volume / o.part.area}
+
+    @app.post("/api/part/open")
+    def part_open(file: UploadFile = File(...)):
+        if job.busy:
+            raise ApiError(FIRST, "part", 409)
+        folder = parts.folder()
+        try:
+            with (folder / STEP_NAME).open("wb") as f:
+                shutil.copyfileobj(file.file, f)
+            part = mesher.read_part(folder / STEP_NAME, folder)
+        except mesher.PartError as exc:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise ApiError(str(exc), "part") from exc
+        name = Path((file.filename or "part.step").replace("\\", "/")).name
+        return view(parts.add(Opened(folder / STEP_NAME, name, part, digest_of(folder / STEP_NAME), folder)))
+
+    @app.get("/api/part/view/{key}")
+    def part_view(key: str):
+        return view(key)
+
+    @app.post("/api/part/run")
+    def part_run(body: PartRunIn):
+        o = parts.get(body.id)
+        setup = Setup(PartMaterial(**body.material.model_dump()), list(dict.fromkeys(body.fixed)),
+                      [Load(**q.model_dump()) for q in body.loads])
+        bad = setup.problem(o.part)
+        if bad:
+            raise ApiError(bad, "part")
+        if digest_of(o.step) != o.digest:
+            raise ApiError(CHANGED, "part", 409)
+        if busy():
+            raise ApiError(jobs.BUSY_MSG, "part", 409)
+
+        def stop() -> bool:
+            if job.stop_asked:
+                raise jobs.StopRequested()
+            return False
+
+        def keep(folder: Path) -> None:
+            """The run folder can be opened again without this one."""
+            shutil.copyfile(o.step, folder / STEP_NAME)
+            (folder / VIEW_NAME).write_text(json.dumps({"name": o.name, "digest": o.digest, **part_json(o.part)}, ensure_ascii=False),
+                                            encoding="utf-8")
+
+        make = fake.FakePart if fake.enabled() else PartTemplate
+        work = parts.root / f"work-{uuid.uuid4().hex[:8]}"
+        t = make(o.step, o.part, setup, work, stop)
+        try:
+            job.start(t, [{"E": setup.material.E, "nu": setup.material.nu}], mapdl_factory, app.state.out_root,
+                      extra={"part": about(body.id, o, setup)}, meta={"part_name": o.name}, on_folder=keep,
+                      on_end=lambda: shutil.rmtree(work, ignore_errors=True))
+        except RuntimeError as exc:
+            raise ApiError(str(exc), "part", 409) from exc
+        return status()
+
+    @app.get("/api/part/run")
+    def part_status():
+        return status()
+
+    @app.post("/api/part/stop")
+    def part_stop():
+        job.stop()
+        return {"ok": True}
+
+    @app.post("/api/part/refine")
+    def part_refine():
+        if busy():
+            raise ApiError(jobs.BUSY_MSG, "part", 409)
+        try:
+            job.refine(mapdl_factory)
+        except RuntimeError as exc:
+            raise ApiError(str(exc), "part", 409 if str(exc) == jobs.BUSY_MSG else 400) from exc
+        return status()
+
+    @app.get("/api/part/scene")
+    def part_scene(run: str, v: int = 0):
+        st = job.status()
+        row = st["rows"][0] if st["rows"] else None
+        if row is None or run != st["folder"] or not row["scene"] or v != (row["mesh_level"] or 0):
+            raise ApiError("Bu görüntü yok.", "part", 404)
+        return scene_answer(Path(run) / row["scene"])
+
+    @app.post("/api/part/runs/open")
+    def part_reopen(body: FolderIn):
+        folder = run_folder(body.folder)
+        if busy():
+            raise ApiError(jobs.BUSY_MSG, "history", 409)
+        try:
+            kept = json.loads((folder / VIEW_NAME).read_text(encoding="utf-8"))
+            inputs = json.loads((folder / "inputs.json").read_text(encoding="utf-8"))
+            setup, part = Setup.from_json(inputs["part"]), part_from(kept)
+            st = history.load_run(folder)
+        except Exception as exc:  # noqa: BLE001 — a folder someone changed by hand
+            raise ApiError("Bu çalışmanın dosyaları eksik ya da bozuk; açılamadı.", "history") from exc
+        o = Opened(folder / STEP_NAME, kept["name"], part, kept["digest"], None)
+        key = parts.add(o)
+        job.show_old({**st, "part": about(key, o, setup)}, history.run_label(folder.name))
+        return status()

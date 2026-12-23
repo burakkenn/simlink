@@ -14,6 +14,7 @@ import numpy as np
 from materialfit.ansys_export import COLS
 
 from simlink import pictures, scene3d
+from simlink.part.template import PartTemplate
 from simlink.references import kt_net_heywood
 
 
@@ -204,3 +205,18 @@ class FakeSolve:
         curve = [(float(x * p["L0"]), float(y * a0 * stiff)) for x, y in zip(e, s)]
         out, _ = self._results(p, curve, 3 / p["L0"])
         return out
+
+
+class FakePart(PartTemplate):
+    """A real mesh with made-up stresses: they fall away from the loaded faces and grow with the load."""
+
+    def _ansys(self, m, mesh, force):
+        _delay()
+        held = mesh.xyz[np.unique(np.concatenate([mesh.faces[i].ravel() for i in self.setup.fixed]))].mean(axis=0)
+        loaded = mesh.xyz[np.unique(np.concatenate([mesh.faces[q.face].ravel() for q in self.setup.loads]))].mean(axis=0)
+        d, total = self.part.diagonal, force.sum(axis=0)
+        push = float(np.abs(force).sum())
+        vm = push * 0.2 / (0.2 + np.linalg.norm(mesh.xyz - (held + loaded) / 2, axis=1) / d) / self.part.area * 40
+        far = np.linalg.norm(mesh.xyz - held, axis=1) / d
+        u = np.outer(far ** 2, total / (np.linalg.norm(total) or 1)) * push * d / (self.setup.material.E * self.part.area) * 300
+        return vm, u, -total

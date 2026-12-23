@@ -4,14 +4,20 @@
   import { app } from '../lib/store.svelte';
   import { t } from '../lib/i18n.svelte';
   import { jobText } from '../lib/view';
+  import { part } from '../part/store.svelte';
+  import { partFailed, partJobText } from '../part/words';
   import type { Theme } from '../lib/theme';
 
   let { theme = $bindable('light') }: { theme: Theme } = $props();
-  const state = $derived(app.job?.state ?? 'boşta');
+  /** one solve at a time: the one that runs is told on both sides */
+  const own = $derived(part.busy || (part.bay === 'own' && !app.busy));
+  const busy = $derived(app.busy || part.busy);
+  const bad = $derived(own ? part.job?.state === 'hata' || !!partFailed(part.job) : app.job?.state === 'hata');
 
   /** From Malzeme back to where Simülasyon was; pressed there, to the specimens. */
   function openSim() {
     if (app.step === 'mat') app.setStep('sim');
+    else if (part.bay === 'own') part.go('pick');
     else app.show('pick');
     app.closeHistory();
   }
@@ -30,8 +36,8 @@
     <button class="word" class:on={app.step === 'sim'} aria-pressed={app.step === 'sim'} onclick={openSim}>{t('Simülasyon')}</button>
   </div>
   {#if app.step === 'sim'}
-    <span class="status" class:busy={app.busy} class:bad={state === 'hata'} aria-live="polite">
-      <span class="dot"></span><span class="say">{jobText(app.job, app.templateKey)}</span>
+    <span class="status" class:busy class:bad aria-live="polite">
+      <span class="dot"></span><span class="say">{own ? partJobText(part.job) : jobText(app.job, app.templateKey)}</span>
     </span>
   {/if}
   <button class="word hist" class:on={app.historyOpen} aria-expanded={app.historyOpen} onclick={onHistory}>{t('Geçmiş')}</button>

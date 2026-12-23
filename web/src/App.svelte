@@ -18,6 +18,10 @@
   import MaterialStep from './material/MaterialStep.svelte';
   import HistoryCard from './components/HistoryCard.svelte';
   import PickScreen from './components/PickScreen.svelte';
+  import Bays from './part/Bays.svelte';
+  import PartScreen from './part/PartScreen.svelte';
+  import Side from './part/Side.svelte';
+  import { part } from './part/store.svelte';
   import Stage from './stage/Stage.svelte';
   import type { Place, Stage as StageApi, StageSpecimen } from './stage/stage';
   import type { TemplateKey } from './lib/api';
@@ -33,7 +37,7 @@
   let theme: Theme = $state('light');
   /** the saved step is known before anything is drawn, so a reload does not flash the other screen */
   let ready = $state(false);
-  loadSettings().then((s) => { theme = s.theme; showLang(s.lang); app.step = s.step; ready = true; });
+  loadSettings().then((s) => { theme = s.theme; showLang(s.lang); app.step = s.step; void part.init(s.bay); ready = true; });
   void app.init();
 
   /** the simulation material always follows Malzeme */
@@ -50,7 +54,9 @@
   let places = $state.raw<Place[]>([]);
   let hover = $state<TemplateKey | null>(null);
   let solid = $state(true);
-  const sim = $derived(ready && app.started && app.step === 'sim');
+  const simStep = $derived(ready && app.started && part.started && app.step === 'sim');
+  /** the ready specimens; the other side is Kendi parçan, with screens of its own */
+  const sim = $derived(simStep && part.bay === 'ready');
   const picking = $derived(sim && app.view === 'pick');
   const beside = $derived(sim && !picking);
 
@@ -107,10 +113,11 @@
   /** Escape goes one step back, unless a box, a dialog or a menu has its own use for it.
    *  Listens first (capture): a dialog that closes on the same key press is still open here. */
   function onEscape(e: KeyboardEvent) {
-    if (e.key !== 'Escape' || e.repeat || e.isComposing || !sim) return;
+    if (e.key !== 'Escape' || e.repeat || e.isComposing || !simStep) return;
     if (e.target instanceof Element && e.target.closest('input, select, textarea, [contenteditable]')) return;
     if (document.querySelector('[role=dialog], dialog[open], [role=menu]')) return;
     if (app.historyOpen) closeHistory();
+    else if (part.bay === 'own') part.back();
     else app.back();
   }
 
@@ -142,18 +149,19 @@
 {/snippet}
 {#snippet generalError()}{#if general}<p class="general err" role="alert">{general}</p>{/if}{/snippet}
 
-<div class="stage" style:display={sim && !instead ? null : 'none'}>
+<div class="stage" style:display={simStep && !instead ? null : 'none'}><Side on={part.bay === 'ready'} from="right">
   <Stage {specimens} selected={app.templateKey} mode={app.view} {scene} kind={app.look.kind} {load} cut={!!shown && app.look.cut} bind:zoom {hover} drag={grab} onlayout={(p) => (places = p)} bind:ok={solid} bind:stage />
-</div>
+</Side></div>
+<div style:display={simStep ? null : 'none'}><PartScreen on={simStep && part.bay === 'own'} /></div>
 <TopStrip bind:theme />
 {#if ready && app.historyOpen}<HistoryCard onclose={closeHistory} />{/if}
 {#if ready}
   <div class="step" style:display={app.step === 'mat' ? null : 'none'}><MaterialStep /></div>
 {/if}
-{#if ready && app.step === 'sim' && !app.started}
+{#if ready && app.step === 'sim' && !simStep}
   {#if app.error}<p class="wait err" role="alert">{tr(app.error.message)}</p>{:else}<p class="wait" role="status">{t('Yükleniyor…')}</p>{/if}
 {/if}
-{#if picking}<PickScreen {specimens} {places} {solid} onhover={(key) => (hover = key)} />{/if}
+{#if picking}<Bays /><PickScreen {specimens} {places} {solid} onhover={(key) => (hover = key)} />{/if}
 <main class="sim" style:display={sim && !picking ? null : 'none'}>
   {#if beside}
     {#if instead}

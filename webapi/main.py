@@ -31,6 +31,8 @@ from simlink.templates.flat import TENSILE_KEYS, FlatTensileTemplate, make_flat
 from simlink.templates.tensile import TensileTemplate, make_tensile
 
 from . import calib, fake, jobs
+from . import part as part_mod
+from .errors import ApiError
 from .material import main as matfit
 from .material import store as matstore
 from .material.analysis import AnalyzeIn, AverageIn, run_analysis, run_average
@@ -47,19 +49,12 @@ OTHER_MATERIAL_MSG = ("SimLink'teki malzeme bu sayfadakiyle aynı değil: başka
                       "başlamış olabilir. Malzemeyi kontrol edip yeniden dene.")
 
 
-class ApiError(Exception):
-    """An error the UI shows next to a field."""
-
-    def __init__(self, message: str, field: str = "genel", status: int = 422):
-        super().__init__(message)
-        self.field, self.status = field, status
-
-
 class SettingsBody(BaseModel):
     """Only what is sent changes; the other setting stays as it was."""
     theme: Literal["light", "dark"] | None = None
     lang: Literal["tr", "en"] | None = None
     step: Literal["mat", "sim"] | None = None
+    bay: Literal["own", "ready"] | None = None
 
 
 class SpecimenIn(BaseModel):
@@ -435,7 +430,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         frac = fracture_for(body, mat)
         t = template_for(body.template, mat, need_material=True, frac=frac)
         cs = cases_for(body)
-        if app.state.calib.busy:
+        if app.state.calib.busy or app.state.part_job.busy:
             raise ApiError(jobs.BUSY_MSG, "run", 409)
         try:
             # the test curve of the material this run used, so a later material change can't mislabel the chart
@@ -463,7 +458,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
 
     @app.post("/api/run/refine")
     def run_refine():
-        if app.state.calib.busy:
+        if app.state.calib.busy or app.state.part_job.busy:
             raise ApiError(jobs.BUSY_MSG, "run", 409)
         try:
             app.state.job.refine(mapdl_factory)
@@ -544,6 +539,11 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         path = Path(folder) / name if folder else None
         if path is None or not path.is_file():
             raise ApiError("Bu görüntü yok.", "run", 404)
+        return scene_answer(path)
+
+    def scene_answer(path: Path) -> Response:
+        if not path.is_file():
+            raise ApiError("Bu görüntü yok.", "run", 404)
         return Response(gzip.compress(path.read_bytes(), 5), media_type="application/json",
                         headers={"Content-Encoding": "gzip", "Cache-Control": "no-store"})
 
@@ -567,6 +567,8 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         p = run_folder(body.folder)
         if app.state.calib.busy:
             raise ApiError(jobs.BUSY_MSG, "history", 409)
+        if (p / part_mod.VIEW_NAME).exists():  # Kendi parçan has a page of its own
+            raise ApiError("Bu çalışma bulunamadı.", "history", 404)
         try:
             app.state.job.show_old(history.load_run(p), history.run_label(p.name))
         except RuntimeError as exc:
@@ -599,7 +601,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         if calibrate.target_range(m) is None:
             raise ApiError("Testte boyun sonrası veri yok.", "calibrate")
         js = app.state.job.status()
-        if app.state.job.busy or app.state.calib.busy:
+        if app.state.job.busy or app.state.calib.busy or app.state.part_job.busy:
             raise ApiError(jobs.BUSY_MSG, "calibrate", 409)
         # a stopped or failed refine leaves the run's results as they were: still a good start
         finished = js["state"] == jobs.DONE or (js.get("mode") == "refine" and js["state"] in (jobs.STOPPED, jobs.FAILED))
@@ -651,6 +653,8 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
             raise ApiError("Henüz bulunan bir eğri yok.", "calibrate", 404)
         return FileResponse(path, media_type="text/csv", filename="ters_cozum_egri.csv")
 
+    part_mod.register(app, spath.parent / "parts", mapdl_factory,
+                      lambda: app.state.job.busy or app.state.calib.busy or app.state.part_job.busy, run_folder, scene_answer)
     matfit.register(app, spath)  # the Malzeme routes under /api/mat
 
     # ---- static front end: mounted last so the catch-all never shadows an API route
