@@ -6,8 +6,9 @@
   import { t } from '../lib/i18n.svelte';
   import type { Face, Load } from './api';
   import { PartStage, type Box, type StageMode } from './partStage';
-  import { arrows } from './shape';
+  import { arrows, weightArrow } from './shape';
   import { part } from './store.svelte';
+  import { weightText } from './words';
 
   let { grab, hover, ok = $bindable(true), stage = $bindable(null), onsign }: {
     /** lies over the part and takes dragging and taps */
@@ -33,8 +34,9 @@
   const face = (id: number): Face | undefined => part.face(id);
   const marks = $derived.by(() => {
     const { shape } = part;
-    if (!shape) return { fixed: [], loads: [] };
+    if (!shape) return { fixed: [], loads: [], weight: null };
     return {
+      weight: part.weight && { text: [t('Ağırlık'), weightText(part.mass).split(', ')[1]].filter(Boolean).join(' '), arrow: weightArrow(shape, part.weight) },
       fixed: part.fixed.flatMap((id) => { const f = face(id); return f ? [{ face: f, text: t('Sabit') }] : []; }),
       loads: part.loads.flatMap((q) => {
         const f = face(q.face), v = parseNum(q.text);

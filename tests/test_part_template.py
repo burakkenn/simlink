@@ -4,7 +4,7 @@ from parts import make
 
 from simlink import runner
 from simlink.part import template as tpl
-from simlink.part.loads import Load, nodal_forces
+from simlink.part.loads import Load, Weight, nodal_forces, weight_forces
 from simlink.part.mesher import mesh_part, read_part
 from simlink.part.template import PartMaterial, PartTemplate, Setup, model_text
 from simlink.part.verdict import judge, summary
@@ -159,3 +159,31 @@ def test_model_text(plate):
     assert [float(lines[at + 6][27 + 21 * i:48 + 21 * i]) for i in range(3)] == pytest.approx(mesh.xyz[6].tolist(), abs=1e-12)
     assert lines[at][27:48].count("E") == 1 and len(lines[at]) == 90 and "F,5,FZ,-12.5" in lines
     assert sum(q.startswith("D,") for q in lines) == len(np.unique(mesh.faces[left]))
+
+
+def test_own_weight(plate):
+    _, part, mesh = plate
+    f, size = weight_forces(mesh.xyz, mesh.tets, 7.85, Weight("Y", 1))
+    want = part.volume * 7.85e-6 * 9.80665  # kg × m/s²
+    assert size == pytest.approx(want, rel=1e-4) and f.sum(axis=0) == pytest.approx([0, size, 0], rel=1e-9)
+    moment = (mesh.xyz * f[:, 1:2]).sum(axis=0) / size  # it acts at the centre of mass: here the middle of the plate
+    b = np.array([mesh.xyz.min(axis=0), mesh.xyz.max(axis=0)]).mean(axis=0)
+    assert moment == pytest.approx(b, abs=1e-3)
+
+
+def test_own_weight_of_one_straight_element():
+    c = np.array([[0, 0, 0], [6, 0, 0], [0, 6, 0], [0, 0, 6]], float)
+    mids = [(c[a] + c[b]) / 2 for a, b in ((0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3))]
+    f, size = weight_forces(np.array([*c, *mids]), np.arange(10)[None], 1.0, Weight())
+    assert -f[:, 2] / size == pytest.approx([-0.05] * 4 + [0.2] * 6)  # the textbook shares
+
+
+def test_weight_in_the_setup(plate, tmp_path):
+    alone = setup(plate, loads=[], weight=Weight())
+    assert alone.problem(plate[1]) is None and Setup.from_json(alone.to_json()) == alone
+    assert "yoğunluğunu" in setup(plate, material=PartMaterial(68900, 0.33), weight=Weight()).problem(plate[1])
+    old = setup(plate).to_json()
+    del old["weight"]  # a run from before it could be chosen
+    assert Setup.from_json(old) == setup(plate)
+    one, both = (PartTemplate(plate[0], plate[1], s, tmp_path).forces(plate[2]) for s in (setup(plate), setup(plate, weight=Weight("Z", -1))))
+    assert both[0].sum(axis=0) - one[0].sum(axis=0) == pytest.approx([0, 0, one[1] - both[1]])

@@ -18,7 +18,7 @@ from pydantic import BaseModel
 
 from simlink import history
 from simlink.part import mesher
-from simlink.part.loads import Load
+from simlink.part.loads import Load, Weight
 from simlink.part.template import PartMaterial, PartTemplate, Setup
 from simlink.part.verdict import summary
 
@@ -41,6 +41,11 @@ class LoadIn(BaseModel):
     sign: Literal[1, -1] = 1
 
 
+class WeightIn(BaseModel):
+    dir: Literal["X", "Y", "Z"] = "Z"
+    sign: Literal[1, -1] = -1
+
+
 class PartMaterialIn(BaseModel):
     E: float  # MPa
     nu: float
@@ -54,6 +59,7 @@ class PartRunIn(BaseModel):
     material: PartMaterialIn
     fixed: list[int]
     loads: list[LoadIn]
+    weight: WeightIn | None = None
 
 
 class FolderIn(BaseModel):
@@ -121,8 +127,9 @@ class Parts:
         return new
 
 
-def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_answer) -> None:
-    """`busy()`: ANSYS is at work for any page; `run_folder(name)`: a checked run folder; `scene_answer(path)`: its 3D file."""
+def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_answer, report_answer) -> None:
+    """`busy()`: ANSYS is at work for any page; `run_folder(name)`: a checked run folder; `scene_answer(path)`: its 3D file;
+    `report_answer(folder, fmt, lang)`: its report."""
     parts, job = Parts(root), jobs.Job()
     app.state.part_job, app.state.parts = job, parts
     solved: dict = {}  # the file of the run on screen, for one more mesh
@@ -166,7 +173,7 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
     def part_run(body: PartRunIn):
         o = parts.get(body.id)
         setup = Setup(PartMaterial(**body.material.model_dump()), list(dict.fromkeys(body.fixed)),
-                      [Load(**q.model_dump()) for q in body.loads])
+                      [Load(**q.model_dump()) for q in body.loads], Weight(**body.weight.model_dump()) if body.weight else None)
         bad = setup.problem(o.part)
         if bad:
             raise ApiError(bad, "part")
@@ -228,6 +235,15 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
         if row is None or run != st["folder"] or not row["scene"] or v != (row["mesh_level"] or 0):
             raise ApiError("Bu görüntü yok.", "part", 404)
         return scene_answer(Path(run) / row["scene"])
+
+    @app.get("/api/part/report")
+    def part_report(fmt: Literal["pdf", "docx"], run: str, lang: Literal["tr", "en"] = "tr"):
+        st = job.status()
+        if run != st["folder"]:
+            raise ApiError("Bu çalışma SimLink'te artık açık değil. Geçmiş'ten yeniden açıp tekrar dene.", "report", 404)
+        if job.busy:
+            raise ApiError("Çözüm sürüyor; bitince raporu kaydet.", "report", 409)
+        return report_answer(Path(run), fmt, lang)
 
     @app.post("/api/part/runs/open")
     def part_reopen(body: FolderIn):

@@ -14,10 +14,10 @@ olduğu yerde uygulama bunu kendisi söyler.
 
 ## Kapsam
 **Var:** tek parça katı gövde, STEP (`.step`, `.stp`), statik, doğrusal elastik, sabit yüzey, kuvvet (N), basınç (MPa),
-gerilme ve yer değiştirme, güvenlik katsayısı, Geçmiş'ten yeniden açma.
+gerilme ve yer değiştirme, güvenlik katsayısı, kendi ağırlığı (isteğe bağlı), PDF/Word raporu, Geçmiş'ten yeniden açma.
 
-**Yok (ilk sürüm):** montaj ve temas, akma sonrası hesap, ölçü değiştirme ve tarama, kendi ağırlığı, moment, titreşim,
-burkulma, ısı, IGES/STL, çatlak başlangıcı, ters çözüm, PDF/Word raporu, Geçmiş'te Karşılaştır. Olmayan düğme parça için
+**Yok (ilk sürüm):** montaj ve temas, akma sonrası hesap, ölçü değiştirme ve tarama, moment, titreşim,
+burkulma, ısı, IGES/STL, çatlak başlangıcı, ters çözüm, Geçmiş'te Karşılaştır. Olmayan düğme parça için
 gösterilmez.
 
 **Olmaması gereken:** sessizce yanlış sayı. Keskin köşede ya da sabit kenarda artıp duran bir gerilme "gerçek değer" gibi

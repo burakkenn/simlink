@@ -15,6 +15,15 @@ export function massText(grams: number): string {
   return grams >= 1000 ? `${short(grams / 1000)} kg` : `${short(grams)} g`;
 }
 
+export const G = 9.80665;
+/** What a pressure comes to on its face; a flat one is pushed one way, a curved one from every side. */
+export function totalText(face: Face, pressure: number): string {
+  const force = pressure * face.area;
+  return face.normal ? t('= {n} N, yaklaşık {kg} kg', { n: short(force), kg: short(force / G) }) : t('Yüzeye yayılan toplam: {n} N', { n: short(force) });
+}
+/** its mass and weight; '' without a density */
+export const weightText = (grams: number | null): string => (grams ? `${massText(grams)}, ${short((grams / 1000) * G)} N` : '');
+
 export interface Said { main: string; bad: boolean; amber: boolean; warn: string[] }
 
 /** The sentence of simlink/part/verdict.py and what else must be known. */

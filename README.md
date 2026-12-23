@@ -106,7 +106,8 @@ was written with AI assistance (Claude).
 - **Result on the specimen:** stress, plastic strain and displacement are drawn in colour on the 3D specimen; a slider
   goes through the solution.
 - **Your own part:** open a STEP file, tap the faces where the part is held and loaded, and see the stress, the
-  displacement and the safety factor on the part itself.
+  displacement and the safety factor on the part itself. Its own weight can be included, and the result can be saved as
+  a PDF/Word report.
 - **Crack initiation** (critical plastic strain), parameter sweeps, contour plots, a run history and PDF/Word reports.
 
 ### Both steps
@@ -291,6 +292,7 @@ notches.
 | Inverse calibration on simulated "tests" with a known answer | Both known curves recovered; mean stress difference after necking below 0.1 % |
 | Your own part: plate with a hole, stress at the edge of the hole against the 2D plate template | 0.6 % |
 | Your own part: cantilever beam against beam theory | Bending stress 0.1 %, tip deflection 0.5 % |
+| Your own part: the same beam under its own weight | Bending stress 0.3 %, tip deflection 0.6 %; displacements equal to those of ANSYS's own gravity load |
 | Your own part: the same corner rounded and sharp | Rounded: the stress settles. Sharp: it keeps growing and the app refuses to call it a real value |
 
 ![Flat Al 6061 specimen in the app: von Mises stress, and the ANSYS curve with the measured test](docs/img/flat-mesh-contour.png)
@@ -517,8 +519,8 @@ SimLink runs on Windows only.
 ### Limits of the Simulation step
 
 - The dimensions of the ready specimens can be changed; those of a STEP part cannot.
-- Your own part is a single solid, solved as linear elastic with small displacements: no assemblies, contact, own weight,
-  moments, buckling or vibration, and no result beyond yield. Its fixed faces cannot move at all, so the stress at their
+- Your own part is a single solid, solved as linear elastic with small displacements: no assemblies, contact, moments,
+  buckling or vibration, and no result beyond yield. Its fixed faces cannot move at all, so the stress at their
   edges is usually higher than in reality.
 - Only crack initiation is estimated. Crack growth and the force drop at fracture are not modelled.
 - One solve at a time.

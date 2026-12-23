@@ -214,7 +214,8 @@ class FakePart(PartTemplate):
     def _ansys(self, m, mesh, force):
         _delay()
         held = mesh.xyz[np.unique(np.concatenate([mesh.faces[i].ravel() for i in self.setup.fixed]))].mean(axis=0)
-        loaded = mesh.xyz[np.unique(np.concatenate([mesh.faces[q.face].ravel() for q in self.setup.loads]))].mean(axis=0)
+        pushed = [mesh.faces[q.face].ravel() for q in self.setup.loads] or [np.arange(len(mesh.xyz))]  # none: only its own weight
+        loaded = mesh.xyz[np.unique(np.concatenate(pushed))].mean(axis=0)
         d, total = self.part.diagonal, force.sum(axis=0)
         push = float(np.abs(force).sum())
         vm = push * 0.2 / (0.2 + np.linalg.norm(mesh.xyz - (held + loaded) / 2, axis=1) / d) / self.part.area * 40

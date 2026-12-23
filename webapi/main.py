@@ -495,6 +495,18 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         """Which formats can be made here: the Save-as window only offers those."""
         return {"pdf": report_mod.find_edge() is not None}
 
+    def report_answer(folder: Path, fmt: str, lang: str) -> Response:
+        rep = report_mod.build(folder, lang)
+        try:
+            data = report_mod.to_pdf(rep) if fmt == "pdf" else report_mod.to_docx(rep)
+        except report_mod.EdgeMissing as exc:
+            raise ApiError(str(exc), "report", 503) from exc
+        except RuntimeError as exc:  # Edge timed out / wrote nothing: its own Turkish message
+            raise ApiError(str(exc), "report", 500) from exc
+        media = "application/pdf" if fmt == "pdf" else             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        name = f"{report_mod.file_stem(folder, lang)}.{fmt}"
+        return Response(data, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
     @app.get("/api/run/report")
     def run_report(fmt: Literal["pdf", "docx"], lang: Literal["tr", "en"] = "tr", run: str | None = None):
         job = app.state.job
@@ -505,16 +517,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
             raise ApiError("Çözüm sürüyor; bitince raporu kaydet.", "report", 409)
         if app.state.calib.busy:  # ters_cozum/ is still being written
             raise ApiError("Ters çözüm sürüyor; bitince raporu kaydet.", "report", 409)
-        rep = report_mod.build(Path(folder), lang)
-        try:
-            data = report_mod.to_pdf(rep) if fmt == "pdf" else report_mod.to_docx(rep)
-        except report_mod.EdgeMissing as exc:
-            raise ApiError(str(exc), "report", 503) from exc
-        except RuntimeError as exc:  # Edge timed out / wrote nothing: its own Turkish message
-            raise ApiError(str(exc), "report", 500) from exc
-        media = "application/pdf" if fmt == "pdf" else             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        name = f"{report_mod.file_stem(Path(folder), lang)}.{fmt}"
-        return Response(data, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+        return report_answer(Path(folder), fmt, lang)
 
     def case_folder(name: str, run: str | None, v: int | None) -> str | None:
         """Where the file of a case is; None for the page of another run (`run`) or of another mesh (`v`): a refine
@@ -654,7 +657,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         return FileResponse(path, media_type="text/csv", filename="ters_cozum_egri.csv")
 
     part_mod.register(app, spath.parent / "parts", mapdl_factory,
-                      lambda: app.state.job.busy or app.state.calib.busy or app.state.part_job.busy, run_folder, scene_answer)
+                      lambda: app.state.job.busy or app.state.calib.busy or app.state.part_job.busy, run_folder, scene_answer, report_answer)
     matfit.register(app, spath)  # the Malzeme routes under /api/mat
 
     # ---- static front end: mounted last so the catch-all never shadows an API route

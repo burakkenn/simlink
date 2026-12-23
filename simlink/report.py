@@ -31,7 +31,7 @@ from simlink.templates.tensile import TensileTemplate
 
 TEMPLATES = {"plate": PlateTemplate, "tensile": TensileTemplate, "notched": NotchedTemplate,
              "flat": FlatTensileTemplate}
-TEMPLATE_SLUG = {"plate": "plaka", "tensile": "cekme", "notched": "centikli", "flat": "yassi"}
+TEMPLATE_SLUG = {"plate": "plaka", "tensile": "cekme", "notched": "centikli", "flat": "yassi", "part": "parca"}
 PICTURE_LABELS = {"vonmises": "von Mises gerilmesi", "plastic": "Eşdeğer plastik gerinim", "deform": "Yer değiştirme"}
 # flags as a reader sees them; the stored name (results.csv, code) stays: "ağ yakınsamadı" there means that the
 # solver did not converge on the finer mesh, not that the result still depends on the mesh ("ağ yetersiz")
@@ -110,7 +110,7 @@ def _when(folder: Path, lang: str) -> str:
     return f"{t.day} {i18n.t(lang, MONTHS[t.month - 1])} {t.year}, {t:%H:%M}"
 
 
-def _chart(series: list[dict], xlabel: str, ylabel: str, logx: bool = False, lang: str = "tr") -> bytes:
+def _chart(series: list[dict], xlabel: str, ylabel: str, logx: bool = False, lang: str = "tr", comma: bool = False) -> bytes:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -121,6 +121,8 @@ def _chart(series: list[dict], xlabel: str, ylabel: str, logx: bool = False, lan
     if logx:
         ax.set_xscale("log")
     ax.ticklabel_format(axis="y", useOffset=False, style="plain")  # 39720, never "+3.97e4" over the axis
+    if comma:
+        ax.yaxis.set_major_formatter(lambda v, _: f"{v:.10g}".replace(".", ","))
     ax.set_xlabel(symbols.mathtext(i18n.tr(lang, xlabel), lang), color="#333")
     ax.set_ylabel(symbols.mathtext(i18n.tr(lang, ylabel), lang), color="#333")
     ax.grid(alpha=0.3)
@@ -203,6 +205,9 @@ def build(folder: Path, lang: str = "tr") -> Report:
     folder = Path(folder)
     inp = json.loads((folder / "inputs.json").read_text(encoding="utf-8"))
     key = inp["template"]
+    if key == "part":
+        from simlink.part import report as part_report
+        return part_report.build(folder, lang)
     tpl = TEMPLATES[key]
     res = pd.read_csv(folder / "results.csv", encoding="utf-8-sig")
     rep = Report(i18n.t(lang, "SimLink raporu — {şablon}", şablon=i18n.t(lang, tpl.title)),

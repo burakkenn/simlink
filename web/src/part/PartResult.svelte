@@ -2,7 +2,8 @@
   /** Does it hold, and how sure is that; the numbers; the load put on with a slider. */
   import ColourScale from '../components/ColourScale.svelte';
   import RowLink from '../components/RowLink.svelte';
-  import { revealRun } from '../lib/api';
+  import { reportReady, revealRun } from '../lib/api';
+  import { report } from '../lib/report.svelte';
   import { short } from '../lib/format';
   import { t, tr } from '../lib/i18n.svelte';
   import { part } from './store.svelte';
@@ -14,6 +15,10 @@
   const settled = $derived(!part.moving.stress && !part.moving.shift);
   const warp = $derived(part.scene?.exaggeration ?? 1);
   const percent = $derived(Math.round(part.amount * 100));
+
+  const file = $derived(report.of(part.job?.folder));
+  let can = $state({ pdf: true });
+  reportReady().then((r) => { can = r; }).catch(() => {});
 
   async function reveal() {
     part.error = null;
@@ -45,6 +50,11 @@
     <div>
       <RowLink page="mesh" name={t('Ağ')} state={settled ? t('yakınsadı') : t('yetersiz')} bad={!settled} onclick={() => part.go('mesh')} />
     </div>
+    {#if part.job?.folder}
+      <button class="primary wide" disabled={report.saving || part.busy} onclick={() => report.save(part.job!.folder!, can, 'part')}>{report.saving ? t('Rapor hazırlanıyor…') : t('Raporu kaydet')}</button>
+      {#if file.error}<p class="err" role="alert">{tr(file.error)}</p>{/if}
+      {#if file.saved}<p class="small" role="status">{tr(file.saved)}</p>{/if}
+    {/if}
     {#if part.job?.folder}<button class="link" onclick={reveal}>{t('Klasörü aç')}</button>{/if}
   {/if}
   {#if part.error}<p class="err" role="alert">{tr(part.error)}</p>{/if}

@@ -10,7 +10,7 @@ from scipy.spatial import cKDTree
 
 from simlink import scene3d
 from simlink.part import mesher
-from simlink.part.loads import Load, nodal_forces
+from simlink.part.loads import Load, Weight, nodal_forces, weight_forces
 from simlink.templates.base import CaseError, ConvergenceError
 
 MAX_NODES = 300_000
@@ -37,6 +37,7 @@ class Setup:
     material: PartMaterial
     fixed: list[int]
     loads: list[Load]
+    weight: Weight | None = None
 
     def problem(self, part: mesher.Part) -> str | None:
         m = self.material
@@ -48,7 +49,9 @@ class Setup:
             return "Akma ve yoğunluk sıfırdan büyük olmalı."
         if not self.fixed:
             return "Önce en az bir yüzeyi sabitle."
-        if not self.loads:
+        if self.weight and not m.rho:
+            return "Kendi ağırlığı için malzemenin yoğunluğunu gir."
+        if not self.loads and not self.weight:
             return "Bir yüzeye yük uygula."
         loaded = [q.face for q in self.loads]
         if any(part.face(i) is None for i in (*self.fixed, *loaded)):
@@ -69,7 +72,8 @@ class Setup:
 
     @classmethod
     def from_json(cls, d: dict) -> Setup:
-        return cls(PartMaterial(**d["material"]), list(d["fixed"]), [Load(**q) for q in d["loads"]])
+        return cls(PartMaterial(**d["material"]), list(d["fixed"]), [Load(**q) for q in d["loads"]],
+                   Weight(**d["weight"]) if d.get("weight") else None)
 
 
 class PartTemplate:
@@ -142,7 +146,11 @@ class PartTemplate:
         return self.outputs(mesh, mesh_level, vm, u, reaction, force.sum(axis=0), size)
 
     def forces(self, mesh: mesher.Mesh) -> tuple[np.ndarray, float]:
-        return nodal_forces(mesh.xyz, mesh.faces, self.setup.loads, {f.id: f.normal for f in self.part.faces})
+        force, size = nodal_forces(mesh.xyz, mesh.faces, self.setup.loads, {f.id: f.normal for f in self.part.faces})
+        if self.setup.weight:
+            own, heavy = weight_forces(mesh.xyz, mesh.tets, self.setup.material.rho, self.setup.weight)
+            force, size = force + own, size + heavy
+        return force, size
 
     def outputs(self, mesh, level: int, vm, u, reaction, applied, size: float) -> dict:
         """The results of one mesh; also remembers where the next one must be finer."""

@@ -5,21 +5,22 @@ import { parseNum } from '../lib/parse';
 import { saveBay, type Bay } from '../lib/theme';
 import type { MaterialInfo } from '../lib/api';
 import * as api from './api';
-import type { Dir, Face, PartStatus, PartView, Setup, Unit } from './api';
+import type { Dir, Face, PartStatus, PartView, Setup, Unit, Weight } from './api';
 import { ACTIVE } from './job';
 import { BOXES, boxesOf, materialOf, NOTHING, READY, TEST, write, type Box, type MaterialBoxes } from './material';
 import { decodePart, onStage, type PartScene, type PartShape } from './shape';
 
 export type Screen = 'pick' | 'setup' | 'material' | 'result' | 'mesh';
 export interface LoadBox { face: number; text: string; unit: Unit; dir: Dir; sign: number }
-interface Kept { id: string; fixed: number[]; loads: LoadBox[]; mat: MaterialBoxes }
+interface Kept { id: string; fixed: number[]; loads: LoadBox[]; mat: MaterialBoxes; weight?: Weight | null }
 
 const POLL_MS = 500, KEEP = 'simlink-part';
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 /** numbers that went through text and back are still the same */
 const canon = (s: Setup): string => JSON.stringify([
   [s.material.E, s.material.nu, s.material.sy, s.material.rho].map((v) => (v == null ? null : Number(v.toPrecision(9)))),
-  [...s.fixed].sort((a, b) => a - b), [...s.loads].sort((a, b) => a.face - b.face).map((q) => [q.face, Number(q.value.toPrecision(9)), q.unit, q.dir, q.sign])]);
+  [...s.fixed].sort((a, b) => a - b), [...s.loads].sort((a, b) => a.face - b.face).map((q) => [q.face, Number(q.value.toPrecision(9)), q.unit, q.dir, q.sign]),
+  s.weight ? [s.weight.dir, s.weight.sign] : null]);
 
 export class PartState {
   bay = $state<Bay>('ready');
@@ -37,6 +38,8 @@ export class PartState {
   tool = $state<'fix' | 'load'>('fix');
   fixed = $state<number[]>([]);
   loads = $state<LoadBox[]>([]);
+  /** null: its own weight is left out */
+  weight = $state<Weight | null>(null);
   mat = $state<MaterialBoxes>(structuredClone(NOTHING));
   job = $state.raw<PartStatus | null>(null);
   scene = $state.raw<PartScene | null>(null);
@@ -66,15 +69,16 @@ export class PartState {
   }
 
   /** Why Çöz cannot be pressed */
-  get missing(): 'material' | 'fix' | 'load' | 'value' | null {
+  get missing(): 'material' | 'fix' | 'load' | 'value' | 'density' | null {
     if (!this.material) return 'material';
     if (!this.fixed.length) return 'fix';
-    if (!this.loads.length) return 'load';
-    return this.loads.some((q) => !((parseNum(q.text) ?? 0) > 0)) ? 'value' : null;
+    if (!this.loads.length && !this.weight) return 'load';
+    if (this.loads.some((q) => !((parseNum(q.text) ?? 0) > 0))) return 'value';
+    return this.weight && !this.material.rho ? 'density' : null;
   }
   get setup(): Setup | null {
     if (this.missing) return null;
-    return { material: this.material!, fixed: [...this.fixed],
+    return { material: this.material!, fixed: [...this.fixed], weight: this.weight && { ...this.weight },
       loads: this.loads.map((q) => ({ face: q.face, value: parseNum(q.text)!, unit: q.unit, dir: q.dir, sign: q.sign })) };
   }
 
@@ -105,6 +109,7 @@ export class PartState {
     if (kept && !(this.busy && about?.id !== kept.id) && await this.#take(kept.id)) {
       this.fixed = kept.fixed;
       this.loads = kept.loads;
+      this.weight = kept.weight ?? null;
       this.mat = kept.mat;
     } else if (about && await this.#take(about.id)) this.#fill(about.setup);
     else return;
@@ -112,7 +117,7 @@ export class PartState {
   }
   keep(): void {
     try {
-      if (this.view) sessionStorage.setItem(KEEP, JSON.stringify({ id: this.view.id, fixed: this.fixed, loads: this.loads, mat: this.mat } satisfies Kept));
+      if (this.view) sessionStorage.setItem(KEEP, JSON.stringify({ id: this.view.id, fixed: this.fixed, loads: this.loads, mat: this.mat, weight: this.weight } satisfies Kept));
     } catch { /* a reload starts empty */ }
   }
   async #take(id: string): Promise<boolean> {
@@ -131,6 +136,7 @@ export class PartState {
     this.view = view;
     this.fixed = [];
     this.loads = [];
+    this.weight = null;
     this.tool = 'fix';
     this.hint = this.error = null;
     this.#dropScene();
@@ -138,6 +144,7 @@ export class PartState {
   #fill(s: Setup): void {
     const comma = lang() === 'tr';
     this.fixed = [...s.fixed];
+    this.weight = s.weight ? { ...s.weight } : null;
     this.loads = s.loads.map((q) => ({ face: q.face, text: write(q.value, comma, 10), unit: q.unit, dir: q.dir, sign: q.sign }));
     this.mat = boxesOf(s.material, comma);
   }

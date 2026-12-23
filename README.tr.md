@@ -107,7 +107,8 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
 - **Sonuç numunenin üzerinde:** gerilme, plastik gerinim ve yer değiştirme 3B numunenin üzerinde renkle gösterilir; bir
   kaydırıcı çözüm boyunca ilerler.
 - **Kendi parçanız:** STEP dosyasını açın, parçanın tutulduğu ve yüklendiği yüzeylere dokunun; gerilmeyi, yer
-  değiştirmeyi ve güvenlik katsayısını parçanın üzerinde görün.
+  değiştirmeyi ve güvenlik katsayısını parçanın üzerinde görün. Parçanın kendi ağırlığı da hesaba katılabilir; sonuç
+  PDF/Word raporu olarak kaydedilebilir.
 - **Çatlak başlangıcı** (kritik plastik gerinim), parametre taramaları, kontur görüntüleri, çalışma geçmişi ve PDF/Word
   raporları.
 
@@ -295,6 +296,7 @@ değildir.
 | Yanıtı bilinen simüle "testler" üzerinde ters çözümle kalibrasyon | Bilinen iki eğri de geri bulundu; boyun verme sonrası ortalama gerilme farkı %0,1'in altında |
 | Kendi parçanız: delikli plaka, delik kenarındaki gerilme ve 2B plaka şablonu | %0,6 |
 | Kendi parçanız: ankastre kiriş ve kiriş teorisi | Eğilme gerilmesi %0,1, uç sehimi %0,5 |
+| Kendi parçanız: aynı kiriş, kendi ağırlığı altında | Eğilme gerilmesi %0,3, uç sehimi %0,6; yer değiştirmeler ANSYS'in kendi yerçekimi yüküyle aynı |
 | Kendi parçanız: aynı köşenin yuvarlatılmış ve keskin hâli | Yuvarlatılmış: gerilme oturur. Keskin: artmaya devam eder ve uygulama buna gerçek değer demez |
 
 ![Uygulamada yassı Al 6061 numunesi: von Mises gerilmesi, ANSYS eğrisi ve ölçülen test](docs/img/flat-mesh-contour.tr.png)
@@ -522,8 +524,8 @@ SimLink yalnızca Windows'ta çalışır.
 ### Simülasyon adımının sınırları
 
 - Hazır numunelerin ölçüleri değiştirilebilir; STEP parçasının ölçüleri değiştirilemez.
-- Kendi parçanız tek bir katı gövdedir ve küçük yer değiştirmeli, doğrusal elastik olarak çözülür: montaj, temas, kendi
-  ağırlığı, moment, burkulma ve titreşim yoktur, akmadan sonrası hesaplanmaz. Sabit yüzeyler hiç kımıldamaz; bu yüzden
+- Kendi parçanız tek bir katı gövdedir ve küçük yer değiştirmeli, doğrusal elastik olarak çözülür: montaj, temas,
+  moment, burkulma ve titreşim yoktur, akmadan sonrası hesaplanmaz. Sabit yüzeyler hiç kımıldamaz; bu yüzden
   kenarlarındaki gerilme çoğunlukla gerçekte olandan yüksektir.
 - Yalnızca çatlak başlangıcı tahmin edilir. Çatlak ilerlemesi ve kopmadaki kuvvet düşüşü modellenmez.
 - Aynı anda tek çözüm çalışır.

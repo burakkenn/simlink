@@ -198,8 +198,8 @@ async function runFile(url: string, field: string, failed: (status: number) => s
 export const csvBlob = (folder: string) =>
   runFile(`/api/run/csv?run=${encodeURIComponent(folder)}`, 'run', (n) => `Sunucu hatası (${n}).`);
 /** The report as PDF or Word, in the language of the screen. */
-export const reportBlob = (fmt: 'pdf' | 'docx', folder: string) =>
-  runFile(`/api/run/report?fmt=${fmt}&lang=${lang()}&run=${encodeURIComponent(folder)}`, 'report', (n) => `Rapor hazırlanamadı (${n}).`);
+export const reportBlob = (fmt: 'pdf' | 'docx', folder: string, of: 'run' | 'part' = 'run') =>
+  runFile(`/api/${of}/report?fmt=${fmt}&lang=${lang()}&run=${encodeURIComponent(folder)}`, 'report', (n) => `Rapor hazırlanamadı (${n}).`);
 
 /** ters çözüm: the search for the post-necking tail */
 export interface FitBest { w: number; pct: number; settled: boolean; edge: boolean; worse?: boolean }

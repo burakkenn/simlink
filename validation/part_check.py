@@ -16,15 +16,15 @@ sys.path[:0] = [str(REPO), str(REPO / "tests")]
 from parts import make  # noqa: E402
 
 from simlink import runner  # noqa: E402
-from simlink.part.loads import Load  # noqa: E402
+from simlink.part.loads import Load, Weight  # noqa: E402
 from simlink.part.mesher import read_part  # noqa: E402
 from simlink.part.template import PartMaterial, PartTemplate, Setup  # noqa: E402
 from simlink.part.verdict import summary  # noqa: E402
 from simlink.session import start_mapdl  # noqa: E402
 from simlink.templates.plate import PLATE  # noqa: E402
 
-STEEL = PartMaterial(210000, 0.3, 1e5)
-NAMES = ("plate", "beam", "round", "sharp", "pressure", "hole")
+STEEL = PartMaterial(210000, 0.3, 1e5, 7.85)
+NAMES = ("plate", "beam", "round", "sharp", "pressure", "hole", "weight")
 
 
 def flat(part, axis, at):
@@ -42,7 +42,7 @@ class Kept:
 
 
 def check(name: str, m, work: Path) -> list[tuple[str, bool]]:
-    shape = {"pressure": "beam", "hole": "plate"}.get(name, name)
+    shape = {"pressure": "beam", "weight": "beam", "hole": "plate"}.get(name, name)
     step = make(shape, work / f"{shape}.step")
     part = read_part(step, work)
     if name == "plate":
@@ -51,6 +51,8 @@ def check(name: str, m, work: Path) -> list[tuple[str, bool]]:
         fixed, loads = [flat(part, 0, 0)], [Load(flat(part, 0, 200), 500, "N", "Z", -1)]
     elif name == "pressure":
         fixed, loads = [flat(part, 0, 0)], [Load(flat(part, 2, 20), 0.25, "MPa", "n")]
+    elif name == "weight":
+        fixed, loads = [flat(part, 0, 0)], []
     elif name == "hole":
         fixed, loads = [flat(part, 0, -100)], [Load(next(f.id for f in part.faces if f.kind == "hole"), 50, "MPa", "n")]
     else:
@@ -65,7 +67,7 @@ def check(name: str, m, work: Path) -> list[tuple[str, bool]]:
             return out
 
     t0 = time.time()
-    rows, _ = runner.run_study(Watched(step, part, Setup(STEEL, fixed, loads), work / name), [{"E": 210000.0, "nu": 0.3}],
+    rows, _ = runner.run_study(Watched(step, part, Setup(STEEL, fixed, loads, Weight() if name == "weight" else None), work / name), [{"E": 210000.0, "nu": 0.3}],
                                mapdl_factory=lambda: Kept(m), out_root=work / "runs")
     r = rows[0]
     if r.status != "tamam":
@@ -91,12 +93,40 @@ def check(name: str, m, work: Path) -> list[tuple[str, bool]]:
         tip = float(-seen["u"][np.isclose(x[:, 0], 200), 2].mean())
         theory = 500 * 200 ** 3 / (3 * 210000 * inertia) + 500 * 200 / (5 / 6 * 200 * 210000 / 2.6)
         return [(f"bending stress / theory {ratio:.4f}", abs(ratio - 1) < 0.01), (f"tip {tip:.4f}, theory {theory:.4f} mm", abs(tip / theory - 1) < 0.01)]
+    if name == "weight":
+        q, inertia = 7.85e-6 * 9.80665 * 200, 10 * 20 ** 3 / 12  # N per mm of length
+        mid = corner & np.isclose(x[:, 2], 20) & (np.abs(x[:, 0] - 100) < 8)
+        ratio = float(np.mean(sx[mid] / (q * (200 - x[mid, 0]) ** 2 / 2 * 10 / inertia)))
+        tip = float(-seen["u"][np.isclose(x[:, 0], 200), 2].mean())
+        theory = q * 200 ** 4 / (8 * 210000 * inertia) + q * 200 ** 2 / 2 / (5 / 6 * 200 * 210000 / 2.6)
+        own = gravity(m)
+        apart = float(np.abs(own - seen["u"]).max() / np.abs(own).max())
+        return [(f"bending stress / theory {ratio:.4f}", abs(ratio - 1) < 0.01), (f"tip {tip:.3e}, theory {theory:.3e} mm", abs(tip / theory - 1) < 0.01),
+                (f"reaction {seen['r'][2]:.5f}, weight {q * 200:.5f} N", abs(seen["r"][2] / (q * 200) - 1) < 1e-3),
+                (f"displacement against ANSYS's own ACEL: apart by {apart:.1e}", apart < 1e-4)]
     if name == "round":
         return [("the fillet settles", said["code"] == "holds")]
     if name == "sharp":
         return [("the sharp corner is refused", said["code"] in ("sharp", "rough") and said["factor"] is None)]
     want = [0, 0, 0.25 * 200 * 10] if name == "pressure" else [0, 0, 0]
     return [(f"reaction {np.round(seen['r'], 4)}, wanted {want} N", np.abs(np.array(seen["r"]) - want).max() < 1e-3 * r.outputs["load_size"])]
+
+
+def gravity(m) -> np.ndarray:
+    """The displacement of the same model when ANSYS works the weight out itself (t, mm, s: MPa)."""
+    m.prep7()
+    m.fdele("ALL", "ALL")
+    m.mp("DENS", 1, 7.85e-9)
+    m.finish()
+    m.slashsolu()
+    m.acel(0, 0, 9806.65)  # upwards: the part is pressed down
+    m.solve()
+    m.finish()
+    m.post1()
+    m.set("LAST")
+    u = np.asarray(m.post_processing.nodal_displacement("ALL"), float)
+    m.finish()
+    return u
 
 
 def component(m) -> np.ndarray:

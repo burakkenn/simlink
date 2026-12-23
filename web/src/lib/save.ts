@@ -26,7 +26,7 @@ const TYPES: { description: string; accept: Record<string, string[]> }[] = [
   { description: 'Word belgesi',
     accept: { 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'] } },
 ];
-const SLUG: Record<string, string> = { plate: 'plaka', tensile: 'cekme', notched: 'centikli', flat: 'yassi' };
+const SLUG: Record<string, string> = { plate: 'plaka', tensile: 'cekme', notched: 'centikli', flat: 'yassi', part: 'parca' };
 
 /** Same name as the server's report.file_stem: simlink_rapor_<şablon>_<klasör zamanı>. */
 export function reportStem(folder: string): string {

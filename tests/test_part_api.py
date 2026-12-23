@@ -9,7 +9,9 @@ import pytest
 from fastapi.testclient import TestClient
 from parts import make
 
+from simlink import report
 from simlink.part import mesher
+from simlink.part import report as part_report
 from webapi import main, part
 
 
@@ -88,6 +90,57 @@ def test_open_solve_reopen(client, step, tmp_path):
     from pathlib import Path
     (Path(st["folder"]) / part.STEP_NAME).write_text("x")
     assert client.post("/api/part/run", json=body(view, id=again["part"]["id"])).status_code == 409
+
+
+def test_own_weight_and_report(client, step):
+    view = opened(client, step)
+    st = client.get("/api/part/run").json()
+    assert client.get("/api/part/report", params={"fmt": "docx", "run": "C:/"}).status_code == 404
+    light = body(view, loads=[], weight={"dir": "Y", "sign": 1})
+    light["material"]["rho"] = None
+    r = client.post("/api/part/run", json=light)
+    assert r.status_code == 422 and "yoğunluğunu" in r.json()["error"]["message"]
+    assert client.post("/api/part/run", json=body(view, loads=[], weight={"dir": "Y", "sign": 1})).status_code == 200
+    st = finish(client)
+    assert st["state"] == "bitti" and st["rows"][0]["status"] == "tamam" and st["part"]["setup"]["weight"] == {"dir": "Y", "sign": 1}
+    again = client.post("/api/part/runs/open", json={"folder": st["folder"]}).json()
+    assert again["part"]["setup"]["weight"] == {"dir": "Y", "sign": 1}
+    r = client.get("/api/part/report", params={"fmt": "docx", "lang": "en", "run": st["folder"]})
+    assert r.status_code == 200 and r.content[:2] == b"PK" and "simlink_report_part_" in r.headers["content-disposition"]
+
+
+@pytest.mark.parametrize("lang", ["tr", "en"])
+def test_what_the_report_says(client, step, lang):
+    view = opened(client, step)
+    hole = face(view, "hole")
+    loads = [{"face": hole, "value": 2, "unit": "MPa", "dir": "n", "sign": 1}, *body(view)["loads"]]
+    assert client.post("/api/part/run", json=body(view, loads=loads, weight={"dir": "Z", "sign": -1})).status_code == 200
+    st = finish(client)
+    rep = report.build(Path(st["folder"]), lang)
+    heads = [b.text for b in rep.blocks if isinstance(b, report.Heading)]
+    assert len(heads) == 5 and heads[0] == ("1. Sonuç" if lang == "tr" else "1. Result")
+    tables = [b.rows for b in rep.blocks if isinstance(b, report.Table)]
+    area = next(f["area"] for f in view["faces"] if f["id"] == hole)
+    held = tables[2]
+    assert len(held) == 4 and held[1][3] == f"{2 * area:.0f} N *" and held[2][2:] == ["500 N", "500 N", "−Z"]
+    newton = float(held[3][3].split()[0].replace(",", "."))
+    assert newton == pytest.approx(view["volume"] * 2.7e-6 * 9.80665, rel=0.01) and held[3][4] == "−Z"
+    assert sum(isinstance(b, report.Image) for b in rep.blocks) >= 3
+    text = report.to_html(rep)
+    assert ("birbirini" if lang == "tr" else "cancel each other") in text
+    if lang == "en":
+        assert not set("ığşİĞŞ") & set(text.replace(view["name"], ""))
+    else:
+        assert "2,7 g/cm³" in text and "276 MPa" in text
+
+
+def test_the_report_says_what_the_page_says():
+    o = {"s_watch": 138.0, "s_edge": 60.0, "u_max": 0.1}
+    say = {"code": "holds", "yield": 276.0, "settled": True, "edge_higher": False, "all_near": False, "large": False, "factor": 2.0}
+    assert part_report.verdict_lines(say, o, "tr") == ["Dayanıyor: en yüksek gerilme, akmanın %50 kadarı."]
+    for code in ("no_yield", "over", "sharp", "rough"):
+        assert "Dayanıyor" not in part_report.verdict_lines({**say, "code": code, "factor": None}, o, "tr")[0]
+    assert len(part_report.verdict_lines({**say, "edge_higher": True, "large": True, "all_near": True}, o, "tr")) == 4
 
 
 def test_refused(client, step):

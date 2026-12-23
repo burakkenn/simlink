@@ -88,7 +88,7 @@ test('the heading, the tools and Çöz stand still while faces are chosen, also 
   expect(before[2] + 50).toBeLessThanOrEqual(580);
   await choose(page, 'Sabitle', 'Düz yüzey 70 × 50 mm');
   await choose(page, 'Yük uygula', 'Delik Ø12 mm');
-  await expect(own(page).locator('li')).toHaveCount(2);
+  await expect(own(page).locator('li:not(.weight)')).toHaveCount(2);
   expect(await tops()).toEqual(before);
   const list = own(page).locator('.choices ul');
   expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0); // the load just chosen has come into sight
@@ -183,15 +183,15 @@ test('a tap picks the face under it, a drag does not, and a file that is no STEP
   await page.mouse.down();
   await page.mouse.move(x + 60, y, { steps: 4 });
   await page.mouse.up();
-  await expect(own(page).locator('li')).toHaveCount(0);
+  await expect(own(page).locator('li:not(.weight)')).toHaveCount(0);
   await page.waitForTimeout(900); // it has stopped turning
   await page.mouse.click(b.x + 8, b.y + 8); // beside the part
-  await expect(own(page).locator('li')).toHaveCount(0);
+  await expect(own(page).locator('li:not(.weight)')).toHaveCount(0);
   const at = await onPart(page, b);
   await page.mouse.click(at.x, at.y);
-  await expect(own(page).locator('li')).toHaveCount(1);
+  await expect(own(page).locator('li:not(.weight)')).toHaveCount(1);
   await page.mouse.click(at.x, at.y);
-  await expect(own(page).locator('li')).toHaveCount(0);
+  await expect(own(page).locator('li:not(.weight)')).toHaveCount(0);
   await page.getByRole('button', { name: '‹ Dosya seç' }).click();
   const bad = join(dir, 'x.step');
   writeFileSync(bad, 'hello');
@@ -212,6 +212,31 @@ test('a 3D file that cannot be read is asked for once each time, not without end
   await expect(own(page).getByText('3D sonuç açılamadı.')).toBeVisible();
   await page.waitForTimeout(500);
   expect(asked).toBeLessThanOrEqual(3);
+});
+
+test('own weight as the only load, what a pressure comes to, and the report', async ({ page }) => {
+  await open(page);
+  await material(page, 'S235 çeliği');
+  await choose(page, 'Sabitle', 'Düz yüzey 70 × 50 mm');
+  await expect(solve(page)).toBeDisabled();
+  const weight = own(page).locator('li.weight');
+  await weight.getByRole('button', { name: 'Var' }).click();
+  await expect(weight.locator('b')).toHaveText(/^Kendi ağırlığı: \d+ g, [\d,]+ N$/);
+  await expect(page.locator('span.load')).toHaveText(/^Ağırlık [\d,]+ N$/);
+  await expect(solve(page)).toBeEnabled();
+  await choose(page, 'Yük uygula', 'Düz yüzey 50 × 8 mm');
+  await own(page).getByRole('button', { name: 'MPa', exact: true }).click();
+  await expect(own(page).locator('.total')).toHaveText('= 400 N, yaklaşık 40,8 kg');
+  await page.reload();
+  await expect(weight.getByRole('button', { name: 'Var' })).toHaveAttribute('aria-pressed', 'true');
+  await weight.getByRole('button', { name: 'X', exact: true }).click();
+  await solve(page).click();
+  await expect(own(page).getByRole('heading', { name: 'Kendi parçan' })).toBeFocused({ timeout: 20_000 * slow });
+  await page.evaluate(() => { delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker; });
+  const file = page.waitForEvent('download', { timeout: 60_000 * slow });
+  await own(page).getByRole('button', { name: 'Raporu kaydet' }).click();
+  expect((await file).suggestedFilename()).toMatch(/^simlink_rapor_parca_\d{8}-\d{6}\.(pdf|docx)$/);
+  await expect(own(page).getByRole('status').filter({ hasText: 'simlink_rapor_parca' })).toBeVisible();
 });
 
 test('what was chosen is still there after a reload, and the solve can be stopped', async ({ page }) => {
@@ -251,6 +276,8 @@ for (const [name, size, theme, lang] of [['wide', { width: 1400, height: 860 }, 
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await fits('setup');
+    await own(page).locator('.weight button').nth(1).click();
+    await fits('own weight');
     await own(page).locator('.material').click();
     await fits('material');
   });

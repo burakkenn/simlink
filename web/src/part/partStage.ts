@@ -14,7 +14,7 @@ import { SIGN, stepSign } from './sign';
 export type StageMode = 'pick' | 'setup' | 'result';
 export interface Mark { face: Face; text: string }
 export interface LoadMark extends Mark { arrows: Arrow[] }
-export interface Marks { fixed: Mark[]; loads: LoadMark[] }
+export interface Marks { fixed: Mark[]; loads: LoadMark[]; weight: { text: string; arrow: Arrow } | null }
 export interface Box { left: number; top: number; width: number; height: number }
 
 const FIX = '#3f54b8', LOAD = '#ff6b2c';
@@ -51,7 +51,7 @@ export class PartStage {
   private mode: StageMode = 'pick';
   private shape: PartShape | null = null;
   private plain: THREE.Mesh | null = null;
-  private marks: Marks = { fixed: [], loads: [] };
+  private marks: Marks = { fixed: [], loads: [], weight: null };
   private tool: 'fix' | 'load' = 'fix';
   private hovered: number | null = null;
   private result: { scene: PartScene; body: Body; mesh: THREE.Mesh; u: Float32Array; v: Float32Array } | null = null;
@@ -130,7 +130,7 @@ export class PartStage {
     this.setResult(null, this.kind);
     if (this.plain) { this.turnable.remove(this.plain); this.plain.geometry.dispose(); this.plain = null; }
     this.shape = shape;
-    this.marks = { fixed: [], loads: [] };
+    this.marks = { fixed: [], loads: [], weight: null };
     if (!shape || !this.ok) return;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(shape.position, 3));
@@ -319,6 +319,10 @@ export class PartStage {
       for (const m of this.marks.loads) {
         const [push] = m.arrows.map((a) => this.arrow(a)), [a] = m.arrows;
         if (a) this.tags.push(this.tag(m.text, 'load', [a.tip.clone().addScaledVector(a.dir, -1.12 * a.long)], false, push));
+      }
+      if (this.marks.weight) { // its tail is at the part: the label goes past the tip
+        const { text, arrow: a } = this.marks.weight, push = this.arrow(a);
+        this.tags.push(this.tag(text, 'load', [a.tip.clone().addScaledVector(a.dir, 0.2 * a.long)], false, push));
       }
       for (const m of this.marks.fixed) this.tags.push(this.tag(m.text, 'fix', spots(this.shape, m.face, 8).map((s) => s.at), true));
       if (colours) this.pin = this.tag('', 'pin', [], true);

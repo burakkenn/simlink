@@ -459,6 +459,7 @@ async function turkish(page: Page): Promise<string[]> {
       const s = (n.textContent ?? '').trim();
       const option = n.parentElement?.closest('option');
       if (option && option.value === s) continue; // a column name of the user's own file
+      if (n.parentElement?.closest('.tip-bubble:not(.on)')) continue; // a tip that has closed keeps its last text, unseen
       if (s && n.parentElement?.closest('script, style') === null && bad(s)) out.push(s);
     }
     for (const e of document.querySelectorAll('[title],[aria-label],[placeholder],[alt]')) {

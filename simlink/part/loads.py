@@ -5,8 +5,10 @@ from dataclasses import dataclass
 from typing import Literal
 
 import numpy as np
+from scipy.special import roots_jacobi, roots_legendre
 
 AXES = {"X": 0, "Y": 1, "Z": 2}
+G = 9.80665  # m/s²
 # 7-point rule on a triangle (degree 5): area coordinates and weights
 _A, _B = (6 + 15 ** 0.5) / 21, (6 - 15 ** 0.5) / 21
 _GAUSS = [((1 / 3,) * 3, 9 / 40)] + [
@@ -21,6 +23,42 @@ class Load:
     unit: Literal["N", "MPa"]
     dir: Literal["n", "X", "Y", "Z"]  # n: square to the face, into the part; a pressure is always n
     sign: int = 1  # -1: the other way
+
+
+@dataclass(frozen=True)
+class Weight:
+    """The part's own weight, along an axis of the file."""
+    dir: Literal["X", "Y", "Z"] = "Z"
+    sign: int = -1
+
+
+def weight_of(volume: float, rho: float) -> float:
+    """N, from mm³ and g/cm³."""
+    return volume * rho * 1e-6 * G
+
+
+def weight_forces(xyz: np.ndarray, tets: np.ndarray, rho: float, w: Weight) -> tuple[np.ndarray, float]:
+    """(n, 3) forces of the weight on the nodes of 10-node tetrahedra (SOLID187 order), and its size."""
+    t, wj = roots_jacobi(3, 2, 0)  # a product rule on the tetrahedron, exact to degree 5: also right for curved ones
+    s, ws = roots_jacobi(3, 1, 0)
+    r, wr = roots_legendre(3)
+    p, share = xyz[tets], np.zeros(tets.shape)
+    pairs = ((0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3))
+    d = np.array([[-1, -1, -1], [1, 0, 0], [0, 1, 0], [0, 0, 1]], float)  # of the four corner coordinates
+    for i in range(3):
+        for j in range(3):
+            for k in range(3):
+                a = (1 + t[i]) / 2
+                b = (1 + s[j]) / 2 * (1 - a)
+                c = (1 + r[k]) / 2 * (1 - a - b)
+                l = np.array([1 - a - b - c, a, b, c])
+                n = np.array([*(l * (2 * l - 1)), *(4 * l[x] * l[y] for x, y in pairs)])
+                dn = np.array([*((4 * l - 1)[:, None] * d), *(4 * (l[x] * d[y] + l[y] * d[x]) for x, y in pairs)])
+                det = np.abs(np.linalg.det(np.einsum("ni,mnj->mij", dn, p)))
+                share += np.outer(det * (wj[i] / 8 * ws[j] / 4 * wr[k] / 2), n)
+    f = np.zeros((len(xyz), 3))
+    np.add.at(f[:, AXES[w.dir]], tets.ravel(), w.sign * weight_of(share.ravel(), rho))
+    return f, weight_of(float(share.sum()), rho)
 
 
 def _shape(l1: float, l2: float, l3: float):

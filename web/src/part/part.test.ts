@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Face, PartRow, PartStatus, PartView } from './api';
 import { boxesOf, materialOf, NOTHING, otherTest, TEST, wrong } from './material';
-import { arrows, decodePart, onStage, spots } from './shape';
+import { arrows, decodePart, onStage, spots, weightArrow } from './shape';
 import { PartState } from './store.svelte';
-import { faceName, sayPart } from './words';
+import { faceName, sayPart, totalText, weightText } from './words';
 import type { Scene3D } from '../stage/result';
 
 const b64 = (a: ArrayBufferView) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64');
@@ -98,6 +98,19 @@ describe('the words', () => {
   });
 });
 
+describe('forces in words', () => {
+  it('say what a pressure comes to', () => {
+    expect(totalText({ ...view.faces[0], area: 1138 }, 0.4)).toBe('= 455 N, yaklaşık 46,4 kg');
+    expect(totalText(face(4, null, [0, 0, 0], { area: 100 }), 2)).toBe('Yüzeye yayılan toplam: 200 N');
+    expect([weightText(415), weightText(null)]).toEqual(['415 g, 4,07 N', '']);
+  });
+  it('the weight hangs outside the part', () => {
+    const s = decodePart(view), a = weightArrow(s, { dir: 'Z', sign: -1 });
+    expect(a.dir.toArray().map((v) => v + 0)).toEqual([0, -1, 0]);
+    expect(a.tip.y + a.long).toBeCloseTo(-s.half[1]);
+  });
+});
+
 describe('the store', () => {
   let answers: Record<string, unknown>, posted: Record<string, any>;
   beforeEach(() => {
@@ -140,6 +153,16 @@ describe('the store', () => {
     p.setLoad(2, { text: '12,5' });
     expect(p.setup!.loads).toEqual([{ face: 2, value: 12.5, unit: 'N', dir: 'n', sign: 1 }]);
     expect(p.mass).toBeCloseTo(16.2);
+  });
+  it('its own weight can be the only load, and needs a density', async () => {
+    const p = await ready();
+    p.loads = [];
+    expect(p.missing).toBe('load');
+    p.weight = { dir: 'Z', sign: -1 };
+    expect(p.missing).toBeNull();
+    expect(p.setup!.weight).toEqual({ dir: 'Z', sign: -1 });
+    p.type('rho', '');
+    expect(p.missing).toBe('density');
   });
   it('keeps directions possible', async () => {
     const p = await ready();

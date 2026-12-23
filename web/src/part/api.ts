@@ -13,7 +13,9 @@ export type Dir = 'n' | 'X' | 'Y' | 'Z';
 export interface Load { face: number; value: number; unit: Unit; dir: Dir; sign: number }
 /** E, sy: MPa; rho: g/cm³ */
 export interface PartMaterial { E: number; nu: number; sy: number | null; rho: number | null; name: string }
-export interface Setup { material: PartMaterial; fixed: number[]; loads: Load[] }
+/** the part's own weight, along an axis of the file */
+export interface Weight { dir: 'X' | 'Y' | 'Z'; sign: number }
+export interface Setup { material: PartMaterial; fixed: number[]; loads: Load[]; weight: Weight | null }
 
 export type Code = 'no_yield' | 'over' | 'sharp' | 'rough' | 'edge' | 'holds';
 /** simlink/part/verdict.py */

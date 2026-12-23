@@ -1,7 +1,7 @@
 /** The part as the stage draws it: mm, its middle at the origin, y up (the file has z up). */
 import { Triangle, Vector3 } from 'three';
 import type { Scene3D } from '../stage/result';
-import type { Dir, Face, Load, PartView } from './api';
+import type { Dir, Face, Load, PartView, Weight } from './api';
 
 export interface PartShape {
   /** every face has points of its own, so its edges stay sharp */
@@ -102,6 +102,13 @@ export function arrows(s: PartShape, face: Face, load: Pick<Load, 'unit' | 'dir'
   let back = 0;
   s.pointFace.forEach((f, i) => { if (f === face.id) back = Math.min(back, new Vector3().fromArray(s.position, 3 * i).sub(middle).dot(dir)); });
   return [{ dir, long, tip: middle.addScaledVector(dir, back) }];
+}
+
+/** The weight hangs below the part: the arrow starts where the part ends. */
+export function weightArrow(s: PartShape, w: Weight): Arrow {
+  const long = 0.19 * s.diagonal, dir = turned(AXIS[w.dir]).multiplyScalar(w.sign).normalize();
+  const end = Math.abs(dir.x) * s.half[0] + Math.abs(dir.y) * s.half[1] + Math.abs(dir.z) * s.half[2];
+  return { dir, long, tip: dir.clone().multiplyScalar(end + long) };
 }
 
 const WARP = 0.05, MOST = 0.25; // the largest move on screen as a share of the diagonal: usual, and at its real size at most

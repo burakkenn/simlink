@@ -8,7 +8,7 @@
   import type { Dir, Unit } from './api';
   import { otherTest } from './material';
   import { part } from './store.svelte';
-  import { faceName, massText, partFailed, partJobText, sizeText } from './words';
+  import { faceName, massText, partFailed, partJobText, sizeText, totalText, weightText } from './words';
 
   /** the list scrolls by itself: heading, buttons and Çöz stand still; what was just chosen comes into sight */
   let list = $state<HTMLElement>();
@@ -19,7 +19,7 @@
     const n = part.fixed.length + part.loads.length, grew = n > had;
     had = n;
     if (!list) return;
-    if (grew) (part.tool === 'fix' ? list.children[part.fixed.length - 1] : list.lastElementChild)?.scrollIntoView({ block: 'nearest' });
+    if (grew) (part.tool === 'fix' ? list.children[part.fixed.length - 1] : list.children[n - 1])?.scrollIntoView({ block: 'nearest' });
     measure();
     const seen = new ResizeObserver(measure);
     seen.observe(list);
@@ -27,7 +27,7 @@
   });
   const mat = $derived(part.material);
   const matName = $derived(otherTest(part.mat, app.material) ? t('Önceki çekme testi') : part.mat.from ? t(part.mat.from) + (part.mat.own ? ` ${t('(değiştirildi)')}` : '') : t('Elle girilen'));
-  const WHY = { material: 'Önce malzemeyi gir.', fix: 'Önce en az bir yüzeyi sabitle.', load: 'Şimdi bir yüzeye yük uygula.', value: 'Yük için sıfırdan büyük bir sayı yaz.' };
+  const WHY = { material: 'Önce malzemeyi gir.', fix: 'Önce en az bir yüzeyi sabitle.', load: 'Şimdi bir yüzeye yük uygula.', value: 'Yük için sıfırdan büyük bir sayı yaz.', density: 'Kendi ağırlığı için malzemenin yoğunluğunu gir.' };
   const failed = $derived(partFailed(part.about));
   const otherBusy = $derived(app.busy || app.calibBusy);
   const dirs = (id: number, unit: Unit): [Dir, string][] =>
@@ -55,7 +55,7 @@
     <p class="hint" role="status">{part.hint === 'fixed' ? t('Bu yüzey sabitlenmiş. Yük vermek için önce listeden kaldır.')
       : part.hint === 'loaded' ? t('Bu yüzeye yük verilmiş. Sabitlemek için önce listeden kaldır.')
       : part.tool === 'fix' ? t('Parçanın tutulduğu yüzeye dokun.') : t('Yükün bindiği yüzeye dokun.')}</p>
-    {#if part.fixed.length || part.loads.length}
+    {#if !part.fixed.length && !part.loads.length}<p class="empty">{t('Henüz yüzey seçmedin. Parçayı sürükleyerek çevirebilirsin.')}</p>{/if}
       <ul bind:this={list} class:more onscroll={measure}>
         {#each part.fixed as id (id)}
           {@const face = part.face(id)}
@@ -78,11 +78,26 @@
                   {#each dirs(q.face, q.unit) as [d, text] (d)}<button class="word" class:on={q.dir === d} aria-pressed={q.dir === d} onclick={() => part.setLoad(q.face, { dir: d })}>{text}</button>{/each}
                   <button class="word" aria-pressed={q.sign !== (q.dir === 'Z' ? -1 : 1)} onclick={() => part.setLoad(q.face, { sign: -q.sign })}>{t('Ters çevir')}</button>
                 </span>
+                {#if q.unit === 'MPa' && (parseNum(q.text) ?? 0) > 0}<small class="total">{totalText(face, parseNum(q.text)!)}</small>{/if}
               </div>
             </li>{/if}
         {/each}
+        <li class="weight">
+          <i class="own-weight"></i><b>{t('Kendi ağırlığı')}{part.mass ? `: ${weightText(part.mass)}` : ''}</b>
+          <div class="edit">
+            <span class="units" role="group" aria-label={t('Kendi ağırlığı')}>
+              <button class="word" class:on={!part.weight} aria-pressed={!part.weight} onclick={() => (part.weight = null)}>{t('Yok')}</button>
+              <button class="word" class:on={!!part.weight} aria-pressed={!!part.weight} onclick={() => (part.weight ??= { dir: 'Z', sign: -1 })}>{t('Var')}</button>
+            </span>
+            {#if part.weight}{@const w = part.weight}
+              <span class="dirs" role="group" aria-label={t('Aşağı yön')}>
+                <small>{t('Aşağı yön')}</small>
+                {#each ['X', 'Y', 'Z'] as const as d (d)}<button class="word" class:on={w.dir === d} aria-pressed={w.dir === d} onclick={() => (part.weight = { dir: d, sign: -1 })}>{d}</button>{/each}
+                <button class="word" aria-pressed={w.sign === 1} onclick={() => (part.weight = { ...w, sign: -w.sign })}>{t('Ters çevir')}</button>
+              </span>{/if}
+          </div>
+        </li>
       </ul>
-    {:else}<p class="empty">{t('Henüz yüzey seçmedin. Parçayı sürükleyerek çevirebilirsin.')}</p>{/if}
   </div>
 
   <div class="solve-foot">
@@ -134,6 +149,11 @@
   i { width: 14px; height: 14px; border-radius: 4px; }
   .fix { background: #3f54b8; }
   .load { background: #ff6b2c; }
+  .own-weight { background: #8fb8a8; }
+  .weight { margin-top: 14px; }
+  .weight b { grid-column: 2 / -1; }
+  .total { flex-basis: 100%; }
+  .dirs small { align-self: center; }
   .x { min-height: 44px; padding: 0; background: none; font-size: 22px; color: var(--muted); }
   .edit { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding-bottom: 8px; }
   .edit input { width: 92px; }
