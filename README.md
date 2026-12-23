@@ -56,8 +56,7 @@ element analysis (ANSYS Mechanical APDL) · mesh convergence · validation again
 student at Istanbul Technical University (İTÜ). I defined the engineering requirements and checked the results; the code
 was written with AI assistance (Claude).
 
-**History:** until December 2026 the Material step was a separate app called
-[MaterialFit](https://github.com/burakkenn/materialfit).
+**History:** until December 2026 the Material step was a separate app; it is now part of SimLink.
 
 ---
 
@@ -499,16 +498,22 @@ SimLink runs on Windows only.
 
 ## Development
 
+Calculations of the Material step (a Python package of its own):
+
 ```
-materialfit/      calculations of the Material step (keeps the old app's package name)
-  pipeline.py     entry point: analyze() runs the whole analysis
-  io.py           reads test files; units.py, meta.py, loops.py and dropout.py handle machine exports
-  elastic.py      E, 0.2 % offset yield, upper and lower yield
-  tensile.py      UTS, elongations, true stress–strain
-  hardening.py    Hollomon, Ludwik, Swift and Voce fits
-  extrapolate.py  post-necking extension
-  average.py      mean of repeated tests
-  ansys_export.py Workbench table and APDL commands
+pipeline.py     entry point: analyze() runs the whole analysis
+io.py           reads test files; units.py, meta.py, loops.py and dropout.py handle machine exports
+elastic.py      E, 0.2 % offset yield, upper and lower yield
+tensile.py      UTS, elongations, true stress–strain
+hardening.py    Hollomon, Ludwik, Swift and Voce fits
+extrapolate.py  post-necking extension
+average.py      mean of repeated tests
+ansys_export.py Workbench table and APDL commands
+```
+
+The rest of the project:
+
+```
 simlink/          calculations and ANSYS models of the Simulation step
   session.py      finds and starts ANSYS
   runner.py       solves the cases, mesh convergence, reference check, writes the run folder
@@ -538,7 +543,7 @@ validation/       data and scripts behind the validation section
 launcher.pyw      desktop window
 ```
 
-The calculations in `materialfit/` and `simlink/` do not depend on the interface.
+The calculations of both steps do not depend on the interface.
 
 Tests (no ANSYS needed; the ANSYS tests are skipped). Build the interface before the end-to-end test; it uses Edge:
 

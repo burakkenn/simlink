@@ -93,8 +93,8 @@ def test_headings_have_their_own_anchor(text):
 
 @pytest.mark.parametrize("text", [EN, TR], ids=["README.md", "README.tr.md"])
 def test_one_product(text):
-    """The Material step was a separate app; its name is left only in the history note."""
-    assert text.count("MaterialFit") == 1
+    """The Material step was a separate app; its old name is not used any more."""
+    assert "materialfit" not in text.lower()
     assert text.count("git clone") == 1
     assert not re.search(r"companion|sibling|kardeş proje|setup_env", text, re.I)
 
