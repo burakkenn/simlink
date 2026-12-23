@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # parts.py
 
 # Test modules import webapi.main at collection time, and that builds the module-level app: it must
 # already see a throw-away LOCALAPPDATA, never the user's real SimLink / MaterialFit folders.

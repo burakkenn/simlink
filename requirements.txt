@@ -12,3 +12,4 @@ httpx
 pyvista
 matplotlib
 python-docx
+gmsh>=5.0,<6
