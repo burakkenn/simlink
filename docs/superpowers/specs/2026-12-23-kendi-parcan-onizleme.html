@@ -52,6 +52,13 @@ p{margin:0}
 .edit .word{font-size:16px;min-width:26px}
 .dirs{display:flex;gap:18px}
 .empty{color:var(--muted);font-size:14px;padding:6px 0}
+.mrow{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:56px;padding:12px 0;border-block:1px solid var(--thin);text-align:left}
+.mrow>span:first-child{display:grid}.mrow small,.box small{font-size:13px;color:var(--muted)}.mrow b{font-size:16px;font-weight:700}.mrow .go{flex:none;font-size:16px;font-weight:700;color:var(--ink)}.mrow:hover .go{text-decoration:underline;text-underline-offset:4px}
+.mats{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px}.mats .word{font-size:16px}
+.boxes{border-top:1px solid var(--thin)}.box{display:grid;grid-template-columns:1fr 104px 46px;align-items:center;gap:10px;min-height:56px;padding:5px 0;border-bottom:1px solid var(--thin)}
+.box>span{display:grid}.box b{font-size:15px;font-weight:700}.box i{font-style:normal;font-size:14px;color:var(--muted)}.box .err{color:var(--bad);font-weight:700}
+.box input{width:100%;min-height:44px;font-size:16px;font-weight:700;text-align:right;padding:7px 10px;border:1px solid var(--muted);border-radius:9px;background:var(--card)}.box input[aria-invalid=true]{border:2px solid var(--bad)}
+.verdict.amber{color:var(--warn)}#matok{width:100%;min-height:50px;font-size:16px}#matok:disabled{background:#1f4a41;color:var(--muted);cursor:not-allowed}
 #solve{width:100%;min-height:50px;font-size:16px}#solve:disabled{background:#1f4a41;color:var(--muted);cursor:not-allowed}
 #prog{height:6px;border-radius:3px;background:var(--thin);overflow:hidden}#prog span{display:block;height:100%;width:0;background:var(--ink)}
 .small{font-size:13px;color:var(--muted)}
@@ -98,7 +105,14 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border:0;border-radiu
 <script type="module">
 import * as THREE from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-const $=i=>document.getElementById(i), P=window.PART, YIELD=276, MASS=P.vol*2.70e-3;
+const $=i=>document.getElementById(i), P=window.PART, NUM=v=>String(v).replace('.',',');
+// material: [name, E GPa, nu, yield MPa, density g/cm3]; typical values, nothing chosen at the start
+const MATS=[['Al 6061-T6',68.9,.33,276,2.70],['S235 çeliği',210,.3,235,7.85],['304 paslanmaz',193,.29,215,8.00],['Ti-6Al-4V',113.8,.342,880,4.43],['Çekme testim',70.2,.33,281,null]];
+let mat={at:-1,E:null,nu:null,Sy:null,rho:null,own:false},YIELD=null;
+const BOX=[['E','Elastisite modülü, E','GPa','Şart'],['nu','Poisson oranı, ν','','Şart'],['Sy','Akma gerilmesi','MPa','Boşsa “Dayanıyor” demez'],['rho','Yoğunluk','g/cm³','Boşsa kütle yazmaz']];
+const wrong=k=>{const v=mat[k];if(v===null)return k==='E'||k==='nu'?'boş':'';if(!Number.isFinite(v))return'sayı değil';return k==='nu'?(v>=0&&v<.5?'':'0 ile 0,5 arasında olmalı'):k==='E'?(v>=1&&v<=1000?'':'1 ile 1000 GPa arasında olmalı'):v>0?'':'sıfırdan büyük olmalı'};
+const matOk=()=>BOX.every(b=>!wrong(b[0])),matName=()=>mat.at>=0?MATS[mat.at][0]+(mat.own?' (değiştirildi)':''):'Elle girilen';
+const stop=()=>!matOk()?'Önce malzemeyi gir.':!fixed.length?'Önce en az bir yüzeyi sabitle.':!loads.length?'Şimdi bir yüzeye yük uygula.':loads.some(q=>!Number.isFinite(q.v))?'Yük için sıfırdan büyük bir sayı yaz.':'';
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const BANDS=['#1f3fa8','#1f78d1','#1fb0d8','#2cc9a0','#8bd646','#f0e13a','#fbb02a','#f4702a','#d42a2a'];
 const FIX='#3f54b8', LOAD='#ff6b2c', FIXTEXT='#3f54b8', LOADTEXT='#b03d08';
@@ -247,8 +261,8 @@ function solve(){
   const held=[...new Set(fixed.flatMap(r=>[...nodesOf(r)]))];let away=0;
   const near=(i,d)=>held.some(n=>Math.hypot(pos[3*n]-pos[3*i],pos[3*n+1]-pos[3*i+1],pos[3*n+2]-pos[3*i+2])<d);
   const edge=near(iv,1);if(edge){const order=[...vm.keys()].sort((p,q)=>vm[q]-vm[p]);away=vm[order.find(i=>!near(i,4))]}
-  const warp=u[iu]>0?5/u[iu]:0;
-  res={vm,u,a,edge,away,warp,max:{vm:vm[iv],u:u[iu]},at:{vm:iv,u:iu},
+  const warp=u[iu]>0?5/u[iu]:0,soft=68.9/mat.E;
+  res={vm,u,a,edge,away,warp,max:{vm:vm[iv],u:u[iu]*soft},warpShown:warp/soft,at:{vm:iv,u:iu},
     pin(){const i=this.at[kind],w=warp*amount;return new v3(...toStage(pos[3*i]+a[6*N+i]*w,pos[3*i+1]+a[7*N+i]*w,pos[3*i+2]+a[8*N+i]*w))}}}
 function look(){ // of a few views, the nearest to the usual one that shows the highest stress
   const i=res.at.vm,v=res.pin(),n=new THREE.Vector3();for(const f of faces){const j=f.ids.indexOf(i);if(j>=0)n.add(new THREE.Vector3().fromBufferAttribute(f.mesh.geometry.attributes.normal,j))}n.normalize();
@@ -272,23 +286,36 @@ function panel(){
       ...loads.map((l,i)=>it(LOAD,'Yük: '+INFO[l.role].t,l.role,`<div class="edit"><span class="val"><input id="v-${l.role}" inputmode="decimal" aria-label="Yükün büyüklüğü" value="${String(l.v).replace('.',',')}">${['N',...INFO[l.role].flat?['MPa']:[]].map(q=>`<button class="word ${l.unit===q?'on':''}" data-unit="${i}|${q}" aria-pressed="${l.unit===q}">${q}</button>`).join('')}</span>
         <span class="dirs" role="group" aria-label="Yön">${[...INFO[l.role].flat?[['n','Dik']]:[],...l.unit==='N'?[['X','X'],['Y','Y'],['Z','Z']]:[]].map(([q,n])=>`<button class="word ${l.dir===q?'on':''}" data-dir="${i}|${q}" aria-pressed="${l.dir===q}">${n}</button>`).join('')}<button class="word" data-flip="${i}">Ters çevir</button></span></div>`))];
     $('inner').innerHTML=top(['pick','Numune seç'],res?['result','Sonuç']:null)+`<div><span class="new">YENİ EKRAN</span></div><h2>Kendi parçan</h2>
-      <p class="sub">braket.step · 70 × 50 × 70 mm · ${nf(MASS,0)} g<br>Malzeme: <b>Al 6061-T651</b> · akma ${YIELD} MPa</p>
+      <p class="sub">braket.step · 70 × 50 × 70 mm${matOk()&&mat.rho?` · ${nf(P.vol*mat.rho*1e-3,0)} g`:''}</p>
+      <button class="mrow" data-a="mat"><span><small>Malzeme</small><b>${matOk()?matName():'Seçilmedi'}</b>${matOk()?`<small>E ${nf(mat.E,1)} GPa${mat.Sy?` · akma ${nf(mat.Sy,0)} MPa`:' · akma girilmedi'}</small>`:''}</span><span class="go">${matOk()?'Değiştir':'Seç'} ›</span></button>
       <div class="tools" role="group" aria-label="Ne seçiyorsun"><button class="word ${tool==='fix'?'on':''}" data-tool="fix" aria-pressed="${tool==='fix'}">Sabitle</button><button class="word ${tool==='load'?'on':''}" data-tool="load" aria-pressed="${tool==='load'}">Yük uygula</button></div>
       <p class="hint">${tool==='fix'?'Parçanın tutulduğu yüzeye dokun.':'Yükün bindiği yüzeye dokun.'}</p>
       <div>${list.join('')||'<p class="empty">Henüz yüzey seçmedin. Parçayı sürükleyerek çevirebilirsin.</p>'}</div>
-      <button class="primary" id="solve" ${fixed.length&&loads.length?'':'disabled'}>Çöz</button><div id="prog" hidden><span></span></div>
-      <p class="small" id="why">${!fixed.length?'Önce en az bir yüzeyi sabitle.':!loads.length?'Şimdi bir yüzeye yük uygula.':''}</p>`;
+      <button class="primary" id="solve" ${stop()?'disabled':''}>Çöz</button><div id="prog" hidden><span></span></div>
+      <p class="small" id="why">${stop()}</p>`;
+  }else if(mode==='mat'){
+    $('inner').innerHTML=top(['setup','Kendi parçan'])+`<div><span class="new">YENİ EKRAN</span></div><h2>Malzeme</h2>
+      <div role="group" aria-label="Hazır malzemeler"><p class="hint">Hazır malzemeler</p><div class="mats">${MATS.slice(0,4).map((m,i)=>`<button class="word ${mat.at===i?'on':''}" data-mat="${i}" aria-pressed="${mat.at===i}">${m[0]}</button>`).join('')}</div></div>
+      <div role="group" aria-label="Malzeme adımından"><p class="hint">Malzeme adımından</p><div class="mats"><button class="word ${mat.at===4?'on':''}" data-mat="4" aria-pressed="${mat.at===4}">${MATS[4][0]} (temsilî)</button></div></div>
+      <div class="boxes">${BOX.map(([k,t,u,n])=>`<label class="box" for="m-${k}"><span><b>${t}</b><small id="n-${k}"></small></span><input id="m-${k}" inputmode="decimal" autocomplete="off" value="${mat[k]===null||!Number.isFinite(mat[k])?'':NUM(mat[k])}"><i>${u}</i></label>`).join('')}</div>
+      <p class="small" id="src"></p>
+      <button class="primary" id="matok" data-a="setup">Bunu kullan</button>`;
+    said()
   }else if(mode==='result'){
-    const s=res.edge?res.away:res.max.vm,k=s>0?YIELD/s:Infinity,over=s>YIELD,m=res.max[kind],un=kind==='vm'?' MPa':' mm';
+    const s=res.edge?res.away:res.max.vm,k=!YIELD?null:s>0?YIELD/s:Infinity,over=!!YIELD&&s>YIELD,rim=!!YIELD&&!over&&res.edge&&res.max.vm>YIELD,m=res.max[kind],un=kind==='vm'?' MPa':' mm';
     $('inner').innerHTML=top(['setup','Yüzeyler'])+`<div><span class="new">YENİ EKRAN</span></div><h2>Kendi parçan</h2>
-      <p class="verdict ${over?'bad':''}">${over?`Akma aşıldı: ${show(s)} MPa, sınır ${YIELD} MPa. Bu hesap akmaya kadar geçerli, sonuca güvenme.`:`Dayanıyor: ${res.edge?'kenardan uzakta ':''}en yüksek gerilme akmanın %${nf(s/YIELD*100,s/YIELD<.1?1:0)}’i.`}</p>
-      ${res.edge?`<p class="warn">⚠ En yüksek değer (${show(res.max.vm)} MPa) sabitlediğin yüzeyin kenarında. Orada ağ sıklaştıkça gerilme artabilir, gerçek değer olarak alma.</p>`:''}
-      <div class="nums"><div><b>${k===Infinity?'–':nf(k,k<10?1:0)}</b><span>Güvenlik katsayısı</span></div><div><b>${show(s)} MPa</b><span>${res.edge?'Kenardan uzakta':'En yüksek gerilme'}</span></div><div><b>${show(res.max.u)} mm</b><span>En çok yer değiştirme</span></div></div>
+      <p class="verdict ${over?'bad':rim?'amber':''}">${!YIELD?'Akma gerilmesi girilmedi, dayanıp dayanmadığını söyleyemem.':rim?`Kenardan uzakta dayanıyor, ama sabit kenarda hesaplanan gerilme (${show(res.max.vm)} MPa) akmanın üstünde. Orası için kesin karar verilemez.`:over?`Akma aşıldı: ${show(s)} MPa, sınır ${YIELD} MPa. Bu hesap akmaya kadar geçerli, sonuca güvenme.`:`Dayanıyor: ${res.edge?'kenardan uzakta ':''}en yüksek gerilme akmanın %${nf(s/YIELD*100,s/YIELD<.1?1:0)}’i.`}</p>
+      ${res.edge&&!rim?`<p class="warn">⚠ En yüksek değer (${show(res.max.vm)} MPa) sabitlediğin yüzeyin kenarında. Orada ağ sıklaştıkça gerilme artabilir, gerçek değer olarak alma.</p>`:''}
+      <div class="nums"><div><b>${k===null||k===Infinity?'–':nf(k,k<10?1:0)}</b><span>Güvenlik katsayısı</span></div><div><b>${show(s)} MPa</b><span>${res.edge?'Kenardan uzakta':'En yüksek gerilme'}</span></div><div><b>${show(res.max.u)} mm</b><span>En çok yer değiştirme</span></div></div>
       <div><label class="load" for="amt"><span>Yükü uygula</span><span id="amtv"></span></label><input type="range" id="amt" min="0" max="100" value="${amount*100}"></div>
       <div><div class="marks"><span>0</span><span style="left:33.33%">${show(m/3)}</span><span style="left:66.67%">${show(2*m/3)}</span><span>${show(m)}${un}</span></div><div class="cbar">${BANDS.map(c=>`<span style="background:${c}"></span>`).join('')}</div></div>
-      <p class="small">Şekil değişimi görünsün diye ${nf(res.warp,res.warp<10?1:0)} kat büyütüldü. Renkler ve sayılar gerçek ANSYS sonucu: braketi önceden çözdüm, girdiğin yüke göre ölçekleniyor.</p>`;
+      <p class="small">Şekil değişimi görünsün diye ${nf(res.warpShown,res.warpShown<10?1:0)} kat büyütüldü. Renkler ve sayılar gerçek ANSYS sonucu: braketi önceden çözdüm, girdiğin yüke ve E değerine göre ölçekleniyor.</p>`;
     amt()}
 }
+function said(){for(const[k,,,n]of BOX){const w=wrong(k),e=$('n-'+k),red=w&&w!=='boş';e.textContent=red?w[0].toUpperCase()+w.slice(1):mat[k]===null?n:'';e.className=red?'err':'';$('m-'+k).setAttribute('aria-invalid',!!red)}
+  $('src').textContent=mat.at<0?'Listeden seç ya da değerleri elle yaz.':mat.own?'Değerleri elle değiştirdin.':mat.at===4?'E, ν ve akma çekme testinden geldi. Yoğunluğu istersen elle yaz.':'Tipik değerler. Malzemenin belgesi varsa oradaki sayıları yaz.';
+  for(const b of $('inner').querySelectorAll('[data-mat]')){const on=!mat.own&&mat.at===+b.dataset.mat;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}
+  $('matok').disabled=!matOk()}
 function amt(){const e=$('amt');if(!e)return;e.style.setProperty('--p',amount*100+'%');e.value=amount*100;$('amtv').textContent='%'+nf(amount*100,0)}
 function go(m){
   mode=m;hover=null;vy=0;if(m!=='pick')zoom=1;
@@ -299,6 +326,7 @@ let grabbed=false;
 const kinds=()=>document.querySelectorAll('#kinds button').forEach(b=>{b.classList.toggle('on',b.dataset.k===kind);b.setAttribute('aria-pressed',b.dataset.k===kind)});
 $('kinds').onclick=e=>{const k=e.target.dataset.k;if(k){kind=k;kinds();pose();panel()}};
 $('inner').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||solving)return;const d=b.dataset;
+  if(d.mat){const i=+d.mat,m=MATS[i];mat={at:i,E:m[1],nu:m[2],Sy:m[3],rho:m[4],own:false};YIELD=mat.Sy;res=null;return panel()}
   if(d.a)return go(d.a);
   if(d.tool){tool=d.tool;goalYaw=tool==='fix'?1.0:-.62;paint();return panel()}
   if(d.del){if(['back','h1'].includes(d.del))fixed=fixed.filter(r=>d.del==='back'?r!=='back':r==='back');else loads=loads.filter(l=>l.role!==d.del)}
@@ -311,7 +339,8 @@ $('inner').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
   res=null;paint();panel()});
 $('inner').addEventListener('input',e=>{const el=e.target;
   if(el.id==='amt'){grabbed=true;amount=el.value/100;pose();return amt()}
-  if(el.id.startsWith('v-')){const l=loads.find(q=>q.role===el.id.slice(2)),v=parseFloat(el.value.replace(',','.')),ok=Number.isFinite(v)&&v>0;l.v=ok?v:NaN;res=null;paint();const bad=loads.some(q=>!Number.isFinite(q.v));$('solve').disabled=bad||!fixed.length;$('why').textContent=bad?'Yük için sıfırdan büyük bir sayı yaz.':!fixed.length?'Önce en az bir yüzeyi sabitle.':''}});
+  if(el.id.startsWith('m-')){const q=el.value.trim().replace(',','.');mat[el.id.slice(2)]=q===''?null:/^\d*\.?\d+$|^\d+\.$/.test(q)?+q:NaN;mat.own=true;YIELD=mat.Sy;res=null;return said()}
+  if(el.id.startsWith('v-')){const l=loads.find(q=>q.role===el.id.slice(2)),v=parseFloat(el.value.replace(',','.')),ok=Number.isFinite(v)&&v>0;l.v=ok?v:NaN;res=null;paint();$('solve').disabled=!!stop();$('why').textContent=stop()}});
 $('hits').innerHTML=NAMES.map((n,i)=>`<button aria-label="${n}" class="${i===3?'mine':''}"></button>`).join('');
 const pick=i=>{chosen=i;$('name').textContent=NAMES[i];$('about').textContent=ABOUT[i];$('go').textContent=i===3?'STEP dosyası seç':'Bunu incele'};pick(3);
 function toBay(b,i){bay=b;for(const q of $('bays').querySelectorAll('button')){q.classList.toggle('on',q.dataset.b===b);q.setAttribute('aria-pressed',q.dataset.b===b)}pick(b==='own'?3:i??0)}

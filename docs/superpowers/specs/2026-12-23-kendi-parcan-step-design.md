@@ -91,7 +91,8 @@ Metinler Türkçe ve İngilizce, mevcut `i18n` yolundan. Klavyeyle de kullanıl�
   parçanın kalınlığına göre büyük; bu doğrusal hesap şaşabilir" yazılır (*benim kararım*).
 - **Sabit yüzey:** bütün düğümlerinde üç yön sıfır. Tek yüzey yeterlidir.
 - **Kuvvet:** yüzeye eşit yayılır; 6 düğümlü üçgende her kenar ortası düğüme alanın üçte biri. Dik yön, düz yüzeyde gövdenin
-  içine doğrudur; Ters çevir dışarı çeker. **Basınç:** her yerde yüzeye dik, içeri doğru, SURF154 ile.
+  içine doğrudur; Ters çevir dışarı çeker. **Basınç:** her yerde yüzeye dik, içeri doğru; eğri üçgenlerin üzerinde
+  integrali alınıp düğüm kuvvetine çevrilir (SURF154'ün yaptığı işin aynısı, ANSYS'siz de denenebilir).
 - **Denge denetimi:** tepki toplamı ile uygulanan toplam yük arasındaki fark, yük büyüklükleri toplamının (Σ|F| + Σ basınç × alan)
   %0,1'ini aşarsa sonuç verilmez, hata yazılır. Böylece deliğin içindeki basınç gibi toplamı sıfır olan yükler de doğru denetlenir.
 - **Akma aşılırsa** sonuç gösterilir ama "Akma aşıldı… sonuca güvenme" yazılır. Kaydırıcı doğrusal ölçekler (küçük şekil değişimi).
@@ -104,11 +105,11 @@ Metinler Türkçe ve İngilizce, mevcut `i18n` yolundan. Klavyeyle de kullanıl�
 - `simlink/part/template.py`: `key = "part"`; bugünkü `Template` arayüzü (`validate`, `solve`, `reference` → None, `save_scene`),
   yani `run_study`, `refine_study`, Durdur ve çalışma klasörü olduğu gibi kullanılır.
 - `simlink/scene3d.py`: aynı dosya biçimi, `shape: "solid"`, ayna yok, tek kare; türler `vonmises` ve `deform`.
-- `webapi/part.py`: `POST /api/part/open` (yükle, oku; kimlik, yüzeyler ve çizim döner), `POST /api/part/run`. Durum, durdurma, sahne ve
-  Geçmiş mevcut adreslerdir. Mevcut `StudyIn` yalnızca sayı taşıdığı için parça ona sıkıştırılmaz.
+- `webapi/part.py`: `POST /api/part/open` (yükle, oku; kimlik, yüzeyler ve çizim döner), çalıştırma, durdurma,
+  sıklaştırma, sahne ve eski çalışmayı açma. Parçanın kendi işi vardır: numunelerin sayfası parçayı hiç görmez. Aynı anda tek çözüm sürer.
 - **Çalışma klasörü:** `…_part`, içinde STEP dosyasının kopyası ve `inputs.json`'da yüzeyler, yükler, malzeme. Geçmiş'te dosya
   adı ve en yüksek gerilmeyle görünür; açılınca sonuç ve seçimler ANSYS'siz geri gelir.
-- **Yüzey numarası** yalnızca aynı dosyada anlamlıdır: STEP'in özeti (SHA-1) saklanır; dosya değiştiyse seçimler taşınmaz.
+- **Yüzey numarası** (iki parçaya bölünmüş bir delik tek yüzey sayılır) yalnızca aynı dosyada anlamlıdır: STEP'in özeti (SHA-1) saklanır; dosya değiştiyse seçimler taşınmaz.
 - **Arayüz:** `web/src/part/` altında ayrı durum dosyası ve ekranlar; `store.svelte.ts` büyütülmez. Dosya simgesi ve harflerin
   çizgileri önizlemeden alınır (yazı tipi indirilmez). `TemplateKey` kullanan yerler parçada numune ölçüsü aramayacak
   şekilde gözden geçirilir.
