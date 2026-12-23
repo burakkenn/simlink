@@ -82,6 +82,7 @@ class PartTemplate:
     mesh_dim = 3
     tolerance = 1.0
     reference_label = ""
+    first_size, curvature = FIRST_SIZE, CURVATURE
 
     def __init__(self, step: Path, part: mesher.Part, setup: Setup, work: Path, stop=None):
         """`stop`: asked while Gmsh runs and between the steps; it says True or raises to end the run."""
@@ -96,7 +97,7 @@ class PartTemplate:
         if level not in self._meshes:
             d, k = self.part.diagonal, FINER ** level
             balls = [b[1:] for b in self._balls if b[0] <= level]
-            self._meshes = {level: mesher.mesh_part(self.step, self.work, d * FIRST_SIZE / k, round(CURVATURE * k), balls, self.stop)}
+            self._meshes = {level: mesher.mesh_part(self.step, self.work, d * self.first_size / k, round(self.curvature * k), balls, self.stop)}
         return self._meshes[level]
 
     def can_mesh(self, level: int) -> bool:

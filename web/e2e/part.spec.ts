@@ -14,7 +14,14 @@ test.beforeAll(() => {
   execFileSync(PYTHON, ['../tests/parts.py', 'bracket', step]);
 });
 test.afterAll(() => rmSync(dir, { recursive: true, force: true }));
-test.afterEach(async ({ request }) => { await request.put('/api/settings', { data: { step: 'mat', bay: 'ready', theme: 'light', lang: 'tr' } }); });
+/** GitHub's computers draw the 3D with the processor, and Gmsh has to share it */
+const slow = process.env.CI ? 5 : 1;
+test.afterEach(async ({ request }) => {
+  // a solve that a failed test left behind would refuse every file of the next one
+  await request.post('/api/part/stop');
+  await expect.poll(async () => ['ANSYS açılıyor', 'çözülüyor'].includes((await (await request.get('/api/part/run')).json()).state), { timeout: 20_000 * slow }).toBe(false);
+  await request.put('/api/settings', { data: { step: 'mat', bay: 'ready', theme: 'light', lang: 'tr' } });
+});
 
 const bay = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const own = (page: Page) => page.locator('.own');
@@ -67,8 +74,8 @@ async function solved(page: Page): Promise<void> {
   await choose(page, 'Sabitle', 'Düz yüzey 70 × 50 mm');
   await choose(page, 'Yük uygula', 'Delik Ø12 mm');
   await solve(page).click();
-  await expect(own(page).getByRole('heading', { name: 'Kendi parçan' })).toBeFocused({ timeout: 20_000 });
-  await expect(page.getByRole('img', { name: /^Renk ölçeği/ })).toBeVisible({ timeout: 20_000 });
+  await expect(own(page).getByRole('heading', { name: 'Kendi parçan' })).toBeFocused({ timeout: 20_000 * slow });
+  await expect(page.getByRole('img', { name: /^Renk ölçeği/ })).toBeVisible({ timeout: 20_000 * slow });
 }
 
 test('a part is opened, held, loaded, solved, changed and opened again from Geçmiş', async ({ page }) => {
@@ -89,7 +96,7 @@ test('a part is opened, held, loaded, solved, changed and opened again from Geç
   await expect(solve(page)).toBeDisabled();
   await amount.fill('750');
   await solve(page).click();
-  await expect(page.getByRole('img', { name: /^Renk ölçeği/ })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('img', { name: /^Renk ölçeği/ })).toBeVisible({ timeout: 20_000 * slow });
   await expect(own(page).locator('.verdict')).not.toBeEmpty();
   await expect(own(page).locator('.nums')).toContainText('MPa');
   await expect(own(page).locator('.tags .pin').last()).toHaveText(/MPa$/);
@@ -115,7 +122,7 @@ test('a part is opened, held, loaded, solved, changed and opened again from Geç
   await page.getByRole('button', { name: 'Simülasyon' }).click();
   await bay(page, 'Hazır numuneler').click();
   await (await openHistory(page)).first().getByRole('button', { name: 'Aç' }).click();
-  await expect(page.getByRole('img', { name: /^Renk ölçeği/ })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('img', { name: /^Renk ölçeği/ })).toBeVisible({ timeout: 10_000 * slow });
   await expect(own(page).getByText(/Eski çalışma açık/)).toBeVisible();
   await own(page).getByRole('button', { name: '‹ Yüzeyler' }).click();
   await expect(amount).toHaveValue('750');
@@ -192,7 +199,7 @@ test('what was chosen is still there after a reload, and the solve can be stoppe
   expect(text).toEqual(before);
   await solve(page).click();
   await own(page).getByRole('button', { name: 'Durdur' }).click();
-  await expect(solve(page)).toBeEnabled({ timeout: 15_000 });
+  await expect(solve(page)).toBeEnabled({ timeout: 15_000 * slow });
 });
 
 for (const [name, size, theme, lang] of [['wide', { width: 1400, height: 860 }, 'dark', 'tr'], ['narrow', { width: 390, height: 780 }, 'dark', 'en'], ['low', { width: 1100, height: 640 }, 'light', 'en']] as const) {

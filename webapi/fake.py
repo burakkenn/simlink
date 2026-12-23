@@ -209,6 +209,7 @@ class FakeSolve:
 
 class FakePart(PartTemplate):
     """A real mesh with made-up stresses: they fall away from the loaded faces and grow with the load."""
+    first_size, curvature = 1 / 12, 12  # coarse: nothing is learned from a finer one, and the tests wait for it
 
     def _ansys(self, m, mesh, force):
         _delay()
