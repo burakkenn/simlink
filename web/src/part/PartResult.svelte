@@ -1,13 +1,15 @@
 <script lang="ts">
   /** Does it hold, and how sure is that; the numbers; the load put on with a slider. */
   import ColourScale from '../components/ColourScale.svelte';
+  import Icon from '../components/Icon.svelte';
   import RowLink from '../components/RowLink.svelte';
   import { reportReady, revealRun } from '../lib/api';
   import { report } from '../lib/report.svelte';
   import { short } from '../lib/format';
-  import { t, tr } from '../lib/i18n.svelte';
+  import { rich, t, tr } from '../lib/i18n.svelte';
+  import { app } from '../lib/store.svelte';
   import { part } from './store.svelte';
-  import { sayPart } from './words';
+  import { carries, partFailed, partJobText, sayBeyond, sayPart } from './words';
 
   const row = $derived(part.row);
   const said = $derived(row ? sayPart(row) : null);
@@ -15,6 +17,12 @@
   const settled = $derived(!part.moving.stress && !part.moving.shift);
   const warp = $derived(part.scene?.exaggeration ?? 1);
   const percent = $derived(Math.round(part.amount * 100));
+
+  const past = $derived(part.past);
+  const beyond = $derived(past ? sayBeyond(past) : null);
+  const end = $derived(past?.u_left == null ? past?.top ?? 100 : 200);
+  const otherBusy = $derived(app.busy || app.calibBusy);
+  const solving = $derived(part.busy && part.job?.mode === 'beyond');
 
   const file = $derived(report.of(part.job?.folder));
   let can = $state({ pdf: true });
@@ -26,11 +34,36 @@
   }
 </script>
 
+{#snippet colours()}
+  {#if part.scene}
+    <ColourScale kind={part.kind} max={part.scene.max[part.kind]} />
+    <p class="small">{warp === 1 ? t('Şekil değişimi gerçek ölçüsünde gösteriliyor.') : warp > 1 ? t('Şekil değişimi görünsün diye {k} kat büyütüldü.', { k: short(warp) }) : t('Şekil değişimi ekrana sığsın diye küçültüldü.')}</p>
+  {:else if part.sceneState === 'failed' || !(past || row?.scene)}<p class="err" role="alert">{t('3D sonuç açılamadı.')}</p>
+  {:else}<p class="small" role="status">{t('3D sonuç yükleniyor…')}</p>{/if}
+{/snippet}
+
 <section class="screen" aria-label={t('Sonuç')}>
   <div class="nav"><button class="word" onclick={() => part.go('setup')}>‹ {t('Yüzeyler')}</button></div>
   <h2 tabindex="-1">{t('Kendi parçan')}</h2>
   {#if part.view}<p class="small name">{part.view.name}{part.job?.old ? ` · ${t('Eski çalışma açık: {tarih}', { tarih: tr(part.job.old) })}` : ''}</p>{/if}
   {#if row && said && say}
+    {#if past && beyond}
+    <p class="verdict" class:bad={beyond.bad} class:amber={beyond.amber} role="status">{beyond.main}</p>
+    {#each beyond.warn as w (w)}<p class="warn"><span aria-hidden="true">⚠</span> {w}</p>{/each}
+    <div class="nums">
+      <div><b>{carries(past)}</b><span>{beyond.limit}</span></div>
+      <div><b>{past.u_left == null ? '–' : `${short(past.u_left)} mm`}</b><span>{t('Yük kalkınca kalan eğilme')}</span></div>
+      <div><b>{t('%{v}', { v: short(past.yielded_pct) })}</b><span>{t('Parçanın kalıcı şekil değiştiren kısmı')}</span></div>
+    </div>
+    <div>
+      <label class="load" for="part-amount"><span>{past.u_left == null ? t('Yükü uygula') : t('Yükle, sonra bırak')}</span><span>{part.amount >= 199.5 ? t('yük kalktı') : part.amount > 100 ? t('%{v} yük, bırakılıyor', { v: Math.round(200 - part.amount) }) : t('%{v} yük', { v: Math.round(part.amount) })}</span></label>
+      <input id="part-amount" class="slide" type="range" min="0" max={end} value={part.amount} style:--p={`${(100 * part.amount) / end}%`} oninput={(e) => (part.amount = Number(e.currentTarget.value))} />
+      <div class="ends"><span>{t('Yük yok')}</span>{#if past.u_left == null}<span>{t('Taşıyabildiği son yük')}</span>{:else}<span>{t('Tam yük')}</span><span>{t('Yük kalktı')}</span>{/if}</div>
+    </div>
+    {@render colours()}
+    <p class="small">{beyond.note}</p>
+    <button class="link" onclick={() => part.showBeyond(false)}>‹ {t('Akmaya kadar olan sonuç')}</button>
+    {:else}
     <p class="verdict" class:bad={said.bad} class:amber={said.amber} role="status">{said.main}</p>
     {#each said.warn as w (w)}<p class="warn"><span aria-hidden="true">⚠</span> {w}</p>{/each}
     <div class="nums">
@@ -42,11 +75,20 @@
       <label class="load" for="part-amount"><span>{t('Yükü uygula')}</span><span>{t('%{v}', { v: percent })}</span></label>
       <input id="part-amount" class="slide" type="range" min="0" max="100" value={percent} style:--p={`${percent}%`} oninput={(e) => (part.amount = Number(e.currentTarget.value) / 100)} />
     </div>
-    {#if part.scene}
-      <ColourScale kind={part.kind} max={part.scene.max[part.kind]} />
-      <p class="small">{warp === 1 ? t('Şekil değişimi gerçek ölçüsünde gösteriliyor.') : warp > 1 ? t('Şekil değişimi görünsün diye {k} kat büyütüldü.', { k: short(warp) }) : t('Şekil değişimi ekrana sığsın diye küçültüldü.')}</p>
-    {:else if part.sceneState === 'failed' || !row.scene}<p class="err" role="alert">{t('3D sonuç açılamadı.')}</p>
-    {:else}<p class="small" role="status">{t('3D sonuç yükleniyor…')}</p>{/if}
+    {@render colours()}
+    {#if say.code === 'over' && part.job?.beyond}
+      <button class="primary wide" onclick={() => part.showBeyond(true)}>{t('Akmadan sonrasını göster')}</button>
+    {:else if say.code === 'over'}
+      {#if solving}
+        <button class="stop" disabled={part.job?.stopping} onclick={() => part.stop()}><Icon name="stop" size={16} /> {t('Durdur')}</button>
+        <p class="small" role="status">{partJobText(part.job)}</p>
+      {:else}
+        <button class="primary wide" disabled={part.busy || otherBusy} onclick={() => part.solveBeyond()}>{t('Akmadan sonrasını hesapla')}</button>
+        <p class="small">{#if otherBusy}{t('Hazır numunelerde bir çözüm sürüyor; bitince çözebilirsin.')}{:else}{@html rich(t('Birkaç dakika sürer, ayrıntılı bir parçada 10 dakikayı bulabilir. ANSYS lisansı için **İTÜ VPN açık olmalı.**'))}{/if}</p>
+        {#if part.job?.mode === 'beyond' && part.job.state === 'durduruldu'}<p class="small" role="status">{t('Hesap durduruldu.')}</p>
+        {:else if part.job?.mode === 'beyond' && partFailed(part.job)}<p class="err" role="alert">{partFailed(part.job)}</p>{/if}
+      {/if}
+    {/if}
     <div>
       <RowLink page="mesh" name={t('Ağ')} state={settled ? t('yakınsadı') : t('yetersiz')} bad={!settled} onclick={() => part.go('mesh')} />
     </div>
@@ -56,6 +98,7 @@
       {#if file.saved}<p class="small" role="status">{tr(file.saved)}</p>{/if}
     {/if}
     {#if part.job?.folder}<button class="link" onclick={reveal}>{t('Klasörü aç')}</button>{/if}
+    {/if}
   {/if}
   {#if part.error}<p class="err" role="alert">{tr(part.error)}</p>{/if}
 </section>
@@ -70,5 +113,7 @@
   .nums span { display: block; max-width: 11em; font-size: 13px; color: var(--muted); }
   .nums b { display: block; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .load { display: flex; justify-content: space-between; font-size: 16px; font-weight: 700; }
+  .ends { display: flex; justify-content: space-between; margin-top: 4px; font-size: 13px; color: var(--muted); }
+  .stop { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 50px; border-radius: 12px; font-size: 16px; font-weight: 700; }
   .link { align-self: flex-start; }
 </style>

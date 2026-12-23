@@ -206,6 +206,12 @@ class PartTemplate:
             raise CaseError("ANSYS bütün düğümlerin sonucunu vermedi; sonuç gösterilmiyor.")
         return vm, u, reaction
 
+    def plastic(self, m, mesh, force, curve, strain: float, watched, u0: float, end: int | None, tell):
+        """The part beyond its yield (simlink/part/beyond.py)."""
+        from simlink.part.beyond import solve_path
+        mat = self.setup.material
+        return solve_path(m, self.work, mesh, mat.E, mat.nu, mat.sy, self.setup.fixed, force, curve, strain, watched, u0, end, self.stop, tell)
+
     def save_scene(self, mapdl, p: dict, folder, index: int) -> str:
         mesh, vm, u = self._result
         name = scene3d.scene_name(index)

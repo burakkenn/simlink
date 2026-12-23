@@ -120,7 +120,8 @@ export interface PartScene extends Scene3D {
 
 /** A decoded result, turned and moved as the part is; its displacement is enlarged so that it can be seen. */
 export function onStage(scene: Scene3D, s: PartShape): PartScene {
-  const frame = scene.frames[0], points = upright(scene.points.slice(), s.middle), u = upright(frame.u.slice());
+  const frames = scene.frames.map((f) => ({ ...f, u: upright(f.u.slice()) })), points = upright(scene.points.slice(), s.middle);
+  const frame = frames.filter((f) => f.i <= 100).at(-1) ?? frames[0], { u } = frame; // the whole load; later ones let it go
   let top = 0;
   for (let i = 0; i < u.length; i += 3) top = Math.max(top, Math.hypot(u[i], u[i + 1], u[i + 2]));
   const share = top / s.diagonal;
@@ -129,5 +130,5 @@ export function onStage(scene: Scene3D, s: PartShape): PartScene {
     const v = frame.values[k], point = v.reduce((best, x, i) => (x > v[best] ? i : best), 0);
     return [k, { point, value: v[point] }];
   }));
-  return { ...scene, points, frames: [{ ...frame, u }], exaggeration, peak };
+  return { ...scene, points, frames, exaggeration, peak };
 }

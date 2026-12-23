@@ -54,7 +54,7 @@ export class PartStage {
   private marks: Marks = { fixed: [], loads: [], weight: null };
   private tool: 'fix' | 'load' = 'fix';
   private hovered: number | null = null;
-  private result: { scene: PartScene; body: Body; mesh: THREE.Mesh; u: Float32Array; v: Float32Array } | null = null;
+  private result: { scene: PartScene; body: Body; mesh: THREE.Mesh; u: Float32Array; v: Float32Array; top: number } | null = null;
   private kind = 'vonmises';
   private amount = 1;
   private stale = false;
@@ -170,7 +170,7 @@ export class PartStage {
       mesh.frustumCulled = false;
       this.turnable.add(mesh);
       this.coloured.userData.uReveal.value = 0;
-      this.result = { scene, body, mesh, u: new Float32Array(scene.points.length), v: new Float32Array(scene.points.length / 3) };
+      this.result = { scene, body, mesh, u: new Float32Array(scene.points.length), v: new Float32Array(scene.points.length / 3), top: 0 };
       this.repose();
       this.sync();
       this.look();
@@ -388,6 +388,8 @@ export class PartStage {
     if (!r) return;
     poseAt(r.scene, this.kind, this.amount, r.u, r.v);
     r.body.pose(r.u, r.v);
+    r.top = r.scene.peak[this.kind].point;
+    if (r.scene.frames.length > 1) r.v.forEach((v, i) => { if (v > r.v[r.top]) r.top = i; }); // it moves when the load goes
     r.body.geometry.boundingSphere = r.body.geometry.boundingBox = null;
     this.stale = false;
   }
@@ -396,7 +398,7 @@ export class PartStage {
   private peak(): THREE.Vector3 | null {
     const r = this.result;
     if (!r) return null;
-    const i = 3 * r.scene.peak[this.kind].point;
+    const i = 3 * r.top;
     return new THREE.Vector3().fromArray(r.scene.points, i).add(new THREE.Vector3().fromArray(r.u, i));
   }
 
@@ -560,7 +562,7 @@ export class PartStage {
     if (pin && this.result) {
       const at = this.peak()!;
       pin.now = this.hidden(at) ? null : at;
-      const text = this.words(this.result.scene.peak[this.kind].value * this.amount, this.kind);
+      const text = this.words(this.result.v[this.result.top] * this.result.scene.max[this.kind], this.kind);
       if (pin.el.textContent !== text) pin.el.textContent = text;
     }
     for (const tag of pin ? [...this.tags, pin] : this.tags) {

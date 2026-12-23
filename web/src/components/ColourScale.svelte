@@ -7,10 +7,11 @@
 
   let { kind, max }: { kind: string; max: number } = $props();
   const unit = $derived({ vonmises: ' MPa', deform: ' mm' }[kind] ?? '');
+  const top = $derived(kind === 'plastic' ? t('%{v}', { v: short(max) }) : short(max) + unit);
 </script>
 
-<div class="scale" role="img" aria-label={t('Renk ölçeği: 0 ile {en} arası', { en: short(max) + unit })}>
-  <div class="marks"><span>0</span><span style:left="33.33%">{short(max / 3)}</span><span style:left="66.67%">{short((2 * max) / 3)}</span><span>{short(max)}{unit}</span></div>
+<div class="scale" role="img" aria-label={t('Renk ölçeği: 0 ile {en} arası', { en: top })}>
+  <div class="marks"><span>0</span><span style:left="33.33%">{short(max / 3)}</span><span style:left="66.67%">{short((2 * max) / 3)}</span><span>{top}</span></div>
   <div class="bar">{#each BANDS as c (c)}<span style:background={c}></span>{/each}</div>
 </div>
 

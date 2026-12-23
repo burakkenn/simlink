@@ -22,8 +22,18 @@ export type Code = 'no_yield' | 'over' | 'sharp' | 'rough' | 'edge' | 'holds';
 export interface Say {
   code: Code; factor: number | null; yield: number | null; settled: boolean; edge_higher: boolean; all_near: boolean; large: boolean;
 }
+/** simlink/part/beyond.py; limit: times the load, null: more than limit_tried */
+export interface Beyond {
+  code: 'breaks' | 'yields' | 'elastic'; limit: number | null; limit_by: 'collapse' | 'strain' | null; limit_tried: number; share: number;
+  u_max: number; u_left: number | null; strain: number; yielded_pct: number; settled: boolean; curve: boolean; strain_limit: number; large: boolean;
+  /** the strain limit is passed beside a fixed face */
+  edge: boolean;
+  /** per cent of the load in the last picture before it is let go */
+  top: number;
+}
 export interface PartRow extends CaseRow { say?: Say }
-export interface PartStatus extends Omit<JobStatus, 'rows'> {
+export interface PartStatus extends Omit<JobStatus, 'rows' | 'mode'> {
+  mode?: 'solve' | 'refine' | 'beyond'; stage?: 'load' | 'release' | 'limit' | null; beyond?: Beyond | null;
   rows: PartRow[]; part?: { id: string; name: string; setup: Setup; thickness: number } | null;
 }
 
@@ -51,6 +61,8 @@ export const runPart = (id: string, setup: Setup) => post<PartStatus>('/api/part
 export const partStatus = () => call<PartStatus>('/api/part/run');
 export const stopPart = () => post<{ ok: boolean }>('/api/part/stop');
 export const refinePart = () => post<PartStatus>('/api/part/refine');
+export const beyondPart = (folder: string) => post<PartStatus>('/api/part/beyond', { folder });
+export const beyondScene = (folder: string) => call<SceneFile>(`/api/part/beyond/scene?run=${encodeURIComponent(folder)}`);
 export const openPartRun = (folder: string) => post<PartStatus>('/api/part/runs/open', { folder });
 export const partScene = (folder: string, version: number) =>
   call<SceneFile>(`/api/part/scene?run=${encodeURIComponent(folder)}&v=${version}`);

@@ -14,9 +14,9 @@ olduğu yerde uygulama bunu kendisi söyler.
 
 ## Kapsam
 **Var:** tek parça katı gövde, STEP (`.step`, `.stp`), statik, doğrusal elastik, sabit yüzey, kuvvet (N), basınç (MPa),
-gerilme ve yer değiştirme, güvenlik katsayısı, kendi ağırlığı (isteğe bağlı), PDF/Word raporu, Geçmiş'ten yeniden açma.
+gerilme ve yer değiştirme, güvenlik katsayısı, kendi ağırlığı (isteğe bağlı), akma aşılınca istenirse akmadan sonrası, PDF/Word raporu, Geçmiş'ten yeniden açma.
 
-**Yok (ilk sürüm):** montaj ve temas, akma sonrası hesap, ölçü değiştirme ve tarama, moment, titreşim,
+**Yok (ilk sürüm):** montaj ve temas, ölçü değiştirme ve tarama, moment, titreşim,
 burkulma, ısı, IGES/STL, çatlak başlangıcı, ters çözüm, Geçmiş'te Karşılaştır. Olmayan düğme parça için
 gösterilmez.
 
@@ -97,6 +97,11 @@ Metinler Türkçe ve İngilizce, mevcut `i18n` yolundan. Klavyeyle de kullanıl�
   %0,1'ini aşarsa sonuç verilmez, hata yazılır. Böylece deliğin içindeki basınç gibi toplamı sıfır olan yükler de doğru denetlenir.
 - **Akma aşılırsa** sonuç gösterilir ama "Akma aşıldı… sonuca güvenme" yazılır. Kaydırıcı doğrusal ölçekler (küçük şekil değişimi).
 - **Güvenlik katsayısı** = akma / izlenen gerilme.
+- **Akmadan sonrası** (`simlink/part/beyond.py`): yalnız "Akma aşıldı" sonucunda, düğmeyle. Küçük şekil değişimi, izotrop
+  sertleşme; çözüm sırasında Malzeme adımındaki testin E, ν ve akması parçanınkiyle aynıysa onun eğrisi (`inputs.json`,
+  `part_curve`), yoksa hiç sertleşmeyen malzeme. Yükle, kaldır, yeniden yükle, taşıyamayana kadar artır (en çok 4 kat).
+  Pay, çökmeden ya da sabit yüzeylerden uzakta %5 plastik gerinimden (eğri daha kısaysa onun sonundan) önceki son yüktür
+  ve ilk ağda aranır; renkler ve öbür sayılar ikinci ağdandır. İki ağ ayrışırsa "yaklaşık" denir. Ekrandaki pay hep aşağı yuvarlanır.
 
 ## Yapı
 - `simlink/part/mesher.py`: Gmsh'i kullanan tek dosya. **Ayrı bir süreç** olarak çalışır (`python -m simlink.part.mesher`):

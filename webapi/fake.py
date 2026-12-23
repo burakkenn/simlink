@@ -14,6 +14,7 @@ import numpy as np
 from materialfit.ansys_export import COLS
 
 from simlink import pictures, scene3d
+from simlink.part.beyond import COLLAPSE, Loading, State
 from simlink.part.template import PartTemplate
 from simlink.references import kt_net_heywood
 
@@ -222,3 +223,22 @@ class FakePart(PartTemplate):
         far = np.linalg.norm(mesh.xyz - held, axis=1) / d
         u = np.outer(far ** 2, total / (np.linalg.norm(total) or 1)) * push * d / (self.setup.material.E * self.part.area) * 300
         return vm, u, -total
+
+    def plastic(self, m, mesh, force, curve, strain, watched, u0, end, tell):
+        vm, u, _ = self._ansys(m, mesh, force)
+        sy = self.setup.material.sy
+        carried = 2 * sy / vm.max()  # of the load
+        shares = [min(1.0, carried) * k / 4 for k in range(1, 5)]
+        states = [State(q, u * q * (1 + q / 2), np.minimum(vm * q, sy), np.maximum(vm * q - sy, 0) / self.setup.material.E * 3) for q in shares]
+        last = states[-1]
+        if carried < 1:
+            return Loading(states, None, carried, True, COLLAPSE)
+        tell("release")
+        left = State(0.0, last.u / 5, last.vm / 2, last.ep)
+        self.stop()
+        if end is None:
+            return Loading(states, left, 1.0, False)
+        tell("limit")
+        _delay()
+        self.stop()
+        return Loading(states, left, carried if carried <= 4 else None, True, COLLAPSE if carried <= 4 else None)

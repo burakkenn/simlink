@@ -5,6 +5,9 @@ import base64
 import io
 import json
 import math
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +15,7 @@ import pandas as pd
 
 from simlink import i18n, pictures
 from simlink.part.loads import AXES, G, weight_of
+from simlink.part import beyond
 from simlink.part.verdict import summary
 
 BANDS = ("#1f3fa8", "#1f78d1", "#1fb0d8", "#2cc9a0", "#8bd646", "#f0e13a", "#fbb02a", "#f4702a", "#d42a2a")  # as in web/src/stage/shading.ts
@@ -163,6 +167,7 @@ def _png(img: np.ndarray, scale: tuple[float, str] | None = None, lang: str = "t
             draw.rectangle((left + k * long / 9, y, left + (k + 1) * long / 9, y + 26), fill=c)
         for k in range(4):
             text = short(scale[0] * k / 3, lang) + (f" {scale[1]}" if k == 3 else "")
+            text = i18n.t(lang, "%{v}", v=short(scale[0] * k / 3, lang)) if k == 3 and scale[1] == "%" else text
             draw.text((left + k * long / 3 + (40 if k == 3 else 0), y + 34), text, fill="#333333", font=font, anchor="rt" if k == 3 else "mt")
     buf = io.BytesIO()
     out.save(buf, "PNG")
@@ -222,11 +227,11 @@ def setup_picture(view: dict, setup: dict) -> bytes:
     return _png(_shot(add, body, eye, up))
 
 
-def result_pictures(folder: Path, lang: str) -> tuple[dict[str, bytes], float]:
-    """{"vonmises", "deform"}: the colours of the page, from the same 3D file; and how many times the shape change is drawn."""
+def result_pictures(path: Path, kinds: tuple, lang: str) -> tuple[dict[str, bytes], float]:
+    """{kind: picture}: the colours of the page, from the same 3D file; and how many times the shape change is drawn."""
     from matplotlib.colors import ListedColormap
-    data = json.loads((folder / "case_001_scene.json").read_text(encoding="utf-8"))
-    points, tris, frame = _array(data["points"], "<f4", 3).astype(float), _array(data["tris"], "<u4", 3).astype(int), data["frames"][0]
+    data = json.loads(path.read_text(encoding="utf-8"))
+    points, tris, frame = _array(data["points"], "<f4", 3).astype(float), _array(data["tris"], "<u4", 3).astype(int), [f for f in data["frames"] if f["i"] <= 100][-1]  # under the whole load
     u = _array(frame["u"], "<f4", 3).astype(float)
     share = float(np.linalg.norm(u, axis=1).max() / np.linalg.norm(np.ptp(points, axis=0)))
     warp = 1.0 if share <= 0 else WARP / share if share < WARP else MOST / share if share > MOST else 1.0
@@ -236,15 +241,85 @@ def result_pictures(folder: Path, lang: str) -> tuple[dict[str, bytes], float]:
     top = int(np.argmax(stress))
     n = normals[(tris == top).any(axis=1)].sum(axis=0)
     eye, up = _look(body, [[(moved[top], n / max(np.linalg.norm(n), 1e-30))]])
-    for kind, unit in (("vonmises", "MPa"), ("deform", "mm")):
-        most = float(data["max"][kind])
+    for kind in kinds:
+        unit = {"vonmises": "MPa", "deform": "mm", "plastic": "%"}[kind]
+        most = float(_array(frame[kind], "<f4").max())
         body.point_data["v"] = _array(frame[kind], "<f4").astype(float)
         out[kind] = _png(_shot(lambda pl: pl.add_mesh(body, scalars="v", cmap=ListedColormap(BANDS), n_colors=9, clim=(0, most or 1), show_scalar_bar=False,
                                                       ambient=0.6, diffuse=0.45, specular=0.0), body, eye, up), (most, unit), lang)
     return out, warp
 
 
+# ---------------------------------------------------------------- drawn by a process of their own
+NAMES = ("setup", "vonmises", "deform", "past_vonmises", "past_plastic")
+
+
+def draw(folder: Path, lang: str, out: Path) -> None:
+    view = json.loads((folder / "parca.json").read_text(encoding="utf-8"))
+    setup = json.loads((folder / "inputs.json").read_text(encoding="utf-8"))["part"]
+
+    def keep(name: str, data: bytes) -> None:
+        (out / "part").write_bytes(data)
+        (out / "part").replace(out / name)  # never a half-written one: this process may be stopped at any moment
+
+    keep("setup.png", setup_picture(view, setup))
+    warps = {}
+    for name, prefix, kinds in (("case_001_scene.json", "", ("vonmises", "deform")), (beyond.SCENE, "past_", ("vonmises", "plastic"))):
+        if (folder / name).exists():
+            pics, warps[prefix] = result_pictures(folder / name, kinds, lang)
+            keep("warp.json", json.dumps(warps).encode())
+            for kind, png in pics.items():
+                keep(f"{prefix}{kind}.png", png)
+
+
+def drawn(folder: Path, lang: str) -> tuple[dict[str, bytes], dict[str, float]]:
+    """The pictures there are. VTK takes the whole process down where it cannot draw (no graphics card): not this one."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        out = Path(d)
+        try:
+            subprocess.run([sys.executable, "-m", "simlink.part.report", str(folder.resolve()), lang, d], cwd=Path(__file__).resolve().parents[2], timeout=180,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except subprocess.TimeoutExpired:
+            pass
+        warp = out / "warp.json"
+        return ({k: (out / f"{k}.png").read_bytes() for k in NAMES if (out / f"{k}.png").exists()},
+                json.loads(warp.read_text(encoding="utf-8")) if warp.exists() else {})
+
+
 # ---------------------------------------------------------------- the document
+def carries(b: dict, lang: str) -> str:
+    """Never more than was found (carries in web/src/part/words.ts)."""
+    if b["limit"] is None:
+        return i18n.t(lang, "{n} kattan fazla", n=short(b["limit_tried"], lang))
+    by = 100 if b["limit"] < 1 else 10
+    return i18n.t(lang, "en az {n} kat" if b["limit_by"] is None and b["limit"] > 1 else "{n} kat", n=short(math.floor(b["limit"] * by + 1e-9) / by, lang))
+
+
+def beyond_lines(b: dict, lang: str) -> tuple[list[str], str, str]:
+    """(what is said, the name of the margin, the note about the curve): sayBeyond in web/src/part/words.ts."""
+    def t(key, **kw):
+        return i18n.t(lang, key, **kw)
+
+    p, s, torn = short(math.floor(100 * (b["limit"] or 0) + 1e-9), lang), short(100 * b["strain_limit"], lang), b["limit_by"] == beyond.STRETCH
+    if b["code"] == beyond.YIELDS:
+        out = [t("Parça yer yer kalıcı şekil değiştiriyor, ama yükü taşıyor.")]
+    elif b["code"] == beyond.ELASTIC:
+        out = [t("Akmanın tam sınırında: kalıcı şekil değişimi çıkmadı, parça yükü taşıyor.")]
+    elif torn:
+        out = [t("Parça bu yükü taşımıyor: yükün %{p} kadarından sonra malzemenin kalıcı uzaması bir yerde %{s} sınırını geçiyor.", p=p, s=s)]
+    else:
+        out = [t("Parça bu yükü taşımıyor: yükün %{p} kadarına gelince çöküyor.", p=p)]
+    if not b["settled"] and b["code"] != beyond.BREAKS:
+        out.append(t("Ağ yetersiz: bu sayılar yaklaşık."))
+    if b["edge"]:
+        out.append(t("Sabitlediğin yüzeyin kenarında kalıcı uzama %{s} sınırını geçiyor. Orası için kesin karar verilemez.", s=s))
+    if b["large"]:
+        out.append(t("Şekil değişimi parçanın kalınlığına göre büyük; bu hesap küçük şekil değişimi için, şaşabilir."))
+    return (out, t("Taşıma payı: yük bu kadar artınca malzeme bir yerde %{s}’ten çok uzar", s=s) if torn else t("Taşıma payı: yük bu kadar artınca parça çöker"),
+            t("Aktıktan sonrası için malzemenin çekme testindeki eğrisi kullanıldı.") if b["curve"] else
+            t("Bu malzemenin çekme eğrisi yok. Aktıktan sonra hiç sertleşmediği kabul edildi, gerçek parça biraz daha dayanıklıdır."))
+
+
 def _direction(q: dict, lang: str) -> str:
     if q["dir"] == "n":
         return i18n.t(lang, "Dik") if q["sign"] == 1 else i18n.t(lang, "Dik, dışarı doğru")
@@ -271,6 +346,13 @@ def build(folder: Path, lang: str = "tr"):
         n += 1
         add(Heading(f"{n}. {text}"))
 
+    pics, warps = drawn(folder, lang)
+    past = beyond.read(folder) if r["durum"] == "tamam" else None
+
+    def scaled(warp):
+        add(Para(t("Şekil değişimi görünsün diye {k} kat büyütüldü.", k=short(warp, lang)) if warp > 1 else
+                 t("Şekil değişimi gerçek ölçüsünde gösteriliyor.") if warp == 1 else t("Şekil değişimi ekrana sığsın diye küçültüldü."), muted=True))
+
     head(t("Sonuç"))
     if r["durum"] != "tamam":
         add(Para(i18n.tr(lang, "" if pd.isna(r.get("mesaj")) else str(r["mesaj"]))))
@@ -293,12 +375,27 @@ def build(folder: Path, lang: str = "tr"):
                  [t("En çok yer değiştirme") + ("" if still else f" ({t('yaklaşık')})"), f"{short(o['u_max'], lang)} mm"],
                  [t("Ağ"), t("yakınsadı") if say["settled"] and still else t("yetersiz")]]
         add(Table([t("Sonuç"), t("Değer")], rows))
-        if (folder / "case_001_scene.json").exists():
-            pics, warp = result_pictures(folder, lang)
+        if "deform" in pics:
             add(Image(pics["vonmises"], t("Gerilme (von Mises)"), 8.4))
             add(Image(pics["deform"], t("Yer değiştirme"), 8.4))
-            add(Para(t("Şekil değişimi görünsün diye {k} kat büyütüldü.", k=short(warp, lang)) if warp > 1 else
-                     t("Şekil değişimi gerçek ölçüsünde gösteriliyor.") if warp == 1 else t("Şekil değişimi ekrana sığsın diye küçültüldü."), muted=True))
+            scaled(warps[""])
+
+    if past:
+        head(t("Akmadan sonrası"))
+        lines, margin, note = beyond_lines(past, lang)
+        add(Para(lines[0]))
+        for line in lines[1:]:
+            add(Para(line, muted=True))
+        add(Table([t("Sonuç"), t("Değer")], [[margin, carries(past, lang)],
+                                             [t("Taşıyabildiği son yükte yer değiştirme") if past["u_left"] is None else t("Tam yükte en çok yer değiştirme"), f"{short(past['u_max'], lang)} mm"],
+                                             [t("Yük kalkınca kalan eğilme"), "–" if past["u_left"] is None else f"{short(past['u_left'], lang)} mm"],
+                                             [t("Parçanın kalıcı şekil değiştiren kısmı"), t("%{v}", v=short(past["yielded_pct"], lang))],
+                                             [t("En çok kalıcı şekil değişimi"), t("%{v}", v=short(100 * past["strain"], lang))]]))
+        if "past_plastic" in pics:
+            add(Image(pics["past_vonmises"], t("Gerilme (von Mises), akmadan sonrası hesabıyla"), 8.4))
+            add(Image(pics["past_plastic"], t("Kalıcı şekil değişimi"), 8.4))
+            scaled(warps["past_"])
+        add(Para(note, muted=True))
 
     head(t("Parça ve malzeme"))
     rows = [[t("Ölçüler"), " × ".join(short3(v, lang) for v in view["size"]) + " mm"], [t("Hacim"), f"{_whole(view['volume'])} mm³"]]
@@ -327,7 +424,8 @@ def build(folder: Path, lang: str = "tr"):
     add(Table(["", t("Yüzey"), t("Büyüklük"), t("Toplam"), t("Yön")], rows))
     if around:
         add(Para(t("* Eğri yüzeye yayılan toplam. Basınç yüzeyi her yandan ittiği için bu kuvvetler birbirini kısmen ya da tamamen götürür."), muted=True))
-    add(Image(setup_picture(view, setup), t("Mavi: sabit yüzey, turuncu: yük"), 10))
+    if "setup" in pics:
+        add(Image(pics["setup"], t("Mavi: sabit yüzey, turuncu: yük"), 10))
 
     if r["durum"] == "tamam":
         head(t("Ağ yakınsaması"))
@@ -343,7 +441,12 @@ def build(folder: Path, lang: str = "tr"):
                              t("Eleman sayısı"), t("gerilme (MPa)"), lang=lang, comma=lang == "tr"), t("Ağ sıklaştıkça gerilme"), 11))
 
     head(t("Bu hesap neyi kapsamıyor"))
-    add(Para(t("Hesap akmaya kadar geçerlidir. Tekrarlı yükte yorulma, burkulma ve parçalar arası temas hesaba katılmadı.")))
+    add(Para(t("Akmadan sonrası küçük şekil değişimi kabulüyle hesaplandı. Tekrarlı yükte yorulma, burkulma ve parçalar arası temas hesaba katılmadı.") if past else
+             t("Hesap akmaya kadar geçerlidir. Tekrarlı yükte yorulma, burkulma ve parçalar arası temas hesaba katılmadı.")))
     if not setup.get("weight"):
         add(Para(t("Parçanın kendi ağırlığı da hesaba katılmadı.")))
     return rep
+
+
+if __name__ == "__main__":
+    draw(Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]))

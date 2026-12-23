@@ -239,6 +239,52 @@ test('own weight as the only load, what a pressure comes to, and the report', as
   await expect(own(page).getByRole('status').filter({ hasText: 'simlink_rapor_parca' })).toBeVisible();
 });
 
+test('beyond yield: offered only there, loaded and let go again, kept in Geçmiş', async ({ page }) => {
+  test.setTimeout(90_000 * slow);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await solved(page);
+  const ask = own(page).getByRole('button', { name: 'Akmadan sonrasını hesapla' });
+  await expect(ask).toHaveCount(0);
+  const s = (await (await page.request.get('/api/part/run')).json()).rows[0].outputs.s_watch;
+  const loaded = async (times: number) => {
+    await own(page).getByRole('button', { name: '‹ Yüzeyler' }).click();
+    await own(page).getByRole('textbox', { name: /büyüklük/ }).fill(String(Math.round((500 * times * 276) / s)));
+    await solve(page).click();
+    await expect(own(page).getByText(/^Akma aşıldı/)).toBeVisible({ timeout: 20_000 * slow });
+  };
+  await loaded(1.3);
+  await ask.click();
+  await expect(own(page).getByText('Parça yer yer kalıcı şekil değiştiriyor, ama yükü taşıyor.')).toBeVisible({ timeout: 30_000 * slow });
+  await expect(own(page).getByRole('heading', { name: 'Kendi parçan' })).toBeFocused();
+  await expect(own(page).locator('.nums b')).toHaveText([/^1,\d kat$/, /^[\d,]+ mm$/, /^%[\d,]+$/]);
+  await expect(own(page).getByRole('button', { name: 'Kalıcı şekil değişimi' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('img', { name: /^Renk ölçeği: 0 ile %/ })).toBeVisible({ timeout: 20_000 * slow });
+  const slider = own(page).getByRole('slider', { name: /Yükle, sonra bırak/ });
+  await expect(slider).toHaveValue('100');
+  await expect(page.locator('span.load')).toHaveCount(1);
+  await slider.fill('160');
+  await expect(own(page).getByText('%40 yük, bırakılıyor')).toBeVisible();
+  await slider.fill('200');
+  await expect(own(page).getByText('yük kalktı', { exact: true })).toBeVisible();
+  await expect(page.locator('span.load')).toHaveCount(0);
+  await own(page).getByRole('button', { name: 'Kalıcı şekil değişimi' }).focus();
+  await page.keyboard.press('Escape');
+  await expect(own(page).getByText(/^Akma aşıldı/)).toBeVisible();
+  await expect(own(page).getByRole('button', { name: 'Kalıcı şekil değişimi' })).toHaveCount(0);
+  await own(page).getByRole('button', { name: 'Akmadan sonrasını göster' }).click();
+  await expect(slider).toHaveValue('100');
+
+  await loaded(4);
+  await ask.click();
+  await expect(own(page).getByText(/^Parça bu yükü taşımıyor/)).toBeVisible({ timeout: 30_000 * slow });
+  await expect(own(page).getByText('Taşıyabildiği son yük')).toBeVisible();
+  await (await openHistory(page)).nth(1).getByRole('button', { name: 'Aç' }).click();
+  await own(page).getByRole('button', { name: 'Akmadan sonrasını göster' }).click();
+  await expect(own(page).getByText('Parça yer yer kalıcı şekil değiştiriyor, ama yükü taşıyor.')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('what was chosen is still there after a reload, and the solve can be stopped', async ({ page }) => {
   await open(page);
   await material(page, 'S235 çeliği');

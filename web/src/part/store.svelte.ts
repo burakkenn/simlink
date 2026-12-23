@@ -44,8 +44,10 @@ export class PartState {
   job = $state.raw<PartStatus | null>(null);
   scene = $state.raw<PartScene | null>(null);
   sceneState = $state<'none' | 'loading' | 'ready' | 'failed'>('none');
-  kind = $state<'vonmises' | 'deform'>('vonmises');
-  /** the share of the load on screen, 0..1 */
+  kind = $state<'vonmises' | 'plastic' | 'deform'>('vonmises');
+  /** the result beyond yield is wanted on screen */
+  beyond = $state(false);
+  /** the share of the load on screen, 0..1; beyond yield its per cent, and from 100 to 200 it is let go */
   amount = $state(1);
   #poll: ReturnType<typeof setTimeout> | null = null;
   #sceneOf = '';
@@ -91,6 +93,26 @@ export class PartState {
   get row() {
     const { setup } = this;
     return this.#solved && setup && canon(setup) === canon(this.job!.part!.setup) ? this.#solved : null;
+  }
+
+  /** the result beyond yield, while it is what the result screen shows */
+  get past() { return this.beyond && this.row ? this.job?.beyond ?? null : null; }
+  /** `amount` under the whole load */
+  get full(): number { return this.past?.top ?? 1; }
+  showBeyond(on: boolean): void {
+    this.beyond = on;
+    this.kind = on ? 'plastic' : 'vonmises';
+    this.#dropScene();
+    this.amount = this.full;
+  }
+  async solveBeyond(): Promise<void> {
+    this.error = null;
+    try {
+      this.job = await api.beyondPart(this.job!.folder!);
+      this.#again();
+    } catch (e) {
+      this.error = message(e);
+    }
   }
 
   // ---------------------------------------------------------------- start
@@ -139,7 +161,7 @@ export class PartState {
     this.weight = null;
     this.tool = 'fix';
     this.hint = this.error = null;
-    this.#dropScene();
+    this.#elastic();
   }
   #fill(s: Setup): void {
     const comma = lang() === 'tr';
@@ -155,13 +177,14 @@ export class PartState {
     void saveBay(bay);
   }
   go(screen: Screen): void {
-    if (screen === 'result' && this.screen !== 'mesh') this.amount = 1;
+    if (screen === 'result' && this.screen !== 'mesh') this.amount = this.full;
     this.screen = screen;
     this.hint = null;
     if (screen !== 'mesh') this.error = null;
   }
   /** Escape. False: nothing to go back to. */
   back(): boolean {
+    if (this.screen === 'result' && this.past) { this.showBeyond(false); return true; }
     const to = ({ setup: 'pick', material: 'setup', result: 'setup', mesh: 'result', pick: null } as const)[this.screen];
     if (to) this.go(to);
     return !!to;
@@ -231,7 +254,7 @@ export class PartState {
     this.error = null;
     try {
       this.job = await api.runPart(view.id, setup);
-      this.#dropScene();
+      this.#elastic();
       this.#again();
     } catch (e) {
       this.error = message(e);
@@ -263,6 +286,7 @@ export class PartState {
       return;
     }
     if (this.busy) { this.#again(); return; }
+    if (was && this.job.mode === 'beyond' && this.job.beyond && this.job.state === 'bitti' && this.row && (this.screen === 'result' || this.screen === 'setup')) this.showBeyond(true);
     if (was && this.screen === 'setup' && this.row) this.go('result'); // not away from another screen
   }
   #again(): void {
@@ -276,6 +300,7 @@ export class PartState {
       const job = await api.openPartRun(folder);
       if (!job.part || !await this.#take(job.part.id)) return 'Bu çalışmanın dosyaları eksik ya da bozuk; açılamadı.';
       this.job = job;
+      this.#elastic();
       this.#fill(job.part.setup);
       this.go(this.row ? 'result' : 'setup');
       this.setBay('own');
@@ -287,7 +312,7 @@ export class PartState {
 
   // ---------------------------------------------------------------- the colours
   /** changes when another 3D file is wanted */
-  get sceneKey(): string { return this.row?.scene && this.job?.folder ? `${this.job.folder}|${this.row.mesh_level ?? 0}` : ''; }
+  get sceneKey(): string { return this.job?.folder && (this.past || this.row?.scene) ? `${this.job.folder}|${this.past ? 'beyond' : this.row!.mesh_level ?? 0}` : ''; }
   async loadScene(): Promise<void> {
     const key = this.sceneKey, { shape } = this;
     if (this.row && !key) this.#dropScene(); // solved, but its 3D file could not be made
@@ -295,7 +320,7 @@ export class PartState {
     this.#sceneOf = key;
     this.sceneState = 'loading';
     try {
-      const scene = onStage(decodeScene(await api.partScene(this.job!.folder!, this.row!.mesh_level ?? 0)), shape);
+      const scene = onStage(decodeScene(await (this.past ? api.beyondScene(this.job!.folder!) : api.partScene(this.job!.folder!, this.row!.mesh_level ?? 0))), shape);
       if (key !== this.#sceneOf) return;
       this.scene = scene;
       this.sceneState = 'ready';
@@ -304,6 +329,12 @@ export class PartState {
       this.scene = null;
       this.sceneState = 'failed';
     }
+  }
+  /** back to the result up to yield, before another run comes on screen */
+  #elastic(): void {
+    if (this.beyond || this.kind === 'plastic') this.kind = 'vonmises';
+    this.beyond = false;
+    this.#dropScene();
   }
   #dropScene(): void {
     this.scene = null;

@@ -16,6 +16,7 @@ sys.path[:0] = [str(REPO), str(REPO / "tests")]
 from parts import make  # noqa: E402
 
 from simlink import runner  # noqa: E402
+from simlink.part import beyond  # noqa: E402
 from simlink.part.loads import Load, Weight  # noqa: E402
 from simlink.part.mesher import read_part  # noqa: E402
 from simlink.part.template import PartMaterial, PartTemplate, Setup  # noqa: E402
@@ -24,7 +25,7 @@ from simlink.session import start_mapdl  # noqa: E402
 from simlink.templates.plate import PLATE  # noqa: E402
 
 STEEL = PartMaterial(210000, 0.3, 1e5, 7.85)
-NAMES = ("plate", "beam", "round", "sharp", "pressure", "hole", "weight")
+NAMES = ("plate", "beam", "round", "sharp", "pressure", "hole", "weight", "pull", "bend")
 
 
 def flat(part, axis, at):
@@ -41,7 +42,29 @@ class Kept:
         return (lambda *a, **k: None) if name in ("exit", "_mapdl_process") else getattr(self._m, name)
 
 
+def past_yield(name: str, m, work: Path) -> list[tuple[str, bool]]:
+    """A 200 x 10 x 20 bar held at one end, without hardening, against the theory of plastic bars and beams."""
+    step, sy = make("beam", work / f"{name}.step"), 235.0
+    part = read_part(step, work)
+    times, first = (0.8, sy * 200) if name == "pull" else (1.4, sy * 10 * 20 ** 2 / 6 / 200)  # of the load at which it starts to yield
+    load = Load(flat(part, 0, 200), times * first, "N", "X" if name == "pull" else "Z", 1 if name == "pull" else -1)
+    t = PartTemplate(step, part, Setup(PartMaterial(210000, 0.3, sy), [flat(part, 0, 0)], [load]), work / name)
+    t0 = time.time()
+    out = beyond.solve(t, m, work, None)
+    print(f"   {out['code']} limit {out['limit']} by {out['limit_by']}  u {out['u_max']:.4f} left {out['u_left']:.4f}  {time.time() - t0:.0f} s", flush=True)
+    if name == "pull":  # gives way when the whole section yields
+        return [(f"carries {out['limit']:.3f} times the load, theory {1 / times}", abs(out["limit"] * times - 1) < 0.02), ("called a collapse", out["limit_by"] == beyond.COLLAPSE)]
+    elastic = first * 200 ** 3 / (3 * 210000 * 10 * 20 ** 3 / 12)
+    theory = (5 - (3 + times) * (3 - 2 * times) ** 0.5) / times ** 2 * elastic
+    held = out["limit"] * times  # 1.5 for a free section, up to 2 / sqrt(3) times that where the held face keeps it from thinning
+    return [(f"tip {out['u_max']:.4f}, theory {theory:.4f} mm", abs(out["u_max"] / theory - 1) < 0.03),
+            (f"left {out['u_left']:.4f}, theory {theory - times * elastic:.4f} mm", abs(out["u_left"] - theory + times * elastic) < 0.03 * theory),
+            (f"gives way at {held:.3f} times first yield, theory 1.5 to 1.732", 1.5 <= held <= 1.732)]
+
+
 def check(name: str, m, work: Path) -> list[tuple[str, bool]]:
+    if name in ("pull", "bend"):
+        return past_yield(name, m, work)
     shape = {"pressure": "beam", "weight": "beam", "hole": "plate"}.get(name, name)
     step = make(shape, work / f"{shape}.step")
     part = read_part(step, work)

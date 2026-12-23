@@ -32,19 +32,20 @@
 
   const mode = $derived<StageMode>(part.screen === 'pick' || !part.shape ? 'pick' : part.screen === 'result' || part.screen === 'mesh' ? 'result' : 'setup');
   const face = (id: number): Face | undefined => part.face(id);
+  const free = $derived(!!part.past && part.amount >= 199.5); // the load was taken away
   const marks = $derived.by(() => {
     const { shape } = part;
     if (!shape) return { fixed: [], loads: [], weight: null };
     return {
-      weight: part.weight && { text: [t('Ağırlık'), weightText(part.mass).split(', ')[1]].filter(Boolean).join(' '), arrow: weightArrow(shape, part.weight) },
+      weight: free ? null : part.weight && { text: [t('Ağırlık'), weightText(part.mass).split(', ')[1]].filter(Boolean).join(' '), arrow: weightArrow(shape, part.weight) },
       fixed: part.fixed.flatMap((id) => { const f = face(id); return f ? [{ face: f, text: t('Sabit') }] : []; }),
-      loads: part.loads.flatMap((q) => {
+      loads: (free ? [] : part.loads).flatMap((q) => {
         const f = face(q.face), v = parseNum(q.text);
         return f ? [{ face: f, text: v ? `${short(v)} ${q.unit}` : '?', arrows: arrows(shape, f, q as Pick<Load, 'unit' | 'dir' | 'sign'>) }] : [];
       }),
     };
   });
-  const words = (v: number, kind: string) => `${short(v)} ${kind === 'deform' ? 'mm' : 'MPa'}`;
+  const words = (v: number, kind: string) => (kind === 'plastic' ? t('%{v}', { v: short(v) }) : `${short(v)} ${kind === 'deform' ? 'mm' : 'MPa'}`);
 
   $effect(() => {
     current?.setShape(part.shape);

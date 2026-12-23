@@ -208,3 +208,93 @@ def test_one_more_mesh_is_made_from_the_copy_in_the_run_folder(client, step, mon
     copy.write_bytes(copy.read_bytes() + b"\n")
     r = client.post("/api/part/refine")
     assert r.status_code == 409 and r.json()["error"]["message"] == part.CHANGED and len(seen) == 1
+
+
+def beyond_yield(client, view, value):
+    """Solved with a load above yield, then beyond it."""
+    b = body(view)
+    b["loads"][0]["value"] = value
+    client.post("/api/part/run", json=b)
+    st = finish(client)
+    r = client.post("/api/part/beyond", json={"folder": st["folder"]})
+    assert r.status_code == 200 and r.json()["mode"] == "beyond", r.text
+    return st, finish(client)
+
+
+def yielding(client, view, times):
+    """The load at which the made-up stress is `times` the yield."""
+    client.post("/api/part/run", json=body(view))
+    st = finish(client)
+    return 500 * times * 276 / st["rows"][0]["outputs"]["s_watch"]
+
+
+def test_beyond_yield_and_reopened(client, step, tmp_path):
+    view = opened(client, step)
+    st = client.post("/api/part/run", json=body(view)) and finish(client)
+    r = client.post("/api/part/beyond", json={"folder": st["folder"]})
+    assert r.status_code == 422 and "akma aşılmadı" in r.json()["error"]["message"]
+    assert client.post("/api/part/beyond", json={"folder": "C:/"}).status_code == 404
+    before, after = beyond_yield(client, view, yielding(client, view, 1.3))
+    b = after["beyond"]
+    assert after["state"] == "bitti" and after["rows"] == before["rows"] and b["code"] == "yields" and b["limit"] > 1 and not b["curve"]
+    scene = client.get("/api/part/beyond/scene", params={"run": after["folder"]}).json()
+    assert scene["kinds"] == ["vonmises", "plastic", "deform"] and [f["i"] for f in scene["frames"]][-2:] == [100, 200]
+    assert client.get("/api/part/beyond/scene", params={"run": "C:/"}).status_code == 404
+    client.post("/api/part/run", json=body(view))
+    assert not finish(client).get("beyond")
+    assert client.post("/api/part/runs/open", json={"folder": after["folder"]}).json()["beyond"] == b
+
+
+def test_beyond_what_it_carries(client, step):
+    view = opened(client, step)
+    _, st = beyond_yield(client, view, yielding(client, view, 4))
+    b = st["beyond"]
+    assert b["code"] == "breaks" and b["limit"] < 1 and b["u_left"] is None and b["top"] == round(100 * b["limit"])
+
+
+def test_beyond_uses_the_curve_of_the_run(client, step):
+    from types import SimpleNamespace as N
+
+    import pandas as pd
+    client.app.state.material = N(E=68900.0, nu=0.33, table=pd.DataFrame({"e": [0, 0.1], "s": [276.0, 330.0]}))
+    view = opened(client, step)
+    load = yielding(client, view, 1.3)
+    b = body(view)
+    b["loads"][0]["value"] = load
+    client.post("/api/part/run", json=b)
+    st = finish(client)
+    client.app.state.material = None  # another test since: the run keeps its own
+    client.post("/api/part/beyond", json={"folder": st["folder"]})
+    assert finish(client)["beyond"]["curve"] is True
+
+
+def test_beyond_can_be_stopped_and_fails_with_words(client, step, monkeypatch):
+    from simlink.templates.base import CaseError
+    from webapi import fake
+    view = opened(client, step)
+    load = yielding(client, view, 1.3)
+    monkeypatch.setattr(fake.FakePart, "plastic", lambda *a: (_ for _ in ()).throw(CaseError("olmadı")))
+    _, st = beyond_yield(client, view, load)
+    assert st["state"] == "hata" and st["error"] == "olmadı" and st["rows"][0]["status"] == "tamam" and not st.get("beyond")
+    monkeypatch.undo()
+    monkeypatch.setenv("SIMLINK_FAKE_MAPDL", "1")
+    monkeypatch.setenv("SIMLINK_FAKE_DELAY", "1")
+    client.post("/api/part/beyond", json={"folder": st["folder"]})
+    client.post("/api/part/stop")
+    st = finish(client)
+    assert st["state"] == "durduruldu" and not st.get("beyond") and not (Path(st["folder"]) / "akma_sonrasi.json").exists()
+
+
+def test_the_report_beyond_yield(client, step):
+    view = opened(client, step)
+    _, st = beyond_yield(client, view, yielding(client, view, 1.3))
+    rep = report.build(Path(st["folder"]), "tr")
+    text = report.to_html(rep)
+    assert "Akmadan sonrası" in text and "Taşıma payı" in text and "Hesap akmaya kadar geçerlidir" not in text
+
+
+def test_the_report_without_pictures(client, step, monkeypatch):
+    monkeypatch.setattr(part_report.subprocess, "run", lambda *a, **k: None)  # as where nothing can be drawn
+    client.post("/api/part/run", json=body(opened(client, step)))
+    rep = report.build(Path(finish(client)["folder"]), "tr")
+    assert not any(isinstance(b, report.Image) and b.caption == "Yer değiştirme" for b in rep.blocks)

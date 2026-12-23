@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Face, PartRow, PartStatus, PartView } from './api';
+import type { Beyond, Face, PartRow, PartStatus, PartView } from './api';
 import { boxesOf, materialOf, NOTHING, otherTest, TEST, wrong } from './material';
 import { arrows, decodePart, onStage, spots, weightArrow } from './shape';
 import { PartState } from './store.svelte';
-import { faceName, sayPart, totalText, weightText } from './words';
+import { carries, faceName, partJobText, sayBeyond, sayPart, totalText, weightText } from './words';
 import type { Scene3D } from '../stage/result';
 
 const b64 = (a: ArrayBufferView) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64');
@@ -52,6 +52,10 @@ describe('the shape', () => {
     expect(r.peak.vonmises).toEqual({ point: 1, value: 9 });
     expect(r.exaggeration * 0.01).toBeCloseTo(0.05 * s.diagonal);
     expect(scene.points[0]).toBe(15); // the decoded one is not touched
+    const frame = (i: number, u: number) => ({ i, u: new Float32Array([0, 0, u, 0, 0, 0]), values: { vonmises: new Float32Array([u, 0]), deform: new Float32Array([u, 0]) } });
+    const loop = onStage({ ...scene, frames: [frame(50, 0.01), frame(100, 0.02), frame(200, 0.005)] }, s);
+    expect(loop.exaggeration * 0.02).toBeCloseTo(0.05 * s.diagonal); // the whole load sets the size, not what is left of it
+    expect(loop.frames.map((f) => f.u[1])).toEqual([0.01, 0.02, 0.005].map(Math.fround));
   });
 });
 
@@ -95,6 +99,27 @@ describe('the words', () => {
   it('name the faces', () => {
     expect(faceName(view.faces[0])).toBe('Düz yüzey 20 × 10 mm');
     expect(faceName(face(4, null, [0, 0, 0], { dims: [8.5] }))).toBe('Delik Ø8,5 mm');
+  });
+});
+
+describe('beyond yield', () => {
+  const b: Beyond = { code: 'yields', limit: 1.3125, limit_by: 'collapse', limit_tried: 4, share: 1, u_max: 0.6, u_left: 0.03, strain: 0.0025, yielded_pct: 1.3, settled: true, curve: false, strain_limit: 0.05, large: false, edge: false, top: 100 };
+  it('never promises more than was found', () => {
+    expect([1.3125, 1.19, 1, 0.999, 0.837, null].map((limit) => carries({ ...b, limit }))).toEqual(['1,3 kat', '1,1 kat', '1 kat', '0,99 kat', '0,83 kat', '4 kattan fazla']);
+  });
+  it('says whether it carries, and what the margin means', () => {
+    expect(sayBeyond(b)).toMatchObject({ bad: false, amber: true, warn: [], main: 'Parça yer yer kalıcı şekil değiştiriyor, ama yükü taşıyor.', limit: 'Taşıma payı: yük bu kadar artınca parça çöker' });
+    const broken = sayBeyond({ ...b, code: 'breaks', limit: 0.837, settled: false });
+    expect(broken).toMatchObject({ bad: true, warn: [], main: 'Parça bu yükü taşımıyor: yükün %83 kadarına gelince çöküyor.' });
+    expect(sayBeyond({ ...b, limit_by: 'strain' }).limit).toContain('%5’ten');
+    expect(sayBeyond({ ...b, settled: false, large: true }).warn).toHaveLength(2);
+    expect(sayBeyond({ ...b, edge: true }).warn[0]).toContain('kenarında');
+    expect(carries({ ...b, limit: 2.38, limit_by: null })).toBe('en az 2,3 kat');
+    expect(sayBeyond({ ...b, curve: true }).note).toContain('çekme testindeki');
+  });
+  it('names its stages', () => {
+    const at = (stage: PartStatus['stage']) => partJobText({ state: 'çözülüyor', mode: 'beyond', stage, stopping: false } as PartStatus);
+    expect(new Set([at('load'), at('release'), at('limit')]).size).toBe(3);
   });
 });
 

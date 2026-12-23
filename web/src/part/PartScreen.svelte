@@ -37,23 +37,23 @@
     if (part.screen !== 'result' || !part.scene || ramped === part.sceneKey) return;
     ramped = part.sceneKey;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const from = performance.now();
+    const from = performance.now(), full = untrack(() => part.full);
     let set = part.amount = 0, id = 0, going = true;
     const run = (now: number) => {
       if (part.amount !== set) { going = false; return; } // the slider was taken
       const q = Math.min(1, Math.max(0, (now - from) / 1300));
-      set = part.amount = 1 - (1 - q) ** 3;
+      set = part.amount = full * (1 - (1 - q) ** 3);
       if (q < 1) id = requestAnimationFrame(run);
       else going = false;
     };
     id = requestAnimationFrame(run);
-    return () => { cancelAnimationFrame(id); if (going && untrack(() => part.amount) === set) part.amount = 1; };
+    return () => { cancelAnimationFrame(id); if (going && untrack(() => part.amount) === set) part.amount = part.full; };
   });
 
   /** The keyboard goes on from the heading of the new screen. */
-  let was = part.screen;
+  let was: string = part.screen;
   $effect(() => {
-    const now = part.screen, before = was;
+    const now = part.screen + (part.screen === 'result' && part.past ? ' past' : ''), before = was;
     was = now;
     if (!on || now === before) return;
     void tick().then(() => {
@@ -133,6 +133,7 @@
       {#if part.screen === 'result' && part.scene}
         <div class="kinds" role="group" aria-label={t('Görüntü türü')}>
           <button class="word" class:on={part.kind === 'vonmises'} aria-pressed={part.kind === 'vonmises'} onclick={() => (part.kind = 'vonmises')}>{t('Gerilme (von Mises)')}</button>
+          {#if part.past}<button class="word" class:on={part.kind === 'plastic'} aria-pressed={part.kind === 'plastic'} onclick={() => (part.kind = 'plastic')}>{t('Kalıcı şekil değişimi')}</button>{/if}
           <button class="word" class:on={part.kind === 'deform'} aria-pressed={part.kind === 'deform'} onclick={() => (part.kind = 'deform')}>{t('Yer değiştirme')}</button>
         </div>
       {/if}

@@ -108,6 +108,8 @@ was written with AI assistance (Claude).
 - **Your own part:** open a STEP file, tap the faces where the part is held and loaded, and see the stress, the
   displacement and the safety factor on the part itself. Its own weight can be included, and the result can be saved as
   a PDF/Word report.
+- **Beyond yield:** when the stress in your own part passes the yield stress, a second calculation shows where the part
+  deforms permanently, how much bend stays after the load is removed, and how many times the load it can carry.
 - **Crack initiation** (critical plastic strain), parameter sweeps, contour plots, a run history and PDF/Word reports.
 
 ### Both steps
@@ -129,7 +131,7 @@ was written with AI assistance (Claude).
 | Tensile specimen, round | Axisymmetric PLANE183, multilinear isotropic hardening (MISO), large strain | F<sub>max</sub>, force–elongation curve | Elastic range: F = E·A₀·ΔL/L₀; measured curve | 2 % |
 | Tensile specimen, flat (ASTM E8 type) | 3D one-eighth, SOLID185 enhanced strain, same plasticity and loading | F<sub>max</sub>, force–elongation curve | Elastic range: F = E·W·t·ΔL/L₀; measured curve | 2 % |
 | Notched round tensile specimen | Axisymmetric PLANE183, same plasticity | Force–elongation curve, peak force | Mean peak force of the loaded notched tests | 5 % |
-| Your own part (STEP file) | 3D, SOLID187 (quadratic tetrahedra), linear elastic, meshed with Gmsh | Largest von Mises stress away from the fixed faces, displacement | None; the reaction forces must equal the load | 0.1 % |
+| Your own part (STEP file) | 3D, SOLID187 (quadratic tetrahedra), linear elastic, meshed with Gmsh; beyond yield, on request, elastic–plastic with small displacements | Largest von Mises stress away from the fixed faces, displacement; beyond yield also the plastic strain, the bend that stays and the load margin | None; the reaction forces must equal the load | 0.1 % |
 
 *How is the model built?* under *Other dimensions* explains the model of each template step by step.
 
@@ -293,6 +295,8 @@ notches.
 | Your own part: plate with a hole, stress at the edge of the hole against the 2D plate template | 0.6 % |
 | Your own part: cantilever beam against beam theory | Bending stress 0.1 %, tip deflection 0.5 % |
 | Your own part: the same beam under its own weight | Bending stress 0.3 %, tip deflection 0.6 %; displacements equal to those of ANSYS's own gravity load |
+| Your own part beyond yield: a bar pulled until its whole section yields | Load margin 1.25, theory 1.25 |
+| Your own part beyond yield: cantilever beam at 1.4 times its first yield | Tip deflection 1.4 %, bend that stays 0.18 mm against 0.22 mm; gives way at 1.56 times its first yield (theory: 1.5 to 1.73, depending on how far the held face stiffens it) |
 | Your own part: the same corner rounded and sharp | Rounded: the stress settles. Sharp: it keeps growing and the app refuses to call it a real value |
 
 ![Flat Al 6061 specimen in the app: von Mises stress, and the ANSYS curve with the measured test](docs/img/flat-mesh-contour.png)
@@ -448,6 +452,9 @@ curve of every test.
 4. **Press *Solve*** and read the verdict. The number in the panel is the largest stress away from the fixed faces; the
    colours show the whole part. *Apply the load* puts the load on from 0 to 100 %.
 5. **Check** the row *Mesh*, which lists every mesh that was solved.
+6. **If the yield stress is exceeded,** press *Calculate beyond yield* (a few minutes, up to 10 for a detailed part). The slider then loads the part and
+   lets it go again. When the part is made of the tensile test that is loaded in the Material step at the time of the
+   solve, its hardening curve is used; otherwise the material is taken not to harden at all, which is on the safe side.
 
 ### Reading the simulation results
 
@@ -472,6 +479,7 @@ Each run is saved in `Documents\SimLink\runs\<date-time>_<template>`:
 | `case_XXX_curve.csv`, `case_XXX_<type>.png` | Curves; von Mises, plastic strain and displacement plots (`…_en.png`: English labels) |
 | `case_XXX_scene.json` | The 3D result shown on the specimen |
 | `parca.step`, `parca.json` | Your own part: a copy of the file, and its faces |
+| `akma_sonrasi.json`, `akma_sonrasi_scene.json` | Your own part beyond yield: the numbers and the 3D result |
 | `ag_gecmisi.csv` | Mesh history: elements, main value and local values of every mesh |
 | `ters_cozum/` | Inverse calibration: all trials (`denemeler.csv`) and the curve found (`egri.csv`) |
 
@@ -519,9 +527,11 @@ SimLink runs on Windows only.
 ### Limits of the Simulation step
 
 - The dimensions of the ready specimens can be changed; those of a STEP part cannot.
-- Your own part is a single solid, solved as linear elastic with small displacements: no assemblies, contact, moments,
-  buckling or vibration, and no result beyond yield. Its fixed faces cannot move at all, so the stress at their
+- Your own part is a single solid, solved with small displacements: no assemblies, contact, moments, buckling or
+  vibration. Its fixed faces cannot move at all, so the stress at their
   edges is usually higher than in reality.
+- Beyond yield, the load margin of your own part ends where the part gives way or where the plastic strain passes 5 %
+  away from the fixed faces. Repeated loading and tearing are not calculated.
 - Only crack initiation is estimated. Crack growth and the force drop at fracture are not modelled.
 - One solve at a time.
 - The mesh is refined automatically for the main output only; local values may need manual refinement.

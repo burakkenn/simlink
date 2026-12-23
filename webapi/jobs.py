@@ -6,6 +6,7 @@ import threading
 from simlink import runner
 from simlink.runner import STOPPED_MSG, CaseResult
 from simlink.session import MapdlUnavailable
+from simlink.templates.base import CaseError
 
 from .serialize import case_json
 
@@ -13,6 +14,7 @@ IDLE, OPENING, SOLVING = "boşta", "ANSYS açılıyor", "çözülüyor"
 DONE, STOPPED, FAILED = "bitti", "durduruldu", "hata"
 BUSY_MSG = "Zaten bir çözüm sürüyor."
 NOTHING_MSG = "Sıklaştırılacak bir durum yok."
+OTHER_MSG = "Bu çalışma SimLink'te artık açık değil. Geçmiş'ten yeniden açıp tekrar dene."
 NO_OLD_MSG = "Açık eski bir çalışma yok."
 
 
@@ -37,7 +39,7 @@ class Job:
         if n is not None:
             self.n, self.i, self.rows, self.folder, self.error = n, 0, [], None, None
             self.template = template
-            self.mode = "solve"
+            self.mode, self.stage = "solve", None
             self.old, self._saved = None, None  # a new solve closes the old-run view
 
     @property
@@ -141,6 +143,47 @@ class Job:
             self.rows = [case_json(r) for r in results]  # every case, refined or kept on its previous mesh
             self.state = final
 
+    def task(self, mode: str, folder: str, work, mapdl_factory, on_end=None) -> None:
+        """Something more from the finished study in `folder`, while that is the one on screen, in the background: `work(mapdl, tell)`; its rows stay as they are.
+        `tell(stage)` says how far it is; what `work` returns is merged into the status."""
+        with self._lock:
+            if self.busy:
+                raise RuntimeError(BUSY_MSG)
+            if self.folder != folder:  # another run was opened meanwhile
+                raise RuntimeError(OTHER_MSG)
+            self._stop.clear()
+            self.state, self.mode, self.stage, self.error = OPENING, mode, None, None
+            self._thread = threading.Thread(target=self._task, args=(work, mapdl_factory, on_end), daemon=True)
+            self._thread.start()
+
+    def _task(self, work, mapdl_factory, on_end):
+        def tell(stage):
+            with self._lock:
+                self.state, self.stage = SOLVING, stage
+
+        m = None
+        try:
+            m = mapdl_factory()
+            if self._stop.is_set():
+                raise StopRequested()
+            more = work(m, tell)
+            with self._lock:
+                self.extra = {**self.extra, **more}
+            final = DONE
+        except StopRequested:
+            final = STOPPED
+        except (MapdlUnavailable, CaseError) as exc:
+            self.error, final = str(exc), FAILED
+        except Exception as exc:  # noqa: BLE001 — shown to the user, never crashes the server
+            self.error, final = (runner.DIED_MSG if runner._died(exc) else f"Beklenmeyen hata: {type(exc).__name__}: {exc}"), FAILED
+        finally:
+            if m is not None:
+                runner._close(m)
+            if on_end:
+                on_end()
+        with self._lock:
+            self.state = final
+
     def _ended(self) -> None:
         if self._on_end:
             self._on_end()
@@ -157,7 +200,7 @@ class Job:
         if self._thread is not None:
             self._thread.join(timeout)
 
-    _VIEW = ("state", "mode", "n", "i", "rows", "folder", "error", "template", "extra", "_last")
+    _VIEW = ("state", "mode", "stage", "n", "i", "rows", "folder", "error", "template", "extra", "_last")
 
     def show_old(self, st: dict, label: str) -> None:
         """Show a finished run rebuilt from its folder (history.load_run); the latest run is kept for back()."""
@@ -166,10 +209,10 @@ class Job:
                 raise RuntimeError(BUSY_MSG)
             if self.old is None:
                 self._saved = {k: getattr(self, k) for k in self._VIEW}
-            self.state, self.mode, self.error = DONE, "solve", None
+            self.state, self.mode, self.stage, self.error = DONE, "solve", None, None
             self.n = self.i = len(st["rows"])
             self.rows, self.folder, self.template = list(st["rows"]), st["folder"], st["template"]
-            self.extra = {k: st[k] for k in ("test_curve", "test_curves", "specimen_curves", "fracture", "inputs", "part") if k in st}
+            self.extra = {k: st[k] for k in ("test_curve", "test_curves", "specimen_curves", "fracture", "inputs", "part", "beyond") if k in st}
             self._last, self.old = None, label
 
     def back(self) -> None:
@@ -187,5 +230,5 @@ class Job:
         with self._lock:
             return {"state": self.state, "i": self.i, "n": self.n, "rows": list(self.rows),
                     "folder": self.folder, "error": self.error, "template": self.template,
-                    "stopping": self._stop.is_set() and self.busy, "mode": self.mode, "old": self.old,
+                    "stopping": self._stop.is_set() and self.busy, "mode": self.mode, "stage": self.stage, "old": self.old,
                     **self.extra}

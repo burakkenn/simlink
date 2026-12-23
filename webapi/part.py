@@ -17,10 +17,10 @@ from fastapi import FastAPI, File, UploadFile
 from pydantic import BaseModel
 
 from simlink import history
-from simlink.part import mesher
+from simlink.part import beyond, mesher
 from simlink.part.loads import Load, Weight
 from simlink.part.template import PartMaterial, PartTemplate, Setup
-from simlink.part.verdict import summary
+from simlink.part.verdict import OVER, summary
 
 from . import fake, jobs
 from .errors import ApiError
@@ -201,7 +201,7 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
         t = make(o.step, o.part, setup, work, stop)
         try:
             job.start(t, [{"E": setup.material.E, "nu": setup.material.nu}], mapdl_factory, app.state.out_root,
-                      extra={"part": about(body.id, o, setup)}, meta={"part_name": o.name}, on_folder=keep,
+                      extra={"part": about(body.id, o, setup)}, meta={"part_name": o.name, "part_curve": beyond.curve_of(app.state.material, setup.material)}, on_folder=keep,
                       on_end=lambda: shutil.rmtree(work, ignore_errors=True))
         except RuntimeError as exc:
             raise ApiError(str(exc), "part", 409) from exc
@@ -227,6 +227,49 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
         except RuntimeError as exc:
             raise ApiError(str(exc), "part", 409 if str(exc) == jobs.BUSY_MSG else 400) from exc
         return status()
+
+    @app.post("/api/part/beyond")
+    def part_beyond(body: FolderIn):
+        """The run on screen once more, now past its yield."""
+        if busy():
+            raise ApiError(jobs.BUSY_MSG, "part", 409)
+        st = status()
+        row = st["rows"][0] if st["rows"] else None
+        if row is None or body.folder != st["folder"] or not st.get("part"):
+            raise ApiError("Bu çalışma SimLink'te artık açık değil. Geçmiş'ten yeniden açıp tekrar dene.", "part", 404)
+        if row.get("say", {}).get("code") != OVER:
+            raise ApiError("Bu parçada akma aşılmadı; akmadan sonrasını hesaplamaya gerek yok.", "part")
+        folder = Path(st["folder"])
+        try:
+            kept = json.loads((folder / VIEW_NAME).read_text(encoding="utf-8"))
+            inputs = json.loads((folder / "inputs.json").read_text(encoding="utf-8"))
+            setup, part = Setup.from_json(inputs["part"]), part_from(kept)
+        except Exception as exc:  # noqa: BLE001 — a folder someone changed by hand
+            raise ApiError("Bu çalışmanın dosyaları eksik ya da bozuk; açılamadı.", "part") from exc
+        if digest_of(folder / STEP_NAME) != kept["digest"]:
+            raise ApiError(CHANGED, "part", 409)
+
+        def stop() -> bool:
+            if job.stop_asked:
+                raise jobs.StopRequested()
+            return False
+
+        make = fake.FakePart if fake.enabled() else PartTemplate
+        work = parts.root / f"work-{uuid.uuid4().hex[:8]}"
+        t = make(folder / STEP_NAME, part, setup, work, stop)
+        try:
+            job.task("beyond", st["folder"], lambda m, tell: {"beyond": beyond.solve(t, m, folder, inputs.get("part_curve"), tell)}, mapdl_factory,
+                     lambda: shutil.rmtree(work, ignore_errors=True))
+        except RuntimeError as exc:
+            raise ApiError(str(exc), "part", 409) from exc
+        return status()
+
+    @app.get("/api/part/beyond/scene")
+    def part_beyond_scene(run: str):
+        st = job.status()
+        if run != st["folder"] or not st.get("beyond"):
+            raise ApiError("Bu görüntü yok.", "part", 404)
+        return scene_answer(Path(run) / beyond.SCENE)
 
     @app.get("/api/part/scene")
     def part_scene(run: str, v: int = 0):
@@ -259,5 +302,5 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
             raise ApiError("Bu çalışmanın dosyaları eksik ya da bozuk; açılamadı.", "history") from exc
         o = Opened(folder / STEP_NAME, kept["name"], part, kept["digest"], None)
         key = parts.add(o)
-        job.show_old({**st, "part": about(key, o, setup)}, history.run_label(folder.name))
+        job.show_old({**st, "part": about(key, o, setup), "beyond": beyond.read(folder)}, history.run_label(folder.name))
         return status()

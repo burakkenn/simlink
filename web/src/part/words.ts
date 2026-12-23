@@ -2,7 +2,7 @@
 import { dec, short } from '../lib/format';
 import { t, tr } from '../lib/i18n.svelte';
 import { ACTIVE, type PartJob } from './job';
-import type { Face, FaceKind, PartRow } from './api';
+import type { Beyond, Face, FaceKind, PartRow } from './api';
 
 const FACE: Record<FaceKind, string> = {
   plane: 'Düz yüzey {a} × {b} mm', hole: 'Delik Ø{a} mm', cylinder: 'Silindir Ø{a} mm',
@@ -51,6 +51,30 @@ export function sayPart(row: PartRow): Said | null {
   return { main, bad: say.code === 'over', amber: say.code === 'edge' || say.code === 'sharp' || say.code === 'rough', warn };
 }
 
+/** Never more than was found: 1,16 is "1,1 kat". */
+export const carries = (b: Beyond): string => {
+  if (b.limit === null) return t('{n} kattan fazla', { n: short(b.limit_tried) });
+  const by = b.limit < 1 ? 100 : 10;
+  return t(b.limit_by === null && b.limit > 1 ? 'en az {n} kat' : '{n} kat', { n: short(Math.floor(b.limit * by + 1e-9) / by) });
+};
+/** The sentences of the result beyond yield. */
+export function sayBeyond(b: Beyond): Said & { limit: string; note: string } {
+  const p = short(Math.floor(100 * (b.limit ?? 0) + 1e-9)), s = short(100 * b.strain_limit), torn = b.limit_by === 'strain';
+  const main = b.code === 'yields' ? t('Parça yer yer kalıcı şekil değiştiriyor, ama yükü taşıyor.')
+    : b.code === 'elastic' ? t('Akmanın tam sınırında: kalıcı şekil değişimi çıkmadı, parça yükü taşıyor.')
+    : torn ? t('Parça bu yükü taşımıyor: yükün %{p} kadarından sonra malzemenin kalıcı uzaması bir yerde %{s} sınırını geçiyor.', { p, s })
+    : t('Parça bu yükü taşımıyor: yükün %{p} kadarına gelince çöküyor.', { p });
+  const warn: string[] = [];
+  if (!b.settled && b.code !== 'breaks') warn.push(t('Ağ yetersiz: bu sayılar yaklaşık.'));
+  if (b.edge) warn.push(t('Sabitlediğin yüzeyin kenarında kalıcı uzama %{s} sınırını geçiyor. Orası için kesin karar verilemez.', { s }));
+  if (b.large) warn.push(t('Şekil değişimi parçanın kalınlığına göre büyük; bu hesap küçük şekil değişimi için, şaşabilir.'));
+  return { main, warn, bad: b.code === 'breaks', amber: b.code === 'yields',
+    limit: torn ? t('Taşıma payı: yük bu kadar artınca malzeme bir yerde %{s}’ten çok uzar', { s }) : t('Taşıma payı: yük bu kadar artınca parça çöker'),
+    note: b.curve ? t('Aktıktan sonrası için malzemenin çekme testindeki eğrisi kullanıldı.')
+      : t('Bu malzemenin çekme eğrisi yok. Aktıktan sonra hiç sertleşmediği kabul edildi, gerçek parça biraz daha dayanıklıdır. Çözerken Malzeme ekranında çekme testi açıksa ve parçada o malzeme seçiliyse onun eğrisi kullanılır.') };
+}
+
+const STAGE = { load: 'Yük adım adım veriliyor…', release: 'Yük kaldırılıyor…', limit: 'Parçanın en çok ne taşıdığı aranıyor…' };
 /** The state of the solve in the bar and beside Durdur */
 export function partJobText(j: PartJob | null): string {
   if (!j || !ACTIVE.includes(j.state)) {
@@ -59,6 +83,7 @@ export function partJobText(j: PartJob | null): string {
   }
   if (j.stopping) return t('Durduruluyor…');
   if (j.state === 'ANSYS açılıyor') return t('Ağ örülüyor, ANSYS açılıyor…');
+  if (j.mode === 'beyond') return t(STAGE[j.stage ?? 'load']);
   return j.mode === 'refine' ? t('Ağ sıklaştırılıyor…') : t('Çözülüyor…');
 }
 

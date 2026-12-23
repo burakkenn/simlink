@@ -109,6 +109,8 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
 - **Kendi parçanız:** STEP dosyasını açın, parçanın tutulduğu ve yüklendiği yüzeylere dokunun; gerilmeyi, yer
   değiştirmeyi ve güvenlik katsayısını parçanın üzerinde görün. Parçanın kendi ağırlığı da hesaba katılabilir; sonuç
   PDF/Word raporu olarak kaydedilebilir.
+- **Akmadan sonrası:** kendi parçanızda gerilme akmayı aşarsa ikinci bir hesap, parçanın nerede kalıcı şekil
+  değiştirdiğini, yük kalkınca ne kadar eğri kaldığını ve yükün kaç katını taşıyabildiğini gösterir.
 - **Çatlak başlangıcı** (kritik plastik gerinim), parametre taramaları, kontur görüntüleri, çalışma geçmişi ve PDF/Word
   raporları.
 
@@ -130,7 +132,7 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
 | Çekme numunesi, yuvarlak | Eksenel simetrik PLANE183, çok doğrulu izotropik pekleşme (MISO), büyük şekil değiştirme | F<sub>max</sub>, kuvvet–uzama eğrisi | Elastik bölge: F = E·A₀·ΔL/L₀; ölçülen eğri | %2 |
 | Çekme numunesi, yassı (ASTM E8 tipi) | 3B sekizde bir model, artırılmış gerinimli SOLID185, aynı plastisite ve yükleme | F<sub>max</sub>, kuvvet–uzama eğrisi | Elastik bölge: F = E·W·t·ΔL/L₀; ölçülen eğri | %2 |
 | Çentikli yuvarlak çekme numunesi | Eksenel simetrik PLANE183, aynı plastisite | Kuvvet–uzama eğrisi, tepe kuvveti | Yüklenen çentikli testlerin ortalama tepe kuvveti | %5 |
-| Kendi parçanız (STEP dosyası) | 3B, SOLID187 (ikinci dereceden dört yüzlü), doğrusal elastik, ağı Gmsh örer | Sabit yüzeylerden uzaktaki en büyük von Mises gerilmesi, yer değiştirme | Yok; tepki kuvvetleri yüke eşit olmalıdır | %0,1 |
+| Kendi parçanız (STEP dosyası) | 3B, SOLID187 (ikinci dereceden dört yüzlü), doğrusal elastik, ağı Gmsh örer; istenirse akmadan sonrası, küçük yer değiştirmeli elastik–plastik | Sabit yüzeylerden uzaktaki en büyük von Mises gerilmesi, yer değiştirme; akmadan sonrasında ayrıca plastik gerinim, kalan eğilme ve taşıma payı | Yok; tepki kuvvetleri yüke eşit olmalıdır | %0,1 |
 
 *Diğer ölçüler* altındaki *Model nasıl kuruldu?* bölümü her şablonun modelini adım adım açıklar.
 
@@ -297,6 +299,8 @@ değildir.
 | Kendi parçanız: delikli plaka, delik kenarındaki gerilme ve 2B plaka şablonu | %0,6 |
 | Kendi parçanız: ankastre kiriş ve kiriş teorisi | Eğilme gerilmesi %0,1, uç sehimi %0,5 |
 | Kendi parçanız: aynı kiriş, kendi ağırlığı altında | Eğilme gerilmesi %0,3, uç sehimi %0,6; yer değiştirmeler ANSYS'in kendi yerçekimi yüküyle aynı |
+| Kendi parçanız, akmadan sonrası: bütün kesiti akana kadar çekilen çubuk | Taşıma payı 1,25; teoride 1,25 |
+| Kendi parçanız, akmadan sonrası: ilk akma yükünün 1,4 katıyla yüklenen ankastre kiriş | Uç sehimi %1,4, kalan eğilme 0,18 mm (teoride 0,22 mm); ilk akma yükünün 1,56 katında çöker (teoride, tutulan yüzeyin desteğine göre 1,5 ile 1,73 arası) |
 | Kendi parçanız: aynı köşenin yuvarlatılmış ve keskin hâli | Yuvarlatılmış: gerilme oturur. Keskin: artmaya devam eder ve uygulama buna gerçek değer demez |
 
 ![Uygulamada yassı Al 6061 numunesi: von Mises gerilmesi, ANSYS eğrisi ve ölçülen test](docs/img/flat-mesh-contour.tr.png)
@@ -453,6 +457,9 @@ eğrisi çizilir.
 4. ***Çöz* düğmesine basın** ve karar cümlesini okuyun. Paneldeki sayı, sabit yüzeylerden uzaktaki en büyük gerilmedir;
    renkler parçanın tamamını gösterir. *Yükü uygula* yükü %0'dan %100'e kadar bindirir.
 5. *Ağ* satırını **kontrol edin**; çözülen bütün ağlar orada listelenir.
+6. **Akma aşıldıysa** *Akmadan sonrasını hesapla* düğmesine basın (birkaç dakika, ayrıntılı bir parçada 10 dakikaya kadar). Kaydırıcı artık parçayı yükler ve
+   sonra bırakır. Parça, çözüm sırasında Malzeme adımında yüklü olan çekme testinin malzemesindense o testin sertleşme
+   eğrisi kullanılır; değilse malzemenin hiç sertleşmediği kabul edilir, bu da güvenli taraftadır.
 
 ### Simülasyon sonuçlarını okumak
 
@@ -477,6 +484,7 @@ Her çalışma `Documents\SimLink\runs\<date-time>_<template>` klasörüne kayde
 | `case_XXX_curve.csv`, `case_XXX_<type>.png` | Eğriler; von Mises, plastik gerinim ve yer değiştirme görüntüleri (`…_en.png`: İngilizce etiketli) |
 | `case_XXX_scene.json` | Numunenin üzerinde gösterilen 3B sonuç |
 | `parca.step`, `parca.json` | Kendi parçanız: dosyanın kopyası ve yüzeyleri |
+| `akma_sonrasi.json`, `akma_sonrasi_scene.json` | Kendi parçanız, akmadan sonrası: sayılar ve 3B sonuç |
 | `ag_gecmisi.csv` | Ağ geçmişi: her ağın eleman sayısı, ana değeri ve yerel değerleri |
 | `ters_cozum/` | Ters çözümle kalibrasyon: bütün denemeler (`denemeler.csv`) ve bulunan eğri (`egri.csv`) |
 
@@ -524,9 +532,11 @@ SimLink yalnızca Windows'ta çalışır.
 ### Simülasyon adımının sınırları
 
 - Hazır numunelerin ölçüleri değiştirilebilir; STEP parçasının ölçüleri değiştirilemez.
-- Kendi parçanız tek bir katı gövdedir ve küçük yer değiştirmeli, doğrusal elastik olarak çözülür: montaj, temas,
-  moment, burkulma ve titreşim yoktur, akmadan sonrası hesaplanmaz. Sabit yüzeyler hiç kımıldamaz; bu yüzden
+- Kendi parçanız tek bir katı gövdedir ve küçük yer değiştirme kabulüyle çözülür: montaj, temas, moment,
+  burkulma ve titreşim yoktur. Sabit yüzeyler hiç kımıldamaz; bu yüzden
   kenarlarındaki gerilme çoğunlukla gerçekte olandan yüksektir.
+- Akmadan sonrasında kendi parçanızın taşıma payı, parçanın çöktüğü ya da sabit yüzeylerden uzakta plastik gerinimin
+  %5'i geçtiği yerde biter. Tekrarlı yük ve yırtılma hesaplanmaz.
 - Yalnızca çatlak başlangıcı tahmin edilir. Çatlak ilerlemesi ve kopmadaki kuvvet düşüşü modellenmez.
 - Aynı anda tek çözüm çalışır.
 - Ağ yalnızca ana çıktı için otomatik sıklaştırılır; yerel değerler elle ek sıklaştırma gerektirebilir.
