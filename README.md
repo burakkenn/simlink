@@ -146,8 +146,7 @@ The analysis was run on published machine files whose authors also report E, yie
 
 - Both sides start from the same raw curve, so this checks the analysis method. It is not an independent measurement of
   the material.
-- The automatic E window was chosen partly with these files (median E error before that change: 2.9 %), so they are not
-  a blind test.
+- The automatic E window was chosen partly with these files, so they are not a blind test.
 - All 23 runs use the full curve: extensometer data, continued with the crosshead column after the extensometer was
   removed. With the extensometer column alone the force peak is not in the data and UTS comes out 6–48 % too low; the
   app warns about this.

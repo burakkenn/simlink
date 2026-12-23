@@ -148,8 +148,7 @@ Analiz, yazarlarının E, akma dayanımı ve UTS değerlerini de bildirdiği yay
 
 - İki taraf da aynı ham eğriden yola çıkar; yani burada sınanan, analiz yöntemidir. Bu, malzemenin bağımsız bir ölçümü
   değildir.
-- Otomatik E aralığı kısmen bu dosyalara bakılarak seçildi (o değişiklikten önceki medyan E hatası: %2,9); dolayısıyla
-  bu dosyalar kör test sayılmaz.
+- Otomatik E aralığı kısmen bu dosyalara bakılarak seçildi; dolayısıyla bu dosyalar kör test sayılmaz.
 - 23 hesabın hepsi tam eğriyi kullanır: ekstensometre verisi, ekstensometre çıkarıldıktan sonra travers sütunuyla
   sürdürülür. Yalnızca ekstensometre sütunu kullanılırsa tepe kuvveti veride yer almaz ve UTS %6–48 düşük çıkar;
   uygulama bu konuda uyarır.
