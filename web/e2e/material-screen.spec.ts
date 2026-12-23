@@ -70,9 +70,8 @@ test('the handles: dragged with the mouse, live, never past each other, Escape g
   await expect(hi(page).locator('.value')).toHaveCSS('opacity', '1');
   await expect(hi(page)).toContainText(`${up} MPa`);
   await expect(rangeRow(page)).toContainText(`${start[0]}–${up} MPa`);
-  await expect.poll(() => asked.length).toBeGreaterThan(0); // calculated while it is still held
+  await expect.poll(() => asked.at(-1)).toEqual([start[0], up]); // calculated while it is still held, up to the last step
   expect(asked.length).toBeLessThan(8); // but not for every step
-  expect(asked.at(-1)).toEqual([start[0], up]);
   await page.mouse.move(m.x, m.y + 600, { steps: 8 }); // far under the other one
   expect(await now(hi(page))).toBe(start[0] + 1);
   await page.keyboard.press('Escape');
