@@ -125,6 +125,7 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
     """`busy()`: ANSYS is at work for any page; `run_folder(name)`: a checked run folder; `scene_answer(path)`: its 3D file."""
     parts, job = Parts(root), jobs.Job()
     app.state.part_job, app.state.parts = job, parts
+    solved: dict = {}  # the file of the run on screen, for one more mesh
 
     def view(key: str) -> dict:
         o = parts.get(key)
@@ -184,6 +185,9 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
             shutil.copyfile(o.step, folder / STEP_NAME)
             (folder / VIEW_NAME).write_text(json.dumps({"name": o.name, "digest": o.digest, **part_json(o.part)}, ensure_ascii=False),
                                             encoding="utf-8")
+            # a finer mesh later is made from this copy: the opened one goes when other parts are opened
+            t.step = folder / STEP_NAME
+            solved.update(step=t.step, digest=o.digest)
 
         make = fake.FakePart if fake.enabled() else PartTemplate
         work = parts.root / f"work-{uuid.uuid4().hex[:8]}"
@@ -209,6 +213,8 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
     def part_refine():
         if busy():
             raise ApiError(jobs.BUSY_MSG, "part", 409)
+        if solved and digest_of(solved["step"]) != solved["digest"]:
+            raise ApiError(CHANGED, "part", 409)
         try:
             job.refine(mapdl_factory)
         except RuntimeError as exc:

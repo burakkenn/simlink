@@ -111,6 +111,7 @@ test('a part is opened, held, loaded, solved, changed and opened again from Geç
   await expect(row).toContainText('Kendi parçan');
   await expect(row).toContainText('braket.step');
   await expect(row.getByRole('button', { name: 'Karşılaştır' })).toHaveCount(0);
+  await expect(row.getByRole('button', { name: 'Aç' })).toBeEnabled(); // the load was changed, so this run is not what is open
   await page.getByRole('button', { name: 'Simülasyon' }).click();
   await bay(page, 'Hazır numuneler').click();
   await (await openHistory(page)).first().getByRole('button', { name: 'Aç' }).click();
@@ -164,6 +165,19 @@ test('a tap picks the face under it, a drag does not, and a file that is no STEP
   await expect(own(page).getByRole('alert')).toContainText('Bu dosya okunamadı');
   await own(page).getByRole('button', { name: 'Açık parçaya dön' }).click();
   await expect(own(page).locator('.about')).toContainText('braket.step');
+});
+
+test('a 3D file that cannot be read is asked for once each time, not without end', async ({ page }) => {
+  await solved(page);
+  let asked = 0;
+  await page.route('**/api/part/scene**', (r) => { asked++; return r.fulfill({ status: 500, json: { error: { message: 'x', field: 'part' } } }); });
+  await page.reload();
+  await expect(own(page).getByText('3D sonuç açılamadı.')).toBeVisible();
+  await own(page).locator('.row-link').click();
+  await page.keyboard.press('Escape');
+  await expect(own(page).getByText('3D sonuç açılamadı.')).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(asked).toBeLessThanOrEqual(3);
 });
 
 test('what was chosen is still there after a reload, and the solve can be stopped', async ({ page }) => {

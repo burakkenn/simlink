@@ -11,6 +11,7 @@
   const row = $derived(part.row);
   const said = $derived(row ? sayPart(row) : null);
   const say = $derived(row?.say);
+  const settled = $derived(!part.moving.stress && !part.moving.shift);
   const warp = $derived(part.scene?.exaggeration ?? 1);
   const percent = $derived(Math.round(part.amount * 100));
 
@@ -30,19 +31,19 @@
     <div class="nums">
       <div><b>{say.factor == null ? '–' : short(say.factor)}</b><span>{say.code === 'edge' ? t('Güvenlik katsayısı, kenardan uzakta') : t('Güvenlik katsayısı')}</span></div>
       <div><b>{short(row.outputs.s_watch)} MPa</b><span>{say.edge_higher ? t('Kenardan uzakta') : t('En yüksek gerilme')}{say.settled ? '' : ` (${t('yaklaşık')})`}</span></div>
-      <div><b>{short(row.outputs.u_max)} mm</b><span>{t('En çok yer değiştirme')}</span></div>
+      <div><b>{short(row.outputs.u_max)} mm</b><span>{t('En çok yer değiştirme')}{part.moving.shift ? ` (${t('yaklaşık')})` : ''}</span></div>
     </div>
     <div>
-      <label class="load" for="part-amount"><span>{t('Yükü uygula')}</span><span>%{percent}</span></label>
+      <label class="load" for="part-amount"><span>{t('Yükü uygula')}</span><span>{t('%{v}', { v: percent })}</span></label>
       <input id="part-amount" class="slide" type="range" min="0" max="100" value={percent} style:--p={`${percent}%`} oninput={(e) => (part.amount = Number(e.currentTarget.value) / 100)} />
     </div>
     {#if part.scene}
       <ColourScale kind={part.kind} max={part.scene.max[part.kind]} />
       <p class="small">{warp === 1 ? t('Şekil değişimi gerçek ölçüsünde gösteriliyor.') : warp > 1 ? t('Şekil değişimi görünsün diye {k} kat büyütüldü.', { k: short(warp) }) : t('Şekil değişimi ekrana sığsın diye küçültüldü.')}</p>
-    {:else if part.sceneState === 'failed'}<p class="err" role="alert">{t('3D sonuç açılamadı.')}</p>
+    {:else if part.sceneState === 'failed' || !row.scene}<p class="err" role="alert">{t('3D sonuç açılamadı.')}</p>
     {:else}<p class="small" role="status">{t('3D sonuç yükleniyor…')}</p>{/if}
     <div>
-      <RowLink page="mesh" name={t('Ağ')} state={say.settled ? t('yakınsadı') : t('yetersiz')} bad={!say.settled} onclick={() => part.go('mesh')} />
+      <RowLink page="mesh" name={t('Ağ')} state={settled ? t('yakınsadı') : t('yetersiz')} bad={!settled} onclick={() => part.go('mesh')} />
     </div>
     {#if part.job?.folder}<button class="link" onclick={reveal}>{t('Klasörü aç')}</button>{/if}
   {/if}

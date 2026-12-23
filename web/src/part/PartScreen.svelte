@@ -1,6 +1,6 @@
 <script lang="ts">
   /** Every screen of "Kendi parçan" over its stage. */
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { app } from '../lib/store.svelte';
   import { t, tr } from '../lib/i18n.svelte';
   import Bays from './Bays.svelte';
@@ -27,7 +27,7 @@
   let over = $state(false);
 
   $effect(() => (stage && grab ? stage.attach(grab, { tap: (id) => part.tap(id), hover: (id) => (hover = id) }) : undefined));
-  $effect(() => { void part.sceneKey; if (on && (part.screen === 'result' || part.screen === 'mesh')) void part.loadScene(); });
+  $effect(() => { void part.sceneKey; if (on && (part.screen === 'result' || part.screen === 'mesh')) untrack(() => void part.loadScene()); });
   // a result that no longer belongs to what is chosen is not shown
   $effect(() => { if ((part.screen === 'result' || part.screen === 'mesh') && !part.row && !part.busy) part.go('setup'); });
 
@@ -38,15 +38,16 @@
     ramped = part.sceneKey;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const from = performance.now();
-    let set = part.amount = 0, id = 0;
+    let set = part.amount = 0, id = 0, going = true;
     const run = (now: number) => {
-      if (part.amount !== set) return; // the slider was taken
+      if (part.amount !== set) { going = false; return; } // the slider was taken
       const q = Math.min(1, Math.max(0, (now - from) / 1300));
       set = part.amount = 1 - (1 - q) ** 3;
       if (q < 1) id = requestAnimationFrame(run);
+      else going = false;
     };
     id = requestAnimationFrame(run);
-    return () => { cancelAnimationFrame(id); part.amount = 1; };
+    return () => { cancelAnimationFrame(id); if (going && untrack(() => part.amount) === set) part.amount = 1; };
   });
 
   /** The keyboard goes on from the heading of the new screen. */
@@ -73,7 +74,10 @@
     if (!carries(e)) return;
     e.preventDefault();
     if (part.busy) part.error = 'Parça çözülüyor. Önce bitmesini bekle ya da durdur.';
-    else choose(e.dataTransfer?.files);
+    else {
+      part.go('pick'); // where the reading and what is wrong with the file are shown
+      choose(e.dataTransfer?.files);
+    }
   }
 
   /** Arrows turn the part; up and down go through its faces and Enter takes the one that is lit. */

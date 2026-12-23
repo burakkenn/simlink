@@ -6,13 +6,14 @@
   import { rich, t, tr } from '../lib/i18n.svelte';
   import { app } from '../lib/store.svelte';
   import type { Dir, Unit } from './api';
+  import { otherTest } from './material';
   import { part } from './store.svelte';
   import { faceName, massText, partFailed, partJobText, sizeText } from './words';
 
   const mat = $derived(part.material);
-  const matName = $derived(part.mat.from ? t(part.mat.from) + (part.mat.own ? ` ${t('(değiştirildi)')}` : '') : t('Elle girilen'));
+  const matName = $derived(otherTest(part.mat, app.material) ? t('Önceki çekme testi') : part.mat.from ? t(part.mat.from) + (part.mat.own ? ` ${t('(değiştirildi)')}` : '') : t('Elle girilen'));
   const WHY = { material: 'Önce malzemeyi gir.', fix: 'Önce en az bir yüzeyi sabitle.', load: 'Şimdi bir yüzeye yük uygula.', value: 'Yük için sıfırdan büyük bir sayı yaz.' };
-  const failed = $derived(part.job?.part?.id === part.view?.id ? partFailed(part.job) : null);
+  const failed = $derived(partFailed(part.about));
   const otherBusy = $derived(app.busy || app.calibBusy);
   const dirs = (id: number, unit: Unit): [Dir, string][] =>
     [...(part.face(id)?.normal || unit === 'MPa' ? [['n', t('Dik')] as [Dir, string]] : []), ...(unit === 'N' ? (['X', 'Y', 'Z'] as const).map((d): [Dir, string] => [d, d]) : [])];
@@ -78,7 +79,7 @@
     <p class="small">{#if part.missing}{t(WHY[part.missing])}{:else if otherBusy}{t('Hazır numunelerde bir çözüm sürüyor; bitince çözebilirsin.')}{:else}{@html rich(t('ANSYS lisansı için **İTÜ VPN açık olmalı.**'))}{/if}</p>
   {/if}
   {#if part.error}<p class="err" role="alert">{tr(part.error)}</p>{:else if failed}<p class="err" role="alert">{failed}</p>{/if}
-  {#if part.job?.state === 'durduruldu' && !part.busy && !part.row}<p class="small" role="status">{t('Çözüm durduruldu.')}</p>{/if}
+  {#if part.about?.state === 'durduruldu' && !part.busy && !part.row}<p class="small" role="status">{t('Çözüm durduruldu.')}</p>{/if}
 </section>
 
 <style>

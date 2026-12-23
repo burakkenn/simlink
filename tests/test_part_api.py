@@ -2,6 +2,7 @@ import base64
 import gzip
 import json
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -138,3 +139,19 @@ def test_settings_keep_the_bay(client):
     assert client.get("/api/settings").json()["bay"] == "ready"
     assert client.put("/api/settings", json={"bay": "own"}).json()["bay"] == "own"
     assert client.put("/api/settings", json={"theme": "dark"}).json()["bay"] == "own"
+
+
+def test_one_more_mesh_is_made_from_the_copy_in_the_run_folder(client, step, monkeypatch):
+    view = opened(client, step)
+    client.post("/api/part/run", json=body(view))
+    st = finish(client)
+    job, seen = client.app.state.part_job, []
+    monkeypatch.setattr(job, "refine", lambda factory: seen.append(factory))
+    for _ in range(part.KEPT):  # the opened file is gone by now
+        opened(client, step)
+    assert client.get(f"/api/part/view/{view['id']}").status_code == 404
+    assert client.post("/api/part/refine").status_code == 200 and len(seen) == 1
+    copy = Path(st["folder"]) / part.STEP_NAME
+    copy.write_bytes(copy.read_bytes() + b"\n")
+    r = client.post("/api/part/refine")
+    assert r.status_code == 409 and r.json()["error"]["message"] == part.CHANGED and len(seen) == 1

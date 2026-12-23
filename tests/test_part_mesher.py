@@ -121,3 +121,9 @@ def test_too_slow(files, tmp_path, monkeypatch):
     monkeypatch.setattr(mesher, "MESH_SECONDS", 0)
     with pytest.raises(PartError, match="karmaşık"):
         mesh_part(files("bracket"), tmp_path, 1, 40)
+
+
+def test_size_of_a_free_form_part(tmp_path):
+    part = read_part(make("egg", tmp_path / "egg.step"), tmp_path)
+    assert part.size == pytest.approx([40, 20, 20], rel=0.01)
+    assert part.low == pytest.approx([-20, -10, -10], rel=0.01)

@@ -20,8 +20,9 @@ export const READY: [name: string, E: number, nu: number, sy: number, rho: numbe
 export const BOXES: Box[] = ['E', 'nu', 'sy', 'rho'];
 export const NOTHING: MaterialBoxes = { from: null, own: false, text: { E: '', nu: '', sy: '', rho: '' } };
 
-export const write = (v: number | null | undefined, comma: boolean): string => {
-  const s = v == null ? '' : String(Number(v.toPrecision(6)));
+/** `digits`: 6 for reading; 10 for what was typed and has to come back as it was */
+export const write = (v: number | null | undefined, comma: boolean, digits = 6): string => {
+  const s = v == null ? '' : String(Number(v.toPrecision(digits)));
   return comma ? s.replace('.', ',') : s;
 };
 
@@ -46,5 +47,12 @@ export function boxesOf(m: PartMaterial, comma: boolean): MaterialBoxes {
   const list = READY.find(([name]) => name === m.name);
   const same = !list || (list[1] * 1000 === m.E && list[2] === m.nu && list[3] === m.sy && list[4] === m.rho);
   return { from: list || m.name === TEST ? m.name : null, own: !same,
-    text: { E: write(m.E / 1000, comma), nu: write(m.nu, comma), sy: write(m.sy, comma), rho: write(m.rho, comma) } };
+    text: { E: write(m.E / 1000, comma, 10), nu: write(m.nu, comma, 10), sy: write(m.sy, comma, 10), rho: write(m.rho, comma, 10) } };
+}
+
+/** The values came from a tensile test, but not from the one that is loaded now. */
+export function otherTest(m: MaterialBoxes, test: { E: number; nu: number; yield_stress: number } | null): boolean {
+  if (m.from !== TEST || m.own) return false;
+  const same = (text: string, v: number) => Number(parseNum(text)?.toPrecision(5)) === Number(v.toPrecision(5));
+  return !test || !same(m.text.E, test.E / 1000) || !same(m.text.nu, test.nu) || !same(m.text.sy, test.yield_stress);
 }

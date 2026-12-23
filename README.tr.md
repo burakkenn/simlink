@@ -18,8 +18,9 @@ SimLink bu işi iki adımda yapar:
 
 1. **Malzeme.** Test makinesinden çıkan dosyayı bırakın ve sonucu grafik üzerinde kontrol edin. SimLink malzeme
    özelliklerini ve ANSYS'in ihtiyaç duyduğu tabloyu hesaplar. Bu adım ANSYS olmadan çalışır.
-2. **Simülasyon.** Bir parça seçin ve ölçülerini girin. SimLink modeli kurar, ANSYS'te çözer, sonucu varsa bilinen bir
-   formülle ya da gerçek bir testle karşılaştırır ve sonuca güvenilmemesi gerektiğinde uyarır.
+2. **Simülasyon.** Hazır bir numune seçip ölçülerini girin ya da kendi parçanızı STEP dosyasından açıp nereden tutulduğunu
+   ve yüklendiğini üzerinde gösterin. SimLink modeli kurar, ANSYS'te çözer, sonucu varsa bilinen bir formülle ya da gerçek
+   bir testle karşılaştırır ve sonuca güvenilmemesi gerektiğinde uyarır.
 
 ![Ölçülmüş bir alüminyum testiyle Malzeme adımı: gerilme–gerinim eğrisi ve hesaplanan malzeme özellikleri](docs/img/material/screenshot.tr.png)
 
@@ -29,6 +30,11 @@ SimLink bu işi iki adımda yapar:
 
 *2. adım, Simülasyon. ANSYS'te çözülen ve yayımlanmış iki laboratuvar testiyle karşılaştırılan çentikli bir çelik numune.
 Kalın çizgi: ANSYS; kesikli çizgiler: testler. Numunenin üzerindeki renkler von Mises gerilmesidir.*
+
+![Simülasyon adımında kendi parçanız: STEP dosyasından açılan bir braket, üzerinde von Mises gerilmesi, karar cümlesi ve güvenlik katsayısı](docs/img/part.tr.png)
+
+*Kendi parçanızla 2. adım. STEP dosyasından açılan, dik plakasının arkasından tutulan ve öbür plakanın deliğinden yüklenen
+bir braket ANSYS'te çözüldü. Şekil değişimi görünsün diye büyütülmüştür.*
 
 ### Kısaca
 
@@ -41,6 +47,8 @@ Kalın çizgi: ANSYS; kesikli çizgiler: testler. Numunenin üzerindeki renkler 
   SimLink bu davranışı, simülasyonu testle örtüşene kadar tekrarlayarak bulur. İki alüminyum numunede hata %4,8'den
   %0,9'a ve %6,2'den %3,9'a düştü; ikincisi
   [yeterli değil olarak raporlandı](#ters-çözümle-malzeme-kalibrasyonu-al-6061-t651).
+- **Kendi parçanızı açar:** herhangi bir CAD programından gelen STEP dosyası. Parçanın dayanıp dayanmadığını söyler;
+  keskin köşede ya da sabit kenardaki gerilmeye güvenilemiyorsa bunu da belirtir.
 - **Çatlağın ne zaman başladığını tahmin eder:** bir çentik şeklinden alınan sınır, diğer ikisini %10'dan az hatayla
   öngördü.
 - **Gerçek makine dosyalarını okur:** farklı birimler, diller ve sütun düzenleri; aynı anda en fazla 30 tekrar testi.
@@ -98,6 +106,8 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
   kadar testin tekrar tekrar simüle edilmesiyle bulunur.
 - **Sonuç numunenin üzerinde:** gerilme, plastik gerinim ve yer değiştirme 3B numunenin üzerinde renkle gösterilir; bir
   kaydırıcı çözüm boyunca ilerler.
+- **Kendi parçanız:** STEP dosyasını açın, parçanın tutulduğu ve yüklendiği yüzeylere dokunun; gerilmeyi, yer
+  değiştirmeyi ve güvenlik katsayısını parçanın üzerinde görün.
 - **Çatlak başlangıcı** (kritik plastik gerinim), parametre taramaları, kontur görüntüleri, çalışma geçmişi ve PDF/Word
   raporları.
 
@@ -119,13 +129,15 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
 | Çekme numunesi, yuvarlak | Eksenel simetrik PLANE183, çok doğrulu izotropik pekleşme (MISO), büyük şekil değiştirme | F<sub>max</sub>, kuvvet–uzama eğrisi | Elastik bölge: F = E·A₀·ΔL/L₀; ölçülen eğri | %2 |
 | Çekme numunesi, yassı (ASTM E8 tipi) | 3B sekizde bir model, artırılmış gerinimli SOLID185, aynı plastisite ve yükleme | F<sub>max</sub>, kuvvet–uzama eğrisi | Elastik bölge: F = E·W·t·ΔL/L₀; ölçülen eğri | %2 |
 | Çentikli yuvarlak çekme numunesi | Eksenel simetrik PLANE183, aynı plastisite | Kuvvet–uzama eğrisi, tepe kuvveti | Yüklenen çentikli testlerin ortalama tepe kuvveti | %5 |
+| Kendi parçanız (STEP dosyası) | 3B, SOLID187 (ikinci dereceden dört yüzlü), doğrusal elastik, ağı Gmsh örer | Sabit yüzeylerden uzaktaki en büyük von Mises gerilmesi, yer değiştirme | Yok; tepki kuvvetleri yüke eşit olmalıdır | %0,1 |
 
 *Diğer ölçüler* altındaki *Model nasıl kuruldu?* bölümü her şablonun modelini adım adım açıklar.
 
 Çekme ve çentikli çekme şablonları malzemeyi Malzeme adımından alır: ya bir çekme testinden ya da hazır bir Workbench
 tablosundan. Tabloda test eğrisi bulunmadığı için o durumda çekme numunesinin karşılaştırılacağı bir eğri olmaz. Çentikli
 numunenin testleri Simülasyon adımında yüklenir. Plaka doğrusal elastiktir; E ve ν için kendi kutuları vardır. Malzeme
-yüklüyse bu kutular Malzeme adımından dolar ve değiştirilebilir.
+yüklüyse bu kutular Malzeme adımından dolar ve değiştirilebilir. Kendi parçanızın bir malzeme sayfası vardır: tipik
+değerleriyle dört hazır malzeme, yüklü çekme testi ya da elle yazılan değerler.
 
 ## Geçerleme ve Doğrulama
 
@@ -281,6 +293,9 @@ değildir.
 | Elastik kuvvet ve F = E·A·ΔL/L₀ (yuvarlak ve yassı) | %0,3 |
 | Ağ: son iki ağ arasında ana çıktı | Plaka %0,4–1,3; çekme ve çentikli %0,1'in altında |
 | Yanıtı bilinen simüle "testler" üzerinde ters çözümle kalibrasyon | Bilinen iki eğri de geri bulundu; boyun verme sonrası ortalama gerilme farkı %0,1'in altında |
+| Kendi parçanız: delikli plaka, delik kenarındaki gerilme ve 2B plaka şablonu | %0,6 |
+| Kendi parçanız: ankastre kiriş ve kiriş teorisi | Eğilme gerilmesi %0,1, uç sehimi %0,5 |
+| Kendi parçanız: aynı köşenin yuvarlatılmış ve keskin hâli | Yuvarlatılmış: gerilme oturur. Keskin: artmaya devam eder ve uygulama buna gerçek değer demez |
 
 ![Uygulamada yassı Al 6061 numunesi: von Mises gerilmesi, ANSYS eğrisi ve ölçülen test](docs/img/flat-mesh-contour.tr.png)
 
@@ -300,14 +315,14 @@ Plaka analizini Workbench'te elle tekrarlamak için [adım adım rehbere](docs/e
 | Python | 3.14 (geliştirmede kullanılan sürüm; daha eski sürümler denenmedi) |
 | ANSYS | Yalnızca Simülasyon adımında çözmek için: Mechanical APDL içeren yerel bir kurulum ve **size ait geçerli bir lisans**. Yalnızca 2026 R1 ile test edildi |
 | Tarayıcı | Uygulama penceresi ve PDF raporları için Microsoft Edge; Edge yoksa uygulama varsayılan tarayıcıda açılır |
-| Python paketleri | ansys-mapdl-core 0.74, numpy, scipy, pandas, openpyxl, matplotlib, pyvista, python-docx, FastAPI, uvicorn, python-multipart, psutil ([requirements.txt](requirements.txt)) |
+| Python paketleri | ansys-mapdl-core 0.74, numpy, scipy, pandas, openpyxl, matplotlib, pyvista, python-docx, FastAPI, uvicorn, python-multipart, psutil, gmsh 5 (STEP dosyasını açar ve ağını örer; kendi lisansı AGPL'dir) ([requirements.txt](requirements.txt)) |
 | Gerekmeyenler | Node.js (derlenmiş arayüz depoda hazır) |
 
 ### ANSYS olmadan neler çalışır
 
 Uygulama, ANSYS'i ya da lisansı olmayan bir bilgisayara da kurulur ve açılır. Malzeme adımının tamamı orada çalışır;
-Workbench CSV dosyası, APDL komutları ve Excel özeti de buna dahildir. Simülasyon adımında analizi hazırlayabilir, önceki
-çalışmaları açabilir ve raporlarını kaydedebilirsiniz. *Çöz*, ağı sıklaştırma ve ters çözümle kalibrasyon ANSYS
+Workbench CSV dosyası, APDL komutları ve Excel özeti de buna dahildir. Simülasyon adımında analizi hazırlayabilir, STEP dosyası
+açabilir, önceki çalışmaları açabilir ve raporlarını kaydedebilirsiniz. *Çöz*, ağı sıklaştırma ve ters çözümle kalibrasyon ANSYS
 gerektirir.
 
 ### ANSYS lisansı
@@ -398,6 +413,8 @@ Uygulama Türkçe açılır; İngilizce için sağ üstteki **EN** düğmesine t
 
 ### Simülasyon adımını kullanmak
 
+Neyin çözüleceğini sol üstteki *Kendi parçan* ve *Hazır numuneler* seçer. Aşağıdaki adımlar hazır numuneler içindir.
+
 1. **Numuneyi seçin:** *Delikli plaka*, *Çekme numunesi* (yuvarlak ya da yassı) veya *Çentikli çekme* numunesine, ardından
    *Bunu incele* düğmesine tıklayın. Çekme ve çentikli çekmede panelde malzemenin adı yazar; *değiştir* sizi Malzeme
    adımına geri götürür.
@@ -423,6 +440,18 @@ Test değişince model onu izler; tersi geçerli değildir.
 Malzeme adımında birkaç testin ortalaması açıksa model bu testlerin ortalama ölçülerini alır, grafikte de her testin
 eğrisi çizilir.
 
+### Kendi parçanızı kullanmak
+
+1. **Dosyayı açın:** *STEP dosyası seç* düğmesine tıklayın ya da dosyayı pencereye bırakın. Dosyada tek bir katı parça
+   olmalıdır. Ölçüler mm olarak yazar, böylece yanlış birim göze çarpar.
+2. **Malzemeyi seçin:** *Malzeme* altında E ve ν şarttır. Akma gerilmesi yoksa uygulama parçanın dayanıp dayanmadığını
+   söyleyemez; yoğunluk yoksa kütle göstermez.
+3. **Nereden tutulduğunu ve yüklendiğini gösterin:** *Sabitle* ile yerinden oynamayan yüzeylere, *Yük uygula* ile kuvvet
+   (N) ya da basınç (MPa) taşıyan yüzeylere dokunun. Parçayı çevirmek için sürükleyin. Oklar her yükün yönünü gösterir.
+4. ***Çöz* düğmesine basın** ve karar cümlesini okuyun. Paneldeki sayı, sabit yüzeylerden uzaktaki en büyük gerilmedir;
+   renkler parçanın tamamını gösterir. *Yükü uygula* yükü %0'dan %100'e kadar bindirir.
+5. *Ağ* satırını **kontrol edin**; çözülen bütün ağlar orada listelenir.
+
 ### Simülasyon sonuçlarını okumak
 
 | Durum | Anlamı |
@@ -445,6 +474,7 @@ Her çalışma `Documents\SimLink\runs\<date-time>_<template>` klasörüne kayde
 | `inputs.json`, `results.csv` | Girdiler; her durum için bir satır |
 | `case_XXX_curve.csv`, `case_XXX_<type>.png` | Eğriler; von Mises, plastik gerinim ve yer değiştirme görüntüleri (`…_en.png`: İngilizce etiketli) |
 | `case_XXX_scene.json` | Numunenin üzerinde gösterilen 3B sonuç |
+| `parca.step`, `parca.json` | Kendi parçanız: dosyanın kopyası ve yüzeyleri |
 | `ag_gecmisi.csv` | Ağ geçmişi: her ağın eleman sayısı, ana değeri ve yerel değerleri |
 | `ters_cozum/` | Ters çözümle kalibrasyon: bütün denemeler (`denemeler.csv`) ve bulunan eğri (`egri.csv`) |
 
@@ -491,7 +521,10 @@ SimLink yalnızca Windows'ta çalışır.
 
 ### Simülasyon adımının sınırları
 
-- Dört sabit şablon vardır. Geometri kodda kurulur; CAD dosyaları içe aktarılamaz.
+- Hazır numunelerin ölçüleri değiştirilebilir; STEP parçasının ölçüleri değiştirilemez.
+- Kendi parçanız tek bir katı gövdedir ve küçük yer değiştirmeli, doğrusal elastik olarak çözülür: montaj, temas, kendi
+  ağırlığı, moment, burkulma ve titreşim yoktur, akmadan sonrası hesaplanmaz. Sabit yüzeyler hiç kımıldamaz; bu yüzden
+  kenarlarındaki gerilme çoğunlukla gerçekte olandan yüksektir.
 - Yalnızca çatlak başlangıcı tahmin edilir. Çatlak ilerlemesi ve kopmadaki kuvvet düşüşü modellenmez.
 - Aynı anda tek çözüm çalışır.
 - Ağ yalnızca ana çıktı için otomatik sıklaştırılır; yerel değerler elle ek sıklaştırma gerektirebilir.
@@ -536,9 +569,10 @@ simlink/          Simülasyon adımının hesapları ve ANSYS modelleri
   i18n.py         i18n/en.json içindeki İngilizce metinler
   cleanup.py      geride kalan ANSYS süreçlerini kapatır
   templates/      plate.py, tensile.py, flat.py, notched.py
+  part/           kendi parçanız: STEP dosyası ve ağ (Gmsh), yükler, ANSYS modeli, karar
 webapi/           FastAPI sunucusu ve arka plan işleri (fake.py: testler için ANSYS taklidi)
   material/       Malzeme adımının sunucu tarafı, /api/mat altında
-web/              Svelte 5 arayüzü (src/material: Malzeme adımı); dist/ derlenmiş sürümdür
+web/              Svelte 5 arayüzü (src/material: Malzeme adımı; src/part: kendi parçanız); dist/ derlenmiş sürümdür
 i18n/en.json      uygulamadaki her Türkçe metnin İngilizcesi
 samples/          "Örnek veriyle dene" düğmesinin yapay çelik eğrisi
 validation/       geçerleme bölümünün dayandığı veriler ve betikler

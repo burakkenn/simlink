@@ -12,7 +12,7 @@
   /** one solve at a time: the one that runs is told on both sides */
   const own = $derived(part.busy || (part.bay === 'own' && !app.busy));
   const busy = $derived(app.busy || part.busy);
-  const bad = $derived(own ? part.job?.state === 'hata' || !!partFailed(part.job) : app.job?.state === 'hata');
+  const bad = $derived(own ? part.about?.state === 'hata' || !!partFailed(part.about) : app.job?.state === 'hata');
 
   /** From Malzeme back to where Simülasyon was; pressed there, to the specimens. */
   function openSim() {
@@ -37,7 +37,7 @@
   </div>
   {#if app.step === 'sim'}
     <span class="status" class:busy class:bad aria-live="polite">
-      <span class="dot"></span><span class="say">{own ? partJobText(part.job) : jobText(app.job, app.templateKey)}</span>
+      <span class="dot"></span><span class="say">{own ? partJobText(part.about) : jobText(app.job, app.templateKey)}</span>
     </span>
   {/if}
   <button class="word hist" class:on={app.historyOpen} aria-expanded={app.historyOpen} onclick={onHistory}>{t('Geçmiş')}</button>

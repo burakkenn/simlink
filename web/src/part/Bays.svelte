@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Which side of Simülasyon is on screen. */
+  import { tick } from 'svelte';
   import { t } from '../lib/i18n.svelte';
   import { app } from '../lib/store.svelte';
   import { part } from './store.svelte';
@@ -10,6 +11,7 @@
     if (bay === 'own') part.go('pick');
     else app.show('pick');
     part.setBay(bay);
+    void tick().then(() => document.querySelector<HTMLElement>('.bays .on')?.focus()); // the other side has buttons of its own
   }
 </script>
 

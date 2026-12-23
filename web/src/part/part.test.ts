@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Face, PartRow, PartStatus, PartView } from './api';
-import { boxesOf, materialOf, NOTHING, wrong } from './material';
+import { boxesOf, materialOf, NOTHING, otherTest, TEST, wrong } from './material';
 import { arrows, decodePart, onStage, spots } from './shape';
 import { PartState } from './store.svelte';
 import { faceName, sayPart } from './words';
@@ -66,6 +66,21 @@ describe('the material', () => {
     const boxes = boxesOf({ E: 113800, nu: 0.342, sy: 880, rho: 4.43, name: 'Ti-6Al-4V' }, true);
     expect(boxes).toEqual({ from: 'Ti-6Al-4V', own: false, text: { E: '113,8', nu: '0,342', sy: '880', rho: '4,43' } });
     expect(boxesOf({ E: 113800, nu: 0.342, sy: 900, rho: 4.43, name: 'Ti-6Al-4V' }, true).own).toBe(true);
+  });
+});
+
+describe('what comes back from a run', () => {
+  it('keeps every digit', () => {
+    const m = { E: 206842.7, nu: 0.33333333, sy: 251.23456, rho: null, name: '' };
+    expect(materialOf(boxesOf(m, true))).toEqual(m);
+  });
+  it('knows a tensile test that is no longer the loaded one', () => {
+    const test = { E: 68912.345678, nu: 0.33, yield_stress: 276.123456 }, m = boxesOf({ E: 68912.3, nu: 0.33, sy: 276.123, rho: null, name: TEST }, true);
+    m.own = false;
+    expect(otherTest(m, test)).toBe(false);
+    expect(otherTest(m, { ...test, E: 70000 })).toBe(true);
+    expect(otherTest(m, null)).toBe(true);
+    expect(otherTest({ ...m, own: true }, null)).toBe(false);
   });
 });
 
@@ -153,6 +168,19 @@ describe('the store', () => {
     expect(p.row).toBeNull();
     p.setLoad(2, { text: '500' });
     expect(p.row).not.toBeNull();
+  });
+  it('marks a displacement that still moves, and drops the old colours when the new 3D file is missing', async () => {
+    const p = await ready();
+    const mesh = (u: number[]) => u.map((u_max, level) => ({ level, n_elem: 1, value: 100, local: { u_max } })) as never;
+    answers['/api/part/run'] = solved(p, { rows: [row({ mesh: mesh([1, 1.01]) })] });
+    await p.refresh();
+    expect(p.moving).toEqual({ stress: false, shift: false });
+    p.scene = {} as never;
+    answers['/api/part/run'] = solved(p, { rows: [row({ mesh: mesh([1, 1.05]), scene: null })] });
+    await p.refresh();
+    expect(p.moving.shift).toBe(true);
+    await p.loadScene();
+    expect([p.scene, p.sceneState]).toEqual([null, 'none']);
   });
   it('does not pull the user away from another screen', async () => {
     const p = await ready();

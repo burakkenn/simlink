@@ -58,6 +58,8 @@ if __name__ == "__main__":
         o.addBox(0, 0, 0, *((200, 10, 20) if name == "beam" else (2, 1, 1)))
     elif name == "split":
         _split(o)
+    elif name == "egg":  # free-form after the stretch: 40 × 20 × 20
+        o.dilate([(3, o.addSphere(0, 0, 0, 10))], 0, 0, 0, 2, 1, 1)
     elif name == "two":
         o.addBox(0, 0, 0, 10, 10, 10)
         o.addBox(30, 0, 0, 10, 10, 10)

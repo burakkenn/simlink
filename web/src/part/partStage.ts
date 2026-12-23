@@ -391,7 +391,7 @@ export class PartStage {
   private aim(at: THREE.Vector3, normal: THREE.Vector3): void {
     const { yaw, tilt } = this, n = new THREE.Vector3();
     let best: { cost: number; yaw: number; tilt: number } | null = null;
-    this.turnable.scale.setScalar(this.size || 0.2);
+    this.turnable.scale.setScalar(((this.size || 0.2) * ROUND) / (this.shape?.diagonal ?? 1)); // as advance() draws it
     for (const t of [FRONT.tilt, 0.7, -0.5]) {
       for (let k = -12; k < 12; k++) {
         const q = FRONT.yaw + (k * Math.PI) / 12;

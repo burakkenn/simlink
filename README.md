@@ -18,8 +18,9 @@ SimLink does this work in two steps:
 
 1. **Material.** Drop in the file from the testing machine and check the result on the chart. SimLink calculates the
    material properties and the table ANSYS needs. This step works without ANSYS.
-2. **Simulation.** Choose a part and enter its dimensions. SimLink builds the model, solves it in ANSYS, compares the
-   result with a known formula or a real test where one is available, and warns when the result should not be trusted.
+2. **Simulation.** Choose a ready specimen and enter its dimensions, or open your own part from a STEP file and show on
+   it where it is held and loaded. SimLink builds the model, solves it in ANSYS, compares the result with a known formula
+   or a real test where one is available, and warns when the result should not be trusted.
 
 ![Material step with a measured aluminium test: stress–strain curve and calculated material properties](docs/img/material/screenshot.png)
 
@@ -31,6 +32,11 @@ it.*
 *Step 2, Simulation. A notched steel specimen solved in ANSYS and compared with two published laboratory tests. Thick
 line: ANSYS; dashed lines: the tests. The colours on the specimen are the von Mises stress.*
 
+![Your own part in the Simulation step: a bracket from a STEP file with the von Mises stress on it, the verdict and the safety factor](docs/img/part.png)
+
+*Step 2 with your own part. A bracket opened from a STEP file, held at the back of its upright plate and loaded at the hole
+of the other one, solved in ANSYS. The deformation is enlarged so that it can be seen.*
+
 ### At a glance
 
 - **Material data checked against real laboratory results:** 23 published tests on steel and copper alloys. Median
@@ -41,6 +47,8 @@ line: ANSYS; dashed lines: the tests. The colours on the specimen are the von Mi
 - **Learns from a test:** when a metal sample starts to thin before breaking, its behaviour can no longer be calculated
   directly. SimLink finds it by repeating the simulation until it matches the test. On two aluminium samples the error
   fell from 4.8 % to 0.9 % and from 6.2 % to 3.9 %; the second is [reported as not good enough](#inverse-material-calibration-al-6061-t651).
+- **Opens your own part:** a STEP file from any CAD program. It answers whether the part holds, and says so when the
+  stress at a sharp corner or a fixed edge cannot be relied on.
 - **Estimates when a crack starts:** a limit taken from one notch shape predicted two others within 10 %.
 - **Handles real machine files:** different units, languages and column layouts, and up to 30 repeated tests at once.
 - **Warns instead of guessing silently:** it shows how uncertain a result is and marks estimated values as estimates.
@@ -97,6 +105,8 @@ was written with AI assistance (Claude).
   simulating the test repeatedly until the curves match.
 - **Result on the specimen:** stress, plastic strain and displacement are drawn in colour on the 3D specimen; a slider
   goes through the solution.
+- **Your own part:** open a STEP file, tap the faces where the part is held and loaded, and see the stress, the
+  displacement and the safety factor on the part itself.
 - **Crack initiation** (critical plastic strain), parameter sweeps, contour plots, a run history and PDF/Word reports.
 
 ### Both steps
@@ -118,13 +128,15 @@ was written with AI assistance (Claude).
 | Tensile specimen, round | Axisymmetric PLANE183, multilinear isotropic hardening (MISO), large strain | F<sub>max</sub>, force–elongation curve | Elastic range: F = E·A₀·ΔL/L₀; measured curve | 2 % |
 | Tensile specimen, flat (ASTM E8 type) | 3D one-eighth, SOLID185 enhanced strain, same plasticity and loading | F<sub>max</sub>, force–elongation curve | Elastic range: F = E·W·t·ΔL/L₀; measured curve | 2 % |
 | Notched round tensile specimen | Axisymmetric PLANE183, same plasticity | Force–elongation curve, peak force | Mean peak force of the loaded notched tests | 5 % |
+| Your own part (STEP file) | 3D, SOLID187 (quadratic tetrahedra), linear elastic, meshed with Gmsh | Largest von Mises stress away from the fixed faces, displacement | None; the reaction forces must equal the load | 0.1 % |
 
 *How is the model built?* under *Other dimensions* explains the model of each template step by step.
 
 The tensile and notched templates take their material from the Material step: either a tensile test or a ready Workbench
 table. A table holds no test curve, so the tensile specimen then has no curve to be compared with. The tests of a notched
 specimen are loaded in the Simulation step. The plate is linear elastic and has its own boxes for E and ν; they are
-filled from the Material step when a material is loaded and can be changed.
+filled from the Material step when a material is loaded and can be changed. Your own part has a material page: four ready
+materials with typical values, the loaded tensile test, or values typed by hand.
 
 ## Validation & Verification
 
@@ -277,6 +289,9 @@ notches.
 | Elastic force against F = E·A·ΔL/L₀ (round and flat) | 0.3 % |
 | Mesh: main output between the last two meshes | Plate 0.4–1.3 %; tensile and notched below 0.1 % |
 | Inverse calibration on simulated "tests" with a known answer | Both known curves recovered; mean stress difference after necking below 0.1 % |
+| Your own part: plate with a hole, stress at the edge of the hole against the 2D plate template | 0.6 % |
+| Your own part: cantilever beam against beam theory | Bending stress 0.1 %, tip deflection 0.5 % |
+| Your own part: the same corner rounded and sharp | Rounded: the stress settles. Sharp: it keeps growing and the app refuses to call it a real value |
 
 ![Flat Al 6061 specimen in the app: von Mises stress, and the ANSYS curve with the measured test](docs/img/flat-mesh-contour.png)
 
@@ -297,14 +312,14 @@ Turkish).
 | Python | 3.14 (the version used for development; older versions are untested) |
 | ANSYS | Only for solving in the Simulation step: a local installation with Mechanical APDL and **your own valid license**. Tested with 2026 R1 only |
 | Browser | Microsoft Edge for the app window and for PDF reports; without Edge the app opens in the default browser |
-| Python packages | ansys-mapdl-core 0.74, numpy, scipy, pandas, openpyxl, matplotlib, pyvista, python-docx, FastAPI, uvicorn, python-multipart, psutil ([requirements.txt](requirements.txt)) |
+| Python packages | ansys-mapdl-core 0.74, numpy, scipy, pandas, openpyxl, matplotlib, pyvista, python-docx, FastAPI, uvicorn, python-multipart, psutil, gmsh 5 (opens and meshes STEP files; its own license is AGPL) ([requirements.txt](requirements.txt)) |
 | Not needed | Node.js (the built interface is in the repository) |
 
 ### What works without ANSYS
 
 The app installs and starts on a computer without ANSYS or a license. The whole Material step works there, including the
-Workbench CSV, the APDL commands and the Excel summary. In the Simulation step you can set up an analysis, open
-earlier runs and save their reports. *Solve*, refining the mesh and the inverse calibration need ANSYS.
+Workbench CSV, the APDL commands and the Excel summary. In the Simulation step you can set up an analysis, open a STEP file,
+open earlier runs and save their reports. *Solve*, refining the mesh and the inverse calibration need ANSYS.
 
 ### ANSYS license
 
@@ -393,6 +408,8 @@ current state, for example *Mesh: settled at mesh 2*.
 
 ### Using the Simulation step
 
+*Your own part* and *Ready specimens* at the top left choose what is solved. The steps below are for the ready specimens.
+
 1. **Choose a specimen:** click *Plate with a hole*, *Tensile specimen* (round or flat) or *Notched tensile specimen*, then
    *Examine this*. For the tensile and notched specimens the panel names the material; *change* takes you back to the
    Material step.
@@ -418,6 +435,18 @@ Simulation step is the shape of the **model**. The model follows the test when t
 If the Material step shows the mean of several tests, the model gets the mean of their sizes and the chart shows the
 curve of every test.
 
+### Using your own part
+
+1. **Open the file:** *Choose STEP file*, or drop the file on the window. It must hold one solid part. The size in mm is
+   shown, so a wrong unit is easy to notice.
+2. **Choose the material** under *Material*. E and ν are required. Without a yield stress the app cannot say whether the
+   part holds; without a density it shows no mass.
+3. **Show how it is held and loaded:** with *Fix*, tap the faces that cannot move; with *Load*, tap the faces that carry
+   a force (N) or a pressure (MPa). Drag the part to turn it. The arrows show where each load pushes.
+4. **Press *Solve*** and read the verdict. The number in the panel is the largest stress away from the fixed faces; the
+   colours show the whole part. *Apply the load* puts the load on from 0 to 100 %.
+5. **Check** the row *Mesh*, which lists every mesh that was solved.
+
 ### Reading the simulation results
 
 | Status | Meaning |
@@ -440,6 +469,7 @@ Each run is saved in `Documents\SimLink\runs\<date-time>_<template>`:
 | `inputs.json`, `results.csv` | Inputs; one row per case |
 | `case_XXX_curve.csv`, `case_XXX_<type>.png` | Curves; von Mises, plastic strain and displacement plots (`…_en.png`: English labels) |
 | `case_XXX_scene.json` | The 3D result shown on the specimen |
+| `parca.step`, `parca.json` | Your own part: a copy of the file, and its faces |
 | `ag_gecmisi.csv` | Mesh history: elements, main value and local values of every mesh |
 | `ters_cozum/` | Inverse calibration: all trials (`denemeler.csv`) and the curve found (`egri.csv`) |
 
@@ -486,7 +516,10 @@ SimLink runs on Windows only.
 
 ### Limits of the Simulation step
 
-- Four fixed templates. The geometry is built in code; CAD files cannot be imported.
+- The dimensions of the ready specimens can be changed; those of a STEP part cannot.
+- Your own part is a single solid, solved as linear elastic with small displacements: no assemblies, contact, own weight,
+  moments, buckling or vibration, and no result beyond yield. Its fixed faces cannot move at all, so the stress at their
+  edges is usually higher than in reality.
 - Only crack initiation is estimated. Crack growth and the force drop at fracture are not modelled.
 - One solve at a time.
 - The mesh is refined automatically for the main output only; local values may need manual refinement.
@@ -531,9 +564,10 @@ simlink/          calculations and ANSYS models of the Simulation step
   i18n.py         English texts from i18n/en.json
   cleanup.py      closes leftover ANSYS processes
   templates/      plate.py, tensile.py, flat.py, notched.py
+  part/           your own part: STEP file and mesh (Gmsh), loads, ANSYS model, verdict
 webapi/           FastAPI server and background jobs (fake.py: ANSYS stand-in for tests)
   material/       server part of the Material step, under /api/mat
-web/              Svelte 5 interface (src/material: Material step); dist/ is the built version
+web/              Svelte 5 interface (src/material: Material step; src/part: your own part); dist/ is the built version
 i18n/en.json      English for every Turkish text of the app
 samples/          synthetic steel curve behind "Try with sample data"
 validation/       data and scripts behind the validation section

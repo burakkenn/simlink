@@ -50,6 +50,14 @@ export class PartState {
 
   face(id: number): Face | undefined { return this.view?.faces.find((f) => f.id === id); }
   get busy(): boolean { return !!this.job && ACTIVE.includes(this.job.state); }
+  /** the last solve, when it is of the part on screen or still going on */
+  get about() { return this.busy || this.job?.part?.id === this.view?.id ? this.job : null; }
+  /** values of the result that still moved on the last mesh */
+  get moving(): { stress: boolean; shift: boolean } {
+    const { row } = this, last = (row?.mesh ?? []).filter((m) => !m.failed).slice(-2).map((m) => m.local?.u_max);
+    const [a, b] = last;
+    return { stress: !row?.say?.settled, shift: a == null || b == null || (a !== b && Math.abs(b - a) > 0.02 * Math.abs(a)) };
+  }
   get material() { return materialOf(this.mat); }
   /** grams; null: no density */
   get mass(): number | null {
@@ -130,7 +138,7 @@ export class PartState {
   #fill(s: Setup): void {
     const comma = lang() === 'tr';
     this.fixed = [...s.fixed];
-    this.loads = s.loads.map((q) => ({ face: q.face, text: write(q.value, comma), unit: q.unit, dir: q.dir, sign: q.sign }));
+    this.loads = s.loads.map((q) => ({ face: q.face, text: write(q.value, comma, 10), unit: q.unit, dir: q.dir, sign: q.sign }));
     this.mat = boxesOf(s.material, comma);
   }
 
@@ -275,6 +283,7 @@ export class PartState {
   get sceneKey(): string { return this.row?.scene && this.job?.folder ? `${this.job.folder}|${this.row.mesh_level ?? 0}` : ''; }
   async loadScene(): Promise<void> {
     const key = this.sceneKey, { shape } = this;
+    if (this.row && !key) this.#dropScene(); // solved, but its 3D file could not be made
     if (!key || !shape || (key === this.#sceneOf && this.sceneState !== 'failed')) return;
     this.#sceneOf = key;
     this.sceneState = 'loading';

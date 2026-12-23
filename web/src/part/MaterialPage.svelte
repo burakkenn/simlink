@@ -2,7 +2,7 @@
   /** The material of the part: a short list, the tested one, or typed by hand. */
   import { t } from '../lib/i18n.svelte';
   import { app } from '../lib/store.svelte';
-  import { BOXES, READY, TEST, wrong, type Box } from './material';
+  import { BOXES, otherTest, READY, TEST, wrong, type Box } from './material';
   import { part } from './store.svelte';
 
   const TEXT: Record<Box, [name: string, unit: string, note: string, range: string]> = {
@@ -11,8 +11,9 @@
     sy: ['Akma gerilmesi', 'MPa', 'Boşsa “Dayanıyor” demez', 'Sıfırdan büyük olmalı'],
     rho: ['Yoğunluk', 'g/cm³', 'Boşsa kütle yazmaz', 'Sıfırdan büyük olmalı'],
   };
-  const on = (name: string) => part.mat.from === name && !part.mat.own;
+  const on = (name: string) => part.mat.from === name && !part.mat.own && !otherTest(part.mat, app.material);
   const source = $derived(!part.mat.from ? t('Listeden seç ya da değerleri elle yaz.') : part.mat.own ? t('Değerleri elle değiştirdin.')
+    : otherTest(part.mat, app.material) ? t('Bu değerler önceki bir çekme testinden.')
     : part.mat.from === TEST ? t('E, ν ve akma çekme testinden geldi. Yoğunluğu istersen elle yaz.')
     : t('Tipik değerler. Malzemenin belgesi varsa oradaki sayıları yaz.'));
 </script>

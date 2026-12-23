@@ -1175,6 +1175,9 @@
     "gerilme (MPa)": "stress (MPa)",
     "yer değ. (mm)": "displ. (mm)",
     "Her adımda eleman boyu, en yüksek gerilmenin çevresinde yarıya, parçanın geri kalanında 1,25’e bölünür. Son ağ: {n} düğüm.": "In each step the element size is halved around the highest stress and divided by 1.25 in the rest of the part. Last mesh: {n} nodes.",
-    "Daha sık ağ çözülemedi; sonuçlar önceki ağdan.": "The finer mesh could not be solved; the results are from the one before."
+    "Daha sık ağ çözülemedi; sonuçlar önceki ağdan.": "The finer mesh could not be solved; the results are from the one before.",
+    "Önceki çekme testi": "Earlier tensile test",
+    "Bu değerler önceki bir çekme testinden.": "These values are from an earlier tensile test.",
+    "Gerilme oturdu, ama yer değiştirme son iki ağ arasında %2’den çok değişti: yer değiştirme yaklaşık.": "The stress has settled, but the displacement changed by more than 2% between the last two meshes: the displacement is approximate."
   }
 }

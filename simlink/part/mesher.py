@@ -194,8 +194,7 @@ def _nodes(gmsh):
 
 def _read(gmsh, job, solid: int, sides: dict[int, int]):
     box = np.array(gmsh.model.occ.getBoundingBox(3, solid))
-    size = box[3:] - box[:3]
-    gmsh.option.setNumber("Mesh.MeshSizeMax", float(np.linalg.norm(size)) / 12)
+    gmsh.option.setNumber("Mesh.MeshSizeMax", float(np.linalg.norm(box[3:] - box[:3])) / 12)
     gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 48)
     try:
         gmsh.model.mesh.generate(2)
@@ -216,6 +215,10 @@ def _read(gmsh, job, solid: int, sides: dict[int, int]):
     p = xyz[t]
     if np.einsum("ij,ij->", p[:, 0], np.cross(p[:, 1], p[:, 2])) < 0:
         raise PartError("Parçanın yüzeyleri ters yönlü kaydedilmiş, içi dışı ayırt edilemiyor. CAD programından yeniden kaydet.")
+    # the box is exact on planes and cylinders but far too large around free-form faces; the drawn points are never outside
+    drawn = np.concatenate([p.min(axis=(0, 1)), p.max(axis=(0, 1))])
+    box = np.where(abs(box - drawn) <= 0.01 * np.linalg.norm(drawn[3:] - drawn[:3]), box, drawn)
+    size = box[3:] - box[:3]
     keep, new = np.unique(t, return_inverse=True)
     return ({"size": size.tolist(), "low": box[:3].tolist(), "volume": gmsh.model.occ.getMass(3, solid),
              "area": sum(f["area"] for f in faces), "faces": faces},

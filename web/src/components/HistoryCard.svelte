@@ -13,7 +13,8 @@
   let { onclose }: { onclose: () => void } = $props();
 
   const own = $derived(part.bay === 'own');
-  const shown = $derived((own ? part.job?.folder : app.job?.folder) ?? null);
+  /** a part's run whose choices were changed since is not what is open: it can be opened again */
+  const shown = $derived((own ? part.row && part.job?.folder : app.job?.folder) || null);
   const result = $derived(own ? part.screen === 'result' : app.view === 'result');
   const busy = $derived(app.busy || part.busy);
   /** the buttons of the newest run that can be opened are in sight, so it is known that there are some */
@@ -75,7 +76,7 @@
               {#if !own && r.template === app.templateKey}
                 <button aria-label={`${t('Karşılaştır')}: ${who}`} class:on aria-pressed={on} onclick={() => app.compareRun(r)}>{t('Karşılaştır')}</button>
               {/if}
-            {:else if !result && (own ? part.row : app.job?.rows.length)}
+            {:else if !result && (own || app.job?.rows.length)}
               <button aria-label={`${t('Sonucu göster')}: ${who}`} onclick={() => go(null)}>{t('Sonucu göster')}</button>
             {/if}
           </div>

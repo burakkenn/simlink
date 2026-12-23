@@ -12,7 +12,7 @@
   const last = $derived(row?.mesh_level ?? mesh.length - 1);
   const change = (i: number, of: (m: (typeof mesh)[number]) => number | null | undefined): string => {
     const a = i > 0 ? of(mesh[i - 1]) : null, b = of(mesh[i]);
-    return a && b != null ? `%${pct(((b - a) / a) * 100)}` : '–';
+    return a && b != null ? t('%{v}', { v: pct(((b - a) / a) * 100) }) : '–';
   };
 </script>
 
@@ -20,7 +20,7 @@
   <div class="nav"><button class="word" onclick={() => part.go('result')}>‹ {t('Sonuca dön')}</button></div>
   <h2 tabindex="-1">{t('Ağ')}</h2>
   {#if row}
-    <p class="lead">{row.say?.settled ? t('Son iki ağ arasında gerilme en çok %2 değişti: sonuç ağa bağlı değil.') : row.say?.code === 'sharp' ? t('Gerilme ağ sıklaştıkça artıyor. Keskin bir köşede bu hep böyle olur; köşeyi yuvarlatıp yeniden dene.')
+    <p class="lead">{row.say?.settled && part.moving.shift ? t('Gerilme oturdu, ama yer değiştirme son iki ağ arasında %2’den çok değişti: yer değiştirme yaklaşık.') : row.say?.settled ? t('Son iki ağ arasında gerilme en çok %2 değişti: sonuç ağa bağlı değil.') : row.say?.code === 'sharp' ? t('Gerilme ağ sıklaştıkça artıyor. Keskin bir köşede bu hep böyle olur; köşeyi yuvarlatıp yeniden dene.')
       : mesh.length > 1 ? t('Son iki ağ arasında gerilme %2’den çok değişti: sonuç yaklaşık.') : t('Tek ağ çözülebildi: sonucun ağa bağlı olup olmadığı bilinmiyor.')}</p>
     <div class="scroll"><table>
       <thead><tr><th>{t('ağ')}</th><th>{t('eleman')}</th><th>{t('gerilme (MPa)')}</th><th>{t('değişim')}</th><th>{t('yer değ. (mm)')}</th></tr></thead>
