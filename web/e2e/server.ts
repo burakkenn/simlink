@@ -6,6 +6,8 @@ import { join, resolve } from 'node:path';
 import { test } from '@playwright/test';
 
 export const PYTHON = process.env.SL_PYTHON ?? resolve('../.venv/Scripts/python.exe');
+/** GitHub's computers have no graphics card: a wait written in a test is this many times longer there */
+export const slow = process.env.CI ? 10 : 1;
 export const args = (port: number) => ['-m', 'uvicorn', 'webapi.main:app', '--host', '127.0.0.1', '--port', String(port)];
 
 /** One folder for everything this run writes. The process that made it (the config is read again in every worker, which

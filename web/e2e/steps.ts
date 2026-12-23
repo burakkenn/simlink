@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
+import { slow } from './server';
 
 export const AP50 = (name: string) => path.resolve(process.cwd(), '../docs/veri/AP50', name);
 
@@ -136,7 +137,7 @@ export async function openMat(page: Page): Promise<void> {
 export async function openTensile(page: Page): Promise<void> {
   await openStep(page, 'mat');
   await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
-  await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 3000 });
+  await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 3000 * slow });
   await goOn(page);
   await expect(onSim(page)).toBeVisible();
   await toSizes(page); // a run of an earlier test may be on screen

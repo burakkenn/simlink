@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test';
 import { args, env, PYTHON } from './e2e/server';
 
 // GitHub's computers have no graphics card: the 3D is drawn by the processor there and everything takes several times longer
-const slow = process.env.CI ? 5 : 1;
+const slow = process.env.CI ? 10 : 1;
 
 export default defineConfig({
   testDir: './e2e',

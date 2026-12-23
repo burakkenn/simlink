@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { AP50, analysis, bigChart, closeHistory, FILE_ROW, goOn, matButton, openHistory, openInverse, openMatRow, openResultRow, openRow, openSim, openTensile, pick, simButton, size, sizeBox, specimenBox, tableFromMalzeme, tableRows, toResult, toSizes } from './steps';
-import { fresh } from './server';
+import { fresh, slow } from './server';
 
 const MF_FILE = path.resolve(process.cwd(), '../samples/ornek_celik.csv');
 
@@ -160,7 +160,7 @@ test('tensile inverse: find the tail after a solve, apply it', async ({ page }) 
   await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
   await openInverse(page);
   await find.click();
-  await expect(card.getByText(/denemede uyum sağlandı: tepeden sonra testle ortalama fark/)).toBeVisible({ timeout: 20_000 });
+  await expect(card.getByText(/denemede uyum sağlandı: tepeden sonra testle ortalama fark/)).toBeVisible({ timeout: 20_000 * slow });
   await expect(card.getByText('Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı. Kullanmadan önce grafiklere bakıp sonucu kendin kontrol et.')).toBeVisible();
   await expect(card.locator('.plot')).toHaveCount(2);
   await expect(card.locator('.plot').nth(1).locator('.scatterlayer .trace')).toHaveCount(3);
@@ -207,7 +207,7 @@ test('Raporu kaydet: Save-as window, Word then PDF', async ({ page }) => {
   await expect(page.getByText('✔ Rapor kaydedildi: rapor.docx')).toBeVisible();
   await page.evaluate(() => { const w = window as any; w.__saved = null; w.__next = 'rapor.pdf'; });
   await save.click();
-  const pdf = await page.waitForFunction(() => (window as any).__saved, null, { timeout: 60_000 });
+  const pdf = await page.waitForFunction(() => (window as any).__saved, null, { timeout: 60_000 * slow });
   expect(((await pdf.jsonValue()) as { head: string }).head).toBe('%PDF');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
@@ -489,7 +489,7 @@ test.describe('language', () => {
     await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
     await openInverse(page);
     await page.getByRole('button', { name: 'Boyun sonrası eğriyi testten bul' }).click();
-    await expect(page.getByText(/denemede uyum sağlandı: tepeden sonra/)).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/denemede uyum sağlandı: tepeden sonra/)).toBeVisible({ timeout: 20_000 * slow });
     await openHistory(page);
     await expect(page.getByRole('heading', { name: 'Geçmiş', exact: true })).toBeVisible();
     const solves: string[] = [];

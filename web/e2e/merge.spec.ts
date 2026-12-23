@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { AP50, analysis, closeMatRow, FILE_ROW, goButton, goOn, matButton, onSim, openMat, openMatRow, openResultRow, openRow, openSim, openTensile, pick, simButton, size, specimenBox, resultFromHistory, tableFromMalzeme, toSizes } from './steps';
+import { slow } from './server';
 
 test('first start opens Malzeme', async ({ page }) => {
   // a fresh settings file: no step saved yet, which means the default
@@ -27,7 +28,7 @@ test('opens on the last step', async ({ page }) => {
 test('switching steps keeps the Malzeme work, and Geçmiş on Malzeme opens the history', async ({ page }) => {
   await openMat(page);
   await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
-  await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 3000 });
+  await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 3000 * slow });
   await simButton(page).click();
   await matButton(page).click();
   await expect(page.getByText('GPa').first()).toBeVisible();
@@ -41,7 +42,7 @@ test('Malzeme chart has the right width after a reload on Simülasyon', async ({
   await page.setViewportSize({ width: 1440, height: 900 });
   await openMat(page);
   await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
-  await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 3000 });
+  await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 3000 * slow });
   await simButton(page).click();
   const analysed = page.waitForResponse((r) => /\/api\/mat\/analyze$/.test(r.url()));
   await page.reload(); // the work comes back while Malzeme is hidden
@@ -54,7 +55,7 @@ test('Malzeme chart has the right width after a reload on Simülasyon', async ({
   await expect.poll(async () => plot.evaluate((el) => {
     const svg = el.querySelector('.main-svg')!.getBoundingClientRect().width;
     return Math.abs(svg - el.getBoundingClientRect().width);
-  }), { timeout: 3000 }).toBeLessThan(20);
+  }), { timeout: 3000 * slow }).toBeLessThan(20);
 });
 
 const T020 = (n: number) => path.resolve(process.cwd(), `../validation/material/raw/al6061/${n === 1 ? 'T_020_A_1_001_022_03' : 'T_020_A_2_002_024_04'}.csv`);
@@ -79,7 +80,7 @@ test.describe('hand-off', () => {
     await expect(go).toBeDisabled(); // the file is there, its results are not
     await expect(go).toHaveAttribute('aria-description', 'Önce bir test yükle ve sonucu gör.');
     release();
-    await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 5000 * slow });
     await expect(go).toBeEnabled();
     // what Malzeme shows is what the summary repeats
     const shown = async (label: string) => (await page.locator('.step .results .row', { hasText: label }).first().locator('.val').innerText()).replace(/\s*(±.*)?(GPa|MPa)\s*$/s, '').trim();
@@ -100,7 +101,7 @@ test.describe('hand-off', () => {
   test('material change keeps the solved results as they were', async ({ page }) => {
     await openMat(page);
     await page.locator('.step input[type=file]').first().setInputFiles(TRACKED);
-    await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 5000 * slow });
     await goOn(page);
     await expect(summary(page)).toContainText('T_020_A_1');
     await page.getByRole('button', { name: 'Çöz', exact: true }).click();
@@ -114,7 +115,7 @@ test.describe('hand-off', () => {
     await matButton(page).click();
     await openMatRow(page, 'E hesap aralığı');
     const lo = page.getByLabel('Başlangıç (MPa)');
-    const resent = page.waitForResponse((r) => r.url().endsWith('/api/material/fit'), { timeout: 5000 });
+    const resent = page.waitForResponse((r) => r.url().endsWith('/api/material/fit'), { timeout: 5000 * slow });
     await lo.fill('60');
     await lo.press('Enter');
     const answer = await resent;
@@ -144,7 +145,7 @@ test.describe('hand-off', () => {
     needRaw();
     await openMat(page);
     await page.locator('.step input[type=file]').first().setInputFiles([T020(1), T020(2)]);
-    await expect(page.getByText('Ortalama (2 numune)')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText('Ortalama (2 numune)')).toBeVisible({ timeout: 5000 * slow });
     await goOn(page);
     await expect(summary(page)).toContainText('Ortalama (2 numune)');
     await page.getByRole('button', { name: 'EN', exact: true }).click();
@@ -204,7 +205,7 @@ test.describe('hand-off', () => {
     await openTensile(page);
     const vals = await summary(page).locator('.vals').innerText();
     await expect.poll(async () => (await (await page.request.get('/api/settings')).json()).step).toBe('sim');
-    const sent = page.waitForResponse((r) => r.url().endsWith('/api/material/fit'), { timeout: 5000 });
+    const sent = page.waitForResponse((r) => r.url().endsWith('/api/material/fit'), { timeout: 5000 * slow });
     await page.reload();
     await sent;
     await pick(page, 'Çekme numunesi'); // the analysis tab is not remembered
@@ -219,7 +220,7 @@ test.describe('hand-off', () => {
     const cut = rows.slice(0, stress.indexOf(Math.max(...stress)) + 1);
     await openMat(page);
     await page.locator('.step input[type=file]').first().setInputFiles({ name: 'kisa.csv', mimeType: 'text/csv', buffer: Buffer.from([head, ...cut].join('\n')) });
-    await expect(page.locator('.step .results .row', { hasText: 'UTS' })).toContainText('≥', { timeout: 5000 });
+    await expect(page.locator('.step .results .row', { hasText: 'UTS' })).toContainText('≥', { timeout: 5000 * slow });
     await goOn(page);
     await expect(summary(page).locator('.vals')).toContainText(/UTS ≥ \d/);
   });

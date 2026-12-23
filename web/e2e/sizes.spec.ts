@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { analysis, onSim, openMat, openRow, openSim, openTensile, pick, simButton, size, sizeBox, tableFromMalzeme, toSizes, tableRows } from './steps';
+import { slow } from './server';
 
 // "Ölçüler": the sliders, the rows and their pages, the layout.
 const slider = (page: Page, label: string) => size(page, label).getByRole('slider');
@@ -209,7 +210,7 @@ async function underPanel(page: Page): Promise<number> {
 }
 
 test('nothing overlaps or runs out: four shapes, both languages, down to 900 px', async ({ page }) => {
-  test.setTimeout(120_000 * (process.env.CI ? 5 : 1));
+  test.setTimeout(120_000 * slow);
   await openSim(page);
   const NAMES = { tr: ['Delikli plaka', 'Çekme numunesi', 'Yassı', 'Çentikli çekme'], en: ['Plate with a hole', 'Tensile specimen', 'Flat', 'Notched tensile specimen'] };
   for (const lang of ['tr', 'en'] as const) {

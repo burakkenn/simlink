@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { AP50, bigChart, closeHistory, openHistory, openResultRow, openRow, openSim, openTensile, pick, resultFromHistory, sizeBox, tableFromMalzeme, tableRows, toResult, toSizes } from './steps';
+import { slow } from './server';
 
 const stage = (page: Page) => page.locator('.stage canvas');
 const go = (page: Page) => page.getByRole('button', { name: /^Çöz/ });
@@ -408,7 +409,7 @@ test('the inverse page shows a run on its way, its Durdur and its failure', asyn
 });
 
 test('all four specimens: the key stands clear of the curves and the reading fits, at every window size', async ({ page }) => {
-  test.setTimeout(90_000 * (process.env.CI ? 5 : 1));
+  test.setTimeout(90_000 * slow);
   const heights = new Map([[765, 174], [950, 248], [1080, 280]]);
   const check = async (name: string) => {
     for (const width of [900, 1000, 1360, 1700]) for (const [height, H] of heights) {

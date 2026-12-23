@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { closeMatRow, FILE_ROW, openMat, openMatRow } from './steps';
+import { slow } from './server';
 
 // MaterialFit's old e2e tests; they run against the merged app once the Malzeme step is shown.
 const ORIGIN = 'http://127.0.0.1:8659';
@@ -26,7 +27,7 @@ test('smoke: sample → results → export → theme', async ({ page }) => {
   await expect(page.getByText('Çekme deneyi dosyanı buraya bırak')).toBeVisible();
 
   await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
-  await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 3000 });
+  await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 3000 * slow });
   // one specimen: E and Rp0.2 carry a small "± …" (E window shifted a little)
   await expect(page.locator('.results .pm')).toHaveCount(2);
 
@@ -56,7 +57,7 @@ test('smoke: sample → results → export → theme', async ({ page }) => {
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   // the open work comes back by itself after a reload, name included
-  await expect(page.getByLabel('Çalışma adı')).toHaveValue('Deneme çeliği', { timeout: 3000 });
+  await expect(page.getByLabel('Çalışma adı')).toHaveValue('Deneme çeliği', { timeout: 3000 * slow });
   await expect(page.getByText('GPa').first()).toBeVisible();
   await page.getByRole('button', { name: 'Boş hâle dön' }).click();
   await expect(page.getByRole('region', { name: 'Son çalışmalar' })).toContainText('Deneme çeliği');
@@ -151,10 +152,10 @@ test('machine export: kN + extensometer taken off → continued with the crosshe
   await page.getByLabel('A₀ (mm²)').fill('78.5');
   await page.getByLabel('L₀ (mm)').fill('50');
   await expect(page.getByLabel('Devam sütunu')).toHaveValue('Crosshead (mm)');
-  await expect(page.getByText(/sürdürüldü/)).toBeVisible({ timeout: 3000 });
+  await expect(page.getByText(/sürdürüldü/)).toBeVisible({ timeout: 3000 * slow });
   await expect(page.getByText(/kN olarak okundu/)).toBeVisible();
   await page.getByLabel('Devam sütunu').selectOption('');
-  await expect(page.getByText(/sonrası kullanılmadı/)).toBeVisible({ timeout: 3000 });
+  await expect(page.getByText(/sonrası kullanılmadı/)).toBeVisible({ timeout: 3000 * slow });
   expect(errors).toEqual([]);
 });
 
@@ -196,7 +197,7 @@ test('language: instant, remembered, and nothing the user did is lost', async ({
   await openMatRow(page, 'E hesap aralığı');
   await page.getByLabel('Başlangıç (MPa)').fill('50');
   await page.getByLabel('Başlangıç (MPa)').press('Enter');
-  await expect(page.locator('.step .pane')).not.toHaveClass(/waiting/, { timeout: 3000 });
+  await expect(page.locator('.step .pane')).not.toHaveClass(/waiting/, { timeout: 3000 * slow });
   /** all of them; the sign of a percentage changes its side with the language */
   const values = async (row: string) => (await (await openMatRow(page, row)).locator('.results .val').allTextContents())
     .map((v) => v.replace(/^(.*?)%(.*)$/, '$1$2%'));
@@ -264,7 +265,7 @@ test('language: instant, remembered, and nothing the user did is lost', async ({
 test('a file that cannot be read any more while its work is open: the reason is shown', async ({ page }) => {
   await openMat(page);
   await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
-  await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 3000 });
+  await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 3000 * slow });
   await page.route('**/api/mat/analyze', (r) => r.fulfill({ status: 422, json: { error: { message: 'Dosya okunamadı.', field: 'read' } } }));
   await openMatRow(page, FILE_ROW);
   await page.getByLabel('Poisson ν').fill('0,31');

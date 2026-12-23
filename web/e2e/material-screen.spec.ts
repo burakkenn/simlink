@@ -2,6 +2,7 @@ import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { AP50, closeMatRow, FILE_ROW, goButton, openMat, openMatRow } from './steps';
+import { slow } from './server';
 
 // The look and the handling of the Malzeme screen; what it calculates is in material.spec.ts.
 const TEST = path.resolve(process.cwd(), '../validation/al6061/T_020_A_1_test.csv');
@@ -284,7 +285,7 @@ test('nothing is cut off or covered: four widths, two heights, two languages', a
 });
 
 test('the empty screen: the words stay over the axis at every size, with an error and recent works too', async ({ page }) => {
-  test.setTimeout(90_000 * (process.env.CI ? 5 : 1));
+  test.setTimeout(90_000 * slow);
   await openMat(page);
   const check = async (where: string) => {
     for (const width of [900, 1000, 1100, 1200, 1360, 1700]) for (const height of [765, 950]) {

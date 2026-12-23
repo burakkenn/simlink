@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { bigChart, matButton, openSim, simButton } from './steps';
+import { slow } from './server';
 
 // Runs last (file name): it leaves a finished run on the test server, which the first smoke test would otherwise see.
 
@@ -19,5 +20,5 @@ test('sim chart has the right width after a solve while on Malzeme-first reload'
   await expect.poll(async () => plot.evaluate((el) => {
     const svg = el.querySelector('.main-svg')!.getBoundingClientRect().width;
     return Math.abs(svg - el.getBoundingClientRect().width);
-  }), { timeout: 3000 }).toBeLessThan(20);
+  }), { timeout: 3000 * slow }).toBeLessThan(20);
 });

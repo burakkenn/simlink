@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
-import { PYTHON } from './server';
+import { PYTHON, slow } from './server';
 import { openHistory } from './steps';
 
 // Kendi parçan: a STEP file is opened, held, loaded and solved (Gmsh is real, ANSYS is not).
@@ -13,9 +13,7 @@ test.beforeAll(() => {
   step = join(dir, 'braket.step');
   execFileSync(PYTHON, ['../tests/parts.py', 'bracket', step]);
 });
-test.afterAll(() => rmSync(dir, { recursive: true, force: true }));
-/** GitHub's computers draw the 3D with the processor, and Gmsh has to share it */
-const slow = process.env.CI ? 10 : 1;
+test.afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
 test.beforeEach(() => { test.setTimeout(45_000 * slow); });
 test.afterEach(async ({ request }, info) => {
   if (info.status !== info.expectedStatus) console.log('the solve at that moment:', (await (await request.get('/api/part/run')).text()).slice(0, 1500));
@@ -39,7 +37,7 @@ async function start(page: Page): Promise<void> {
 async function open(page: Page): Promise<void> {
   await start(page);
   await page.getByTestId('step-file').setInputFiles(step);
-  await expect(own(page).locator('.about')).toHaveText(/^braket\.step · 70 × 50 × 70 mm/);
+  await expect(own(page).locator('.about')).toHaveText(/^braket\.step · 70 × 50 × 70 mm/, { timeout: 10_000 * slow }); // the first file waits for Gmsh to be loaded
 }
 /** by the keyboard: the faces come one after the other */
 async function choose(page: Page, tool: 'Sabitle' | 'Yük uygula', name: string): Promise<void> {

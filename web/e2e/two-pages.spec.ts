@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
 import { goOn, matButton, openMat, openTensile, pick, openInverse, simButton, toSizes } from './steps';
+import { slow } from './server';
 
 // The server holds one material for every page. These run after smoke.spec.ts: the ters çözüm stays on the server,
 // and its charts would be on the tensile tab of the tests there.
@@ -15,7 +16,7 @@ test.describe('one server, two pages', () => {
     await toSizes(page);
     const before = (await status(page)).folder;
     await solve(page).click();
-    await expect.poll(async () => { const j = await status(page); return j.state === 'bitti' && j.folder !== before; }, { timeout: 10_000 }).toBe(true);
+    await expect.poll(async () => { const j = await status(page); return j.state === 'bitti' && j.folder !== before; }, { timeout: 10_000 * slow }).toBe(true);
     await expect(page.getByText('Bitti', { exact: true })).toBeVisible();
     return Math.max(...((await status(page)).test_curve as [number, number][]).map((p) => p[1]));
   };
@@ -50,7 +51,7 @@ test.describe('one server, two pages', () => {
     await openInverse(page);
     await page.getByRole('button', { name: 'Boyun sonrası eğriyi testten bul' }).click();
     const use = page.getByRole('button', { name: 'Bu eğriyi kullan' });
-    await expect(use).toBeVisible({ timeout: 20_000 });
+    await expect(use).toBeVisible({ timeout: 20_000 * slow });
     // on to Simülasyon once more: the finished search is still there
     await matButton(page).click();
     const again = page.waitForResponse((r) => r.url().endsWith('/api/calibrate'));
@@ -80,14 +81,14 @@ test.describe('one server, two pages', () => {
     await solveAndGetUts(page);
     await openInverse(page);
     await find.click();
-    await page.getByRole('button', { name: 'Bu eğriyi kullan' }).click({ timeout: 20_000 });
+    await page.getByRole('button', { name: 'Bu eğriyi kullan' }).click({ timeout: 20_000 * slow });
     await toSizes(page);
     await expect(summary(page)).toContainText('ters çözüm');
     await openInverse(page);
     const started = page.waitForResponse((r) => r.url().endsWith('/api/calibrate') && r.request().method() === 'POST');
     await find.click();
     expect((await started).ok()).toBe(true);
-    await expect(find).toBeVisible({ timeout: 20_000 }); // finished
+    await expect(find).toBeVisible({ timeout: 20_000 * slow }); // finished
     await toSizes(page);
     await expect(summary(page)).toContainText('ters çözüm');
     await matButton(page).click();
