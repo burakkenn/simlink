@@ -429,11 +429,19 @@ export class PartStage {
     this.last = performance.now();
     const next = (now: number) => {
       this.request = requestAnimationFrame(next);
+      if (this.resting && now - this.last < 200) return;
       const dt = clamp((now - this.last) / 1000, 0, 0.05);
       this.last = now;
       this.advance(dt);
     };
     this.request = requestAnimationFrame(next);
+  }
+
+  /** While a part is solved the processor belongs to Gmsh and ANSYS: it stops floating and is drawn only now and then. */
+  quiet = false;
+  private sway = 1;
+  private get resting(): boolean {
+    return this.quiet && this.sway < 0.02 && !this.held && !this.goal && Math.abs(this.speed) < 0.01;
   }
 
   private advance(dt: number): void {
@@ -442,7 +450,8 @@ export class PartStage {
     const ease = (speed: number) => (calm || !this.placed ? 1 : 1 - Math.exp(-dt * speed));
     const to = (a: number, b: number, speed: number) => a + (b - a) * ease(speed);
     this.clock += dt;
-    const wave = (period: number, by: number) => (calm ? 0 : Math.sin((this.clock * 1000) / period + 4) * by);
+    this.sway = to(this.sway, this.quiet ? 0 : 1, 3);
+    const wave = (period: number, by: number) => (calm ? 0 : Math.sin((this.clock * 1000) / period + 4) * by * this.sway);
 
     const picking = this.mode === 'pick';
     this.signSize = to(this.signSize, picking ? Math.min((H * (narrow ? 0.42 : 0.5)) / unit / 2.6, (W * 0.62) / unit / 1.9) : 0, 9);

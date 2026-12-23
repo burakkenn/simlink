@@ -50,6 +50,7 @@
     current?.setMarks(marks, part.tool);
   });
   $effect(() => current?.setResult(mode === 'result' ? part.scene : null, part.kind, words));
+  $effect(() => { if (current) current.quiet = part.busy; });
   $effect(() => current?.setAmount(part.amount));
   $effect(() => current?.setHover(hover));
 </script>

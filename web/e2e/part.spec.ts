@@ -15,8 +15,10 @@ test.beforeAll(() => {
 });
 test.afterAll(() => rmSync(dir, { recursive: true, force: true }));
 /** GitHub's computers draw the 3D with the processor, and Gmsh has to share it */
-const slow = process.env.CI ? 5 : 1;
-test.afterEach(async ({ request }) => {
+const slow = process.env.CI ? 10 : 1;
+test.beforeEach(() => { test.setTimeout(45_000 * slow); });
+test.afterEach(async ({ request }, info) => {
+  if (info.status !== info.expectedStatus) console.log('the solve at that moment:', (await (await request.get('/api/part/run')).text()).slice(0, 1500));
   // a solve that a failed test left behind would refuse every file of the next one
   await request.post('/api/part/stop');
   await expect.poll(async () => ['ANSYS açılıyor', 'çözülüyor'].includes((await (await request.get('/api/part/run')).json()).state), { timeout: 20_000 * slow }).toBe(false);
@@ -79,7 +81,6 @@ async function solved(page: Page): Promise<void> {
 }
 
 test('a part is opened, held, loaded, solved, changed and opened again from Geçmiş', async ({ page }) => {
-  test.slow();
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await open(page);
@@ -204,8 +205,7 @@ test('what was chosen is still there after a reload, and the solve can be stoppe
 
 for (const [name, size, theme, lang] of [['wide', { width: 1400, height: 860 }, 'dark', 'tr'], ['narrow', { width: 390, height: 780 }, 'dark', 'en'], ['low', { width: 1100, height: 640 }, 'light', 'en']] as const) {
   test(`nothing sticks out or is cut: ${name}`, async ({ page }) => {
-    test.slow();
-    await page.setViewportSize(size);
+      await page.setViewportSize(size);
     const fits = async (where: string) => {
       const wrong = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.own :is(h2, p, b, small, button, input, label, table, li)')].filter((e) => {
         const r = e.getBoundingClientRect();
