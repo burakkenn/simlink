@@ -15,6 +15,10 @@ class ConvergenceError(RuntimeError):
         self.outputs = outputs or {}
 
 
+class CaseError(RuntimeError):
+    """Why a case has no result, already in words for the user."""
+
+
 class TargetNotReached(ConvergenceError):
     """The solver converged, but the specimen was not pulled as far as asked; the curve is a partial one."""
 
@@ -32,6 +36,7 @@ class Template(Protocol):
     main_output: str
     tolerance: float
     reference_label: str  # what reference() is, as the results table explains it
+    # optional: `can_mesh(level)`, asked before a finer mesh is solved, and `room_for_more(mesh)`, before one is offered
     # optional: `reference_output` names the output compared to reference(); defaults to main_output
 
     def validate(self, p: dict) -> str | None: ...

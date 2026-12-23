@@ -64,7 +64,7 @@ Metinler Türkçe ve İngilizce, mevcut `i18n` yolundan. Klavyeyle de kullanıl�
 - **Birim:** STEP'teki birim okunur, her şey mm'ye çevrilir. Dış ölçüler ekranda yazdığı için yanlış birim göze çarpar.
 - **Ağ:** ikinci dereceden dört yüzlü, SOLID187. Gmsh'in son iki kenar ortası düğümü ANSYS sırasına çevrilir. İlk eleman boyu
   parçanın köşegeninin 1/25'i, eğri yüzeylerde daha sık (*benim kararım, uygulamada ölçülür*).
-- **Ağ adımları yereldir:** her adımda, izlenen değerin çıktığı noktanın çevresinde (köşegenin %4'ü) eleman boyu yarıya iner, parçanın
+- **Ağ adımları yereldir:** her adımda, izlenen değerin çıktığı noktanın çevresinde (dört eleman uzağa kadar) eleman boyu yarıya iner, parçanın
   geri kalanında 1,25'e bölünür. Her yeri yarıya indirmek düğüm sayısını yaklaşık 8 katına çıkarır, bu yüzden kullanılmaz.
   En fazla dört ağ ve 300 bin düğüm. `runner`'ın %2 kuralı izlenen değere uygulanır.
 - **İzlenen değer:** sabit yüzeylerden köşegenin %4'ünden uzak köşe düğümlerindeki en yüksek von Mises gerilmesi. Yerel değer: en çok

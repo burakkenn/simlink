@@ -1,0 +1,126 @@
+"""Kendi parçan against theory, SimLink's own 2D plate and itself, in real ANSYS: python validation/part_check.py [NAME...]
+
+Values are read where the theory is, not where the page shows its highest. Needs a licence (İTÜ VPN)."""
+from __future__ import annotations
+
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import numpy as np
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(REPO), str(REPO / "tests")]
+
+from parts import make  # noqa: E402
+
+from simlink import runner  # noqa: E402
+from simlink.part.loads import Load  # noqa: E402
+from simlink.part.mesher import read_part  # noqa: E402
+from simlink.part.template import PartMaterial, PartTemplate, Setup  # noqa: E402
+from simlink.part.verdict import summary  # noqa: E402
+from simlink.session import start_mapdl  # noqa: E402
+from simlink.templates.plate import PLATE  # noqa: E402
+
+STEEL = PartMaterial(210000, 0.3, 1e5)
+NAMES = ("plate", "beam", "round", "sharp", "pressure", "hole")
+
+
+def flat(part, axis, at):
+    return next(f.id for f in part.faces if f.normal and abs(f.normal[axis]) > 0.99 and abs(f.center[axis] - at) < 1e-3)
+
+
+class Kept:
+    """One ANSYS for all checks: a study must not close it."""
+
+    def __init__(self, m):
+        self._m = m
+
+    def __getattr__(self, name):
+        return (lambda *a, **k: None) if name in ("exit", "_mapdl_process") else getattr(self._m, name)
+
+
+def check(name: str, m, work: Path) -> list[tuple[str, bool]]:
+    shape = {"pressure": "beam", "hole": "plate"}.get(name, name)
+    step = make(shape, work / f"{shape}.step")
+    part = read_part(step, work)
+    if name == "plate":
+        fixed, loads = [flat(part, 0, -100)], [Load(flat(part, 0, 100), 10000, "N", "X")]
+    elif name == "beam":
+        fixed, loads = [flat(part, 0, 0)], [Load(flat(part, 0, 200), 500, "N", "Z", -1)]
+    elif name == "pressure":
+        fixed, loads = [flat(part, 0, 0)], [Load(flat(part, 2, 20), 0.25, "MPa", "n")]
+    elif name == "hole":
+        fixed, loads = [flat(part, 0, -100)], [Load(next(f.id for f in part.faces if f.kind == "hole"), 50, "MPa", "n")]
+    else:
+        fixed, loads = [flat(part, 0, 0)], [Load(flat(part, 0, 60), 300, "N", "Z", -1)]
+    seen = {}
+
+    class Watched(PartTemplate):
+        def _ansys(self, *a):
+            seen["vm"], seen["u"], seen["r"] = out = super()._ansys(*a)
+            seen["mesh"] = a[1]
+            seen["sx"] = component(m)
+            return out
+
+    t0 = time.time()
+    rows, _ = runner.run_study(Watched(step, part, Setup(STEEL, fixed, loads), work / name), [{"E": 210000.0, "nu": 0.3}],
+                               mapdl_factory=lambda: Kept(m), out_root=work / "runs")
+    r = rows[0]
+    if r.status != "tamam":
+        return [(f"{r.status}: {r.message}", False)]
+    values = [q["value"] for q in r.mesh]
+    said = summary(r.outputs, values, STEEL.sy, 2 * part.volume / part.area)
+    print(f"   meshes {[round(v, 2) for v in values]} nodes {r.outputs['nodes']} {time.time() - t0:.0f} s  edge {r.outputs['s_edge']:.1f}"
+          f"  u {r.outputs['u_max']:.5f}  reaction {np.round(seen['r'], 3)}  {said['code']}", flush=True)
+    x, sx = seen["mesh"].xyz, seen["sx"]
+    corner = np.isin(np.arange(len(x)), seen["mesh"].tets[:, :4])
+    if name == "plate":
+        side = corner & np.isclose(np.abs(x[:, 1]), 5, atol=1e-3) & (np.abs(x[:, 0]) < 0.3)
+        order = np.argsort(x[side][:, 2])
+        z, s = x[side][order, 2], sx[side][order]
+        mean = np.trapezoid(s, z) / (z[-1] - z[0])
+        flat2d = PLATE.solve(m, dict(W=50, L=200, t=5, d=10, F=10000, E=210000, nu=0.3), 1)["sigma_max"]
+        return [(f"hole edge, mean through the thickness {mean:.2f}, SimLink 2D {flat2d:.2f} MPa", abs(mean / flat2d - 1) < 0.01),
+                ("settled", said["code"] == "holds")]
+    if name == "beam":
+        inertia = 10 * 20 ** 3 / 12
+        mid = corner & np.isclose(x[:, 2], 20) & (np.abs(x[:, 0] - 100) < 8)
+        ratio = float(np.mean(sx[mid] / (500 * (200 - x[mid, 0]) * 10 / inertia)))
+        tip = float(-seen["u"][np.isclose(x[:, 0], 200), 2].mean())
+        theory = 500 * 200 ** 3 / (3 * 210000 * inertia) + 500 * 200 / (5 / 6 * 200 * 210000 / 2.6)
+        return [(f"bending stress / theory {ratio:.4f}", abs(ratio - 1) < 0.01), (f"tip {tip:.4f}, theory {theory:.4f} mm", abs(tip / theory - 1) < 0.01)]
+    if name == "round":
+        return [("the fillet settles", said["code"] == "holds")]
+    if name == "sharp":
+        return [("the sharp corner is refused", said["code"] in ("sharp", "rough") and said["factor"] is None)]
+    want = [0, 0, 0.25 * 200 * 10] if name == "pressure" else [0, 0, 0]
+    return [(f"reaction {np.round(seen['r'], 4)}, wanted {want} N", np.abs(np.array(seen["r"]) - want).max() < 1e-3 * r.outputs["load_size"])]
+
+
+def component(m) -> np.ndarray:
+    m.post1()
+    m.set("LAST")
+    m.graphics("FULL")
+    s = np.asarray(m.post_processing.nodal_component_stress("X"), float)
+    m.finish()
+    return s
+
+
+def main(names) -> int:
+    m, bad = start_mapdl(), 0
+    try:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            for name in names or NAMES:
+                print(name, flush=True)
+                for text, ok in check(name, m, Path(d)):
+                    bad += not ok
+                    print("  ", "ok " if ok else "BAD", text, flush=True)
+    finally:
+        m.exit()
+    return bad
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

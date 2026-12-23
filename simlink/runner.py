@@ -14,7 +14,7 @@ import pandas as pd
 
 from simlink import cleanup, meshstats, scene3d
 from simlink.session import start_mapdl
-from simlink.templates.base import ConvergenceError, TargetNotReached
+from simlink.templates.base import CaseError, ConvergenceError, TargetNotReached
 
 MESH_LIMIT_PCT = 2.0
 MAX_LEVEL = 3  # four meshes; each halves the element size
@@ -129,8 +129,10 @@ def _settle(template, res: CaseResult) -> None:
         for k in keys:
             res.richardson[k] = meshstats.richardson([m["local"].get(k) for m in ok], n, dim)
     res.next_seconds = meshstats.next_seconds(ok)
+    room = getattr(template, "room_for_more", None)
     res.can_refine = (bool(keys) and res.status == "tamam" and not res.refine_failed and "ağ yakınsamadı" not in res.flags
-                      and res.mesh_level is not None and res.mesh_level < MAX_REFINE_LEVEL and bool(res.unsettled))
+                      and res.mesh_level is not None and res.mesh_level < MAX_REFINE_LEVEL and bool(res.unsettled)
+                      and (room is None or room(ok)))
 
 
 def _solve_case(template, mapdl, p: dict, compared: bool = True) -> CaseResult:
@@ -138,7 +140,11 @@ def _solve_case(template, mapdl, p: dict, compared: bool = True) -> CaseResult:
     solved: list[dict] = []
     history: list[dict] = []
     flag = None
+    can_mesh = getattr(template, "can_mesh", None)
     for level in range(MAX_LEVEL + 1):
+        if level and can_mesh is not None and not can_mesh(level):
+            flag = "ağ yetersiz"
+            break
         try:
             out, seconds = _timed_solve(template, mapdl, p, level)
         except ConvergenceError as exc:
@@ -328,7 +334,8 @@ def run_study(template, cases: list[dict], mapdl_factory=start_mapdl,
                         dead = True
                         results.append(CaseResult(p, "hata", message=DIED_MSG))
                     else:
-                        results.append(CaseResult(p, "hata", message=f"{type(exc).__name__}: {exc}"))
+                        words = str(exc) if isinstance(exc, CaseError) else f"{type(exc).__name__}: {exc}"
+                        results.append(CaseResult(p, "hata", message=words))
             _write(folder, template, cases, results, meta)
             progress(i, n)
             on_update(results, folder)
