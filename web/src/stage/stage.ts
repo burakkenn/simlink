@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import type { TemplateKey } from '../lib/api';
 import { resultBody, type Body } from './body';
-import { dragOn } from './drag';
+import { dragOn, TURN } from './drag';
 import { TILT, clamp, kick, spring, step, type Mode, type Scenario } from './motion';
 import { poseAt, type Scene3D } from './result';
 import { light, readTheme } from './shading';
@@ -185,20 +185,19 @@ export class Stage {
   attachDrag(el: HTMLElement): () => void {
     const chosen = () => (this.mode === 'pick' ? undefined : this.slots[this.index(this.active)]?.motion);
     const detach = dragOn(el, {
-      hold: (down, resting) => {
+      hold: (down) => {
         const m = chosen();
         this.held = down && !!m;
         if (!m) return;
         if (down) this.turnedByHand = true;
-        if (down || resting || this.reduce.matches) m.yaw.v = 0;
+        m.yaw.v = 0;
       },
-      move: (dx, dy, dt) => {
+      move: (dx, dy) => {
         const m = chosen();
         if (!m || !this.held) return;
-        const yaw = dx * 0.011;
+        const yaw = dx * TURN;
         m.yaw.x += yaw;
-        m.yaw.v = clamp(m.yaw.v * 0.6 + (yaw / dt) * 0.4, -14, 14);
-        m.tilt.x = clamp(m.tilt.x + dy * 0.006, -TILT, TILT);
+        m.tilt.x = clamp(m.tilt.x + dy * 0.0042, -TILT, TILT);
         m.tilt.v = 0;
         if (!this.reduce.matches && this.mode !== 'result') m.swing.v += yaw * 0.35;
       },

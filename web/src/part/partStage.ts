@@ -3,7 +3,7 @@
  *  Without WebGL `ok` is false and every method is still safe to call. */
 import * as THREE from 'three';
 import { skin, type Body } from '../stage/body';
-import { dragOn } from '../stage/drag';
+import { dragOn, TURN } from '../stage/drag';
 import { clamp } from '../stage/motion';
 import { poseAt } from '../stage/result';
 import { light, metal, type Metal } from '../stage/shading';
@@ -194,16 +194,15 @@ export class PartStage {
     this.area = el;
     this.placed = false;
     const free = dragOn(el, {
-      hold: (down, resting) => {
+      hold: (down) => {
         this.held = down;
         if (down) this.goal = null;
-        if (down || resting || this.reduce.matches) this.speed = 0;
+        this.speed = 0;
       },
-      move: (dx, dy, dt) => {
+      move: (dx, dy) => {
         if (!this.held) return;
-        this.yaw += dx * 0.011;
-        this.tilt = clamp(this.tilt + dy * 0.008, -1.4, 1.4);
-        this.speed = clamp((dx * 0.011) / dt, -8, 8);
+        this.yaw += dx * TURN;
+        this.tilt = clamp(this.tilt + dy * 0.0056, -1.4, 1.4);
       },
       zoomBy: (f) => { this.zoom = clamp(this.zoom * f, 1, MAX_ZOOM); return true; },
     });

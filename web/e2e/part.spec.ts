@@ -99,6 +99,16 @@ test('a part is opened, held, loaded, solved, changed and opened again from Geç
   await expect(own(page).locator('.verdict')).not.toBeEmpty();
   await expect(own(page).locator('.nums')).toContainText('MPa');
   await expect(own(page).locator('.tags .pin').last()).toHaveText(/MPa$/);
+  await expect(own(page).getByRole('slider')).toHaveValue('100'); // the load is on: from here only a hand moves the part
+  const spot = async () => { await page.waitForTimeout(150 * slow); return (await own(page).locator('.tags .pin').last().boundingBox())!.x; };
+  const rest = await spot(), { width: W, height: H } = page.viewportSize()!;
+  await page.mouse.move(W * 0.35, H * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(W * 0.35 + 30, H * 0.5, { steps: 3 });
+  await page.mouse.up();
+  const left = await spot();
+  expect(Math.abs(left - rest)).toBeGreaterThan(2);
+  expect(Math.abs((await spot()) - left)).toBeLessThan(0.5); // it stays where it was let go
   await own(page).getByRole('button', { name: 'Yer değiştirme', exact: true }).click();
   await expect(own(page).locator('.tags span.pin')).toHaveText(/mm$/);
   await own(page).getByRole('slider').fill('0');
