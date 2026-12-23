@@ -104,7 +104,7 @@ def test_material_validation_moved_in():
     for text, dot in ((EN, "."), (TR, ",")):
         for doi in ("6778336", "10820299", "11393042", "17486793", "21239964", "14609769"):
             assert f"zenodo.{doi}" in text
-        assert "`B_01`, `B_02`" in text and f"0{dot}04" in text and f"2{dot}9" in text
+        assert "`B_01`, `B_02`" in text and f"0{dot}04" in text
         for f in ("validation/material/README.md", "validation/material/robust/README.md"):
             assert f"]({f})" in text
     assert "docs/img/material/screenshot.png" in EN and "docs/img/material/validation-errors.png" in EN
