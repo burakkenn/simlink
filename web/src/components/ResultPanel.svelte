@@ -30,6 +30,7 @@
 </script>
 
 <div class="sum">
+  <div class="nav"><button class="word" data-first onclick={() => app.show('sizes')}>‹ {t('Ölçülere dön')}</button></div>
   <h2 tabindex="-1">{t(TEMPLATE_NAMES[key])}</h2>
   <SolveBox />
   {#if rows.length > 1}
@@ -63,6 +64,8 @@
 
 <style>
   .sum { display: flex; flex-direction: column; gap: 8px; }
+  .nav { display: flex; margin-bottom: -6px; }
+  .nav button { font-size: 16px; }
   .rows :global(.row-link) { min-height: 42px; }
   h2 { margin: 0; font-size: 34px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.1; }
   .cases { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; color: var(--muted); }

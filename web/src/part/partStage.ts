@@ -23,7 +23,10 @@ const ROUND = 4; // the part's diagonal on the stage at scale 1
 const FRONT = { yaw: -0.62, tilt: 0.36 };
 const MAX_ZOOM = 4;
 
-interface Tag { el: HTMLElement; line: HTMLElement | null; at: THREE.Vector3[]; now: THREE.Vector3 | null; load: boolean }
+/** An arrow, where its tip stands on the unloaded part, and the point of the result it goes with (-1: no result) */
+interface Push { group: THREE.Group; home: THREE.Vector3; node: number }
+/** push: the label goes with this arrow */
+interface Tag { el: HTMLElement; line: HTMLElement | null; at: THREE.Vector3[]; now: THREE.Vector3 | null; push: Push | null }
 
 export class PartStage {
   private renderer: THREE.WebGLRenderer | null = null;
@@ -42,6 +45,9 @@ export class PartStage {
   private arrowGroup = new THREE.Group();
   private ray = new THREE.Raycaster();
 
+  private pushes: Push[] = [];
+  private moved = new THREE.Vector3();
+  private softArrow = new THREE.MeshStandardMaterial({ color: LOAD, emissive: LOAD, emissiveIntensity: 0.35, roughness: 0.5, transparent: true, opacity: 0.8 });
   private mode: StageMode = 'pick';
   private shape: PartShape | null = null;
   private plain: THREE.Mesh | null = null;
@@ -270,7 +276,7 @@ export class PartStage {
       o.geometry.dispose();
       (o.material as THREE.Material).dispose();
     });
-    [this.paintable, this.coloured, this.arrowMaterial, this.ghost, this.rod, this.head, shadowMap()].forEach((d) => d.dispose());
+    [this.paintable, this.coloured, this.arrowMaterial, this.softArrow, this.ghost, this.rod, this.head, shadowMap()].forEach((d) => d.dispose());
   }
 
   private stop(): void {
@@ -305,14 +311,14 @@ export class PartStage {
     if (this.plain) this.plain.visible = !colours;
     if (this.result) this.result.mesh.visible = colours;
     this.arrowGroup.clear();
+    this.pushes = [];
     this.layer.replaceChildren();
     this.tags = [];
     this.pin = null;
     if (this.shape && this.mode !== 'pick') {
       for (const m of this.marks.loads) {
-        m.arrows.forEach((a) => this.arrow(a));
-        const [a] = m.arrows;
-        if (a) this.tags.push(this.tag(m.text, 'load', [a.tip.clone().addScaledVector(a.dir, -1.12 * a.long)], false));
+        const [push] = m.arrows.map((a) => this.arrow(a)), [a] = m.arrows;
+        if (a) this.tags.push(this.tag(m.text, 'load', [a.tip.clone().addScaledVector(a.dir, -1.12 * a.long)], false, push));
       }
       for (const m of this.marks.fixed) this.tags.push(this.tag(m.text, 'fix', spots(this.shape, m.face, 8).map((s) => s.at), true));
       if (colours) this.pin = this.tag('', 'pin', [], true);
@@ -333,10 +339,10 @@ export class PartStage {
     tint.needsUpdate = true;
   }
 
-  /** Also seen, faintly, where the part hides it */
-  private arrow({ tip, dir, long }: Arrow): void {
+  /** Also seen, faintly, where the part hides it; on a result it lets the colours through */
+  private arrow({ tip, dir, long }: Arrow): Push {
     const g = new THREE.Group(), thin = 0.05 * long;
-    for (const m of [this.arrowMaterial, this.ghost]) {
+    for (const m of [this.mode === 'result' ? this.softArrow : this.arrowMaterial, this.ghost]) {
       const rod = new THREE.Mesh(this.rod, m), head = new THREE.Mesh(this.head, m);
       rod.scale.set(thin, 0.72 * long, thin);
       rod.position.y = -0.64 * long;
@@ -347,15 +353,30 @@ export class PartStage {
     g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
     g.position.copy(tip);
     this.arrowGroup.add(g);
+    const push = { group: g, home: tip.clone(), node: this.node(tip) };
+    this.pushes.push(push);
+    return push;
   }
 
-  private tag(text: string, kind: 'fix' | 'load' | 'pin', at: THREE.Vector3[], lead: boolean): Tag {
+  private tag(text: string, kind: 'fix' | 'load' | 'pin', at: THREE.Vector3[], lead: boolean, push: Push | null = null): Tag {
     const el = document.createElement('span'), line = lead ? document.createElement('i') : null;
     el.textContent = text;
     el.className = kind;
     if (line) line.className = kind;
     this.layer.append(...(line ? [line, el] : [el]));
-    return { el, line, at, now: at[0] ?? null, load: kind === 'load' };
+    return { el, line, at, now: at[0] ?? null, push };
+  }
+
+  /** the point of the result nearest to a place of the part */
+  private node(at: THREE.Vector3): number {
+    const p = this.mode === 'result' ? this.result?.scene.points : null;
+    if (!p) return -1;
+    let best = -1, near = Infinity;
+    for (let i = 0; i < p.length; i += 3) {
+      const d = (p[i] - at.x) ** 2 + (p[i + 1] - at.y) ** 2 + (p[i + 2] - at.z) ** 2;
+      if (d < near) { near = d; best = i; }
+    }
+    return best;
   }
 
   private repose(): void {
@@ -388,16 +409,18 @@ export class PartStage {
 
   /** Of a few views, the nearest to the usual one that shows the place. */
   private aim(at: THREE.Vector3, normal: THREE.Vector3): void {
-    const { yaw, tilt } = this, n = new THREE.Vector3();
+    if (!this.shape) return;
+    const { yaw, tilt } = this, [a, , c] = this.shape.half, n = new THREE.Vector3();
     let best: { cost: number; yaw: number; tilt: number } | null = null;
-    this.turnable.scale.setScalar(((this.size || 0.2) * ROUND) / (this.shape?.diagonal ?? 1)); // as advance() draws it
+    this.turnable.scale.setScalar(((this.size || 0.2) * ROUND) / this.shape.diagonal); // as advance() draws it
     for (const t of [FRONT.tilt, 0.7, -0.5]) {
       for (let k = -12; k < 12; k++) {
         const q = FRONT.yaw + (k * Math.PI) / 12;
         this.turnable.rotation.set(t, q, 0);
         this.turnable.updateMatrixWorld();
         const facing = n.copy(normal).applyQuaternion(this.turnable.quaternion).z;
-        const cost = Math.max(0, 0.45 - facing) * 4 + Math.abs(q - FRONT.yaw) * 0.5 + (t === FRONT.tilt ? 0 : 0.3);
+        const long = (a * Math.abs(Math.cos(q)) + c * Math.abs(Math.sin(q))) / Math.hypot(a, c); // a long part is not seen from its end
+        const cost = Math.max(0, 0.3 - facing) * 4 + (1 - long) * 6 + Math.abs(q - FRONT.yaw) * 0.3 + (t === FRONT.tilt ? 0 : 0.3);
         if (best && cost >= best.cost) continue;
         if (!this.hidden(at)) best = { cost, yaw: q, tilt: t };
       }
@@ -465,7 +488,7 @@ export class PartStage {
     if (this.shape) {
       const r = this.area?.getBoundingClientRect(), low = this.mode === 'result' ? 46 : 0;
       const [cx, cy, w, h] = r ? [r.left + r.width / 2, r.top + (r.height - low) / 2, r.width, r.height - low] : [W / 2, H / 2, W, H];
-      const fit = picking || !r ? 0 : Math.min(w / 4.3, h / 4.4) / unit;
+      const fit = picking || !r ? 0 : this.fill(w, h) / unit;
       this.size = to(this.size, fit * this.zoom, 7);
       if (r) { this.x = to(this.x, ((cx / W) * 2 - 1) * HALF * (W / H), 7); this.y = to(this.y, (1 - (cy / H) * 2) * HALF, 7); }
       if (this.goal && !this.held) {
@@ -489,11 +512,22 @@ export class PartStage {
       reveal.value = calm ? 1.1 : Math.min(1.1, reveal.value + dt * 1.4);
       if (this.stale) this.repose();
     }
-    this.arrowGroup.visible = this.mode === 'setup' || (this.mode === 'result' && this.amount === 0);
+    for (const { group, home, node } of this.pushes) { // the arrow goes with the face it pushes
+      group.position.copy(home);
+      if (this.result && node >= 0) group.position.add(this.moved.fromArray(this.result.u, node));
+    }
+    this.arrowGroup.visible = !picking;
     this.placed = true;
     this.label();
     if (picking) this.tellSign(unit);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** as large as the part can be and still turn freely about its upright axis */
+  private fill(w: number, h: number): number {
+    const [a, b, c] = this.shape!.half, r = Math.hypot(a, c), k = ROUND / this.shape!.diagonal, tilt = FRONT.tilt;
+    const wide = 2 * r * k, high = 2 * (b * Math.cos(tilt) + r * Math.sin(tilt)) * k;
+    return Math.min((w * 0.86) / wide, (h * 0.66) / high);
   }
 
   private world(at: THREE.Vector3): THREE.Vector3 { return this.turnable.localToWorld(at.clone()); }
@@ -526,9 +560,9 @@ export class PartStage {
       if (pin.el.textContent !== text) pin.el.textContent = text;
     }
     for (const tag of pin ? [...this.tags, pin] : this.tags) {
-      const setup = this.mode === 'setup' || (this.mode === 'result' && this.amount === 0 && tag.load);
-      const wanted = !!tag.now && !!area && (tag === pin ? this.amount > 0.02 : setup);
-      const p = wanted ? this.project(this.world(tag.now!)) : null, y = p ? p.y - (tag.line ? 42 : 0) : 0;
+      const wanted = !!tag.now && !!area && (tag !== pin || this.amount > 0.02);
+      const at = wanted && tag.push ? tag.now!.clone().add(tag.push.group.position).sub(tag.push.home) : tag.now;
+      const p = wanted ? this.project(this.world(at!)) : null, y = p ? p.y - (tag.line ? 42 : 0) : 0;
       const seen = !!p && y > area!.top + 4 && p.y < area!.bottom - 4 && p.x > area!.left && p.x < area!.right;
       tag.el.style.display = seen ? '' : 'none';
       if (tag.line) tag.line.style.display = seen ? '' : 'none';

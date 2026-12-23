@@ -10,6 +10,21 @@
   import { part } from './store.svelte';
   import { faceName, massText, partFailed, partJobText, sizeText } from './words';
 
+  /** the list scrolls by itself: heading, buttons and Çöz stand still; what was just chosen comes into sight */
+  let list = $state<HTMLElement>();
+  let more = $state(false);
+  let had = 0;
+  const measure = () => { more = !!list && list.scrollHeight - list.scrollTop - list.clientHeight > 6; };
+  $effect(() => {
+    const n = part.fixed.length + part.loads.length, grew = n > had;
+    had = n;
+    if (!list) return;
+    if (grew) (part.tool === 'fix' ? list.children[part.fixed.length - 1] : list.lastElementChild)?.scrollIntoView({ block: 'nearest' });
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(list);
+    return () => seen.disconnect();
+  });
   const mat = $derived(part.material);
   const matName = $derived(otherTest(part.mat, app.material) ? t('Önceki çekme testi') : part.mat.from ? t(part.mat.from) + (part.mat.own ? ` ${t('(değiştirildi)')}` : '') : t('Elle girilen'));
   const WHY = { material: 'Önce malzemeyi gir.', fix: 'Önce en az bir yüzeyi sabitle.', load: 'Şimdi bir yüzeye yük uygula.', value: 'Yük için sıfırdan büyük bir sayı yaz.' };
@@ -19,7 +34,7 @@
     [...(part.face(id)?.normal || unit === 'MPa' ? [['n', t('Dik')] as [Dir, string]] : []), ...(unit === 'N' ? (['X', 'Y', 'Z'] as const).map((d): [Dir, string] => [d, d]) : [])];
 </script>
 
-<section class="screen" aria-label={t('Kendi parçan')}>
+<section class="screen setup" aria-label={t('Kendi parçan')}>
   <div class="nav">
     <button class="word" onclick={() => part.go('pick')}>‹ {t('Dosya seç')}</button>
     {#if part.row && !part.busy}<button class="word" onclick={() => part.go('result')}>{t('Sonuç')} ›</button>{/if}
@@ -41,7 +56,7 @@
       : part.hint === 'loaded' ? t('Bu yüzeye yük verilmiş. Sabitlemek için önce listeden kaldır.')
       : part.tool === 'fix' ? t('Parçanın tutulduğu yüzeye dokun.') : t('Yükün bindiği yüzeye dokun.')}</p>
     {#if part.fixed.length || part.loads.length}
-      <ul>
+      <ul bind:this={list} class:more onscroll={measure}>
         {#each part.fixed as id (id)}
           {@const face = part.face(id)}
           {#if face}{@const name = `${t('Sabit')}: ${faceName(face)}`}
@@ -70,6 +85,7 @@
     {:else}<p class="empty">{t('Henüz yüzey seçmedin. Parçayı sürükleyerek çevirebilirsin.')}</p>{/if}
   </div>
 
+  <div class="solve-foot">
   {#if part.busy}
     <button class="stop" disabled={part.job?.stopping} onclick={() => part.stop()}><Icon name="stop" size={16} /> {t('Durdur')}</button>
     <div class="bar" role="progressbar" aria-label={t('Çözüm')}><span></span></div>
@@ -80,9 +96,25 @@
   {/if}
   {#if part.error}<p class="err" role="alert">{tr(part.error)}</p>{:else if failed}<p class="err" role="alert">{failed}</p>{/if}
   {#if part.about?.state === 'durduruldu' && !part.busy && !part.row}<p class="small" role="status">{t('Çözüm durduruldu.')}</p>{/if}
+  </div>
 </section>
 
 <style>
+  @media (min-width: 1000px) {
+    .setup { min-height: 0; }
+    .setup .choices { flex: 1 1 0; min-height: 0; }
+    .setup .choices > * { flex: none; }
+    .setup .choices ul { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+    .setup ul.more { mask-image: linear-gradient(to top, transparent, #000 40px); }
+  }
+  @media (min-width: 1000px) and (max-height: 760px) {
+    .setup { gap: 8px; }
+    .setup .choices { gap: 6px; }
+    .setup h2 { font-size: 28px; }
+    .setup .material { padding: 5px 0; min-height: 50px; }
+    .setup .solve-foot { padding: 6px 0 8px; gap: 5px; }
+    .setup li { padding: 0; }
+  }
   .about { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
   .choices { display: flex; flex-direction: column; gap: 12px; transition: opacity 150ms; }
   .dim { opacity: 0.55; }

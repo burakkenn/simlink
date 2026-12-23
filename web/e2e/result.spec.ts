@@ -306,7 +306,7 @@ test('half way along the curve the specimen is less strained and shorter than at
   const end = await red();
   const slider = page.getByRole('slider', { name: 'Eğri üzerinde gez' });
   await slider.fill(String(Math.round(Number(await slider.getAttribute('max')) / 2)));
-  expect(end).toBeGreaterThan(1000);
+  expect(end).toBeGreaterThan(500);
   expect(await red()).toBeLessThan(end * 0.2);
   await expect(page.getByText(/3D kaydı/)).toHaveCount(0); // the file covers the whole curve
 });

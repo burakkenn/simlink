@@ -107,3 +107,6 @@ button.link:hover:not(:disabled) { background: none; text-decoration-thickness: 
   }
   :where(button):active:not(:disabled) { transform: none; }
 }
+
+/* the button a panel is there for keeps its place at the bottom, whatever the panel holds */
+.solve-foot { position: sticky; bottom: 0; z-index: 1; margin-top: auto; padding: 10px 0 14px; background: var(--bg); display: flex; flex-direction: column; gap: 8px; transition: background-color 150ms; }

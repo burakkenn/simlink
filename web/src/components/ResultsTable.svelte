@@ -16,6 +16,12 @@
     return [...s];
   });
   const tpl = $derived(app.template);
+  /** the main result, then the local ones, the other results and the sizes */
+  const first = $derived(tpl ? [tpl.main_output, ...(tpl.local_outputs ?? []).map(([k]) => k)] : []);
+  const cols = $derived([
+    ...[...first.filter((k) => outCols.includes(k)), ...outCols.filter((k) => !first.includes(k))].map((name) => ({ name, out: true })),
+    ...paramCols.map((name) => ({ name, out: false })),
+  ]);
   const withUnit = (name: string, unit?: string) => (unit && unit !== '-' ? `${name} [${unit}]` : name);
   const param = (k: string) => tpl?.params.find((p) => p.name === k);
   const KIND: Record<string, string> = { tamam: 'ok', 'geçersiz': 'off', hata: 'bad', 'yakınsamadı': 'warn', 'hedefe ulaşılamadı': 'warn' };
@@ -26,23 +32,21 @@
     <table>
       <thead>
         <tr>
-          <th>{t('durum')}</th><th>{t('uyarılar')}</th>
-          {#each paramCols as c}<th class="num" use:tip={tr(param(c)?.label ?? '')}>{@html symHtml(withUnit(c, param(c)?.unit))}</th>{/each}
-          {#each outCols as c}<th class="num" use:tip={tr(tpl?.outputs?.[c]?.[0] ?? '')}>{@html symHtml(withUnit(c, tpl?.outputs?.[c]?.[1]))}</th>{/each}
-          <th class="num">{t('referans')}</th><th class="num">{t('ref. sapma %')}</th><th class="num">{t('ağ adımı')}</th><th class="num">{t('ağ değişimi %')}</th><th>{t('mesaj')}</th>
+          <th>{t('durum')}</th>
+          {#each cols as { name: c, out } (`${out} ${c}`)}<th class="num" use:tip={tr(out ? tpl?.outputs?.[c]?.[0] ?? '' : param(c)?.label ?? '')}>{@html symHtml(withUnit(c, out ? tpl?.outputs?.[c]?.[1] : param(c)?.unit))}</th>{/each}
+          <th class="num">{t('referans')}</th><th class="num">{t('ref. sapma %')}</th><th class="num">{t('ağ adımı')}</th><th class="num">{t('ağ değişimi %')}</th><th>{t('uyarılar')}</th><th>{t('mesaj')}</th>
         </tr>
       </thead>
       <tbody>
         {#each rows as r, i (i)}
           <tr class:sel={rows.length > 1 && i === app.look.i} aria-current={rows.length > 1 && i === app.look.i ? 'true' : undefined}>
             <td><span class="st {KIND[r.status]}">{tr(r.status)}</span></td>
-            <td>{#each r.flags as f}<span class="st warn">{flagText(f)}</span>{/each}</td>
-            {#each paramCols as c}<td class="num mono">{fmt(r.params[c])}</td>{/each}
-            {#each outCols as c}<td class="num mono">{typeof r.outputs[c] === 'string' ? tr(String(r.outputs[c])) : fmt(r.outputs[c])}</td>{/each}
+            {#each cols as { name: c, out } (`${out} ${c}`)}<td class="num mono" class:main={out && c === tpl?.main_output}>{out ? (typeof r.outputs[c] === 'string' ? tr(String(r.outputs[c])) : fmt(r.outputs[c])) : fmt(r.params[c])}</td>{/each}
             <td class="num mono">{fmt(r.reference)}</td>
             <td class="num mono">{fmt(r.ref_error_pct)}</td>
             <td class="num mono">{meshStep(r)}</td>
             <td class="num mono">{fmt(r.mesh_change_pct)}</td>
+            <td>{#each r.flags as f}<span class="st warn">{flagText(f)}</span>{/each}</td>
             <td class="msg">{tr(r.message)}</td>
           </tr>
         {/each}
@@ -63,6 +67,7 @@
     border-bottom: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); }
   td { padding: 6px 10px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); white-space: nowrap; }
   tr.sel td { font-weight: 700; background: var(--card); }
+  td.main { font-size: 15px; font-weight: 700; }
   tr:last-child td { border-bottom: 0; }
   .num { text-align: right; }
   .msg { white-space: normal; min-width: 220px; color: var(--muted); font-size: 12px; }

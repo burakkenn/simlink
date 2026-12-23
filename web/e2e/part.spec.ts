@@ -78,6 +78,23 @@ async function solved(page: Page): Promise<void> {
   await expect(page.getByRole('img', { name: /^Renk ölçeği/ })).toBeVisible({ timeout: 20_000 * slow });
 }
 
+test('the heading, the tools and Çöz stand still while faces are chosen, also in a low window', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 580 });
+  await open(page);
+  await material(page, 'Al 6061-T6');
+  const tops = () => own(page).evaluate((el) => ['.panel h2', '.tools', '.wide'].map((s) => Math.round(el.querySelector(s)!.getBoundingClientRect().top)));
+  await expect(own(page).locator('.tools')).toBeVisible();
+  const before = await tops();
+  expect(before[2] + 50).toBeLessThanOrEqual(580);
+  await choose(page, 'Sabitle', 'Düz yüzey 70 × 50 mm');
+  await choose(page, 'Yük uygula', 'Delik Ø12 mm');
+  await expect(own(page).locator('li')).toHaveCount(2);
+  expect(await tops()).toEqual(before);
+  const list = own(page).locator('.choices ul');
+  expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0); // the load just chosen has come into sight
+  await expect(own(page).getByRole('textbox', { name: /büyüklük/ })).toBeInViewport();
+});
+
 test('a part is opened, held, loaded, solved, changed and opened again from Geçmiş', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -100,6 +117,7 @@ test('a part is opened, held, loaded, solved, changed and opened again from Geç
   await expect(own(page).locator('.nums')).toContainText('MPa');
   await expect(own(page).locator('.tags .pin').last()).toHaveText(/MPa$/);
   await expect(own(page).getByRole('slider')).toHaveValue('100'); // the load is on: from here only a hand moves the part
+  for (const kind of ['fix', 'load']) await expect(own(page).locator(`.tags span.${kind}`)).toBeVisible(); // also under the full load
   const spot = async () => { await page.waitForTimeout(150 * slow); return (await own(page).locator('.tags .pin').last().boundingBox())!.x; };
   const rest = await spot(), { width: W, height: H } = page.viewportSize()!;
   await page.mouse.move(W * 0.35, H * 0.5);

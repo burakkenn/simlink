@@ -78,11 +78,9 @@
   const scene = $derived(shown ? app.look.scene : null);
   const gap = $derived(shown && scene ? sceneGap(shown, app.templateKey, app.look.pos, scene) : null);
   const load = $derived(shown ? stageLoad(shown, app.templateKey, app.look.pos, scene) : Infinity);
-  /** how near a result is looked at first; the wheel changes it */
-  const NEAR: Record<TemplateKey, number> = { plate: 1.5, tensile: 1.35, flat: 1.35, notched: 1.9 };
   let zoom = $state(1);
-  const near = $derived(shown ? NEAR[app.templateKey] : 1);
-  $effect(() => { void app.templateKey; zoom = near; }); // another specimen: the stage has gone back to 1
+  const onResult = $derived(!!shown);
+  $effect(() => { void app.templateKey; void onResult; zoom = 1; }); // a result is first seen whole; the wheel brings it nearer
 
   let stage = $state.raw<StageApi | null>(null);
   let grab = $state<HTMLElement | null>(null);
@@ -200,7 +198,10 @@
   .on-stage { position: fixed; left: calc(var(--edge) - 14px); bottom: 20px; max-width: calc(100% - var(--panel) - var(--edge)); }
   .panel { position: fixed; inset: var(--bar) 0 0 auto; width: var(--panel); display: flex; padding: 0 var(--edge) 0 24px; overflow-y: auto; background: var(--bg);
     transition: background-color 150ms; }
-  .inner { width: 100%; min-width: 0; margin: auto 0; padding: 4px 0 24px; }
+  /* it starts at the top, so its heading stands still from screen to screen; the screen fills the panel, so Çöz can stand at the bottom */
+  .inner { display: flex; flex-direction: column; width: 100%; min-width: 0; min-height: 100%; padding: clamp(6px, 3vh, 32px) 0 0; }
+  .inner > :global(*) { flex: 1 0 auto; }
+  .inner:not(:has(:global(.solve-foot))) { padding-bottom: 16px; }
   /* boxes and buttons of the pages stand on the ground, not on a card */
   .panel :global(:is(.page input:not([type='range']), .page select)) { background: var(--card); border-color: var(--muted); }
   .panel :global(.page input:focus), .panel :global(.page select:focus) { outline: 3px solid var(--ink); outline-offset: 0; border-color: var(--ink); box-shadow: none; }

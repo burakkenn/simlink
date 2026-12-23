@@ -44,7 +44,7 @@
     {/each}
   </div>
   <p class="small">{source}</p>
-  <button class="primary wide" disabled={!part.material} onclick={() => part.go('setup')}>{t('Bunu kullan')}</button>
+  <div class="solve-foot"><button class="primary wide" disabled={!part.material} onclick={() => part.go('setup')}>{t('Bunu kullan')}</button></div>
 </section>
 
 <style>

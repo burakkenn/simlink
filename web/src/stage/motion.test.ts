@@ -5,7 +5,7 @@ const run = (s: Scenario, ms: ReturnType<typeof newMotion>[], seconds: number) =
   for (let t = 0; t < seconds; t += 0.008) step(ms, s, 0.008);
 };
 const base: Scenario = {
-  mode: 'pick', active: 2, facing: 2, width: 10, narrow: false, calm: false, turned: false, held: false, coloured: false,
+  mode: 'pick', active: 2, facing: 2, width: 10, narrow: false, calm: false, turned: false, held: false, height: 900, coloured: false,
 };
 const three = () => [0, 1, 2].map((i) => newMotion(i, i === 0 ? 1.4 : 0));
 
@@ -79,4 +79,12 @@ describe('step', () => {
     revealing(m, false, 0.001, true);
     expect(m.reveal).toBe(0);
   });
+});
+
+it.each([500, 700, 900, 1200])('the chosen specimen stands whole between the bar and the buttons, %i px high', (height) => {
+  const all = three(), seen = 2 * 12 * Math.tan(Math.PI / 12); // units over the height
+  for (let i = 0; i < 1500; i++) step(all, { ...base, mode: 'result', height }, 0.008);
+  const { y, scale } = all[2], half = (4.6 * scale.x) / 2, px = (u: number) => (0.5 - u / seen) * height;
+  expect(px(y.x + half)).toBeGreaterThan(76);
+  expect(px(y.x - half)).toBeLessThan(height - 68);
 });

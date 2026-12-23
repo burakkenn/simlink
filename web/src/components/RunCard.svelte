@@ -43,7 +43,6 @@
         use:tip={can.pdf ? t('PDF ya da Word: girdiler, malzeme, ağ, sonuçlar, grafikler ve görüntüler tek belgede.')
           : t('Word (PDF için Edge gerekli): girdiler, malzeme, ağ, sonuçlar, grafikler ve görüntüler tek belgede.')}>{report.saving ? t('Rapor hazırlanıyor…') : t('Raporu kaydet')}</button>
     {/if}
-    <button class="back" data-first onclick={() => app.show('sizes')}>{t('Ölçülere dön')}</button>
   </div>
   {#if said.error}<p class="err" role="alert">{tr(said.error)}</p>{/if}
   {#if said.saved}<p role="status">{tr(said.saved)}</p>{/if}
@@ -67,7 +66,6 @@
   .end { height: 1px; margin-top: -1px; }
   .two { display: flex; gap: 12px; }
   .two button { flex: 1; min-height: 46px; border-radius: 12px; font-size: 16px; font-weight: 800; }
-  .back { border: 1.5px solid var(--ink); background: none; }
   .links { display: flex; justify-content: center; gap: 22px; }
   p { margin: 0; font-size: 13px; }
   .err { color: var(--bad); }

@@ -25,12 +25,16 @@ export interface Scenario {
   calm: boolean;
   /** the user turned the chosen specimen; held: the pointer is still down */
   turned: boolean; held: boolean;
+  /** visible height in pixels */
+  height: number;
   /** the chosen specimen carries a result */
   coloured: boolean;
 }
 
 export const TILT = 0.45; // furthest tilt by dragging
 const FULL = 1.2;
+const BANDS = 190; // pixels above and under the chosen specimen that are not its own
+const LIFT = 77; // the free place is 12 pixels above the middle: 12 × the 6.43 units seen over the height
 const LEAN = [-0.1, 0.075, -0.06];
 
 export const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
@@ -57,14 +61,15 @@ export function step(all: Motion[], s: Scenario, h: number): void {
   const gap = narrow ? width * 0.31 : Math.min(width * 0.27, 2.7);
   const side = narrow ? 0 : -width * 0.2; // the panel takes the right side
   const size = narrow ? 0.62 : 0.78;
+  const whole = Math.min(1.08, 1.28 * (1 - BANDS / s.height)); // it stands whole between the bar and what is under it
   all.forEach((m, i) => {
     const front = detail && i === s.active, facing = front || (!detail && i === s.facing);
     const o = i - (all.length - 1) / 2;
     const away = side + Math.sign(i - s.active) * (width * 0.75 + 2); // the others leave the screen on their own side
     const pushed = spring(m.x, front ? side : detail ? away : o * gap, 75, 14.5, h, calm);
-    spring(m.y, front ? (narrow ? 1.32 : 0) : narrow ? 0.6 : 0.48, 75, 15, h, calm);
+    spring(m.y, front ? (narrow ? 1.32 : LIFT / s.height) : narrow ? 0.6 : 0.48, 75, 15, h, calm);
     spring(m.z, front ? 0.3 : detail ? -0.6 : facing ? 0.35 : 0, 75, 15, h, calm);
-    spring(m.scale, front ? (narrow ? 0.43 : 1.08) : facing ? size * 1.12 : size, 110, 17, h, calm);
+    spring(m.scale, front ? (narrow ? 0.43 : whole) : facing ? size * 1.12 : size, 110, 17, h, calm);
     const still = s.mode === 'result';
     spring(m.float, still || calm ? 0 : front ? 0.6 : 1, 20, 9, h, calm);
     if (calm) { m.swing.x = 0; m.swing.v = 0; } else {

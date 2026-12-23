@@ -177,6 +177,7 @@ test('a finished run opens the result; Escape: picture, result, sizes, specimens
   await page.reload();
   await expect(analysis(page, 'Çekme numunesi')).toBeVisible();
   await expect(await tableRows(page)).toHaveCount(1);
+  await expect(page.locator('.sim thead th').nth(1)).toContainText('F'); // the main result comes before the sizes
 });
 
 test('a run that ends does not pull the user away from the specimens', async ({ page }) => {

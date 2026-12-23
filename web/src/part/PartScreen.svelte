@@ -174,7 +174,14 @@
   .kinds button { font-size: 16px; }
   .panel { position: fixed; inset: var(--bar) 0 0 auto; width: var(--panel); display: flex; padding: 0 var(--edge) 0 24px; overflow-y: auto; background: var(--bg);
     transition: background-color 150ms; }
-  .inner { width: 100%; min-width: 0; margin: auto 0; padding: 4px 0 24px; }
+  /* it starts at the top, so its heading stands still from screen to screen; the screen fills the panel, so Çöz can stand at the bottom */
+  .inner { display: flex; flex-direction: column; width: 100%; min-width: 0; min-height: 100%; padding: clamp(6px, 3vh, 32px) 0 0; }
+  .inner > :global(*) { flex: 1 0 auto; }
+  .inner:not(:has(:global(.solve-foot))) { padding-bottom: 16px; }
+  @media (min-width: 1000px) { /* choosing faces: only their list scrolls */
+    .inner:has(:global(.setup)) { height: 100%; }
+    .inner > :global(.setup) { flex: 1 1 0; }
+  }
 
   /* shared by the four panels */
   .panel :global(.screen) { display: flex; flex-direction: column; gap: 12px; }

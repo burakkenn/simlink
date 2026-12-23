@@ -23,7 +23,7 @@
   const jobErr = $derived(mine && job?.state === 'hata' ? job.error : null);
 </script>
 
-<aside class="solve" aria-label={t('Çözüm')}>
+<aside class="solve" class:start aria-label={t('Çözüm')}>
   {#if job?.old && !app.busy}
     <div class="old" role="status">
       <b>{t('Eski çalışma açık: {tarih}', { tarih: tr(job.old) })}</b>
@@ -32,6 +32,7 @@
     </div>
   {/if}
   {#each notes as note}<p class="err" role="alert">{@html symHtml(note)}</p>{/each}
+  <div class:solve-foot={start} class:plain={!start}>
   {#if app.busy}
     <button class="stop" disabled={job?.stopping} onclick={() => app.stop()}><Icon name="stop" size={16} /> {t('Durdur')}</button>
     <div class="bar" role="progressbar" aria-label={t('Çözüm')} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
@@ -53,11 +54,13 @@
   {/if}
   {#if runErr}<p class="err" role="alert">{@html symHtml(tr(runErr))}</p>{/if}
   {#if jobErr}<p class="err" role="alert">{@html symHtml(tr(jobErr))}</p>{/if}
+  </div>
 </aside>
 
 <style>
   .solve { display: flex; flex-direction: column; gap: 8px; }
-  .solve:not(:has(> *)) { display: none; }
+  .solve:not(:has(> .old, > .err, > .plain > *, > .solve-foot)) { display: none; }
+  .start, .plain { display: contents; } /* Çöz keeps to the bottom of the whole panel, not of this box */
   button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
   .go { min-height: 50px; font-size: 16px; font-weight: 800; }
   .stop { min-height: 50px; border-radius: 12px; font-size: 16px; font-weight: 700; }

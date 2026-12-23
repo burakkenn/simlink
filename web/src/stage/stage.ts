@@ -316,7 +316,7 @@ export class Stage {
     const now: Scenario = {
       mode: this.mode, active, facing: hovered >= 0 ? hovered : active, calm,
       width: (2 * EYE * Math.tan(HALF_VIEW) * this.width) / this.height, narrow: this.width < NARROW,
-      turned: this.turnedByHand, held: this.held, coloured: slot !== null,
+      height: this.height, turned: this.turnedByHand, held: this.held, coloured: slot !== null,
     };
     const n = Math.max(1, Math.ceil(dt / 0.008));
     for (let i = 0; i < n; i++) {
