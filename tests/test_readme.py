@@ -93,8 +93,8 @@ def test_headings_have_their_own_anchor(text):
 
 @pytest.mark.parametrize("text", [EN, TR], ids=["README.md", "README.tr.md"])
 def test_one_product(text):
-    """The Material step was a separate app; its name is left only in the history note."""
-    assert text.count("MaterialFit") == 1
+    """The Material step was a separate app; its old name is not used any more."""
+    assert "materialfit" not in text.lower()
     assert text.count("git clone") == 1
     assert not re.search(r"companion|sibling|kardeş proje|setup_env", text, re.I)
 
@@ -104,7 +104,7 @@ def test_material_validation_moved_in():
     for text, dot in ((EN, "."), (TR, ",")):
         for doi in ("6778336", "10820299", "11393042", "17486793", "21239964", "14609769"):
             assert f"zenodo.{doi}" in text
-        assert "`B_01`, `B_02`" in text and f"0{dot}04" in text and f"2{dot}9" in text
+        assert "`B_01`, `B_02`" in text and f"0{dot}04" in text
         for f in ("validation/material/README.md", "validation/material/robust/README.md"):
             assert f"]({f})" in text
     assert "docs/img/material/screenshot.png" in EN and "docs/img/material/validation-errors.png" in EN

@@ -57,9 +57,6 @@ analizi (ANSYS Mechanical APDL) · ağ yakınsaması · testlerle geçerleme
 [Burak Can](https://github.com/burakkenn) tarafından geliştirilen kişisel bir proje. Mühendislik gereksinimlerini ben
 belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claude) yazıldı.
 
-**Proje geçmişi:** Malzeme adımı, Aralık 2026'ya kadar
-[MaterialFit](https://github.com/burakkenn/materialfit/blob/main/README.tr.md) adlı ayrı bir uygulamaydı.
-
 ---
 
 *Sayfanın geri kalanı teknik dokümantasyondur.*
@@ -151,8 +148,7 @@ Analiz, yazarlarının E, akma dayanımı ve UTS değerlerini de bildirdiği yay
 
 - İki taraf da aynı ham eğriden yola çıkar; yani burada sınanan, analiz yöntemidir. Bu, malzemenin bağımsız bir ölçümü
   değildir.
-- Otomatik E aralığı kısmen bu dosyalara bakılarak seçildi (o değişiklikten önceki medyan E hatası: %2,9); dolayısıyla
-  bu dosyalar kör test sayılmaz.
+- Otomatik E aralığı kısmen bu dosyalara bakılarak seçildi; dolayısıyla bu dosyalar kör test sayılmaz.
 - 23 hesabın hepsi tam eğriyi kullanır: ekstensometre verisi, ekstensometre çıkarıldıktan sonra travers sütunuyla
   sürdürülür. Yalnızca ekstensometre sütunu kullanılırsa tepe kuvveti veride yer almaz ve UTS %6–48 düşük çıkar;
   uygulama bu konuda uyarır.
@@ -504,16 +500,22 @@ SimLink yalnızca Windows'ta çalışır.
 
 ## Geliştirme
 
+Malzeme adımının hesapları (kendi Python paketinde):
+
 ```
-materialfit/      Malzeme adımının hesapları (paket adı eski uygulamadan kaldı)
-  pipeline.py     giriş noktası: analyze() bütün analizi çalıştırır
-  io.py           test dosyalarını okur; units.py, meta.py, loops.py ve dropout.py makine çıktılarını ele alır
-  elastic.py      E, %0,2 ofset akma, üst ve alt akma
-  tensile.py      UTS, uzamalar, gerçek gerilme–gerinim
-  hardening.py    Hollomon, Ludwik, Swift ve Voce uyarlamaları
-  extrapolate.py  boyun verme sonrasına uzatma
-  average.py      tekrar testlerinin ortalaması
-  ansys_export.py Workbench tablosu ve APDL komutları
+pipeline.py     giriş noktası: analyze() bütün analizi çalıştırır
+io.py           test dosyalarını okur; units.py, meta.py, loops.py ve dropout.py makine çıktılarını ele alır
+elastic.py      E, %0,2 ofset akma, üst ve alt akma
+tensile.py      UTS, uzamalar, gerçek gerilme–gerinim
+hardening.py    Hollomon, Ludwik, Swift ve Voce uyarlamaları
+extrapolate.py  boyun verme sonrasına uzatma
+average.py      tekrar testlerinin ortalaması
+ansys_export.py Workbench tablosu ve APDL komutları
+```
+
+Projenin geri kalanı:
+
+```
 simlink/          Simülasyon adımının hesapları ve ANSYS modelleri
   session.py      ANSYS'i bulur ve başlatır
   runner.py       durumları çözer, ağ yakınsaması, referans kontrolü, çalışma klasörünü yazar
@@ -543,7 +545,7 @@ validation/       geçerleme bölümünün dayandığı veriler ve betikler
 launcher.pyw      masaüstü penceresi
 ```
 
-`materialfit/` ve `simlink/` içindeki hesaplar arayüzden bağımsızdır.
+İki adımın hesapları da arayüzden bağımsızdır.
 
 Testler (ANSYS gerekmez; ANSYS testleri atlanır). Uçtan uca testten önce arayüzü derleyin; bu test Edge kullanır:
 

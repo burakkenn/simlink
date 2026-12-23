@@ -56,9 +56,6 @@ element analysis (ANSYS Mechanical APDL) · mesh convergence · validation again
 student at Istanbul Technical University (İTÜ). I defined the engineering requirements and checked the results; the code
 was written with AI assistance (Claude).
 
-**History:** until December 2026 the Material step was a separate app called
-[MaterialFit](https://github.com/burakkenn/materialfit).
-
 ---
 
 *The rest of this page is the technical documentation.*
@@ -149,8 +146,7 @@ The analysis was run on published machine files whose authors also report E, yie
 
 - Both sides start from the same raw curve, so this checks the analysis method. It is not an independent measurement of
   the material.
-- The automatic E window was chosen partly with these files (median E error before that change: 2.9 %), so they are not
-  a blind test.
+- The automatic E window was chosen partly with these files, so they are not a blind test.
 - All 23 runs use the full curve: extensometer data, continued with the crosshead column after the extensometer was
   removed. With the extensometer column alone the force peak is not in the data and UTS comes out 6–48 % too low; the
   app warns about this.
@@ -499,16 +495,22 @@ SimLink runs on Windows only.
 
 ## Development
 
+Calculations of the Material step (a Python package of its own):
+
 ```
-materialfit/      calculations of the Material step (keeps the old app's package name)
-  pipeline.py     entry point: analyze() runs the whole analysis
-  io.py           reads test files; units.py, meta.py, loops.py and dropout.py handle machine exports
-  elastic.py      E, 0.2 % offset yield, upper and lower yield
-  tensile.py      UTS, elongations, true stress–strain
-  hardening.py    Hollomon, Ludwik, Swift and Voce fits
-  extrapolate.py  post-necking extension
-  average.py      mean of repeated tests
-  ansys_export.py Workbench table and APDL commands
+pipeline.py     entry point: analyze() runs the whole analysis
+io.py           reads test files; units.py, meta.py, loops.py and dropout.py handle machine exports
+elastic.py      E, 0.2 % offset yield, upper and lower yield
+tensile.py      UTS, elongations, true stress–strain
+hardening.py    Hollomon, Ludwik, Swift and Voce fits
+extrapolate.py  post-necking extension
+average.py      mean of repeated tests
+ansys_export.py Workbench table and APDL commands
+```
+
+The rest of the project:
+
+```
 simlink/          calculations and ANSYS models of the Simulation step
   session.py      finds and starts ANSYS
   runner.py       solves the cases, mesh convergence, reference check, writes the run folder
@@ -538,7 +540,7 @@ validation/       data and scripts behind the validation section
 launcher.pyw      desktop window
 ```
 
-The calculations in `materialfit/` and `simlink/` do not depend on the interface.
+The calculations of both steps do not depend on the interface.
 
 Tests (no ANSYS needed; the ANSYS tests are skipped). Build the interface before the end-to-end test; it uses Edge:
 
