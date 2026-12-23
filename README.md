@@ -56,8 +56,6 @@ element analysis (ANSYS Mechanical APDL) · mesh convergence · validation again
 student at Istanbul Technical University (İTÜ). I defined the engineering requirements and checked the results; the code
 was written with AI assistance (Claude).
 
-**History:** until December 2026 the Material step was a separate app; it is now part of SimLink.
-
 ---
 
 *The rest of this page is the technical documentation.*

@@ -57,8 +57,6 @@ analizi (ANSYS Mechanical APDL) · ağ yakınsaması · testlerle geçerleme
 [Burak Can](https://github.com/burakkenn) tarafından geliştirilen kişisel bir proje. Mühendislik gereksinimlerini ben
 belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claude) yazıldı.
 
-**Proje geçmişi:** Malzeme adımı, Aralık 2026'ya kadar ayrı bir uygulamaydı; artık SimLink'in parçası.
-
 ---
 
 *Sayfanın geri kalanı teknik dokümantasyondur.*
