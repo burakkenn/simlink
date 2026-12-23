@@ -184,6 +184,15 @@ test('a flat result opened from a round one is as near as when it is opened by i
   await page.getByRole('button', { name: 'Yassı', exact: true }).click();
   await solve(page);
   await expect(scale(page)).toBeVisible();
+  await expect(page.locator('figure .tick', { hasText: 'Mühendislik gerilmesi, MPa' })).toBeVisible();
+  // the numbers of the scale stand where two colours meet
+  const places = await scale(page).evaluate((e) => {
+    const mid = (r: DOMRect) => (r.left + r.right) / 2;
+    const bands = [...e.querySelectorAll('.bar span')].map((b) => b.getBoundingClientRect()), marks = [...e.querySelectorAll('.marks span')].map((m) => m.getBoundingClientRect());
+    return { off: [mid(marks[1]) - bands[3].left, mid(marks[2]) - bands[6].left], apart: marks.slice(1).map((m, i) => m.left - marks[i].right) };
+  });
+  for (const d of places.off) expect(Math.abs(d)).toBeLessThan(2);
+  for (const d of places.apart) expect(d).toBeGreaterThan(6);
   const alone = (await colours(page)).all;
   await toSizes(page);
   await page.getByRole('button', { name: 'Yuvarlak', exact: true }).click();
@@ -454,7 +463,7 @@ test('the kind changes the colours and the scale; İçini göster cuts a round b
   const stress = await colours(page);
   await kinds(page).getByRole('button', { name: 'Yer değiştirme' }).click();
   await expect(scale(page)).toHaveAttribute('aria-label', / mm/);
-  await expect(scale(page)).toContainText('0 mm');
+  await expect(scale(page)).toContainText(/^0.*\d mm\s*$/);
   expect(differs(stress, await colours(page))).toBeGreaterThan(3000);
   await kinds(page).getByRole('button', { name: 'Plastik gerinim' }).click();
   await expect(scale(page)).not.toHaveAttribute('aria-label', /mm|MPa/);

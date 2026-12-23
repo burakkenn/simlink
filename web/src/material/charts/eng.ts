@@ -81,7 +81,7 @@ export function engFigure(result: AnalyzeResult, c: ChartColors): Figure {
   const w = 0.36 * xEnd; // about as wide as the text on the narrowest chart
   const [from, to] = side === 'right' ? [x - w, x + w / 20] : side === 'left' ? [x - w / 20, x + w] : [x - w / 2, x + w / 2];
   layout.annotations = [
-    ...axisNames(c, t('uzama, %'), 'MPa'),
+    ...axisNames(c, t('uzama, %'), t('Mühendislik gerilmesi, MPa')),
     ...(st !== null ? [{ x: st * 100, y: 1, xref: 'x', yref: 'paper', yanchor: 'bottom', xanchor: st * 100 > xEnd / 2 ? 'right' : 'left', showarrow: false,
       text: t('gerinim verisinin tahminî geçişi → travers yer değiştirmesi'), font: { family: SANS, size: 12, color: c.muted } }] : []),
     ...(yld ? [mark(yld.strain * 100, alone ? yld.stress : limit('lo', yld.strain * 100, yld.strain * 100 + w, yld.stress), symHtml(label(t('Rp0,2'), yld.stress)), 14, { xanchor: 'left', yanchor: 'top', xshift: 12, yshift: -6 })] : []),

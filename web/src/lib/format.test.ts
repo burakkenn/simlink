@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fmt } from './format';
+import { fmt, pct } from './format';
 
 describe('fmt', () => {
   it('prints numbers plainly', () => {
@@ -13,5 +13,11 @@ describe('fmt', () => {
     expect(fmt(null)).toBe('');
     expect(fmt(undefined)).toBe('');
     expect(fmt('tamam')).toBe('tamam');
+  });
+});
+
+describe('pct', () => {
+  it('two decimals at most, no sign, and a tiny difference is not called zero', () => {
+    expect([0.1394, -0.9177, 1.5, 12, 0, 0.0007].map(pct)).toEqual(['0,14', '0,92', '1,5', '12', '0', '<0,01']);
   });
 });

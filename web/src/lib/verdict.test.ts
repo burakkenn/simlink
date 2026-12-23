@@ -20,9 +20,9 @@ describe('verdict', () => {
   });
   it('a smooth specimen is compared to the test curve and its UTS', () => {
     expect(verdict(row({ F_max: 39740, max_diff_pct: 1.234, uts_diff_pct: -0.3 }), 'tensile'))
-      .toBe('Tepe kuvvet 39,74 kN. Test eğrisinden en çok %1,234 farklı, UTS farkı %0,3.');
+      .toBe('Tepe kuvvet 39,74 kN. Akma ile UTS arasında test eğrisinden en çok %1,23 farklı, UTS farkı %0,3.');
     expect(verdict(row({ F_max: 39740, max_diff_pct: 1.2, uts_diff_pct: null }), 'flat'))
-      .toBe('Tepe kuvvet 39,74 kN. Test eğrisinden en çok %1,2 farklı; UTS karşılaştırılmadı.');
+      .toBe('Tepe kuvvet 39,74 kN. Akma ile UTS arasında test eğrisinden en çok %1,2 farklı; UTS karşılaştırılmadı.');
   });
   it('the plate is compared to the hand formula', () => {
     expect(verdict(row({ kt_net: 2.512 }, { reference: 2.5, ref_error_pct: 0.48, mesh: [step(0, { local: {} }), step(1, { local: {} })] }), 'plate'))

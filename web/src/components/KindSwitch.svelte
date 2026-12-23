@@ -6,7 +6,7 @@
   /** note: why there is no 3D; gap: the 3D has no moment for this point of the curve */
   let { note = null, gap = null }: { note?: string | null; gap?: string | null } = $props();
 
-  const NAMES: Record<string, string> = { vonmises: 'Gerilme', plastic: 'Plastik gerinim', deform: 'Yer değiştirme' };
+  const NAMES: Record<string, string> = { vonmises: 'Gerilme (von Mises)', plastic: 'Plastik gerinim', deform: 'Yer değiştirme' };
   const look = $derived(app.look);
   const scene = $derived(note ? null : look.scene);
 </script>

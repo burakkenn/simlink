@@ -13,6 +13,11 @@ export function fmt(v: unknown): string {
 const local = (s: string) => (lang() === 'en' ? s : s.replace('.', ','));
 /** As fmt, inside a sentence: "24,13" */
 export const dec = (v: number): string => local(fmt(v));
+/** A difference in per cent, inside a sentence: its size alone, two decimals at most. */
+export function pct(v: number): string {
+  const a = Math.abs(v);
+  return a > 0 && a < 0.005 ? `<${local('0.01')}` : local(String(Number(a.toFixed(2))));
+}
 /** For a scale or a reading that moves: three digits, whole numbers from 100 on. */
 export function short(v: number): string {
   if (Math.abs(v) < 5e-7) return '0';

@@ -46,7 +46,7 @@ describe('engFigure', () => {
     expect(names).toContain('%0,2 offset');
     expect(texts(f)).toContain('<b>en yüksek 320 MPa</b>');
     expect(texts(f).some((t: string) => t.startsWith('R<sub>') && t.endsWith('300 MPa'))).toBe(true);
-    expect(texts(f)).toEqual(expect.arrayContaining(['MPa', 'uzama, %']));
+    expect(texts(f)).toEqual(expect.arrayContaining(['Mühendislik gerilmesi, MPa', 'uzama, %']));
     expect(f.layout.hoverdistance).toBe(8);
   });
 

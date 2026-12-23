@@ -1,20 +1,18 @@
 /** The sentence on top of a result: the main number, its distance from the test, and everything that is wrong with it. */
 import type { CaseRow, TemplateKey } from './api';
-import { dec } from './format';
+import { dec, pct } from './format';
 import { t, tr } from './i18n.svelte';
 import { flagText, meshSummary, partial, unmeasured } from './view';
 
 export interface Verdict { main: string; /** never empty when something about the result is wrong */ warn: string[] }
-
-const pct = (v: number) => dec(Math.abs(v));
 
 function compared(row: CaseRow, key: TemplateKey): string {
   const o = row.outputs;
   if (key === 'plate') return row.ref_error_pct == null ? '' : t('Heywood hesabından %{v} farklı.', { v: pct(row.ref_error_pct) });
   if (key === 'notched') return o.peak_diff_pct == null ? '' : t('Test ortalamasından %{v} farklı.', { v: pct(o.peak_diff_pct) });
   if (o.max_diff_pct == null) return '';
-  return o.uts_diff_pct == null ? t('Test eğrisinden en çok %{v} farklı; UTS karşılaştırılmadı.', { v: pct(o.max_diff_pct) })
-    : t('Test eğrisinden en çok %{v} farklı, UTS farkı %{u}.', { v: pct(o.max_diff_pct), u: pct(o.uts_diff_pct) });
+  return o.uts_diff_pct == null ? t('Akma ile UTS arasında test eğrisinden en çok %{v} farklı; UTS karşılaştırılmadı.', { v: pct(o.max_diff_pct) })
+    : t('Akma ile UTS arasında test eğrisinden en çok %{v} farklı, UTS farkı %{u}.', { v: pct(o.max_diff_pct), u: pct(o.uts_diff_pct) });
 }
 
 function flagged(row: CaseRow, flag: string, main: string): string {

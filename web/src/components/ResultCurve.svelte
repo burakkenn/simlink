@@ -65,7 +65,7 @@
       <path class="axis" d={`M${L} ${T - 10}V${H - B}H${width - R}`} />
       {#each ticks(y0, y1) as v (v)}<text class="tick" x={L - 7} y={y(v) + 4} text-anchor="end">{short(v)}</text>{/each}
       {#each ticks(0, x1) as v (v)}{#if x(v) < width - 100}<text class="tick" x={x(v)} y={H - 8} text-anchor="middle">{short(v)}</text>{/if}{/each}
-      <text class="tick" x={L + 7} y={T - 5}>{plate ? 'Kt' : key === 'notched' ? 'kN' : 'MPa'}</text>
+      <text class="tick" x={L + 7} y={T - 5}>{plate ? 'Kt' : key === 'notched' ? 'kN' : t('Mühendislik gerilmesi, MPa')}</text>
       <text class="tick" x={width - R} y={H - 8} text-anchor="end">{plate ? 'd/W' : key === 'notched' ? t('uzama, mm') : t('gerinim')}</text>
       {#each old as c, i (i)}
         <path class="old" d={linePath(c, x, y)} />
