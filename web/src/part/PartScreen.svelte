@@ -14,6 +14,7 @@
   import Side from './Side.svelte';
   import SizesPage from './SizesPage.svelte';
   import SetupPanel from './SetupPanel.svelte';
+  import SweepResult from './SweepResult.svelte';
   import { part } from './store.svelte';
   import { faceName } from './words';
 
@@ -33,6 +34,9 @@
   $effect(() => { void part.sceneKey; if (on && (part.screen === 'result' || part.screen === 'mesh')) untrack(() => void part.loadScene()); });
   // a result that no longer belongs to what is chosen is not shown
   $effect(() => { if ((part.screen === 'result' || part.screen === 'mesh') && !part.row && !part.busy) part.go('setup'); });
+
+  $effect(() => { if (part.screen === 'sweep' && !part.swept && !part.busy) part.go('setup'); });
+  $effect(() => { void part.range.asks; untrack(() => part.range.check()); });
 
   /** the load is put on slowly the first time */
   let ramped = '';
@@ -145,6 +149,7 @@
           {#if part.screen === 'setup'}<SetupPanel />
           {:else if part.screen === 'material'}<MaterialPage />
           {:else if part.screen === 'sizes'}<SizesPage />
+          {:else if part.screen === 'sweep'}<SweepResult />
           {:else if part.screen === 'bodies'}<BodiesPage />
           {:else if part.screen === 'mesh'}<PartMesh />
           {:else}<PartResult />{/if}

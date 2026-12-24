@@ -112,6 +112,8 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
 - **Kendi parçanıza başka ölçüler:** delik ve mil çaplarını, yuvarlatma yarıçaplarını değiştirin, düz yüzeyleri kaydırın,
   keskin kenarları yuvarlatın; CAD programına dönmek gerekmez, ekrandaki parça hemen değişir. Yeni hâli STEP olarak
   kaydedilebilir.
+- **Kendi parçanızda ölçü aralığı:** bir ölçüyü tek seferde en çok 20 değerde çözün (örneğin deliği 5'ten 15 mm'ye kadar);
+  gerilmeyi, yer değiştirmeyi, güvenlik katsayısını ve kütleyi grafikte ve tabloda karşılaştırın.
 - **Montajlar:** STEP dosyasında 30'a kadar parça olabilir. Her birinin malzemesi ayrı seçilir; birbirine değen
   parçaları SimLink kendisi bulur, her bağlantı yapışık ya da ayrılabilir olur. Sonuç, her parçanın gerilmesini ve
   güvenlik katsayısını gösterir.
@@ -468,6 +470,8 @@ eğrisi çizilir.
    yuvarlatmalar birlikte değişir; istemezseniz *Yalnız bu* seçeneğini kullanın. Silik görünen şekil parçanın dosyadaki
    hâlidir; dosyanın kendisi hiç değişmez. *STEP olarak kaydet* yeni hâli ayrı bir dosyaya yazar. Bu özellik tek parçalı
    dosyalar içindir.
+   *Aralıkta çöz* seçili ölçüyü birkaç değerde çözer: başlangıcı, bitişi ve kaç ölçü istediğinizi yazın. Sonuçta bir satıra ya
+   da noktaya dokununca parça o ölçüye geçer; renkli sonucunu açabilir ya da *Bu ölçüyü kullan* ile o ölçüde kalabilirsiniz.
 4. **Nereden tutulduğunu ve yüklendiğini gösterin:** *Sabitle* ile yerinden oynamayan yüzeylere, *Yük uygula* ile kuvvet
    (N) ya da basınç (MPa) taşıyan yüzeylere dokunun. Parçayı çevirmek için sürükleyin. Oklar her yükün yönünü gösterir.
 5. ***Çöz* düğmesine basın** ve karar cümlesini okuyun. Paneldeki sayı, sabit yüzeylerden uzaktaki en büyük gerilmedir;
@@ -503,6 +507,7 @@ Her çalışma `Documents\SimLink\runs\<date-time>_<template>` klasörüne kayde
 | `case_XXX_scene.json` | Numunenin üzerinde gösterilen 3B sonuç |
 | `parca.step`, `parca.json` | Kendi parçanız: dosyanın kopyası ve yüzeyleri |
 | `parca_dosya.step`, `parca_dosya.json` | Başka ölçülerle çözülen kendi parçanız: dosyadaki hâli (`parca.step` bu durumda değişen parçadır) |
+| `olcu_001.step`, `olcu_001.json`, … | Bir aralıkta çözülen kendi parçanız: her ölçüdeki hâli |
 | `parcalar.json` | Montaj: her parçanın her ağdaki sonuçları |
 | `akma_sonrasi.json`, `akma_sonrasi_scene.json` | Kendi parçanız, akmadan sonrası: sayılar ve 3B sonuç |
 | `ag_gecmisi.csv` | Ağ geçmişi: her ağın eleman sayısı, ana değeri ve yerel değerleri |
@@ -560,7 +565,7 @@ SimLink yalnızca Windows'ta çalışır.
   daha fazla zorlanır. Ayrılabilir bağlantılar boşluksuz başlar ve sürtünme katsayısı 0,15'tir.
 - Kendi parçanızın sabit yüzeyleri hiç kımıldamaz; bu yüzden kenarlarındaki gerilme çoğunlukla gerçekte olandan yüksektir.
 - Akmadan sonrasında kendi parçanızın taşıma payı, parçanın çöktüğü ya da sabit yüzeylerden uzakta plastik gerinimin
-  %5'i geçtiği yerde biter. Tekrarlı yük ve yırtılma hesaplanmaz.
+  %5'i geçtiği yerde biter. Aralıkta hesaplanmaz; istediğiniz ölçüyü tek başına çözün. Tekrarlı yük ve yırtılma hesaplanmaz.
 - Yalnızca çatlak başlangıcı tahmin edilir. Çatlak ilerlemesi ve kopmadaki kuvvet düşüşü modellenmez.
 - Aynı anda tek çözüm çalışır.
 - Ağ yalnızca ana çıktı için otomatik sıklaştırılır; yerel değerler elle ek sıklaştırma gerektirebilir.

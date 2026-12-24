@@ -50,12 +50,17 @@
 
   const sizing = $derived.by(() => {
     const { key, item, value, edges, changes, made } = part.sizing;
+    if (part.screen === 'sweep' && part.range.box) {
+      if (part.stands !== part.case) return { edges: [], old: null, key: null, face: null, text: '' };
+      const mine = part.range.box.keys[0];
+      return { edges: [], old: null, key: null, face: part.view?.faces.find((f) => keyOf(f.id, part.caseMade) === mine) ?? null, text: part.range.text(part.range.steps[part.case]) };
+    }
     if (part.screen !== 'sizes') return null;
     return { edges, old: changes.length ? part.fileShape : null, key, face: part.view?.faces.find((f) => keyOf(f.id, made) === key) ?? null, text: item ? sizeText(item.what, value) : '' };
   });
   /** what is chosen, what was changed and what lies under the pointer */
   const sized = $derived.by(() => {
-    const { keys, put, made } = part.sizing, out = new Map<number, [string, number]>();
+    const sweep = part.screen === 'sweep', keys = sweep ? part.range.box?.keys ?? [] : part.sizing.keys, put = sweep ? {} : part.sizing.put, made = sweep ? part.caseMade : part.sizing.made, out = new Map<number, [string, number]>();
     for (const f of part.view?.faces ?? []) {
       const key = keyOf(f.id, made), share = keys.includes(key) ? 0.88 : f.id === hover ? 0.5 : key in put ? 0.32 : 0;
       if (share) out.set(f.id, ['#ff6b2c', share]);
@@ -68,7 +73,7 @@
     current?.setMode(mode);
     current?.setMarks(marks, part.tool);
     current?.setSizing(sizing);
-    current?.setTones(part.screen === 'sizes' ? sized : part.screen === 'bodies' ? new Map(part.view?.faces.map((f) => { const g = part.groupOf(f.id); return [f.id, [part.groups[g].tone, part.group === null ? 0.62 : part.group === g ? 0.95 : 0.12]]; })) : null);
+    current?.setTones(part.screen === 'sizes' || part.screen === 'sweep' ? sized : part.screen === 'bodies' ? new Map(part.view?.faces.map((f) => { const g = part.groupOf(f.id); return [f.id, [part.groups[g].tone, part.group === null ? 0.62 : part.group === g ? 0.95 : 0.12]]; })) : null);
   });
   $effect(() => current?.setResult(mode === 'result' ? part.shown : null, part.kind, words));
   $effect(() => { if (current) current.quiet = part.busy; });

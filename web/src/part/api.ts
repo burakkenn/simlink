@@ -13,6 +13,8 @@ export interface PartView {
 }
 /** face or edge -> mm (simlink/part/resize.py) */
 export type Sizes = Record<string, number>;
+/** One size at several values; the keys change together */
+export interface SweepOf { keys: string[]; values: number[] }
 /** An edge that can be rounded */
 export interface Edge { key: string; ends: [number[], number[]] }
 /** The part with other sizes; made: faces of new roundings -> their key */
@@ -29,7 +31,7 @@ export interface Setup { material: PartMaterial; fixed: number[]; loads: Load[];
   /** an assembly: of every part, and the pairs that may part */
   materials?: PartMaterial[]; loose?: [number, number][];
   /** other than in the file */
-  sizes?: Sizes }
+  sizes?: Sizes; sweep?: SweepOf | null }
 
 export type Code = 'no_yield' | 'over' | 'sharp' | 'rough' | 'edge' | 'holds';
 /** simlink/part/verdict.py */
@@ -51,7 +53,9 @@ export interface Beyond {
 export interface PartRow extends CaseRow { say?: Say }
 export interface PartStatus extends Omit<JobStatus, 'rows' | 'mode'> {
   mode?: 'solve' | 'refine' | 'beyond'; stage?: 'load' | 'release' | 'limit' | null; beyond?: Beyond | null;
-  rows: PartRow[]; part?: { id: string; name: string; setup: Setup; thickness: number } | null;
+  rows: PartRow[]; part?: { id: string; name: string; setup: Setup; thickness: number;
+    /** of a range: the part at every size */
+    cases?: { volume: number; thickness: number }[] } | null;
 }
 
 const AWAY = 'Sunucuya ulaşılamadı. SimLink penceresini kapatıp yeniden aç.';
@@ -77,6 +81,7 @@ export function openPart(file: File): Promise<PartView> {
 export const viewPart = (id: string) => call<PartView>(`/api/part/view/${id}`);
 export const partSizes = (id: string, sizes: Sizes) => post<PartForm>('/api/part/sizes', { id, sizes });
 export const partReach = (id: string, sizes: Sizes, keys: string[]) => post<{ low: number; high: number }>('/api/part/reach', { id, sizes, keys });
+export const partFits = (id: string, sizes: Sizes, keys: string[], values: number[]) => post<{ fits: boolean[] }>('/api/part/fits', { id, sizes, keys, values });
 export async function stepBlob(id: string, sizes: Sizes): Promise<Blob> {
   const r = await fetch('/api/part/step', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, sizes }) }).catch(() => null);
   if (!r) throw new ApiError(AWAY);
@@ -90,5 +95,5 @@ export const refinePart = () => post<PartStatus>('/api/part/refine');
 export const beyondPart = (folder: string) => post<PartStatus>('/api/part/beyond', { folder });
 export const beyondScene = (folder: string) => call<SceneFile>(`/api/part/beyond/scene?run=${encodeURIComponent(folder)}`);
 export const openPartRun = (folder: string) => post<PartStatus>('/api/part/runs/open', { folder });
-export const partScene = (folder: string, version: number) =>
-  call<SceneFile>(`/api/part/scene?run=${encodeURIComponent(folder)}&v=${version}`);
+export const partScene = (folder: string, version: number, i = 0) =>
+  call<SceneFile>(`/api/part/scene?run=${encodeURIComponent(folder)}&v=${version}&i=${i}`);

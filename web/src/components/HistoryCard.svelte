@@ -14,7 +14,7 @@
 
   const own = $derived(part.bay === 'own');
   /** a part's run whose choices were changed since is not what is open: it can be opened again */
-  const shown = $derived((own ? part.row && part.job?.folder : app.job?.folder) || null);
+  const shown = $derived((own ? part.resultScreen && part.job?.folder : app.job?.folder) || null);
   const result = $derived(own ? part.screen === 'result' : app.view === 'result');
   const busy = $derived(app.busy || part.busy);
   /** the buttons of the newest run that can be opened are in sight, so it is known that there are some */
@@ -33,7 +33,7 @@
       if (!await app.openRun(run)) return;
       part.setBay('ready');
     } else if (own) {
-      part.go(part.row ? 'result' : 'setup');
+      part.go(part.resultScreen ?? 'setup');
       app.closeHistory();
     } else app.showResult();
     await tick();

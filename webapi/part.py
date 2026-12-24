@@ -9,11 +9,12 @@ import threading
 import time
 import uuid
 from collections import OrderedDict
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Literal
 
 import numpy as np
+import pandas as pd
 from fastapi import FastAPI, File, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -21,7 +22,7 @@ from pydantic import BaseModel
 from simlink import history
 from simlink.part import assembly, beyond, mesher, resize
 from simlink.part.loads import Load, Weight
-from simlink.part.template import PartMaterial, PartTemplate, Setup
+from simlink.part.template import PartMaterial, PartTemplate, Setup, Sweep, SweepTemplate
 from simlink.part.verdict import OVER, assembly_summary, summary
 
 from . import fake, jobs
@@ -30,6 +31,8 @@ from .errors import ApiError
 STEP_NAME, VIEW_NAME = "parca.step", "parca.json"  # in the run folder
 FILE_STEP, FILE_VIEW = "parca_dosya.step", "parca_dosya.json"  # the part as in the file, when other sizes were put on it
 ONE_ONLY = "Ölçü değiştirme yalnız tek parçalı dosyalarda çalışıyor."
+NO_ROOM = "Bu ölçülerden biri parçaya sığmıyor; aralığı daralt."
+NO_FACE = "Seçtiğin yüzeylerden biri bu ölçülerin birinde kalmıyor; aralığı daralt."
 KEPT = 6  # parts that stay open on the server
 LOST = "Parça SimLink'te artık açık değil. STEP dosyasını yeniden seç."
 CHANGED = "STEP dosyası açıldıktan sonra değişmiş; seçtiğin yüzeyler tutmayabilir. Dosyayı yeniden seç."
@@ -58,6 +61,11 @@ class PartMaterialIn(BaseModel):
     name: str = ""
 
 
+class SweepIn(BaseModel):
+    keys: list[str]
+    values: list[float]
+
+
 class PartRunIn(BaseModel):
     id: str
     material: PartMaterialIn
@@ -67,12 +75,14 @@ class PartRunIn(BaseModel):
     materials: list[PartMaterialIn] = []
     loose: list[tuple[int, int]] = []
     sizes: dict[str, float] = {}
+    sweep: SweepIn | None = None
 
 
 class SizesIn(BaseModel):
     id: str
     sizes: dict[str, float] = {}
     keys: list[str] = []
+    values: list[float] = []
 
 
 class FolderIn(BaseModel):
@@ -87,6 +97,11 @@ class Opened:
     digest: str
     own: Path | None  # the folder made for it here; None: it lies in a run folder
     forms: OrderedDict = field(default_factory=OrderedDict)  # sizes -> (STEP file, part, edges and new faces), the last few
+
+
+def size_name(i: int, end: str) -> str:
+    """The part at the i-th size of a range, from 1, in the run folder."""
+    return f"olcu_{i:03d}.{end}"
 
 
 def digest_of(path: Path) -> str:
@@ -187,6 +202,22 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
             o.forms.move_to_end(name)
             return o.forms[name]
 
+    def each_size(key: str, o: Opened, setup: Setup, make, work: Path) -> dict:
+        """value -> template of the part at that size"""
+        out = {}
+        work.mkdir(parents=True, exist_ok=True)
+        for i, v in enumerate(setup.sweep.values, 1):
+            sizes, step = setup.sweep.sizes(setup.sizes, v), work / size_name(i, "step")
+            with at_bench:
+                try:
+                    part, _ = bench_for(key, o).put(sizes, step)
+                except mesher.PartError as exc:
+                    raise ApiError(NO_ROOM if str(exc) == resize.NO_FIT else str(exc), "sizes") from exc
+            if any(part.face(q) is None for q in (*setup.fixed, *(q.face for q in setup.loads))):
+                raise ApiError(NO_FACE, "part")
+            out[v] = make(step, part, replace(setup, sizes=sizes, sweep=None))
+        return out
+
     app.router.add_event_handler("shutdown", leave_bench)
 
     def view(key: str) -> dict:
@@ -196,20 +227,23 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
     def status() -> dict:
         st = job.status()
         about = st.get("part")
-        for r in st["rows"] if about else ():
+        for n, r in enumerate(st["rows"] if about else ()):
             r.pop("say", None)  # the rows are the ones of the call before
             values = [m["value"] for m in r["mesh"] if m["value"] is not None]
+            thick = about["cases"][n]["thickness"] if about.get("cases") else about["thickness"]
             if r["status"] == "tamam" and values:
                 mats = about["setup"].get("materials")
                 rows = assembly.read(st["folder"]) if mats else []
                 if mats and not rows:
                     continue  # one material cannot speak for all parts
-                r["say"] = (assembly_summary(r["outputs"], rows, [m["sy"] for m in mats], about["thickness"]) if rows else
-                            summary(r["outputs"], values, about["setup"]["material"]["sy"], about["thickness"]))
+                r["say"] = (assembly_summary(r["outputs"], rows, [m["sy"] for m in mats], thick) if rows else
+                            summary(r["outputs"], values, about["setup"]["material"]["sy"], thick))
         return st
 
-    def about(key: str, o: Opened, setup: Setup, part: mesher.Part) -> dict:
-        return {"id": key, "name": o.name, "setup": setup.to_json(), "thickness": 2 * part.volume / part.area}
+    def about(key: str, o: Opened, setup: Setup, part: mesher.Part, each=()) -> dict:
+        """`each`: volume and area of the part at every size of a range."""
+        return {"id": key, "name": o.name, "setup": setup.to_json(), "thickness": 2 * part.volume / part.area,
+                "cases": [{"volume": v, "thickness": 2 * v / a} for v, a in each]}
 
     @app.post("/api/part/open")
     def part_open(file: UploadFile = File(...)):
@@ -251,6 +285,18 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
                 raise ApiError(str(exc), "sizes") from exc
         return {"low": low, "high": high}
 
+    @app.post("/api/part/fits")
+    def part_fits(body: SizesIn):
+        """Whether the keys can have every one of these values: true or false for each."""
+        o, bad = parts.get(body.id), Sweep(body.keys, body.values).problem()
+        if bad:
+            raise ApiError(bad, "sizes")
+        with at_bench:
+            try:
+                return {"fits": bench_for(body.id, o).fits(body.sizes, body.keys, body.values)}
+            except mesher.PartError as exc:
+                raise ApiError(str(exc), "sizes") from exc
+
     @app.post("/api/part/step")
     def part_step(body: SizesIn):
         """The STEP file with these sizes, to keep."""
@@ -262,11 +308,12 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
         o = parts.get(body.id)
         setup = Setup(PartMaterial(**body.material.model_dump()), list(dict.fromkeys(body.fixed)),
                       [Load(**q.model_dump()) for q in body.loads], Weight(**body.weight.model_dump()) if body.weight else None,
-                      [PartMaterial(**m.model_dump()) for m in body.materials], [list(p) for p in body.loose], dict(body.sizes))
+                      [PartMaterial(**m.model_dump()) for m in body.materials], [list(p) for p in body.loose], dict(body.sizes),
+                      Sweep(**body.sweep.model_dump()) if body.sweep else None)
         if digest_of(o.step) != o.digest:
             raise ApiError(CHANGED, "part", 409)
         step, part = form(body.id, setup.sizes)[:2] if setup.sizes else (o.step, o.part)
-        bad = setup.problem(part)
+        bad = setup.problem(part) or (setup.sweep and setup.sweep.problem())
         if bad:
             raise ApiError(bad, "part")
         if busy():
@@ -280,20 +327,28 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
         def keep(folder: Path) -> None:
             """The run folder can be opened again without this one."""
             kept = [(step, part, STEP_NAME, VIEW_NAME)] + ([(o.step, o.part, FILE_STEP, FILE_VIEW)] if setup.sizes else [])
+            kept += [(t.each[v].step, t.each[v].part, size_name(i, "step"), size_name(i, "json")) for i, v in enumerate(swept, 1)]
             for path, p, step_name, view_name in kept:
                 shutil.copyfile(path, folder / step_name)
                 (folder / view_name).write_text(json.dumps({"name": o.name, "digest": digest_of(folder / step_name), **part_json(p)}, ensure_ascii=False),
                                                 encoding="utf-8")
             # a finer mesh later is made from this copy: the opened one goes when other parts are opened
-            t.step = folder / STEP_NAME
-            solved.update(step=t.step, digest=digest_of(t.step))
+            for i, one in enumerate([t.each[v] for v in swept] or [t], 1):
+                one.step = folder / (size_name(i, "step") if swept else STEP_NAME)
+            solved["files"] = [(q, digest_of(q)) for q in ([t.each[v].step for v in swept] or [t.step])]
 
         make = fake.FakePart if fake.enabled() else PartTemplate
         work = parts.root / f"work-{uuid.uuid4().hex[:8]}"
-        t = make(step, part, setup, work, stop)
+        swept = setup.sweep.values if setup.sweep else []
         try:
-            job.start(t, [{"E": setup.material.E, "nu": setup.material.nu}], mapdl_factory, app.state.out_root,
-                      extra={"part": about(body.id, o, setup, part)}, meta={"part_name": o.name, "part_curve": None if o.part.many else beyond.curve_of(app.state.material, setup.material)}, on_folder=keep,
+            t = SweepTemplate(setup, each_size(body.id, o, setup, lambda *a: make(*a, work, stop), work)) if swept else make(step, part, setup, work, stop)
+        except ApiError:
+            shutil.rmtree(work, ignore_errors=True)
+            raise
+        case = {"E": setup.material.E, "nu": setup.material.nu}
+        try:
+            job.start(t, [{**case, "size": v} for v in swept] or [case], mapdl_factory, app.state.out_root,
+                      extra={"part": about(body.id, o, setup, part, [(t.each[v].part.volume, t.each[v].part.area) for v in swept])}, meta={"part_name": o.name, "part_curve": None if o.part.many else beyond.curve_of(app.state.material, setup.material)}, on_folder=keep,
                       on_end=lambda: shutil.rmtree(work, ignore_errors=True))
         except RuntimeError as exc:
             raise ApiError(str(exc), "part", 409) from exc
@@ -312,7 +367,7 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
     def part_refine():
         if busy():
             raise ApiError(jobs.BUSY_MSG, "part", 409)
-        if solved and digest_of(solved["step"]) != solved["digest"]:
+        if any(digest_of(q) != d for q, d in solved.get("files", [])):
             raise ApiError(CHANGED, "part", 409)
         try:
             job.refine(mapdl_factory)
@@ -331,6 +386,8 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
             raise ApiError("Bu çalışma SimLink'te artık açık değil. Geçmiş'ten yeniden açıp tekrar dene.", "part", 404)
         if row.get("say", {}).get("code") != OVER:
             raise ApiError("Bu parçada akma aşılmadı; akmadan sonrasını hesaplamaya gerek yok.", "part")
+        if st["part"]["setup"].get("sweep"):
+            raise ApiError("Akmadan sonrası bir aralıkta hesaplanmıyor. Bu ölçüyü kullanıp parçayı tek başına çöz.", "part")
         if st["part"]["setup"].get("materials"):
             raise ApiError("Akmadan sonrası yalnız tek parçalı dosyalarda hesaplanıyor.", "part")
         folder = Path(st["folder"])
@@ -366,9 +423,9 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
         return scene_answer(Path(run) / beyond.SCENE)
 
     @app.get("/api/part/scene")
-    def part_scene(run: str, v: int = 0):
+    def part_scene(run: str, v: int = 0, i: int = 0):
         st = job.status()
-        row = st["rows"][0] if st["rows"] else None
+        row = st["rows"][i] if 0 <= i < len(st["rows"]) else None
         if row is None or run != st["folder"] or not row["scene"] or v != (row["mesh_level"] or 0):
             raise ApiError("Bu görüntü yok.", "part", 404)
         return scene_answer(Path(run) / row["scene"])
@@ -395,7 +452,11 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
             setup, part = Setup.from_json(inputs["part"]), part_from(kept)
             of_file = json.loads((folder / FILE_VIEW).read_text(encoding="utf-8")) if setup.sizes else kept
             whole = part_from(of_file), of_file["digest"]
+            each = [json.loads((folder / size_name(i, "json")).read_text(encoding="utf-8")) for i in range(1, len(setup.sweep.values) + 1)] if setup.sweep else []
+            each = [(q["volume"], q["area"]) for q in each]
             st = history.load_run(folder)
+            if len(st["rows"]) != (len(each) or 1) or (each and pd.read_csv(folder / "results.csv", encoding="utf-8-sig")["size"].tolist() != setup.sweep.values):
+                raise ValueError("results.csv")
             if setup.materials and any(r["status"] == "tamam" for r in st["rows"]):
                 rows = assembly.read(folder)
                 if not rows or any(len(m) != len(setup.materials) for m in rows):
@@ -404,5 +465,5 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
             raise ApiError("Bu çalışmanın dosyaları eksik ya da bozuk; açılamadı.", "history") from exc
         o = Opened(folder / (FILE_STEP if setup.sizes else STEP_NAME), kept["name"], *whole, None)
         key = parts.add(o)
-        job.show_old({**st, "part": about(key, o, setup, part), "beyond": beyond.read(folder)}, history.run_label(folder.name))
+        job.show_old({**st, "part": about(key, o, setup, part, each), "beyond": beyond.read(folder)}, history.run_label(folder.name))
         return status()

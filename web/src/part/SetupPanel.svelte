@@ -30,7 +30,8 @@
   const matName = $derived(materialName(part.mat, app.material));
   const joints = $derived(part.joints.map((_, i) => part.parts(i)));
   const named = (face: Face) => [part.bodyOf(face) && bodyName(part.bodyOf(face)!), faceName(face)].filter(Boolean).join(', ');
-  const WHY = { material: 'Önce malzemeyi gir.', fix: 'Önce en az bir yüzeyi sabitle.', load: 'Şimdi bir yüzeye yük uygula.', value: 'Yük için sıfırdan büyük bir sayı yaz.', density: 'Kendi ağırlığı için malzemenin yoğunluğunu gir.' };
+  const WHY = { material: 'Önce malzemeyi gir.', fix: 'Önce en az bir yüzeyi sabitle.', load: 'Şimdi bir yüzeye yük uygula.', value: 'Yük için sıfırdan büyük bir sayı yaz.', density: 'Kendi ağırlığı için malzemenin yoğunluğunu gir.', range: 'Ölçüler ekranında yazdığın aralığı düzelt.' };
+  const range = part.range;
   const failed = $derived(partFailed(part.about));
   const otherBusy = $derived(app.busy || app.calibBusy);
   const dirs = (id: number, unit: Unit): [Dir, string][] =>
@@ -40,7 +41,7 @@
 <section class="screen setup" aria-label={t('Kendi parçan')}>
   <div class="nav">
     <button class="word" onclick={() => part.go('pick')}>‹ {t('Dosya seç')}</button>
-    {#if part.row && !part.busy}<button class="word" onclick={() => part.go('result')}>{t('Sonuç')} ›</button>{/if}
+    {#if part.resultScreen && !part.busy}<button class="word" onclick={() => part.go(part.resultScreen!)}>{t('Sonuç')} ›</button>{/if}
   </div>
   <h2 tabindex="-1">{t('Kendi parçan')}</h2>
   {#if part.view}<p class="about">{part.view.name} · {sizeText(part.view.size)}{part.mass ? ` · ${massText(part.mass)}` : ''}</p>{/if}
@@ -59,8 +60,8 @@
       <span class="go">{mat ? t('Değiştir') : t('Seç')} ›</span>
     </button>
     <button class="material" onclick={() => part.go('sizes')}>
-      <span><small>{t('Ölçüler')}</small><b>{part.sizing.changes.length ? t('{n} değişiklik', { n: part.sizing.changes.length }) : t('Dosyadaki gibi')}</b>
-        <small>{part.sizing.changes.length ? part.sizing.changes.map((c) => `${c.name}: ${c.text}`).join(', ') : t('Delik, yuvarlatma, yüzey')}</small></span>
+      <span><small>{t('Ölçüler')}</small><b>{range.steps.length ? t('{n} ölçü çözülecek', { n: range.steps.length }) : part.sizing.changes.length ? t('{n} değişiklik', { n: part.sizing.changes.length }) : t('Dosyadaki gibi')}</b>
+        <small>{range.steps.length ? [`${range.name}: ${range.span}`, ...part.sizing.changes.map((c) => `${c.name}: ${c.text}`)].join(', ') : part.sizing.changes.length ? part.sizing.changes.map((c) => `${c.name}: ${c.text}`).join(', ') : t('Delik, yuvarlatma, yüzey')}</small></span>
       <span class="go">{t('Değiştir')} ›</span>
     </button>
     {/if}
@@ -122,11 +123,11 @@
     <div class="bar" role="progressbar" aria-label={t('Çözüm')}><span></span></div>
     <p class="small" role="status">{partJobText(part.job)}</p>
   {:else}
-    <button class="primary wide" disabled={!!part.missing || otherBusy || part.sizing.busy} onclick={() => part.run()}>{t('Çöz')}</button>
+    <button class="primary wide" disabled={!!part.missing || otherBusy || part.sizing.busy || range.checking} onclick={() => part.run()}>{range.steps.length ? t('Çöz ({n} ölçü)', { n: range.steps.length }) : t('Çöz')}</button>
     <p class="small">{#if part.missing === 'floating'}{t('{ad} hiçbir sabit yüzeye bağlı değil. Ona değen bir parçayla bağlantısını yapışık yap ya da onu da sabitle.', { ad: bodyName(part.floating[0]) })}{:else if part.missing}{t(WHY[part.missing])}{:else if otherBusy}{t('Hazır numunelerde bir çözüm sürüyor; bitince çözebilirsin.')}{:else}{@html rich(t('ANSYS lisansı için **İTÜ VPN açık olmalı.**'))}{/if}</p>
   {/if}
   {#if part.error}<p class="err" role="alert">{tr(part.error)}</p>{:else if failed}<p class="err" role="alert">{failed}</p>{/if}
-  {#if part.about?.state === 'durduruldu' && !part.busy && !part.row}<p class="small" role="status">{t('Çözüm durduruldu.')}</p>{/if}
+  {#if part.about?.state === 'durduruldu' && !part.busy && !part.resultScreen}<p class="small" role="status">{t('Çözüm durduruldu.')}</p>{/if}
   </div>
 </section>
 

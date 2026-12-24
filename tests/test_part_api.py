@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 from parts import make
@@ -404,3 +405,73 @@ def test_a_face_that_is_gone_cannot_be_held(client, step):
     blend = face(v, "inner")
     r = client.post("/api/part/run", json=body(v, fixed=[blend], sizes={f"f{blend}": 0}))
     assert r.status_code == 422 and "bu parçada yok" in r.json()["error"]["message"]
+
+
+def test_a_range_of_sizes(client, step):
+    v = opened(client, step)
+    hole = f"f{face(v, 'hole', dims=(0, 12.0))}"
+    blend = face(v, "inner")
+    ask = {"id": v["id"], "keys": [hole], "values": [5, 10, 15, 60]}
+    assert client.post("/api/part/fits", json=ask).json() == {"fits": [True, True, True, False]}
+    assert client.post("/api/part/fits", json={**ask, "values": [5, 5]}).status_code == 422
+
+    def run(**sweep):
+        return client.post("/api/part/run", json=body(v, sweep={"keys": [hole], "values": [5, 10, 15], **sweep}))
+    for bad, said in (({"values": [5]}, "2 ile 20"), ({"values": [5, 60]}, "sığmıyor"), ({"keys": []}, "Bitiş")):
+        r = run(**bad)
+        assert r.status_code == 422 and said in r.json()["error"]["message"], bad
+    r = client.post("/api/part/run", json=body(v, fixed=[blend], sweep={"keys": [f"f{blend}"], "values": [0, 2]}))
+    assert r.status_code == 422 and r.json()["error"]["message"] == part.NO_FACE
+    r = run()
+    assert r.status_code == 200 and r.json()["n"] == 3, r.text
+    st = finish(client)
+    assert [q["status"] for q in st["rows"]] == ["tamam"] * 3 and [q["params"]["size"] for q in st["rows"]] == [5, 10, 15]
+    assert all(q["say"]["factor"] for q in st["rows"])
+    volumes = [q["volume"] for q in st["part"]["cases"]]
+    assert volumes[0] - volumes[2] == pytest.approx(np.pi / 4 * (15**2 - 5**2) * 8, rel=1e-3)
+    folder = Path(st["folder"])
+    scenes = [client.get("/api/part/scene", params={"run": str(folder), "v": q["mesh_level"], "i": i}) for i, q in enumerate(st["rows"])]
+    assert all(s.status_code == 200 for s in scenes) and len({s.content for s in scenes}) == 3
+    assert client.get("/api/part/scene", params={"run": str(folder), "v": 1, "i": 3}).status_code == 404
+    # the middle one is what it is when solved alone
+    client.post("/api/part/run", json=body(v, sizes={hole: 10}))
+    alone = finish(client)["rows"][0]["outputs"]
+    assert alone["s_watch"] == pytest.approx(st["rows"][1]["outputs"]["s_watch"], rel=1e-6)
+    for lang in ("tr", "en"):
+        doc = part_report.build(folder, lang)
+        rows = next(b.rows for b in doc.blocks if len(getattr(b, "rows", [])) == 3 and len(b.rows[0]) == 5 and "Ø5" in b.rows[0][0])
+        assert [q[0] for q in rows] == ["Ø5", "Ø10", "Ø15"]
+    old = client.post("/api/part/runs/open", json={"folder": str(folder)}).json()
+    assert old["part"]["setup"]["sweep"] == {"keys": [hole], "values": [5, 10, 15]} and old["part"]["cases"] == st["part"]["cases"]
+    assert [q["say"] for q in old["rows"]] == [q["say"] for q in st["rows"]]
+    note = next(q for q in client.get("/api/runs").json() if q["folder"] == str(folder))
+    assert note["n"] == 3 and note["note"] == "braket.step"
+    # a size that failed: neither the report nor the page says "every size"
+    rows = pd.read_csv(folder / "results.csv", encoding="utf-8-sig")
+    whole = rows.copy()
+    rows.loc[2, "durum"] = "hata"
+    rows.to_csv(folder / "results.csv", index=False, encoding="utf-8-sig")
+    said = " ".join(b.text for b in part_report.build(folder, "tr").blocks if hasattr(b, "text"))
+    assert "Bütün ölçülerde" not in said and "3 ölçünün" in said and "1 ölçü çözülemedi." in said
+    # rows in another order belong to other sizes
+    whole.iloc[[1, 0, 2]].to_csv(folder / "results.csv", index=False, encoding="utf-8-sig")
+    assert client.post("/api/part/runs/open", json={"folder": str(folder)}).status_code == 422
+    whole.to_csv(folder / "results.csv", index=False, encoding="utf-8-sig")
+    assert client.post("/api/part/runs/open", json={"folder": str(folder)}).status_code == 200
+    (folder / part.size_name(2, "json")).unlink()
+    assert client.post("/api/part/runs/open", json={"folder": str(folder)}).status_code == 422
+
+
+def test_one_more_mesh_for_every_size(client, step):
+    """Refining a range works from the copies in the run folder: the work folder is gone by then."""
+    v = opened(client, step)
+    hole = f"f{face(v, 'hole', dims=(0, 12.0))}"
+    client.post("/api/part/run", json=body(v, sweep={"keys": [hole], "values": [10, 12]}))
+    st = finish(client)
+    job = client.app.state.part_job
+    for r in job._last["results"]:
+        r.can_refine = True
+    levels = [q["mesh_level"] for q in st["rows"]]
+    assert client.post("/api/part/refine").status_code == 200
+    st = finish(client)
+    assert st["state"] == "bitti" and [q["mesh_level"] for q in st["rows"]] == [n + 1 for n in levels], st["rows"][0]["message"]

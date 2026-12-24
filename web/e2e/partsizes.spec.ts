@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { PYTHON, slow } from './server';
+import { openHistory } from './steps';
 
 // Kendi parçan → Ölçüler: the part gets other sizes and is solved with them (Gmsh is real, ANSYS is not).
 let dir: string, step: string;
@@ -133,4 +134,109 @@ test('a tap on an edge rounds it', async ({ page }) => {
   await expect(slider(page)).toBeEnabled();
   await box(page).fill('2');
   await expect(own(page).locator('li')).toHaveText([/Yeni yuvarlatma\s*keskin → R2/]);
+});
+
+test('a range of sizes is solved, looked through, opened, used, and comes back from Geçmiş', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await open(page);
+  await own(page).getByRole('button', { name: /^Malzeme/ }).click();
+  await own(page).getByRole('button', { name: 'Al 6061-T6', exact: true }).click();
+  await own(page).getByRole('button', { name: 'Bunu kullan' }).click();
+  await pick(page, 'Düz yüzey 70 × 50 mm');
+  await own(page).getByRole('button', { name: 'Yük uygula', exact: true }).click();
+  await pick(page, 'Delik Ø12 mm');
+  await enter(page);
+  await pick(page, 'Delik Ø12 mm');
+  await own(page).getByRole('button', { name: 'Aralıkta çöz' }).click();
+  const cell = (name: string) => own(page).getByRole('textbox', { name, exact: true });
+  await cell('Başlangıç').fill('5');
+  await cell('Bitiş').fill('60');
+  await cell('Kaç ölçü').fill('3');
+  await expect(own(page).getByRole('alert')).toHaveText('Ø60 bu parçaya sığmıyor; aralığı daralt.');
+  await back(page);
+  await expect(own(page).getByRole('button', { name: /^Çöz/ })).toBeDisabled();
+  await expect(own(page).getByText('Ölçüler ekranında yazdığın aralığı düzelt.')).toBeVisible();
+  await enter(page);
+  await own(page).locator('li .who').click();
+  await cell('Bitiş').fill('15');
+  await expect(own(page).getByText('Çözülecek: 5 · 10 · 15 mm')).toBeVisible();
+  await back(page);
+  await expect(own(page).getByRole('button', { name: /^Ölçüler/ })).toContainText('3 ölçü çözülecek');
+  await page.reload(); // the range is still there
+  await expect(own(page).getByRole('button', { name: /^Ölçüler/ })).toContainText('Ø5 – Ø15');
+  await own(page).getByRole('button', { name: 'Çöz (3 ölçü)' }).click();
+
+  const rows = own(page).locator('button.tr');
+  await expect(rows).toHaveCount(3, { timeout: 50_000 * slow });
+  await expect(own(page).getByRole('heading', { name: 'Delik Ø12 mm' })).toBeFocused();
+  await expect(rows.first()).toHaveAttribute('aria-pressed', 'true');
+  await rows.nth(2).click();
+  await expect(own(page).locator('.tags')).toContainText('Ø15');
+  await expect(rows.nth(2)).toHaveText(/Ø15\s*(≈ )?[\d,]+ MPa\s*([\d,]+|–)\s*1\d\d g/);
+  const stress = (await rows.nth(2).locator('span').first().textContent())!.replace('≈', '').trim();
+  await own(page).getByRole('button', { name: 'Yer değiştirme' }).click();
+  await expect(rows.nth(2)).toContainText('mm');
+  await own(page).getByRole('button', { name: 'Ø15 sonucunu aç ›' }).click();
+  await expect(own(page).locator('.nums')).toContainText(stress);
+  await expect(page.getByRole('img', { name: /^Renk ölçeği/ })).toBeVisible({ timeout: 20_000 * slow });
+  await own(page).getByRole('button', { name: '‹ Bütün ölçüler' }).click();
+  await expect(rows.nth(2)).toHaveAttribute('aria-pressed', 'true');
+
+  await own(page).getByRole('button', { name: 'Bu ölçüyü kullan' }).click();
+  await expect(own(page).locator('li')).toHaveText([/Ø12 → Ø15/]);
+  await expect(box(page)).toHaveValue('15');
+  await back(page);
+  await expect(own(page).getByRole('button', { name: 'Çöz', exact: true })).toBeEnabled();
+  await expect(own(page).getByRole('button', { name: 'Sonuç ›' })).toHaveCount(0);
+
+  await (await openHistory(page)).first().getByRole('button', { name: 'Aç' }).click();
+  await expect(rows).toHaveCount(3, { timeout: 20_000 * slow });
+  await expect(rows.nth(2)).toContainText(stress);
+  expect(errors).toEqual([]);
+});
+
+test('a size that is slow to come never stands for another one', async ({ page }) => {
+  await open(page);
+  await own(page).getByRole('button', { name: /^Malzeme/ }).click();
+  await own(page).getByRole('button', { name: 'Al 6061-T6', exact: true }).click();
+  await own(page).getByRole('button', { name: 'Bunu kullan' }).click();
+  await pick(page, 'Düz yüzey 70 × 50 mm');
+  await own(page).getByRole('button', { name: 'Yük uygula', exact: true }).click();
+  await pick(page, 'Delik Ø12 mm');
+  await enter(page);
+  await pick(page, 'Delik Ø12 mm');
+  await own(page).getByRole('button', { name: 'Aralıkta çöz' }).click();
+  await own(page).getByRole('textbox', { name: 'Kaç ölçü', exact: true }).fill('2');
+  await back(page);
+  await own(page).getByRole('button', { name: 'Çöz (2 ölçü)' }).click();
+  const rows = own(page).locator('button.tr');
+  await expect(rows).toHaveCount(2, { timeout: 50_000 * slow });
+  await expect(own(page).locator('.tags')).toContainText('Ø6');
+  // leaving before the other size is there: the setup keeps its own part
+  const held: (() => void)[] = [];
+  let fail = false;
+  await page.route('**/api/part/sizes', async (r) => {
+    if (fail) return r.abort();
+    await new Promise<void>((go) => held.push(go));
+    await r.continue();
+  });
+  await rows.nth(1).click();
+  await expect.poll(() => held.length).toBe(1);
+  await expect(own(page).locator('.tags')).not.toContainText('Ø');
+  await own(page).getByRole('button', { name: '‹ Yüzeyler' }).click();
+  const answer = page.waitForResponse('**/api/part/sizes');
+  held.splice(0).forEach((go) => go());
+  await answer;
+  await expect(own(page).getByText('Delik Ø12 mm').first()).toBeVisible();
+  await expect(own(page).getByText('Delik Ø18 mm')).toHaveCount(0);
+  // a size that cannot be had: the one before stays chosen
+  await own(page).getByRole('button', { name: 'Sonuç ›' }).click();
+  await expect.poll(() => held.length).toBe(1);
+  held.splice(0).forEach((go) => go());
+  await expect(own(page).locator('.tags')).toContainText('Ø18');
+  fail = true;
+  await rows.nth(0).click();
+  await expect(own(page).getByRole('alert')).toBeVisible();
+  await expect(rows.nth(1)).toHaveAttribute('aria-pressed', 'true');
 });

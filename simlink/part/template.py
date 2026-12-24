@@ -16,6 +16,7 @@ from simlink.templates.base import CaseError, ConvergenceError
 MAX_NODES = 300_000
 LOOSE_NODES = 150_000  # with surfaces that may part, which take several times as long
 FRICTION = 0.15  # between those
+MOST_SIZES = 20
 FIRST_SIZE = 1 / 25  # largest element of the first mesh, as a share of the part's diagonal
 CURVATURE = 24  # its elements around a full turn
 AWAY = 0.04  # what counts as beside a fixed face, as a share of the diagonal
@@ -36,6 +37,24 @@ class PartMaterial:
 
 
 @dataclass(frozen=True)
+class Sweep:
+    """One size solved at several values, the others as in Setup.sizes."""
+    keys: list[str]  # faces that are alike change together
+    values: list[float]  # mm
+
+    def problem(self) -> str | None:
+        v = self.values
+        if not (2 <= len(v) <= MOST_SIZES):
+            return "Ölçü sayısı 2 ile 20 arasında olmalı."
+        if not self.keys or not all(map(math.isfinite, v)) or any(b <= a for a, b in zip(v, v[1:])):
+            return "Bitiş, başlangıçtan büyük olmalı."
+        return None
+
+    def sizes(self, base: dict[str, float], v: float) -> dict[str, float]:
+        return {**base, **dict.fromkeys(self.keys, v)}
+
+
+@dataclass(frozen=True)
 class Setup:
     material: PartMaterial
     fixed: list[int]
@@ -44,6 +63,7 @@ class Setup:
     materials: list[PartMaterial] = field(default_factory=list)  # of every body of an assembly; `material` is the first
     loose: list[list[int]] = field(default_factory=list)  # pairs of bodies that may part; the others are glued
     sizes: dict[str, float] = field(default_factory=dict)  # other than in the file (resize.py)
+    sweep: Sweep | None = None
 
     def of(self, body: int) -> PartMaterial:
         return self.materials[body - 1] if self.materials else self.material
@@ -88,7 +108,7 @@ class Setup:
     def from_json(cls, d: dict) -> Setup:
         return cls(PartMaterial(**d["material"]), list(d["fixed"]), [Load(**q) for q in d["loads"]],
                    Weight(**d["weight"]) if d.get("weight") else None,
-                   [PartMaterial(**m) for m in d.get("materials", [])], [list(p) for p in d.get("loose", [])], dict(d.get("sizes", {})))
+                   [PartMaterial(**m) for m in d.get("materials", [])], [list(p) for p in d.get("loose", [])], dict(d.get("sizes", {})), Sweep(**d["sweep"]) if d.get("sweep") else None)
 
 
 class PartTemplate:
@@ -280,6 +300,46 @@ class PartTemplate:
         scene3d.write(Path(folder) / name, mesh.xyz[own.node], {10: own.cells[:, :4]}, [(0, None)], lambda _: (u[own.node], {"vonmises": vm}),
                       kinds=("vonmises", "deform"), shape="solid", group=own.of if many else None)
         return name
+
+
+class SweepTemplate:
+    """The same part at several sizes: every case has a PartTemplate of its own, found by p["size"]."""
+    main_output, local_outputs, mesh_dim, tolerance = PartTemplate.main_output, PartTemplate.local_outputs, PartTemplate.mesh_dim, PartTemplate.tolerance
+    key, room_for_more = PartTemplate.key, staticmethod(PartTemplate.room_for_more)
+
+    def __init__(self, setup: Setup, each: dict[float, PartTemplate]):
+        self.setup, self.each, self._now = setup, each, None
+
+    def _of(self, p: dict) -> PartTemplate:
+        t = self.each[p["size"]]
+        if self._now is not t:
+            if self._now is not None:  # a mesh of 100 000 nodes for every size would fill the memory
+                self._now._meshes, self._now._result = {}, None
+            self._now = t
+        return t
+
+    def validate(self, p: dict) -> str | None:
+        t = self.each[p["size"]]
+        return t.setup.problem(t.part)
+
+    def can_mesh(self, level: int) -> bool:
+        return self._now.can_mesh(level)
+
+    def reference(self, p: dict) -> float | None:
+        return None
+
+    def extra_inputs(self) -> dict:
+        return {"part": self.setup.to_json()}
+
+    def solve(self, mapdl, p: dict, mesh_level: int) -> dict:
+        t = self._of(p)
+        bad = None if mesh_level else t.validate(p)  # makes the first mesh; one size that cannot be meshed leaves the others
+        if bad:
+            raise CaseError(bad)
+        return t.solve(mapdl, p, mesh_level)
+
+    def save_scene(self, mapdl, p: dict, folder, index: int) -> str:
+        return self._of(p).save_scene(mapdl, p, folder, index)
 
 
 def model_text(mesh: mesher.Mesh, E: float, nu: float, fixed: list[int], force: np.ndarray, materials=(), touching=()) -> str:

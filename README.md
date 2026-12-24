@@ -110,6 +110,8 @@ was written with AI assistance (Claude).
   a PDF/Word report.
 - **Other sizes for your own part:** change hole and shaft diameters and rounding radii, move flat faces and round sharp
   edges without going back to the CAD program; the part on the screen follows. The changed part can be saved as STEP.
+- **A range of sizes for your own part:** solve one size at up to 20 values in one go, for example a hole from 5 to 15 mm,
+  and compare stress, displacement, safety factor and mass in a chart and a table.
 - **Assemblies:** a STEP file may hold up to 30 parts. Each gets its own material, SimLink finds where they touch, and
   each joint is either glued or free to separate. The result shows the stress and safety factor of every part.
 - **Beyond yield:** when the stress in your own part passes the yield stress, a second calculation shows where the part
@@ -460,6 +462,8 @@ curve of every test.
    number; tap an orange edge to round it. Holes or roundings of the same size change together unless you choose *Only
    this one*. The faint shape is the part as in the file; the file itself never changes. *Save as STEP* writes the
    changed part to a new file. This is for files with a single part.
+   With *Solve a range* the chosen size is solved at several values: enter the start, the end and how many. In the result,
+   tap a row or a point to see the part at that size, open its coloured result, or press *Use this size* to keep it.
 4. **Show how it is held and loaded:** with *Fix*, tap the faces that cannot move; with *Load*, tap the faces that carry
    a force (N) or a pressure (MPa). Drag the part to turn it. The arrows show where each load pushes.
 5. **Press *Solve*** and read the verdict. The number in the panel is the largest stress away from the fixed faces; the
@@ -495,6 +499,7 @@ Each run is saved in `Documents\SimLink\runs\<date-time>_<template>`:
 | `case_XXX_scene.json` | The 3D result shown on the specimen |
 | `parca.step`, `parca.json` | Your own part: a copy of the file, and its faces |
 | `parca_dosya.step`, `parca_dosya.json` | Your own part solved with other sizes: the part as in the file (`parca.step` is then the changed part) |
+| `olcu_001.step`, `olcu_001.json`, … | Your own part solved over a range: the part at every size |
 | `parcalar.json` | An assembly: the results of every part on every mesh |
 | `akma_sonrasi.json`, `akma_sonrasi_scene.json` | Your own part beyond yield: the numbers and the 3D result |
 | `ag_gecmisi.csv` | Mesh history: elements, main value and local values of every mesh |
@@ -552,7 +557,7 @@ SimLink runs on Windows only.
   shown. Separable joints start without a gap and use a friction coefficient of 0.15.
 - The faces that hold your own part cannot move at all, so the stress at their edges is usually higher than in reality.
 - Beyond yield, the load margin of your own part ends where the part gives way or where the plastic strain passes 5 %
-  away from the fixed faces. Repeated loading and tearing are not calculated.
+  away from the fixed faces. It is not available for a range: solve the chosen size on its own. Repeated loading and tearing are not calculated.
 - Only crack initiation is estimated. Crack growth and the force drop at fracture are not modelled.
 - One solve at a time.
 - The mesh is refined automatically for the main output only; local values may need manual refinement.

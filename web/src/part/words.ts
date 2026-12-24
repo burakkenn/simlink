@@ -2,7 +2,7 @@
 import { dec, short } from '../lib/format';
 import { t, tr } from '../lib/i18n.svelte';
 import { ACTIVE, type PartJob } from './job';
-import type { Beyond, Face, FaceKind, PartRow } from './api';
+import type { Beyond, Code, Face, FaceKind, PartRow } from './api';
 
 const FACE: Record<FaceKind, string> = {
   plane: 'Düz yüzey {a} × {b} mm', hole: 'Delik Ø{a} mm', cylinder: 'Silindir Ø{a} mm',
@@ -51,6 +51,17 @@ export function sayPart(row: PartRow): Said | null {
   return { main, bad: say.code === 'over', amber: say.code === 'edge' || say.code === 'sharp' || say.code === 'rough', warn };
 }
 
+/** One sentence for a range; `codes`: of the sizes that were solved, `n`: all of them */
+export function saySweep(codes: Code[], n: number): Said {
+  const holds = codes.filter((c) => c === 'holds').length, over = codes.filter((c) => c === 'over').length, open = codes.length - holds - over;
+  const warn: string[] = [];
+  if (codes.length < n) warn.push(t('{n} ölçü çözülemedi.', { n: n - codes.length }));
+  if (codes[0] === 'no_yield') return { main: t('Akma gerilmesi girilmedi, dayanıp dayanmadığını söyleyemem.'), bad: false, amber: false, warn };
+  if (open) warn.push(t('{n} ölçüde kesin karar verilemez; sonucunu açınca nedeni yazıyor.', { n: open }));
+  const main = holds === n ? t('Bütün ölçülerde dayanıyor.') : over === n ? t('Hiçbir ölçüde dayanmıyor.') : t('{n} ölçünün {m} tanesi dayanıyor.', { n, m: holds });
+  return { main, bad: over === n, amber: holds < n && over < n, warn };
+}
+
 /** Never more than was found: 1,16 is "1,1 kat". */
 export const carries = (b: Beyond): string => {
   if (b.limit === null) return t('{n} kattan fazla', { n: short(b.limit_tried) });
@@ -79,12 +90,12 @@ const STAGE = { load: 'Yük adım adım veriliyor…', release: 'Yük kaldırıl
 export function partJobText(j: PartJob | null): string {
   if (!j || !ACTIVE.includes(j.state)) {
     if (!j || !j.rows.length || j.state === 'boşta') return j?.state === 'hata' ? t('Hata') : t('Boşta · çözümde İTÜ VPN gerekir');
-    return j.state === 'durduruldu' ? t('Durduruldu') : j.state === 'hata' || j.rows[0].status !== 'tamam' ? t('Hata') : t('Bitti');
+    return j.state === 'durduruldu' ? t('Durduruldu') : j.state === 'hata' || !j.rows.some((r) => r.status === 'tamam') ? t('Hata') : t('Bitti');
   }
   if (j.stopping) return t('Durduruluyor…');
   if (j.state === 'ANSYS açılıyor') return t('Ağ örülüyor, ANSYS açılıyor…');
   if (j.mode === 'beyond') return t(STAGE[j.stage ?? 'load']);
-  return j.mode === 'refine' ? t('Ağ sıklaştırılıyor…') : t('Çözülüyor…');
+  return j.mode === 'refine' ? t('Ağ sıklaştırılıyor…') : j.n > 1 ? t('Çözülüyor… {i}. ölçü, toplam {n}', { i: Math.min(j.i + 1, j.n), n: j.n }) : t('Çözülüyor…');
 }
 
 /** Why the last solve has no result; null: it has, or nothing was solved. */
@@ -92,5 +103,5 @@ export function partFailed(j: PartJob | null): string | null {
   if (!j || ACTIVE.includes(j.state)) return null;
   const row = j.rows[0];
   if (j.state === 'durduruldu') return null;
-  return j.error ? tr(j.error) : row && row.status !== 'tamam' ? tr(row.message) : null;
+  return j.error ? tr(j.error) : row && !j.rows.some((r) => r.status === 'tamam') ? tr(row.message) : null;
 }

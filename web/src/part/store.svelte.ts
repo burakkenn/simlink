@@ -9,12 +9,13 @@ import * as api from './api';
 import type { Dir, Face, PartStatus, PartView, Setup, Sizes, Unit, Weight } from './api';
 import { ACTIVE } from './job';
 import { BOXES, boxesOf, materialOf, NOTHING, READY, TEST, write, type Box, type MaterialBoxes } from './material';
+import { Range, type Box as RangeOf } from './range.svelte';
 import { keyOf, Sizing } from './sizes.svelte';
 import { decodePart, onlyOf, onStage, type PartScene, type PartShape } from './shape';
 
-export type Screen = 'pick' | 'setup' | 'sizes' | 'bodies' | 'material' | 'result' | 'mesh';
+export type Screen = 'pick' | 'setup' | 'sizes' | 'sweep' | 'bodies' | 'material' | 'result' | 'mesh';
 export interface LoadBox { face: number; text: string; unit: Unit; dir: Dir; sign: number }
-interface Kept { id: string; fixed: number[]; loads: LoadBox[]; mats: MaterialBoxes[]; loose: [number, number][]; weight?: Weight | null; sizes?: Sizes }
+interface Kept { id: string; fixed: number[]; loads: LoadBox[]; mats: MaterialBoxes[]; loose: [number, number][]; weight?: Weight | null; sizes?: Sizes; range?: RangeOf | null }
 
 const POLL_MS = 500, KEEP = 'simlink-part';
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -24,7 +25,8 @@ const canon = (s: Setup): string => JSON.stringify([
   [...s.fixed].sort((a, b) => a - b), [...s.loads].sort((a, b) => a.face - b.face).map((q) => [q.face, Number(q.value.toPrecision(9)), q.unit, q.dir, q.sign]),
   s.weight ? [s.weight.dir, s.weight.sign] : null,
   (s.materials ?? []).map((m) => [m.E, m.nu, m.sy, m.rho].map((v) => (v == null ? null : Number(v.toPrecision(9))))), (s.loose ?? []).map(String).sort(),
-  Object.entries(s.sizes ?? {}).map(([k, v]) => `${k} ${v}`).sort()]);
+  Object.entries(s.sizes ?? {}).map(([k, v]) => `${k} ${v}`).sort(),
+  s.sweep ? [[...s.sweep.keys].sort(), s.sweep.values] : null]);
 
 export class PartState {
   bay = $state<Bay>('ready');
@@ -37,6 +39,17 @@ export class PartState {
   file = $state.raw<PartView | null>(null);
   fileShape = $state.raw<PartShape | null>(null);
   sizing = new Sizing(() => this.file, (view) => this.#resized(view));
+  /** one of the sizes at several values */
+  range = new Range(() => this.file, this.sizing);
+  /** the size of the range that is on the stage and in the result */
+  case = $state(0);
+  /** the size whose geometry is on the stage; -1: the part outside the range */
+  stands = $state(-1);
+  /** faces that new roundings made at that size */
+  caseMade = $state.raw<Record<string, string>>({});
+  /** the part with the sizes it has outside a range */
+  #plain: PartView | null = null;
+  #case = 0;
   /** the name of the file on its way */
   opening = $state<string | null>(null);
   /** what went wrong with the last button */
@@ -73,8 +86,9 @@ export class PartState {
   /** the last solve, when it is of the part on screen or still going on */
   get about() { return this.busy || this.job?.part?.id === this.view?.id ? this.job : null; }
   /** values of the result that still moved on the last mesh */
-  get moving(): { stress: boolean; shift: boolean } {
-    const { row } = this, last = (row?.mesh ?? []).filter((m) => !m.failed).slice(-2).map((m) => m.local?.u_max);
+  get moving(): { stress: boolean; shift: boolean } { return this.movingOf(this.row); }
+  movingOf(row: NonNullable<PartState['row']> | null): { stress: boolean; shift: boolean } {
+    const last = (row?.mesh ?? []).filter((m) => !m.failed).slice(-2).map((m) => m.local?.u_max);
     const [a, b] = last;
     return { stress: !row?.say?.settled, shift: a == null || b == null || (a !== b && Math.abs(b - a) > 0.02 * Math.abs(a)) };
   }
@@ -116,8 +130,9 @@ export class PartState {
   }
 
   /** Why Çöz cannot be pressed */
-  get missing(): 'material' | 'fix' | 'load' | 'value' | 'density' | 'floating' | null {
+  get missing(): 'material' | 'fix' | 'load' | 'value' | 'density' | 'floating' | 'range' | null {
     if (this.mats.some((m) => !materialOf(m))) return 'material';
+    if (this.range.bad) return 'range';
     if (!this.fixed.length) return 'fix';
     if (!this.loads.length && !this.weight) return 'load';
     if (this.loads.some((q) => !((parseNum(q.text) ?? 0) > 0))) return 'value';
@@ -127,19 +142,27 @@ export class PartState {
   get setup(): Setup | null {
     if (this.missing) return null;
     const of = this.many ? this.view!.bodies!.map((b) => this.materialOf(this.groups.findIndex((g) => g.ids.includes(b.id)))!) : [];
-    return { sizes: { ...this.sizing.put }, material: of[0] ?? materialOf(this.mats[0])!, materials: of, loose: this.loose.map((p) => [...p]), fixed: [...this.fixed], weight: this.weight && { ...this.weight },
+    return { sizes: { ...this.sizing.put }, sweep: this.range.sweep, material: of[0] ?? materialOf(this.mats[0])!, materials: of, loose: this.loose.map((p) => [...p]), fixed: [...this.fixed], weight: this.weight && { ...this.weight },
       loads: this.loads.map((q) => ({ face: q.face, value: parseNum(q.text)!, unit: q.unit, dir: q.dir, sign: q.sign })) };
   }
 
   /** the solved case of the part on screen, also when something was changed since */
   get #solved() {
-    const j = this.job, row = j?.rows[0];
-    return j?.part && j.part.id === this.view?.id && row?.status === 'tamam' ? row : null;
+    const j = this.job;
+    return j?.part && j.part.id === this.view?.id && j.rows.some((r) => r.status === 'tamam') ? j.rows : null;
   }
-  /** its result, while it still belongs to what is chosen */
-  get row() {
+  get #rows() {
     const { setup } = this;
     return this.#solved && setup && canon(setup) === canon(this.job!.part!.setup) ? this.#solved : null;
+  }
+  /** the results of a range, while they still belong to what is chosen; not all of them may be solved */
+  get swept() { return this.range.box ? this.#rows : null; }
+  /** where the result is shown; null: there is none */
+  get resultScreen(): 'result' | 'sweep' | null { return !this.#rows ? null : this.range.box ? 'sweep' : 'result'; }
+  /** its result, while it still belongs to what is chosen */
+  get row() {
+    const row = this.#rows?.[this.range.box ? this.case : 0];
+    return row?.status === 'tamam' ? row : null;
   }
 
   /** the result beyond yield, while it is what the result screen shows */
@@ -181,13 +204,15 @@ export class PartState {
       this.weight = kept.weight ?? null;
       if (kept.mats?.length === this.mats.length) { this.mats = kept.mats; this.loose = kept.loose ?? []; }
       if (kept.sizes && Object.keys(kept.sizes).length) await this.sizing.load(kept.sizes);
+      this.range.box = kept.range ?? null;
     } else if (about && await this.#take(about.id)) await this.#fill(about.setup);
     else return;
-    this.screen = this.row ? 'result' : 'setup';
+    this.#first();
+    this.go(this.resultScreen ?? 'setup');
   }
   keep(): void {
     try {
-      if (this.view) sessionStorage.setItem(KEEP, JSON.stringify({ id: this.view.id, fixed: this.fixed, loads: this.loads, mats: this.mats, loose: this.loose, weight: this.weight, sizes: this.sizing.put } satisfies Kept));
+      if (this.view) sessionStorage.setItem(KEEP, JSON.stringify({ id: this.view.id, fixed: this.fixed, loads: this.loads, mats: this.mats, loose: this.loose, weight: this.weight, sizes: this.sizing.put, range: this.range.box } satisfies Kept));
     } catch { /* a reload starts empty */ }
   }
   async #take(id: string): Promise<boolean> {
@@ -204,15 +229,20 @@ export class PartState {
   /** other sizes were put on the part; what stood on a face that is gone goes with it */
   #resized(view: PartView): void {
     this.shape = decodePart(view, this.screen === 'sizes' ? this.file! : view);
-    this.view = view;
+    this.view = this.#plain = view;
+    this.stands = -1;
     const there = new Set(view.faces.map((f) => f.id));
     if (this.fixed.some((f) => !there.has(f))) this.fixed = this.fixed.filter((f) => there.has(f));
     if (this.loads.some((q) => !there.has(q.face))) this.loads = this.loads.filter((q) => there.has(q.face));
   }
   #show(view: PartView): void {
     this.shape = this.fileShape = decodePart(view);
-    this.view = this.file = view;
+    this.view = this.file = this.#plain = view;
+    this.stands = -1;
+    this.#case++;
     this.sizing.clear();
+    this.range.clear();
+    this.case = 0;
     this.group = null;
     this.loose = [];
     this.at = 0;
@@ -228,6 +258,7 @@ export class PartState {
   async #fill(s: Setup): Promise<void> {
     const comma = lang() === 'tr';
     if (s.sizes && Object.keys(s.sizes).length) await this.sizing.load(s.sizes);
+    this.range.from(s.sweep);
     this.fixed = [...s.fixed];
     this.weight = s.weight ? { ...s.weight } : null;
     this.loads = s.loads.map((q) => ({ face: q.face, text: write(q.value, comma, 10), unit: q.unit, dir: q.dir, sign: q.sign }));
@@ -245,16 +276,55 @@ export class PartState {
       this.sizing.leave();
       this.shape = decodePart(this.view, screen === 'sizes' ? this.file! : this.view);
     }
+    const ofCase = (q: Screen) => q === 'sweep' || q === 'result' || q === 'mesh';
+    if (!ofCase(screen)) { this.#case++; this.stands = -1; } // a size still on its way comes too late
+    if (ofCase(this.screen) && !ofCase(screen) && this.#plain && this.view !== this.#plain) {
+      this.view = this.#plain;
+      this.shape = decodePart(this.view, screen === 'sizes' ? this.file! : this.view);
+    }
     if (screen === 'result' && this.screen !== 'mesh') this.amount = this.full;
     this.screen = screen;
+    if (screen === 'sweep' && this.stands !== this.case) void this.showCase(this.case);
     this.group = null;
     this.hint = null;
     if (screen !== 'mesh') this.error = null;
   }
+  /** The part comes on the stage at the i-th size of the range. */
+  async showCase(i: number): Promise<void> {
+    const file = this.file, plain = this.#plain, v = this.range.steps[i], asked = ++this.#case, before = this.stands;
+    if (!file || !plain || v === undefined) return;
+    if (i !== this.case) { this.case = i; this.#dropScene(); }
+    this.error = null;
+    try {
+      const { edges: _, made, ...view } = await api.partSizes(file.id, this.range.sizes(v));
+      if (asked !== this.#case) return;
+      this.caseMade = made;
+      this.stands = i;
+      this.view = view;
+      this.shape = decodePart(view, plain);
+    } catch (e) {
+      if (asked !== this.#case) return;
+      if (before >= 0) this.case = before; // what is chosen is always what stands there
+      this.error = message(e);
+    }
+  }
+  /** The size on the stage is kept, the range is over. */
+  async useCase(): Promise<void> {
+    const v = this.range.steps[this.case], key = this.range.box?.keys[0];
+    if (v === undefined || !key) return;
+    const sizes = this.range.sizes(v);
+    this.range.clear();
+    this.go('sizes');
+    if (await this.sizing.load(sizes) && this.screen === 'sizes') this.sizing.pick(key);
+  }
+  /** the first size that was solved */
+  #first(): void { this.case = Math.max(0, this.job?.rows.findIndex((r) => r.status === 'tamam') ?? 0); }
+  undoAllSizes(): void { this.range.clear(); this.sizing.undoAll(); }
+
   /** Escape. False: nothing to go back to. */
   back(): boolean {
     if (this.screen === 'result' && this.past) { this.showBeyond(false); return true; }
-    const to = ({ setup: 'pick', sizes: 'setup', bodies: 'setup', material: this.many ? 'bodies' : 'setup', result: 'setup', mesh: 'result', pick: null } as const)[this.screen];
+    const to = ({ setup: 'pick', sizes: 'setup', sweep: 'setup', bodies: 'setup', material: this.many ? 'bodies' : 'setup', result: this.swept ? 'sweep' : 'setup', mesh: 'result', pick: null } as const)[this.screen];
     if (to) this.go(to);
     return !!to;
   }
@@ -321,7 +391,7 @@ export class PartState {
   // ---------------------------------------------------------------- solving
   async run(): Promise<void> {
     const { setup, view } = this;
-    if (!setup || !view || this.busy || this.sizing.busy) return;
+    if (!setup || !view || this.busy || this.sizing.busy || this.range.checking) return;
     this.error = null;
     try {
       this.job = await api.runPart(view.id, setup);
@@ -358,7 +428,8 @@ export class PartState {
     }
     if (this.busy) { this.#again(); return; }
     if (was && this.job.mode === 'beyond' && this.job.beyond && this.job.state === 'bitti' && this.row && (this.screen === 'result' || this.screen === 'setup')) this.showBeyond(true);
-    if (was && this.screen === 'setup' && this.row) this.go('result'); // not away from another screen
+    if (was && this.job.mode === 'solve') this.#first();
+    if (was && this.screen === 'setup' && this.resultScreen) this.go(this.resultScreen); // not away from another screen
   }
   #again(): void {
     if (this.#poll) clearTimeout(this.#poll);
@@ -373,7 +444,8 @@ export class PartState {
       this.job = job;
       this.#elastic();
       await this.#fill(job.part.setup);
-      this.go(this.row ? 'result' : 'setup');
+      this.#first();
+      this.go(this.resultScreen ?? 'setup');
       this.setBay('own');
       return null;
     } catch (e) {
@@ -383,7 +455,7 @@ export class PartState {
 
   // ---------------------------------------------------------------- the colours
   /** changes when another 3D file is wanted */
-  get sceneKey(): string { return this.job?.folder && (this.past || this.row?.scene) ? `${this.job.folder}|${this.past ? 'beyond' : this.row!.mesh_level ?? 0}` : ''; }
+  get sceneKey(): string { return this.job?.folder && (!this.range.box || this.stands === this.case) && (this.past || this.row?.scene) ? `${this.job.folder}|${this.past ? 'beyond' : `${this.row!.mesh_level ?? 0}|${this.range.box ? this.case : 0}`}` : ''; }
   async loadScene(): Promise<void> {
     const key = this.sceneKey, { shape } = this;
     if (this.row && !key) this.#dropScene(); // solved, but its 3D file could not be made
@@ -391,7 +463,7 @@ export class PartState {
     this.#sceneOf = key;
     this.sceneState = 'loading';
     try {
-      const scene = onStage(decodeScene(await (this.past ? api.beyondScene(this.job!.folder!) : api.partScene(this.job!.folder!, this.row!.mesh_level ?? 0))), shape);
+      const scene = onStage(decodeScene(await (this.past ? api.beyondScene(this.job!.folder!) : api.partScene(this.job!.folder!, this.row!.mesh_level ?? 0, this.range.box ? this.case : 0))), shape);
       if (key !== this.#sceneOf) return;
       this.scene = scene;
       this.sceneState = 'ready';

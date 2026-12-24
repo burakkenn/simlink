@@ -45,9 +45,9 @@
 {/snippet}
 
 <section class="screen" aria-label={t('Sonuç')}>
-  <div class="nav"><button class="word" onclick={() => part.go('setup')}>‹ {t('Yüzeyler')}</button></div>
+  <div class="nav"><button class="word" onclick={() => part.go(part.swept ? 'sweep' : 'setup')}>‹ {part.swept ? t('Bütün ölçüler') : t('Yüzeyler')}</button></div>
   <h2 tabindex="-1">{t('Kendi parçan')}</h2>
-  {#if part.view}<p class="small name">{part.view.name}{part.job?.old ? ` · ${t('Eski çalışma açık: {tarih}', { tarih: tr(part.job.old) })}` : ''}</p>{/if}
+  {#if part.view}<p class="small name">{part.view.name}{part.swept ? ` · ${part.range.name} → ${part.range.text(part.range.steps[part.case])}` : ''}{part.job?.old ? ` · ${t('Eski çalışma açık: {tarih}', { tarih: tr(part.job.old) })}` : ''}</p>{/if}
   {#if row && said && say}
     {#if past && beyond}
     <p class="verdict" class:bad={beyond.bad} class:amber={beyond.amber} role="status">{beyond.main}</p>
@@ -92,6 +92,9 @@
     {#if say.code === 'over' && part.job?.beyond}
       <button class="primary wide" onclick={() => part.showBeyond(true)}>{t('Akmadan sonrasını göster')}</button>
     {:else if say.code === 'over' && each}<p class="small">{t('Akmadan sonrası yalnız tek parçalı dosyalarda hesaplanıyor.')}</p>
+    {:else if say.code === 'over' && part.swept}
+      <p class="small">{t('Akmadan sonrası için bu ölçüyü kullanıp parçayı tek başına çöz.')}</p>
+      <button class="word use" onclick={() => part.useCase()}>{t('Bu ölçüyü kullan')}</button>
     {:else if say.code === 'over'}
       {#if solving}
         <button class="stop" disabled={part.job?.stopping} onclick={() => part.stop()}><Icon name="stop" size={16} /> {t('Durdur')}</button>
@@ -106,12 +109,12 @@
     <div>
       <RowLink page="mesh" name={t('Ağ')} state={settled ? t('yakınsadı') : t('yetersiz')} bad={!settled} onclick={() => part.go('mesh')} />
     </div>
-    {#if part.job?.folder}
+    {#if part.job?.folder && !part.swept}
       <button class="primary wide" disabled={report.saving || part.busy} onclick={() => report.save(part.job!.folder!, can, 'part')}>{report.saving ? t('Rapor hazırlanıyor…') : t('Raporu kaydet')}</button>
       {#if file.error}<p class="err" role="alert">{tr(file.error)}</p>{/if}
       {#if file.saved}<p class="small" role="status">{tr(file.saved)}</p>{/if}
     {/if}
-    {#if part.job?.folder}<button class="link" onclick={reveal}>{t('Klasörü aç')}</button>{/if}
+    {#if part.job?.folder && !part.swept}<button class="link" onclick={reveal}>{t('Klasörü aç')}</button>{/if}
     {/if}
   {/if}
   {#if part.error}<p class="err" role="alert">{tr(part.error)}</p>{/if}
@@ -135,5 +138,5 @@
   .sel, .sel:hover:not(:disabled) { background: var(--ink); color: var(--bg); }
   .after { margin-top: 6px; }
   .stop { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 50px; border-radius: 12px; font-size: 16px; font-weight: 700; }
-  .link { align-self: flex-start; }
+  .link, .use { align-self: flex-start; }
 </style>

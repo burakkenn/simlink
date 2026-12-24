@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from simlink.part.resize import NO_FIT, NoFit, Shape, reach, surface
+from simlink.part.resize import NO_FIT, NoFit, Shape, reach, surface, fits
 
 MAX_BYTES = 50 * 1024 * 1024
 READ_SECONDS, MESH_SECONDS = 60, 300
@@ -191,6 +191,10 @@ class Bench:
         said = self._ask({"do": "reach", "sizes": sizes, "keys": keys})
         return said["low"], said["high"]
 
+    def fits(self, sizes: dict[str, float], keys: list[str], values: list[float]) -> list[bool]:
+        """Which of these values the keys can have, the others as in `sizes`."""
+        return self._ask({"do": "fits", "sizes": sizes, "keys": keys, "values": values})["fits"]
+
     def close(self) -> None:
         if self._child.poll() is None:
             self._child.kill()
@@ -278,6 +282,8 @@ def _bench() -> None:
             elif job["do"] == "reach":
                 low, high = reach(shape, job["sizes"], job["keys"], lambda tags: _groups(gmsh, tags, True))
                 said = {"low": low, "high": high}
+            elif job["do"] == "fits":
+                said = {"fits": [fits(shape, {**job["sizes"], **dict.fromkeys(job["keys"], v)}, lambda tags: _groups(gmsh, tags, True)) for v in job["values"]]}
             else:
                 said = _put(gmsh, shape, kinds, job)
         except (NoFit, PartError) as exc:

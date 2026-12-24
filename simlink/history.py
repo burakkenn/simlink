@@ -86,7 +86,7 @@ def list_runs(root: Path) -> list[dict]:
             summary = f"F_max {r} kN" if r else ""
         notes = [inp["part_name"]] if inp.get("part_name") else []
         swept = _swept(inp.get("cases") or [])
-        if swept:
+        if swept and key != "part":  # a part's size has no name here; its cases are counted anyway
             notes.append(f"{', '.join(swept)} taraması")
         if (f / "ters_cozum" / "egri.csv").exists():
             notes.append("ters çözüm var")

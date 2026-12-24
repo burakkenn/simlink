@@ -38,6 +38,7 @@
       <p class="small" role="status">{partJobText(part.job)}</p>
     {:else if row.can_refine}
       <button class="primary wide" onclick={() => part.refine()}>{t('Ağı bir adım daha sıklaştır')}</button>
+      {#if part.swept}<p class="small">{t('Aralıkta ağı yetersiz kalan bütün ölçüler sıklaştırılır.')}</p>{/if}
       {#if row.next_seconds != null}<p class="small">{t('tahmini {süre}', { süre: timeRange(row.next_seconds) })}</p>{/if}
     {/if}
   {/if}

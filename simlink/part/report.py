@@ -69,6 +69,50 @@ def size_rows(faces: list[dict], sizes: dict[str, float], lang: str) -> list[lis
     return out
 
 
+def sweep_blocks(folder: Path, setup: dict, faces: list[dict], res: pd.DataFrame, lang: str) -> list:
+    """A range of sizes: every size in a table, stress and displacement over the size."""
+    from simlink.report import Image, Para, Table, _chart
+
+    def t(key, **kw):
+        return i18n.t(lang, key, **kw)
+
+    keys, values, mat = setup["sweep"]["keys"], setup["sweep"]["values"], setup["material"]
+    mesh = pd.read_csv(folder / "ag_gecmisi.csv", encoding="utf-8-sig") if (folder / "ag_gecmisi.csv").exists() else pd.DataFrame(columns=["durum", "deger"])
+    rows, points, rough = [], [], False
+    for i, (v, (_, r)) in enumerate(zip(values, res.iterrows(), strict=True), 1):
+        name, _, text = size_rows(faces, {keys[0]: v}, lang)[0]
+        view = json.loads((folder / f"olcu_{i:03d}.json").read_text(encoding="utf-8"))
+        grams = f"{short(mat['rho'] * view['volume'] / 1000, lang)} g" if mat["rho"] else "–"
+        if r["durum"] != "tamam":
+            rows.append([text, "–", "–", "–", grams])
+            continue
+        o = {k: None if pd.isna(r.get(k)) else float(r[k]) for k in ("s_watch", "s_edge", "u_max", "all_near", "nodes")}
+        solved = mesh[(mesh["durum"] == i) & mesh["deger"].notna()]
+        say = summary(o, solved["deger"].tolist(), mat["sy"], 2 * view["volume"] / view["area"])
+        moves = solved["u_max"].tolist() if "u_max" in solved else []
+        still = len(moves) > 1 and abs(moves[-1] - moves[-2]) <= 0.02 * abs(moves[-2])
+        rough |= not (say["settled"] and still)
+        points.append((v, o["s_watch"], o["u_max"], say))
+        rows.append([text, f"{'' if say['settled'] else '≈ '}{short(o['s_watch'], lang)} MPa", f"{'' if still else '≈ '}{short(o['u_max'], lang)} mm", "–" if say["factor"] is None else short(say["factor"], lang), grams])
+    held, n = [p for p in points if p[3]["code"] == "holds"], len(points)
+    out = [Para(t("{ad}: {n} ölçü çözüldü.", ad=name + (f" ({t('{n} tane', n=len(keys))})" if len(keys) > 1 else ""), n=n))]
+    if n and mat["sy"]:
+        out.append(Para(t("Bütün ölçülerde dayanıyor.") if len(held) == len(values) else t("Hiçbir ölçüde kesin olarak dayanıyor denemiyor.") if not held else t("{n} ölçünün {m} tanesi dayanıyor.", n=len(values), m=len(held))))
+    if n < len(values):
+        out.append(Para(t("{n} ölçü çözülemedi.", n=len(values) - n), muted=True))
+    out.append(Table([t("Ölçü"), t("Gerilme"), t("Yer değiştirme"), t("Güvenlik"), t("Kütle")], rows))
+    if rough:
+        out.append(Para(t("≈: ağ yetersiz, sonuç yaklaşık."), muted=True))
+    if n > 1:
+        x = [p[0] for p in points]
+        lines = [{"x": x, "y": [p[1] for p in points], "name": t("En yüksek gerilme"), "marker": "o", "own": True}]
+        if mat["sy"]:
+            lines.append({"x": [x[0], x[-1]], "y": [mat["sy"]] * 2, "name": t("Akma gerilmesi"), "ls": "--", "color": "#c22", "lw": 1.5, "own": True})
+        for series, label, title in ((lines, "gerilme (MPa)", "Ölçüye göre gerilme"), ([{"x": x, "y": [p[2] for p in points], "name": t("En çok yer değiştirme"), "marker": "o", "own": True}], "yer değiştirme (mm)", "Ölçüye göre yer değiştirme")):
+            out.append(Image(_chart(series, t("Ölçü (mm)"), t(label), lang=lang, comma=lang == "tr"), t(title), 11))
+    return out
+
+
 def short3(v: float, lang: str) -> str:
     return local(np.format_float_positional(float(f"{v:.3g}"), trim="-"), lang)
 
@@ -394,8 +438,11 @@ def build(folder: Path, lang: str = "tr"):
 
     inputs = json.loads((folder / "inputs.json").read_text(encoding="utf-8"))
     view = json.loads((folder / "parca.json").read_text(encoding="utf-8"))
-    r = pd.read_csv(folder / "results.csv", encoding="utf-8-sig").iloc[0]
+    res = pd.read_csv(folder / "results.csv", encoding="utf-8-sig")
+    r = res.iloc[0]
     setup, mat = inputs["part"], inputs["part"]["material"]
+    swept = bool(setup.get("sweep"))
+    of_file = json.loads((folder / "parca_dosya.json").read_text(encoding="utf-8"))["faces"] if setup.get("sizes") else view["faces"]
     faces = {f["id"]: f for f in view["faces"]}
     mats, bodies = setup.get("materials") or [], view.get("bodies") or []
     many = bool(mats)
@@ -412,14 +459,17 @@ def build(folder: Path, lang: str = "tr"):
         add(Heading(f"{n}. {text}"))
 
     pics, warps = drawn(folder, lang)
-    past = beyond.read(folder) if r["durum"] == "tamam" else None
+    past = beyond.read(folder) if r["durum"] == "tamam" and not swept else None
 
     def scaled(warp):
         add(Para(t("Şekil değişimi görünsün diye {k} kat büyütüldü.", k=short(warp, lang)) if warp > 1 else
                  t("Şekil değişimi gerçek ölçüsünde gösteriliyor.") if warp == 1 else t("Şekil değişimi ekrana sığsın diye küçültüldü."), muted=True))
 
     head(t("Sonuç"))
-    if r["durum"] != "tamam":
+    if swept:
+        for block in sweep_blocks(folder, setup, of_file, res, lang):
+            add(block)
+    elif r["durum"] != "tamam":
         add(Para(i18n.tr(lang, "" if pd.isna(r.get("mesaj")) else str(r["mesaj"]))))
     else:
         o = {k: None if pd.isna(r.get(k)) else float(r[k]) for k in ("s_watch", "s_edge", "u_max", "all_near", "nodes")}
@@ -472,6 +522,8 @@ def build(folder: Path, lang: str = "tr"):
         add(Para(note, muted=True))
 
     head(t("Parça ve malzeme"))
+    if swept:
+        add(Para(t("Boyutlar, hacim ve kütle, aralık uygulanmadan önceki parçanındır."), muted=True))
     rows = [[t("Ölçüler"), " × ".join(short3(v, lang) for v in view["size"]) + " mm"], [t("Hacim"), f"{_whole(view['volume'])} mm³"]]
     grams = (sum(m["rho"] * b["volume"] for m, b in zip(mats, bodies)) / 1000 if all(m["rho"] for m in mats) else None) if many else mat["rho"] * view["volume"] / 1000 if mat["rho"] else None
     if grams:
@@ -496,7 +548,7 @@ def build(folder: Path, lang: str = "tr"):
 
     if setup.get("sizes"):
         head(t("Değiştirilen ölçüler"))
-        add(Table([t("Yer"), t("Dosyada"), t("Çözülen")], size_rows(json.loads((folder / "parca_dosya.json").read_text(encoding="utf-8"))["faces"], setup["sizes"], lang)))
+        add(Table([t("Yer"), t("Dosyada"), t("Çözülen")], size_rows(of_file, setup["sizes"], lang)))
 
     head(t("Tutulan yer ve yükler"))
     rows = [[t("Sabit"), place(i), "–", "–", "–"] for i in setup["fixed"]]
@@ -515,7 +567,7 @@ def build(folder: Path, lang: str = "tr"):
     if "setup" in pics:
         add(Image(pics["setup"], t("Mavi: sabit yüzey, turuncu: yük"), 10))
 
-    if r["durum"] == "tamam":
+    if r["durum"] == "tamam" and not swept:
         head(t("Ağ yakınsaması"))
         rows, before = [], None
         for _, m in mesh.iterrows():

@@ -5,6 +5,7 @@
   import { saveStep } from '../lib/save';
   import { t, tr } from '../lib/i18n.svelte';
   import { stepBlob } from './api';
+  import RangeBox from './RangeBox.svelte';
   import { size, sizeText } from './sizes.svelte';
   import { part } from './store.svelte';
   import { massText } from './words';
@@ -17,6 +18,12 @@
   let saving = $state(false), said = $state<{ text: string; bad: boolean } | null>(null);
   onMount(() => { void s.open(); });
 
+  /** a range goes with the faces it is for */
+  function all(on: boolean) {
+    const mine = !!part.range.box && !!s.key && part.range.box.keys.includes(s.key);
+    s.setAll(on);
+    if (mine) part.range.set({ keys: s.keys });
+  }
   async function save() {
     saving = true;
     said = null;
@@ -43,19 +50,24 @@
         oninput={(e) => s.set(Number(Number(e.currentTarget.value).toFixed(4)))} />
       <p class="small">{item.what === 'move' ? t('Yüzey kayar: artı dışarı, eksi içeri.') : item.what === 'across' ? t('Dosyada Ø{v}.', { v: size(item.base) }) : item.base ? t('Dosyada R{v}. Sıfır yaparsan köşe keskin kalır.', { v: size(item.base) }) : t('Dosyada keskin.')}</p>
       {#if s.like.length > 1}<div class="two" role="group" aria-label={t('Aynı ölçüdekiler')}>
-        <button class="word" class:on={s.all} aria-pressed={s.all} onclick={() => s.setAll(true)}>{t('Aynı {n} tanesi', { n: s.like.length })}</button>
-        <button class="word" class:on={!s.all} aria-pressed={!s.all} onclick={() => s.setAll(false)}>{t('Yalnız bu')}</button></div>{/if}
+        <button class="word" class:on={s.all} aria-pressed={s.all} onclick={() => all(true)}>{t('Aynı {n} tanesi', { n: s.like.length })}</button>
+        <button class="word" class:on={!s.all} aria-pressed={!s.all} onclick={() => all(false)}>{t('Yalnız bu')}</button></div>{/if}
+      <RangeBox />
     </div>
   {/if}
   {#if s.error}<p class="err" role="alert">{tr(s.error)}</p>{/if}
   <h3>{t('Değişiklikler')}</h3>
+  {#if part.range.box}{@const r = part.range}
+    <ul><li><button class="who" onclick={() => s.pick(r.box!.keys[0])}><b>{r.name}</b><small>{r.steps.length ? t('{aralık}, {n} ölçü çözülecek', { aralık: r.span, n: r.steps.length }) : t('Aralık eksik')}</small></button>
+      <button class="x" aria-label={t('{ad}: aralığı kaldır', { ad: r.name })} onclick={() => r.clear()}>×</button></li></ul>
+  {/if}
   {#if s.changes.length}
     <ul>{#each s.changes as c (c.keys[0])}<li><button class="who" onclick={() => s.pick(c.keys[0])}><b>{c.name}</b><small>{c.text}</small></button>
       <button class="x" aria-label={t('{ad}: geri al', { ad: c.name })} onclick={() => s.undo(c.keys)}>×</button></li>{/each}</ul>
     <p class="small">{#if part.mass && part.fileMass}{t('Kütle {a} → {b}.', { a: massText(part.fileMass), b: massText(part.mass) })}{' '}{/if}{t('Silik görünen, dosyadaki hâli.')}</p>
-    <div class="acts"><button class="word" onclick={() => s.undoAll()}>{t('Hepsini geri al')}</button><button class="word" disabled={saving || s.busy} onclick={save}>{t('STEP olarak kaydet')}</button></div>
+    <div class="acts"><button class="word" onclick={() => part.undoAllSizes()}>{t('Hepsini geri al')}</button><button class="word" disabled={saving || s.busy} onclick={save}>{t('STEP olarak kaydet')}</button></div>
     {#if said}<p class={said.bad ? 'err' : 'small'} role="status">{said.text}</p>{/if}
-  {:else}<p class="small">{t('Parça dosyadaki gibi.')}</p>{/if}
+  {:else if !part.range.box}<p class="small">{t('Parça dosyadaki gibi.')}</p>{/if}
   <p class="small">{t('Kendi dosyan değişmez. Ölçü değişince parçayı yeniden çözmen gerekir.')}</p>
 </section>
 

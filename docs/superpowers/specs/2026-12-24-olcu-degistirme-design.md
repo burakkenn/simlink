@@ -22,3 +22,12 @@ SimLink içinde değişir; parça yeni hâliyle çözülür, yeni hâli STEP ola
 - Açık duran tek bir Gmsh süreci (`Bench`) kaydırıcıya yetişir; ANSYS çözümü eskisi gibi ayrı süreçte ağ örer.
 - Çözüm klasöründe `parca.*` çözülen parça, `parca_dosya.*` dosyadaki parçadır.
 - Montajlar kapsam dışı.
+
+## Ölçü aralığı
+Onay: etkileşimli önizleme, 2026-12-24. Seçili ölçü 2-20 değerde, tek çalışmada çözülür.
+
+- `sweep`: `{keys, values}`; öbür ölçüler `sizes` içindeki gibi kalır. Her değerin kendi şablonu vardır (`SweepTemplate`),
+  çalıştırıcı değerleri ayrı durumlar olarak görür; biri çözülemezse öbürleri kalır.
+- Sığmayan değer çözümden önce söylenir (`/api/part/fits`); tutulan ya da yüklenen yüzey bir değerde kayboluyorsa çözüm başlamaz.
+- Klasörde `parca.*` aralıktan önceki parça, `olcu_00N.*` her değerdeki parçadır.
+- Akmadan sonrası aralıkta hesaplanmaz: "Bu ölçüyü kullan" ile tek başına çözülür.

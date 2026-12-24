@@ -405,6 +405,15 @@ def _off(ends: np.ndarray, p: np.ndarray) -> float:
     return float(np.linalg.norm(p - ends[0] - np.clip((p - ends[0]) @ d / (d @ d), 0, 1) * d))
 
 
+def fits(shape: Shape, sizes: dict[str, float], groups) -> bool:
+    try:
+        shape.put(sizes)
+        shape.numbers(groups(shape.tags()))
+        return True
+    except NoFit:
+        return False
+
+
 def reach(shape: Shape, sizes: dict[str, float], keys: list[str], groups, seconds=4.0) -> tuple[float, float]:
     """How far a slider for these keys goes, the others as in `sizes`: as far as the part stays whole, at most a good
     part of its size. Tried out, not worked out."""
@@ -419,22 +428,17 @@ def reach(shape: Shape, sizes: dict[str, float], keys: list[str], groups, second
     else:
         low, high = 0.0, max(now, far)
 
-    def fits(v):
-        try:
-            shape.put({**sizes, **dict.fromkeys(keys, v)})
-            shape.numbers(groups(shape.tags()))
-            return True
-        except NoFit:
-            return False
+    def good_at(v):
+        return fits(shape, {**sizes, **dict.fromkeys(keys, v)}, groups)
 
     def last(far):
         end = time.monotonic() + seconds / 2
-        if far == now or fits(far):
+        if far == now or good_at(far):
             return far
         good, bad = now, far
         while abs(bad - good) > step and time.monotonic() < end:
             mid = (good + bad) / 2
-            good, bad = (mid, bad) if fits(mid) else (good, mid)
+            good, bad = (mid, bad) if good_at(mid) else (good, mid)
         if not step:
             return good
         k = np.floor(abs(good - now) / step - 1e-6)
