@@ -17,10 +17,10 @@ from fastapi import FastAPI, File, UploadFile
 from pydantic import BaseModel
 
 from simlink import history
-from simlink.part import beyond, mesher
+from simlink.part import assembly, beyond, mesher
 from simlink.part.loads import Load, Weight
 from simlink.part.template import PartMaterial, PartTemplate, Setup
-from simlink.part.verdict import OVER, summary
+from simlink.part.verdict import OVER, assembly_summary, summary
 
 from . import fake, jobs
 from .errors import ApiError
@@ -60,6 +60,8 @@ class PartRunIn(BaseModel):
     fixed: list[int]
     loads: list[LoadIn]
     weight: WeightIn | None = None
+    materials: list[PartMaterialIn] = []
+    loose: list[tuple[int, int]] = []
 
 
 class FolderIn(BaseModel):
@@ -92,7 +94,8 @@ def part_json(p: mesher.Part) -> dict:
 def part_from(d: dict) -> mesher.Part:
     a = {k: np.frombuffer(base64.b64decode(d[k]), kind) for k, kind in _ARRAYS.items()}
     return mesher.Part(size=d["size"], low=d["low"], volume=d["volume"], area=d["area"], faces=[mesher.Face(**f) for f in d["faces"]],
-                       points=a["points"].reshape(-1, 3), tris=a["tris"].reshape(-1, 3), tri_face=a["tri_face"])
+                       points=a["points"].reshape(-1, 3), tris=a["tris"].reshape(-1, 3), tri_face=a["tri_face"],
+                       bodies=[mesher.Body(**b) for b in d.get("bodies", [])], pairs=[mesher.Pair(**p) for p in d.get("pairs", [])], lapped=d.get("lapped", False))
 
 
 class Parts:
@@ -142,9 +145,15 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
         st = job.status()
         about = st.get("part")
         for r in st["rows"] if about else ():
+            r.pop("say", None)  # the rows are the ones of the call before
             values = [m["value"] for m in r["mesh"] if m["value"] is not None]
             if r["status"] == "tamam" and values:
-                r["say"] = summary(r["outputs"], values, about["setup"]["material"]["sy"], about["thickness"])
+                mats = about["setup"].get("materials")
+                rows = assembly.read(st["folder"]) if mats else []
+                if mats and not rows:
+                    continue  # one material cannot speak for all parts
+                r["say"] = (assembly_summary(r["outputs"], rows, [m["sy"] for m in mats], about["thickness"]) if rows else
+                            summary(r["outputs"], values, about["setup"]["material"]["sy"], about["thickness"]))
         return st
 
     def about(key: str, o: Opened, setup: Setup) -> dict:
@@ -173,7 +182,8 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
     def part_run(body: PartRunIn):
         o = parts.get(body.id)
         setup = Setup(PartMaterial(**body.material.model_dump()), list(dict.fromkeys(body.fixed)),
-                      [Load(**q.model_dump()) for q in body.loads], Weight(**body.weight.model_dump()) if body.weight else None)
+                      [Load(**q.model_dump()) for q in body.loads], Weight(**body.weight.model_dump()) if body.weight else None,
+                      [PartMaterial(**m.model_dump()) for m in body.materials], [list(p) for p in body.loose])
         bad = setup.problem(o.part)
         if bad:
             raise ApiError(bad, "part")
@@ -201,7 +211,7 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
         t = make(o.step, o.part, setup, work, stop)
         try:
             job.start(t, [{"E": setup.material.E, "nu": setup.material.nu}], mapdl_factory, app.state.out_root,
-                      extra={"part": about(body.id, o, setup)}, meta={"part_name": o.name, "part_curve": beyond.curve_of(app.state.material, setup.material)}, on_folder=keep,
+                      extra={"part": about(body.id, o, setup)}, meta={"part_name": o.name, "part_curve": None if o.part.many else beyond.curve_of(app.state.material, setup.material)}, on_folder=keep,
                       on_end=lambda: shutil.rmtree(work, ignore_errors=True))
         except RuntimeError as exc:
             raise ApiError(str(exc), "part", 409) from exc
@@ -239,6 +249,8 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
             raise ApiError("Bu çalışma SimLink'te artık açık değil. Geçmiş'ten yeniden açıp tekrar dene.", "part", 404)
         if row.get("say", {}).get("code") != OVER:
             raise ApiError("Bu parçada akma aşılmadı; akmadan sonrasını hesaplamaya gerek yok.", "part")
+        if st["part"]["setup"].get("materials"):
+            raise ApiError("Akmadan sonrası yalnız tek parçalı dosyalarda hesaplanıyor.", "part")
         folder = Path(st["folder"])
         try:
             kept = json.loads((folder / VIEW_NAME).read_text(encoding="utf-8"))
@@ -286,6 +298,8 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
             raise ApiError("Bu çalışma SimLink'te artık açık değil. Geçmiş'ten yeniden açıp tekrar dene.", "report", 404)
         if job.busy:
             raise ApiError("Çözüm sürüyor; bitince raporu kaydet.", "report", 409)
+        if any(r["status"] == "tamam" and "say" not in r for r in status()["rows"]):
+            raise ApiError("Bu çalışmanın dosyaları eksik ya da bozuk; açılamadı.", "report", 409)
         return report_answer(Path(run), fmt, lang)
 
     @app.post("/api/part/runs/open")
@@ -298,6 +312,10 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
             inputs = json.loads((folder / "inputs.json").read_text(encoding="utf-8"))
             setup, part = Setup.from_json(inputs["part"]), part_from(kept)
             st = history.load_run(folder)
+            if setup.materials and any(r["status"] == "tamam" for r in st["rows"]):
+                rows = assembly.read(folder)
+                if not rows or any(len(m) != len(setup.materials) for m in rows):
+                    raise ValueError(assembly.NAME)
         except Exception as exc:  # noqa: BLE001 — a folder someone changed by hand
             raise ApiError("Bu çalışmanın dosyaları eksik ya da bozuk; açılamadı.", "history") from exc
         o = Opened(folder / STEP_NAME, kept["name"], part, kept["digest"], None)

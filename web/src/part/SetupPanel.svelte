@@ -5,8 +5,9 @@
   import { parseNum } from '../lib/parse';
   import { rich, t, tr } from '../lib/i18n.svelte';
   import { app } from '../lib/store.svelte';
-  import type { Dir, Unit } from './api';
-  import { otherTest } from './material';
+  import type { Dir, Face, Unit } from './api';
+  import { bodyName } from './bodies';
+  import { materialName } from './material';
   import { part } from './store.svelte';
   import { faceName, massText, partFailed, partJobText, sizeText, totalText, weightText } from './words';
 
@@ -26,7 +27,9 @@
     return () => seen.disconnect();
   });
   const mat = $derived(part.material);
-  const matName = $derived(otherTest(part.mat, app.material) ? t('Önceki çekme testi') : part.mat.from ? t(part.mat.from) + (part.mat.own ? ` ${t('(değiştirildi)')}` : '') : t('Elle girilen'));
+  const matName = $derived(materialName(part.mat, app.material));
+  const joints = $derived(part.joints.map((_, i) => part.parts(i)));
+  const named = (face: Face) => [part.bodyOf(face) && bodyName(part.bodyOf(face)!), faceName(face)].filter(Boolean).join(', ');
   const WHY = { material: 'Önce malzemeyi gir.', fix: 'Önce en az bir yüzeyi sabitle.', load: 'Şimdi bir yüzeye yük uygula.', value: 'Yük için sıfırdan büyük bir sayı yaz.', density: 'Kendi ağırlığı için malzemenin yoğunluğunu gir.' };
   const failed = $derived(partFailed(part.about));
   const otherBusy = $derived(app.busy || app.calibBusy);
@@ -43,11 +46,19 @@
   {#if part.view}<p class="about">{part.view.name} · {sizeText(part.view.size)}{part.mass ? ` · ${massText(part.mass)}` : ''}</p>{/if}
 
   <div class="choices" inert={part.busy} class:dim={part.busy}>
+    {#if part.many}
+    <button class="material" onclick={() => part.go('bodies')}>
+      <span><small>{t('Parçalar ve bağlantılar')}</small><b>{t('{n} parça, {m} bağlantı', { n: part.view!.bodies!.length, m: part.view!.pairs!.length })}</b>
+        <small>{part.missing === 'material' ? t('Malzemesi seçilmemiş parça var') : joints.every((x) => !x) ? t('Bütün bağlantılar yapışık') : joints.every((x) => x) ? t('Bütün bağlantılar ayrılabilir') : t('Bazı bağlantılar ayrılabilir')}</small></span>
+      <span class="go">{part.missing === 'material' ? t('Seç') : t('Değiştir')} ›</span>
+    </button>
+    {:else}
     <button class="material" onclick={() => part.go('material')}>
       <span><small>{t('Malzeme')}</small><b>{mat ? matName : t('Seçilmedi')}</b>
         {#if mat}<small>E {short(mat.E / 1000)} GPa · {mat.sy ? t('akma {v} MPa', { v: dec(mat.sy) }) : t('akma girilmedi')}</small>{/if}</span>
       <span class="go">{mat ? t('Değiştir') : t('Seç')} ›</span>
     </button>
+    {/if}
     <div class="tools" role="group" aria-label={t('Ne seçiyorsun')}>
       <button class="word" class:on={part.tool === 'fix'} aria-pressed={part.tool === 'fix'} onclick={() => { part.tool = 'fix'; part.hint = null; }}>{t('Sabitle')}</button>
       <button class="word" class:on={part.tool === 'load'} aria-pressed={part.tool === 'load'} onclick={() => { part.tool = 'load'; part.hint = null; }}>{t('Yük uygula')}</button>
@@ -59,12 +70,12 @@
       <ul bind:this={list} class:more onscroll={measure}>
         {#each part.fixed as id (id)}
           {@const face = part.face(id)}
-          {#if face}{@const name = `${t('Sabit')}: ${faceName(face)}`}
+          {#if face}{@const name = `${t('Sabit')}: ${named(face)}`}
             <li><i class="fix"></i><b>{name}</b><button class="x" aria-label={t('{ne} seçimini kaldır', { ne: name })} onclick={() => part.remove(id)}>×</button></li>{/if}
         {/each}
         {#each part.loads as q (q.face)}
           {@const face = part.face(q.face)}
-          {#if face}{@const name = `${t('Yük')}: ${faceName(face)}`}
+          {#if face}{@const name = `${t('Yük')}: ${named(face)}`}
             <li>
               <i class="load"></i><b>{name}</b><button class="x" aria-label={t('{ne} seçimini kaldır', { ne: name })} onclick={() => part.remove(q.face)}>×</button>
               <div class="edit">
@@ -107,7 +118,7 @@
     <p class="small" role="status">{partJobText(part.job)}</p>
   {:else}
     <button class="primary wide" disabled={!!part.missing || otherBusy} onclick={() => part.run()}>{t('Çöz')}</button>
-    <p class="small">{#if part.missing}{t(WHY[part.missing])}{:else if otherBusy}{t('Hazır numunelerde bir çözüm sürüyor; bitince çözebilirsin.')}{:else}{@html rich(t('ANSYS lisansı için **İTÜ VPN açık olmalı.**'))}{/if}</p>
+    <p class="small">{#if part.missing === 'floating'}{t('{ad} hiçbir sabit yüzeye bağlı değil. Ona değen bir parçayla bağlantısını yapışık yap ya da onu da sabitle.', { ad: bodyName(part.floating[0]) })}{:else if part.missing}{t(WHY[part.missing])}{:else if otherBusy}{t('Hazır numunelerde bir çözüm sürüyor; bitince çözebilirsin.')}{:else}{@html rich(t('ANSYS lisansı için **İTÜ VPN açık olmalı.**'))}{/if}</p>
   {/if}
   {#if part.error}<p class="err" role="alert">{tr(part.error)}</p>{:else if failed}<p class="err" role="alert">{failed}</p>{/if}
   {#if part.about?.state === 'durduruldu' && !part.busy && !part.row}<p class="small" role="status">{t('Çözüm durduruldu.')}</p>{/if}

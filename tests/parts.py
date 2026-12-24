@@ -39,6 +39,32 @@ def _split(o):
     o.cut([(3, o.getEntities(3)[0][1])] if len(o.getEntities(3)) == 2 else [(3, b)], [(3, halves[1])])
 
 
+def _joint(o, gmsh):
+    """An aluminium base, a steel bracket on it, two bolts and their nuts."""
+    from math import cos, pi, sin
+
+    def hexagon(x, y, z, flat, h):
+        r = flat / 2 / cos(pi / 6)
+        p = [o.addPoint(x + r * cos(k * pi / 3), y + r * sin(k * pi / 3), z) for k in range(6)]
+        loop = o.addCurveLoop([o.addLine(p[k], p[(k + 1) % 6]) for k in range(6)])
+        return o.extrude([(2, o.addPlaneSurface([loop]))], 0, 0, h)[1][1]
+
+    at = [(42, -16), (42, 16)]
+    base = o.addBox(-30, -40, -12, 120, 80, 12)
+    o.cut([(3, base)], [(3, o.addCylinder(x, y, -13, 0, 0, 14, 4.5)) for x, y in at])
+    leg = o.fuse([(3, o.addBox(0, -25, 0, 8, 50, 70))], [(3, o.addBox(0, -25, 0, 70, 50, 8))])[0][0][1]
+    o.synchronize()
+    inner = [t for _, t in o.getEntities(1) if all(abs(o.getBoundingBox(1, t)[k] - 8) < 1e-3 for k in (0, 3, 2, 5))]
+    leg = o.fillet([leg], inner, [6.0])[0][1]
+    o.cut([(3, leg)], [(3, o.addCylinder(x, y, -1, 0, 0, 10, 4.5)) for x, y in at] + [(3, o.addCylinder(-1, 0, 50, 10, 0, 0, 6))])
+    for x, y in at:
+        o.fuse([(3, o.addCylinder(x, y, -21, 0, 0, 29, 4))], [(3, hexagon(x, y, 8, 13, 5.3))])
+        o.cut([(3, hexagon(x, y, -18.5, 13, 6.5))], [(3, o.addCylinder(x, y, -19, 0, 0, 8, 4))])
+
+
+NAMED = {"joint": ["Taban", "Braket", "C\\X2\\0131\\X0\\vata 1", "Somun", "C\\X2\\0131\\X0\\vata 2", "Somun"]}
+
+
 if __name__ == "__main__":
     import gmsh
     import numpy as np
@@ -63,11 +89,38 @@ if __name__ == "__main__":
     elif name == "two":
         o.addBox(0, 0, 0, 10, 10, 10)
         o.addBox(30, 0, 0, 10, 10, 10)
+    elif name == "joint":
+        _joint(o, gmsh)
+    elif name == "halves":  # the beam in two pieces
+        o.addBox(0, 0, 0, 100, 10, 20)
+        o.addBox(100, 0, 0, 100, 10, 20)
+    elif name == "stack":  # a small block on a larger one
+        o.addBox(0, 0, 0, 40, 40, 10)
+        o.addBox(5, 5, 10, 30, 30, 10)
+    elif name == "crowd":
+        for i in range(31):
+            o.addBox(3 * i, 0, 0, 2, 2, 2)
+    elif name == "alike":  # each like the one before, the last not like the first
+        for i, a in enumerate((100, 100.0015, 100.003)):
+            o.addBox(200 * i, 0, 0, a, a, a)
+    elif name == "near":  # two plates 0.5 mm apart
+        o.addBox(0, 0, 0, 80, 60, 5)
+        o.addBox(0, 0, 5.5, 80, 60, 5)
+    elif name == "lap":  # a pin 2 mm inside a block
+        o.addBox(0, 0, 0, 20, 20, 10)
+        o.addCylinder(10, 10, 8, 0, 0, 20, 3)
+    elif name == "line":  # a roller that meets the block along a line only
+        o.addBox(0, 0, 0, 20, 20, 10)
+        o.addCylinder(0, 10, 15, 20, 0, 0, 5)
     elif name == "surface":
         o.addRectangle(0, 0, 0, 10, 10)
     o.synchronize()
     gmsh.write(path)
     gmsh.finalize()
+    if name in NAMED:  # Gmsh gives the parts no names of their own
+        import re
+        names = iter(NAMED[name])
+        Path(path).write_text(re.sub(r"PRODUCT\('Open CASCADE STEP translator [\d.]+ 1\.\d',\s*'[^']*'", lambda m: "PRODUCT('{0}','{0}'".format(next(names)), Path(path).read_text()))
     if name == "cm":  # the same numbers, said to be centimetres
         text = Path(path).read_text()
         assert text.count("SI_UNIT(.MILLI.,.METRE.)") == 1

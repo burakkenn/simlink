@@ -15,8 +15,8 @@ import pandas as pd
 
 from simlink import i18n, pictures
 from simlink.part.loads import AXES, G, weight_of
-from simlink.part import beyond
-from simlink.part.verdict import summary
+from simlink.part import assembly, beyond
+from simlink.part.verdict import assembly_summary, summary
 
 BANDS = ("#1f3fa8", "#1f78d1", "#1fb0d8", "#2cc9a0", "#8bd646", "#f0e13a", "#fbb02a", "#f4702a", "#d42a2a")  # as in web/src/stage/shading.ts
 GREY, FIX, LOAD = (0.80, 0.83, 0.85), (0.247, 0.329, 0.722), (1.0, 0.42, 0.17)
@@ -81,6 +81,43 @@ def verdict_lines(say: dict, o: dict, lang: str) -> list[str]:
         out.append(t("Ağ yetersiz: gerilme yaklaşık."))
     if say["all_near"]:
         out.append(t("Parçanın tamamı sabit yüzeye çok yakın; gerilme sabit kenarın etkisini de içeriyor."))
+    if say["large"]:
+        out.append(t("Şekil değişimi parçanın kalınlığına göre büyük; bu doğrusal hesap şaşabilir."))
+    return out
+
+
+def body_name(b: dict, lang: str) -> str:
+    return b["name"] or i18n.t(lang, "{n}. parça", n=b["id"])
+
+
+def factor_text(f: float | None, lang: str) -> str:
+    return "–" if f is None else i18n.t(lang, "10 kattan fazla") if f > 10 else i18n.t(lang, "{n} kat", n=short(f, lang))
+
+
+def assembly_lines(say: dict, bodies: list[dict], glued: bool, lang: str) -> list[str]:
+    """The sentences of an assembly's result (sayBodies in web/src/part/bodies.ts)."""
+    def t(key, **kw):
+        return i18n.t(lang, key, **kw)
+
+    code, mine, ad = say["code"], say["bodies"][say["body"] - 1], body_name(bodies[say["body"] - 1], lang)
+    s, y = short(mine["s"], lang), local(f"{say['yield']:.10g}", lang) if say["yield"] else ""
+    p = short(100 * mine["s"] / say["yield"], lang) if say["yield"] else ""
+    if code == "over":
+        main = t("{ad} parçasında akma aşıldı: {s} MPa, sınır {y} MPa. Bu hesap akmaya kadar geçerli, sonuca güvenme.", ad=ad, s=s, y=y)
+    elif code == "no_yield":
+        main = t("{ad} için akma gerilmesi girilmedi, montajın dayanıp dayanmadığını söyleyemem.", ad=ad)
+    elif code == "sharp":
+        main = t("{ad} parçasında gerilme ağla artıyor. Orası keskin bir köşe olabilir, gerçek değer olarak alma.", ad=ad)
+    elif code == "rough":
+        main = t("Ağ yetersiz: {ad} parçasındaki gerilme yaklaşık, kesin karar verme.", ad=ad)
+    elif code == "edge":
+        main = t("Kenarlardan uzakta dayanıyor, ama {ad} parçasının tutulduğu ya da birleştiği kenarda gerilme ({e} MPa) akmanın üstünde. Orası için kesin karar verilemez.", ad=ad, e=short(mine["edge"], lang))
+    else:
+        main = t("Dayanıyor. En çok zorlanan parça {ad}: gerilmesi akmasının %{p} kadarı.", ad=ad, p=p)
+    out = [main, t("Bütün parçalar yapışık sayıldı. Cıvatalı bir montaj gerçekte daha çok esner ve cıvatalar burada görünenden çok daha fazla zorlanır.") if glued else
+           t("Ayrılabilir yüzeyleri birbirine bastıran kuvvet (cıvatanın sıkılması) hesapta yok.")]
+    if say["edge_higher"] and code != "edge":
+        out.append(t("En yüksek değer ({e} MPa) tutulan ya da birleşen bir yüzeyin kenarında, tabloya alınmadı. Orada ağ sıklaştıkça gerilme artabilir, gerçek değer olarak alma.", e=short(say["edge"], lang)))
     if say["large"]:
         out.append(t("Şekil değişimi parçanın kalınlığına göre büyük; bu doğrusal hesap şaşabilir."))
     return out
@@ -338,6 +375,12 @@ def build(folder: Path, lang: str = "tr"):
     r = pd.read_csv(folder / "results.csv", encoding="utf-8-sig").iloc[0]
     setup, mat = inputs["part"], inputs["part"]["material"]
     faces = {f["id"]: f for f in view["faces"]}
+    mats, bodies = setup.get("materials") or [], view.get("bodies") or []
+    many = bool(mats)
+
+    def place(i: int) -> str:
+        return (body_name(bodies[faces[i]["body"] - 1], lang) + ": " if many else "") + face_name(faces[i], lang)
+
     rep = Report(t("SimLink raporu — {şablon}", şablon=view["name"]), " · ".join(x for x in (_when(folder, lang), t("klasör: {ad}", ad=folder.name)) if x), lang=lang)
     add, n = rep.blocks.append, 0
 
@@ -360,18 +403,27 @@ def build(folder: Path, lang: str = "tr"):
         o = {k: None if pd.isna(r.get(k)) else float(r[k]) for k in ("s_watch", "s_edge", "u_max", "all_near", "nodes")}
         mesh = pd.read_csv(folder / "ag_gecmisi.csv", encoding="utf-8-sig")
         solved = mesh[mesh["deger"].notna()]
-        say = summary(o, solved["deger"].tolist(), mat["sy"], 2 * view["volume"] / view["area"])
-        lines = verdict_lines(say, o, lang)
+        each = assembly.read(folder) if many else []
+        if many and not each:
+            raise ValueError(f"{assembly.NAME} is missing")
+        thick = 2 * view["volume"] / view["area"]
+        say = assembly_summary(o, each, [m["sy"] for m in mats], thick) if each else summary(o, solved["deger"].tolist(), mat["sy"], thick)
+        lines = assembly_lines(say, bodies, not setup["loose"], lang) if each else verdict_lines(say, o, lang)
         add(Para(lines[0]))
         for line in lines[1:]:
             add(Para(line, muted=True))
         about = "" if say["settled"] else f" ({t('yaklaşık')})"
         moves = solved["u_max"].tolist() if "u_max" in solved else []
         still = len(moves) > 1 and abs(moves[-1] - moves[-2]) <= 0.02 * abs(moves[-2])
+        if each:
+            add(Table([t("Parça"), t("Gerilme"), t("Güvenlik")],
+                      [[body_name(b, lang), f"{short(q['s'], lang)} MPa" + ("" if q["settled"] else f" ({t('yaklaşık')})"), factor_text(q["factor"], lang)] for b, q in zip(bodies, say["bodies"])]))
         rows = [[(t("Kenardan uzakta") if say["edge_higher"] else t("En yüksek gerilme")) + about, f"{short(o['s_watch'], lang)} MPa"]]
-        if say["edge_higher"]:
+        if each:  # said body by body above
+            rows = []
+        elif say["edge_higher"]:
             rows.append([t("Sabit kenarda"), f"{short(o['s_edge'], lang)} MPa"])
-        rows += [[t("Güvenlik katsayısı, kenardan uzakta") if say["code"] == "edge" else t("Güvenlik katsayısı"), "–" if say["factor"] is None else short(say["factor"], lang)],
+        rows += [*([] if each else [[t("Güvenlik katsayısı, kenardan uzakta") if say["code"] == "edge" else t("Güvenlik katsayısı"), "–" if say["factor"] is None else short(say["factor"], lang)]]),
                  [t("En çok yer değiştirme") + ("" if still else f" ({t('yaklaşık')})"), f"{short(o['u_max'], lang)} mm"],
                  [t("Ağ"), t("yakınsadı") if say["settled"] and still else t("yetersiz")]]
         add(Table([t("Sonuç"), t("Değer")], rows))
@@ -399,28 +451,38 @@ def build(folder: Path, lang: str = "tr"):
 
     head(t("Parça ve malzeme"))
     rows = [[t("Ölçüler"), " × ".join(short3(v, lang) for v in view["size"]) + " mm"], [t("Hacim"), f"{_whole(view['volume'])} mm³"]]
-    grams = mat["rho"] * view["volume"] / 1000 if mat["rho"] else None
+    grams = (sum(m["rho"] * b["volume"] for m, b in zip(mats, bodies)) / 1000 if all(m["rho"] for m in mats) else None) if many else mat["rho"] * view["volume"] / 1000 if mat["rho"] else None
     if grams:
         rows.append([t("Kütle"), f"{short(grams / 1000, lang)} kg" if grams >= 1000 else f"{short(grams, lang)} g"])
-    if mat["name"]:
+    if many:
+        add(Table([t("Özellik"), t("Değer")], list(rows)))  # what follows is of one material
+        add(Table([t("Parça"), t("Malzeme"), "E (MPa)", "ν", t("Akma (MPa)")],
+                  [[body_name(b, lang), i18n.tr(lang, m["name"]) if m["name"] else "–", _whole(m["E"]), local(f"{m['nu']:.4g}", lang), local(format(m["sy"], ".4g"), lang) if m["sy"] else t("girilmedi")]
+                   for b, m in zip(bodies, mats)]))
+        loose = {tuple(p) for p in setup["loose"]}
+        add(Table([t("Bağlantı"), t("Tür")], [[" – ".join(body_name(bodies[p[k] - 1], lang) for k in "ab"), t("Ayrılabilir") if (p["a"], p["b"]) in loose else t("Yapışık")] for p in view["pairs"]]))
+        if view.get("lapped"):
+            add(Para(t("Bazı parçalar iç içe geçiyor. Ortak yer küçük olan parçaya verildi."), muted=True))
+    elif mat["name"]:
         rows.append([t("Malzeme"), i18n.tr(lang, mat["name"])])
     rows += [["E", f"{_whole(mat['E'])} MPa"], ["ν", local(f"{mat['nu']:.4g}", lang)],
              [t("Akma gerilmesi"), f"{local(format(mat['sy'], '.4g'), lang)} MPa" if mat["sy"] else t("girilmedi")]]
     if mat["rho"]:
         rows.append([t("Yoğunluk"), f"{local(format(mat['rho'], '.4g'), lang)} g/cm³"])
-    add(Table([t("Özellik"), t("Değer")], rows))
+    if not many:
+        add(Table([t("Özellik"), t("Değer")], rows))
 
     head(t("Tutulan yer ve yükler"))
-    rows = [[t("Sabit"), face_name(faces[i], lang), "–", "–", "–"] for i in setup["fixed"]]
+    rows = [[t("Sabit"), place(i), "–", "–", "–"] for i in setup["fixed"]]
     around = False
     for q in setup["loads"]:
         total = q["value"] * faces[q["face"]]["area"] if q["unit"] == "MPa" else q["value"]
         star = q["unit"] == "MPa" and not faces[q["face"]]["normal"]
         around |= star
-        rows.append([t("Yük"), face_name(faces[q["face"]], lang), f"{short(q['value'], lang)} {q['unit']}", f"{short(total, lang)} N{' *' if star else ''}", _direction(q, lang)])
+        rows.append([t("Yük"), place(q["face"]), f"{short(q['value'], lang)} {q['unit']}", f"{short(total, lang)} N{' *' if star else ''}", _direction(q, lang)])
     if setup.get("weight"):
-        w = weight_of(view["volume"], mat["rho"])
-        rows.append([t("Kendi ağırlığı"), t("Bütün parça"), f"{short(w / G, lang)} kg", f"{short(w, lang)} N", _direction(setup["weight"], lang)])
+        w = weight_of(1000 * grams, 1.0) if many else weight_of(view["volume"], mat["rho"])
+        rows.append([t("Kendi ağırlığı"), t("Bütün parçalar") if many else t("Bütün parça"), f"{short(w / G, lang)} kg", f"{short(w, lang)} N", _direction(setup["weight"], lang)])
     add(Table(["", t("Yüzey"), t("Büyüklük"), t("Toplam"), t("Yön")], rows))
     if around:
         add(Para(t("* Eğri yüzeye yayılan toplam. Basınç yüzeyi her yandan ittiği için bu kuvvetler birbirini kısmen ya da tamamen götürür."), muted=True))
@@ -442,6 +504,7 @@ def build(folder: Path, lang: str = "tr"):
 
     head(t("Bu hesap neyi kapsamıyor"))
     add(Para(t("Akmadan sonrası küçük şekil değişimi kabulüyle hesaplandı. Tekrarlı yükte yorulma, burkulma ve parçalar arası temas hesaba katılmadı.") if past else
+             t("Hesap akmaya kadar geçerlidir. Tekrarlı yükte yorulma, burkulma ve cıvataların sıkma kuvveti hesaba katılmadı. Birbirine tam değmeyen parçalar bağlı sayılmadı.") if many else
              t("Hesap akmaya kadar geçerlidir. Tekrarlı yükte yorulma, burkulma ve parçalar arası temas hesaba katılmadı.")))
     if not setup.get("weight"):
         add(Para(t("Parçanın kendi ağırlığı da hesaba katılmadı.")))

@@ -2,24 +2,27 @@
 from __future__ import annotations
 
 import math
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import numpy as np
 from scipy.spatial import cKDTree
 
 from simlink import scene3d
-from simlink.part import mesher
+from simlink.part import assembly, mesher
 from simlink.part.loads import Load, Weight, nodal_forces, weight_forces
 from simlink.templates.base import CaseError, ConvergenceError
 
 MAX_NODES = 300_000
+LOOSE_NODES = 150_000  # with surfaces that may part, which take several times as long
+FRICTION = 0.15  # between those
 FIRST_SIZE = 1 / 25  # largest element of the first mesh, as a share of the part's diagonal
 CURVATURE = 24  # its elements around a full turn
 AWAY = 0.04  # what counts as beside a fixed face, as a share of the diagonal
 REACH = 4  # how far around the highest stress the elements are halved, in elements of the mesh before
 FINER = 1.25  # everywhere, per mesh; around the highest stress the elements are halved
 BALANCE = 1e-3
+FLOATING = "{ad} hiçbir sabit yüzeye bağlı değil. Ona değen bir parçayla bağlantısını yapışık yap ya da onu da sabitle."
 TOO_FINE = "Parça bu hesap için çok ayrıntılı: ilk ağ {n} düğüm, sınır {limit}. Küçük ayrıntıları kaldırıp yeniden dene."
 
 
@@ -38,18 +41,25 @@ class Setup:
     fixed: list[int]
     loads: list[Load]
     weight: Weight | None = None
+    materials: list[PartMaterial] = field(default_factory=list)  # of every body of an assembly; `material` is the first
+    loose: list[list[int]] = field(default_factory=list)  # pairs of bodies that may part; the others are glued
+
+    def of(self, body: int) -> PartMaterial:
+        return self.materials[body - 1] if self.materials else self.material
 
     def problem(self, part: mesher.Part) -> str | None:
-        m = self.material
-        if not (math.isfinite(m.E) and 1e3 <= m.E <= 1e6):
-            return "E 1 ile 1000 GPa arasında olmalı."
-        if not (math.isfinite(m.nu) and 0 <= m.nu < 0.5):
-            return "ν 0 ile 0,5 arasında olmalı (0,5 hariç)."
-        if any(v is not None and not (math.isfinite(v) and v > 0) for v in (m.sy, m.rho)):
-            return "Akma ve yoğunluk sıfırdan büyük olmalı."
+        if len(self.materials) != (len(part.bodies) if part.many else 0) or any(p not in [[q.a, q.b] for q in part.pairs] for p in self.loose):
+            return "Seçilen parçalar bu dosyayla uyuşmuyor; dosyayı yeniden aç."
+        for m in self.materials or [self.material]:
+            if not (math.isfinite(m.E) and 1e3 <= m.E <= 1e6):
+                return "E 1 ile 1000 GPa arasında olmalı."
+            if not (math.isfinite(m.nu) and 0 <= m.nu < 0.5):
+                return "ν 0 ile 0,5 arasında olmalı (0,5 hariç)."
+            if any(v is not None and not (math.isfinite(v) and v > 0) for v in (m.sy, m.rho)):
+                return "Akma ve yoğunluk sıfırdan büyük olmalı."
         if not self.fixed:
             return "Önce en az bir yüzeyi sabitle."
-        if self.weight and not m.rho:
+        if self.weight and not all(m.rho for m in self.materials or [self.material]):
             return "Kendi ağırlığı için malzemenin yoğunluğunu gir."
         if not self.loads and not self.weight:
             return "Bir yüzeye yük uygula."
@@ -65,6 +75,9 @@ class Setup:
                 return "Basınç her zaman yüzeye diktir."
             if q.unit == "N" and q.dir == "n" and part.face(q.face).normal is None:
                 return "Eğri bir yüzeye dik kuvvet verilemez; X, Y ya da Z yönünü seç."
+        away = assembly.floating(part, self.fixed, self.loose) if part.many else []
+        if away:
+            return FLOATING.format(ad=assembly.body_name(part.bodies[away[0] - 1]))
         return None
 
     def to_json(self) -> dict:
@@ -73,7 +86,8 @@ class Setup:
     @classmethod
     def from_json(cls, d: dict) -> Setup:
         return cls(PartMaterial(**d["material"]), list(d["fixed"]), [Load(**q) for q in d["loads"]],
-                   Weight(**d["weight"]) if d.get("weight") else None)
+                   Weight(**d["weight"]) if d.get("weight") else None,
+                   [PartMaterial(**m) for m in d.get("materials", [])], [list(p) for p in d.get("loose", [])])
 
 
 class PartTemplate:
@@ -95,19 +109,22 @@ class PartTemplate:
         self._meshes: dict[int, mesher.Mesh] = {}  # the last one only
         self._balls: list[tuple] = []  # (level it is for, x, y, z, radius, size)
         self._result: tuple | None = None
+        self._rows: dict[int, list[dict]] = {}  # level -> the results of every body
+        self.most = LOOSE_NODES if setup.loose else MAX_NODES
 
     # ------------------------------------------------------------ meshes
     def _mesh(self, level: int) -> mesher.Mesh:
         if level not in self._meshes:
             d, k = self.part.diagonal, FINER ** level
             balls = [b[1:] for b in self._balls if b[0] <= level]
-            self._meshes = {level: mesher.mesh_part(self.step, self.work, d * self.first_size / k, round(self.curvature * k), balls, self.stop)}
+            mesh = mesher.mesh_part(self.step, self.work, d * self.first_size / k, round(self.curvature * k), balls, self.stop)
+            self._meshes = {level: assembly.separate(mesh, self.part, self.setup.loose) if self.part.many else mesh}
         return self._meshes[level]
 
     def can_mesh(self, level: int) -> bool:
         """The next finer mesh can be made and is not too big; the runner stops at the last one otherwise."""
         try:
-            return len(self._mesh(level).xyz) <= MAX_NODES
+            return len(self._mesh(level).xyz) <= self.most
         except mesher.PartError:
             return False
 
@@ -127,7 +144,7 @@ class PartTemplate:
             n = len(self._mesh(0).xyz)
         except mesher.PartError as exc:
             return str(exc)
-        return None if n <= MAX_NODES else TOO_FINE.format(n=n, limit=MAX_NODES)
+        return None if n <= self.most else TOO_FINE.format(n=n, limit=self.most)
 
     def reference(self, p: dict) -> float | None:
         return None
@@ -148,63 +165,103 @@ class PartTemplate:
     def forces(self, mesh: mesher.Mesh) -> tuple[np.ndarray, float]:
         force, size = nodal_forces(mesh.xyz, mesh.faces, self.setup.loads, {f.id: f.normal for f in self.part.faces})
         if self.setup.weight:
-            own, heavy = weight_forces(mesh.xyz, mesh.tets, self.setup.material.rho, self.setup.weight)
-            force, size = force + own, size + heavy
+            for body in ([b.id for b in self.part.bodies] if self.part.many else [1]):
+                own, heavy = weight_forces(mesh.xyz, mesh.tets if mesh.of is None else mesh.tets[mesh.of == body], self.setup.of(body).rho, self.setup.weight)
+                force, size = force + own, size + heavy
         return force, size
 
     def outputs(self, mesh, level: int, vm, u, reaction, applied, size: float) -> dict:
-        """The results of one mesh; also remembers where the next one must be finer."""
+        """The results of one mesh; also remembers where the next one must be finer. `vm`: at the points of `own`."""
         off = float(np.linalg.norm(np.asarray(reaction) + applied))
         if not off <= BALANCE * size:
             raise CaseError(f"Tepki kuvvetleri yüke eşit çıkmadı (fark {off:.3g} N); sonuç güvenilir değil, gösterilmiyor.")
-        corners = np.unique(mesh.tets[:, :4])
+        own = getattr(mesh, "own", None) or assembly.own_of(mesh)
+        corners, at = np.unique(own.cells[:, :4]), mesh.xyz[own.node]
         held = np.unique(np.concatenate([mesh.faces[i].ravel() for i in self.setup.fixed]))
-        near = cKDTree(mesh.xyz[held]).query(mesh.xyz[corners])[0] <= AWAY * self.part.diagonal
         s = np.asarray(vm, float)[corners]
         if not np.isfinite(s).all() or not np.isfinite(u).all():
             raise CaseError("ANSYS sayı olmayan bir sonuç döndürdü; sonuç gösterilmiyor.")
-        far = ~near if (~near).any() else np.ones(len(s), bool)
-        top = corners[far][np.argmax(s[far])]
+        rows, tops = [], []
+        for body in ([b.id for b in self.part.bodies] if self.part.many else [1]):
+            mine, reach = own.of[corners] == body, AWAY * self.part.diagonal
+            if self.part.many:
+                reach = AWAY * float(np.linalg.norm(np.ptp(at[corners[mine]], axis=0)))
+            mine_held = np.intersect1d(own.node[own.of == body], held)  # a fixed face of a neighbour says nothing about this one
+            near = np.zeros(int(mine.sum()), bool)
+            if len(mine_held):
+                near |= cKDTree(mesh.xyz[mine_held]).query(at[corners[mine]])[0] <= reach
+            if self.part.many and body in mesh.rims:
+                near |= cKDTree(mesh.rims[body]).query(at[corners[mine]])[0] <= reach
+            far, s_ = ~near if (~near).any() else np.ones(len(near), bool), s[mine]
+            tops.append(corners[mine][far][np.argmax(s_[far])])
+            rows.append({"s": float(s_[far].max()), "edge": float(s_[near].max()) if near.any() else None, "all_near": int(near.all())})
+        lead = assembly.weakest(rows, [self.setup.of(b + 1).sy for b in range(len(rows))])
+        top, edges = tops[lead], [r["edge"] for r in rows if r["edge"] is not None]
+        if self.part.many:
+            self._rows[level] = rows
         self._result = mesh, np.asarray(vm, float), np.asarray(u, float)
-        mine = mesh.tets[(mesh.tets[:, :4] == top).any(axis=1), :4]
-        here = mesh.xyz[mine[mine != top]] - mesh.xyz[top]
+        mine = own.cells[(own.cells[:, :4] == top).any(axis=1), :4]
+        here = at[mine[mine != top]] - at[top]
         self._balls = [b for b in self._balls if b[0] <= level]
         long = float(np.linalg.norm(here, axis=1).mean())
-        self._balls.append((level + 1, *mesh.xyz[top], REACH * long, long / 2))
-        return {"s_watch": float(s[far].max()), "s_edge": float(s[near].max()) if near.any() else None,
-                "s_max": float(s.max()), "u_max": float(np.linalg.norm(u, axis=1).max()), "all_near": int(near.all()),
+        self._balls.append((level + 1, *at[top], REACH * long, long / 2))
+        return {"s_watch": rows[lead]["s"], "s_edge": max(edges, default=None),
+                "s_max": float(s.max()), "u_max": float(np.linalg.norm(u, axis=1).max()), "all_near": rows[lead]["all_near"],
                 "load_size": size, "nodes": len(mesh.xyz), "n_elem": len(mesh.tets)}
 
     def _ansys(self, m, mesh: mesher.Mesh, force: np.ndarray):
         mat, n = self.setup.material, len(mesh.xyz)
         self.work.mkdir(parents=True, exist_ok=True)
         model = self.work / "model.cdb"
-        model.write_text(model_text(mesh, mat.E, mat.nu, self.setup.fixed, force), encoding="ascii")
+        many, own = self.part.many, getattr(mesh, "own", None)
+        touching = mesh.touching if many else []
+        model.write_text(model_text(mesh, mat.E, mat.nu, self.setup.fixed, force, [(q.E, q.nu) for q in self.setup.materials], touching), encoding="ascii")
         m.clear()
         m.input(str(model))
         m.prep7()
-        if (m.mesh.n_node, m.mesh.n_elem) != (n, len(mesh.tets)):
+        if (m.mesh.n_node, m.mesh.n_elem) != (n, len(mesh.tets) + sum(len(a) + len(b) for a, b in touching)):
             raise CaseError("Ağ ANSYS'e eksik aktarıldı; sonuç güvenilir olmazdı, hesap durduruldu.")
         m.finish()
         m.slashsolu()
         m.antype("STATIC")
+        if touching:
+            m.autots("ON")
+            m.nsubst(5, 50, 2)
         m.solve()
+        if touching and not m.solution.converged:
+            m.finish()
+            raise ConvergenceError("Ayrılabilir yüzeyler bu yükte dengeye oturmadı. Bağlantılardan birini yapışık yapıp yeniden dene.")
         m.finish()
         m.post1()
         try:
             m.set("LAST")
             m.graphics("FULL")  # nodal averages from every element, not only the visible ones
             m.allsel()
-            vm = np.asarray(m.post_processing.nodal_eqv_stress(), float)
+            vm = self._stresses(m, own) if many else np.asarray(m.post_processing.nodal_eqv_stress(), float)
             u = np.asarray(m.post_processing.nodal_displacement("ALL"), float)
             m.nsel("S", "D", "U", -1, 1)
             reaction = [float(np.sum(m.get_array("NODE", "", "RF", f"F{a}"))) for a in "XYZ"]
             m.allsel()
         finally:
             m.finish()
-        if len(vm) != n or len(u) != n:
+        if len(vm) != (len(own.node) if many else n) or len(u) != n:
             raise CaseError("ANSYS bütün düğümlerin sonucunu vermedi; sonuç gösterilmiyor.")
         return vm, u, reaction
+
+    @staticmethod
+    def _stresses(m, own: assembly.Own) -> np.ndarray:
+        """Of every body from its own elements: where two materials meet, a mean of both would be neither."""
+        vm = np.full(len(own.node), np.nan)
+        for body in np.unique(own.of):
+            m.esel("S", "MAT", "", int(body))
+            m.nsle("S")
+            nodes, v = np.asarray(m.mesh.nnum) - 1, np.asarray(m.post_processing.nodal_eqv_stress(), float)
+            of_node = np.full(len(own.node), np.nan)
+            of_node[nodes] = v if len(v) == len(nodes) else v[nodes]
+            mine = own.of == body
+            vm[mine] = of_node[own.node[mine]]
+        m.allsel()
+        return vm
 
     def plastic(self, m, mesh, force, curve, strain: float, watched, u0: float, end: int | None, tell):
         """The part beyond its yield (simlink/part/beyond.py)."""
@@ -214,28 +271,40 @@ class PartTemplate:
 
     def save_scene(self, mapdl, p: dict, folder, index: int) -> str:
         mesh, vm, u = self._result
-        name = scene3d.scene_name(index)
-        scene3d.write(Path(folder) / name, mesh.xyz, {10: mesh.tets[:, :4]}, [(0, None)], lambda _: (u, {"vonmises": vm}),
-                      kinds=("vonmises", "deform"), shape="solid")
+        name, many = scene3d.scene_name(index), self.part.many
+        own = mesh.own if many else assembly.own_of(mesh)
+        if many:
+            assembly.write(Path(folder), self._rows)
+        scene3d.write(Path(folder) / name, mesh.xyz[own.node], {10: own.cells[:, :4]}, [(0, None)], lambda _: (u[own.node], {"vonmises": vm}),
+                      kinds=("vonmises", "deform"), shape="solid", group=own.of if many else None)
         return name
 
 
-def model_text(mesh: mesher.Mesh, E: float, nu: float, fixed: list[int], force: np.ndarray) -> str:
-    """The whole model as MAPDL input: SOLID187, the mesh, zero displacement on the fixed faces, nodal forces."""
+def model_text(mesh: mesher.Mesh, E: float, nu: float, fixed: list[int], force: np.ndarray, materials=(), touching=()) -> str:
+    """The whole model as MAPDL input: SOLID187, the mesh, zero displacement on the fixed faces, nodal forces.
+    `materials`: (E, ν) of every body of an assembly; `touching`: the surfaces that may part (assembly.Joined)."""
     n, k = len(mesh.xyz), len(mesh.tets)
 
     def num(v):  # e21.13e3
         a = f"{v:.13E}"
         return (a[:-2] + "0" + a[-2:] if a[-4] == "E" else a).rjust(21)
 
-    out = ["/PREP7", "ET,1,187", f"MP,EX,1,{E:.10g}", f"MP,PRXY,1,{nu:.10g}", f"NBLOCK,6,SOLID,{n},{n}", "(3i9,6e21.13e3)"]
+    out = ["/PREP7", "ET,1,187", *(f"MP,{what},{i},{v:.10g}" for i, q in enumerate(materials or [(E, nu)], 1) for what, v in zip(("EX", "PRXY"), q)), f"NBLOCK,6,SOLID,{n},{n}", "(3i9,6e21.13e3)"]
     out += [f"{i:9d}{0:9d}{0:9d}{num(x)}{num(y)}{num(z)}" for i, (x, y, z) in enumerate(mesh.xyz.tolist(), 1)]
     out += ["N,R5.3,LOC,-1,", f"EBLOCK,19,SOLID,{k},{k}", "(19i9)"]
-    head = "".join(f"{v:9d}" for v in (1, 1, 1, 1, 0, 0, 0, 0, 10, 0))
-    for i, e in enumerate((mesh.tets + 1).tolist(), 1):
-        out.append(head + f"{i:9d}" + "".join(f"{v:9d}" for v in e[:8]))
+    head = "".join(f"{v:9d}" for v in (1, 1, 1, 0, 0, 0, 0, 10, 0))
+    for i, (e, body) in enumerate(zip((mesh.tets + 1).tolist(), [1] * k if mesh.of is None else mesh.of.tolist()), 1):
+        out.append(f"{body:9d}" + head + f"{i:9d}" + "".join(f"{v:9d}" for v in e[:8]))
         out.append("".join(f"{v:9d}" for v in e[8:]))
     out.append("       -1")
+    if touching:  # flexible contact on one side, its target on the other; no gap and no overlap at the start
+        rub = len(materials) + 1
+        out += ["ET,2,170", "ET,3,174", "KEYOPT,3,9,1", "KEYOPT,3,10,2", f"MP,MU,{rub},{FRICTION}", f"MAT,{rub}"]
+        for i, (a, b) in enumerate(touching, 1):
+            out += [f"R,{i}", f"REAL,{i}", "TYPE,2", "TSHAP,TRI6"]
+            out += ["E," + ",".join(map(str, t)) for t in (a + 1).tolist()]
+            out.append("TYPE,3")
+            out += [f"E,{p},{q},{r},{r},{pq},{qr},{r},{rp}" for p, q, r, pq, qr, rp in (b + 1).tolist()]
     held = np.unique(np.concatenate([mesh.faces[i].ravel() for i in fixed]))
     out += [f"D,{i + 1},ALL,0" for i in held.tolist()]
     out += [f"F,{i + 1},F{a},{force[i, j]:.12g}" for j, a in enumerate("XYZ") for i in np.nonzero(force[:, j])[0].tolist()]

@@ -1,4 +1,5 @@
 /** Everything "Kendi parçan" knows. The specimens' store (lib/store.svelte.ts) knows nothing of the part. */
+import { floating, groupsOf, jointsOf, type Group, type Joint } from './bodies';
 import { decodeScene } from '../stage/result';
 import { lang } from '../lib/i18n.svelte';
 import { parseNum } from '../lib/parse';
@@ -8,11 +9,11 @@ import * as api from './api';
 import type { Dir, Face, PartStatus, PartView, Setup, Unit, Weight } from './api';
 import { ACTIVE } from './job';
 import { BOXES, boxesOf, materialOf, NOTHING, READY, TEST, write, type Box, type MaterialBoxes } from './material';
-import { decodePart, onStage, type PartScene, type PartShape } from './shape';
+import { decodePart, onlyOf, onStage, type PartScene, type PartShape } from './shape';
 
-export type Screen = 'pick' | 'setup' | 'material' | 'result' | 'mesh';
+export type Screen = 'pick' | 'setup' | 'bodies' | 'material' | 'result' | 'mesh';
 export interface LoadBox { face: number; text: string; unit: Unit; dir: Dir; sign: number }
-interface Kept { id: string; fixed: number[]; loads: LoadBox[]; mat: MaterialBoxes; weight?: Weight | null }
+interface Kept { id: string; fixed: number[]; loads: LoadBox[]; mats: MaterialBoxes[]; loose: [number, number][]; weight?: Weight | null }
 
 const POLL_MS = 500, KEEP = 'simlink-part';
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -20,7 +21,8 @@ const message = (e: unknown): string => (e instanceof Error ? e.message : String
 const canon = (s: Setup): string => JSON.stringify([
   [s.material.E, s.material.nu, s.material.sy, s.material.rho].map((v) => (v == null ? null : Number(v.toPrecision(9)))),
   [...s.fixed].sort((a, b) => a - b), [...s.loads].sort((a, b) => a.face - b.face).map((q) => [q.face, Number(q.value.toPrecision(9)), q.unit, q.dir, q.sign]),
-  s.weight ? [s.weight.dir, s.weight.sign] : null]);
+  s.weight ? [s.weight.dir, s.weight.sign] : null,
+  (s.materials ?? []).map((m) => [m.E, m.nu, m.sy, m.rho].map((v) => (v == null ? null : Number(v.toPrecision(9))))), (s.loose ?? []).map(String).sort()]);
 
 export class PartState {
   bay = $state<Bay>('ready');
@@ -40,7 +42,14 @@ export class PartState {
   loads = $state<LoadBox[]>([]);
   /** null: its own weight is left out */
   weight = $state<Weight | null>(null);
-  mat = $state<MaterialBoxes>(structuredClone(NOTHING));
+  /** of every row of parts; a file with one part has one */
+  mats = $state<MaterialBoxes[]>([structuredClone(NOTHING)]);
+  /** the row whose material is on the page */
+  at = $state(0);
+  /** the row that is lit on the stage; null: all alike */
+  group = $state<number | null>(null);
+  /** pairs of parts that may part */
+  loose = $state<[number, number][]>([]);
   job = $state.raw<PartStatus | null>(null);
   scene = $state.raw<PartScene | null>(null);
   sceneState = $state<'none' | 'loading' | 'ready' | 'failed'>('none');
@@ -63,24 +72,54 @@ export class PartState {
     const [a, b] = last;
     return { stress: !row?.say?.settled, shift: a == null || b == null || (a !== b && Math.abs(b - a) > 0.02 * Math.abs(a)) };
   }
+  get mat(): MaterialBoxes { return this.mats[this.at]; }
+  set mat(m: MaterialBoxes) { this.mats[this.at] = m; }
   get material() { return materialOf(this.mat); }
+  materialOf(row: number) { return materialOf(this.mats[row]); }
+
+  // ---------------------------------------------------------------- an assembly
+  groups = $derived<Group[]>(groupsOf(this.view?.bodies ?? []));
+  joints = $derived<Joint[]>(this.view ? jointsOf(this.view, this.groups) : []);
+  get many(): boolean { return (this.view?.bodies?.length ?? 1) > 1; }
+  /** the row a face belongs to */
+  groupOf(face: number): number { return this.groups.findIndex((g) => g.ids.includes(this.face(face)?.body ?? 1)); }
+  bodyOf(face: Face) { return this.many ? this.view!.bodies!.find((b) => b.id === face.body) : undefined; }
+  light(row: number): void { this.group = this.group === row ? null : row; }
+  editMaterial(row: number): void { this.at = row; this.go('material'); }
+  /** whether the parts of a joint may part */
+  parts(joint: number): boolean { return this.joints[joint].pairs.every((p) => this.loose.some((q) => String(q) === String(p))); }
+  setJoint(joint: number, may: boolean): void {
+    const mine = this.joints[joint].pairs.map(String);
+    this.loose = [...this.loose.filter((q) => !mine.includes(String(q))), ...(may ? this.joints[joint].pairs : [])];
+  }
+  get floating() { return this.many && this.fixed.length ? floating(this.view!, this.fixed, this.loose) : []; }
+  /** the scene with only the parts of the lit row coloured */
+  shown = $derived.by(() => {
+    const { scene, many, view, row } = this, ids = this.group === null ? null : this.groups[this.group]?.ids ?? null;
+    if (!scene?.group || !many || !view) return scene;
+    return onlyOf(scene, ids, row?.say?.body ?? 1);
+  });
   /** grams; null: no density */
   get mass(): number | null {
-    const rho = this.material?.rho;
-    return this.view && rho ? (this.view.volume * rho) / 1000 : null;
+    const { view } = this;
+    if (!view) return null;
+    const rows = this.many ? this.groups.map((g, i) => [g.ids.reduce((v, id) => v + view.bodies![id - 1].volume, 0), this.materialOf(i)?.rho ?? 0]) : [[view.volume, this.material?.rho ?? 0]];
+    return rows.every(([, rho]) => rho) ? rows.reduce((m, [v, rho]) => m + v * rho, 0) / 1000 : null;
   }
 
   /** Why Çöz cannot be pressed */
-  get missing(): 'material' | 'fix' | 'load' | 'value' | 'density' | null {
-    if (!this.material) return 'material';
+  get missing(): 'material' | 'fix' | 'load' | 'value' | 'density' | 'floating' | null {
+    if (this.mats.some((m) => !materialOf(m))) return 'material';
     if (!this.fixed.length) return 'fix';
     if (!this.loads.length && !this.weight) return 'load';
     if (this.loads.some((q) => !((parseNum(q.text) ?? 0) > 0))) return 'value';
-    return this.weight && !this.material.rho ? 'density' : null;
+    if (this.floating.length) return 'floating';
+    return this.weight && this.mats.some((m) => !materialOf(m)!.rho) ? 'density' : null;
   }
   get setup(): Setup | null {
     if (this.missing) return null;
-    return { material: this.material!, fixed: [...this.fixed], weight: this.weight && { ...this.weight },
+    const of = this.many ? this.view!.bodies!.map((b) => this.materialOf(this.groups.findIndex((g) => g.ids.includes(b.id)))!) : [];
+    return { material: of[0] ?? materialOf(this.mats[0])!, materials: of, loose: this.loose.map((p) => [...p]), fixed: [...this.fixed], weight: this.weight && { ...this.weight },
       loads: this.loads.map((q) => ({ face: q.face, value: parseNum(q.text)!, unit: q.unit, dir: q.dir, sign: q.sign })) };
   }
 
@@ -132,14 +171,14 @@ export class PartState {
       this.fixed = kept.fixed;
       this.loads = kept.loads;
       this.weight = kept.weight ?? null;
-      this.mat = kept.mat;
+      if (kept.mats?.length === this.mats.length) { this.mats = kept.mats; this.loose = kept.loose ?? []; }
     } else if (about && await this.#take(about.id)) this.#fill(about.setup);
     else return;
     this.screen = this.row ? 'result' : 'setup';
   }
   keep(): void {
     try {
-      if (this.view) sessionStorage.setItem(KEEP, JSON.stringify({ id: this.view.id, fixed: this.fixed, loads: this.loads, mat: this.mat, weight: this.weight } satisfies Kept));
+      if (this.view) sessionStorage.setItem(KEEP, JSON.stringify({ id: this.view.id, fixed: this.fixed, loads: this.loads, mats: this.mats, loose: this.loose, weight: this.weight } satisfies Kept));
     } catch { /* a reload starts empty */ }
   }
   async #take(id: string): Promise<boolean> {
@@ -156,6 +195,11 @@ export class PartState {
   #show(view: PartView): void {
     this.shape = decodePart(view);
     this.view = view;
+    this.group = null;
+    this.loose = [];
+    this.at = 0;
+    const rows = Math.max(1, this.groups.length); // the material of a single part stays for the next file
+    if (rows > 1 || this.mats.length > 1) this.mats = Array.from({ length: rows }, () => structuredClone(NOTHING));
     this.fixed = [];
     this.loads = [];
     this.weight = null;
@@ -168,7 +212,8 @@ export class PartState {
     this.fixed = [...s.fixed];
     this.weight = s.weight ? { ...s.weight } : null;
     this.loads = s.loads.map((q) => ({ face: q.face, text: write(q.value, comma, 10), unit: q.unit, dir: q.dir, sign: q.sign }));
-    this.mat = boxesOf(s.material, comma);
+    this.mats = this.many && s.materials?.length ? this.groups.map((g) => boxesOf(s.materials![g.ids[0] - 1], comma)) : this.mats.length > 1 ? this.mats : [boxesOf(s.material, comma)];
+    this.loose = (s.loose ?? []).map(([a, b]) => [a, b]);
   }
 
   setBay(bay: Bay): void {
@@ -179,13 +224,14 @@ export class PartState {
   go(screen: Screen): void {
     if (screen === 'result' && this.screen !== 'mesh') this.amount = this.full;
     this.screen = screen;
+    this.group = null;
     this.hint = null;
     if (screen !== 'mesh') this.error = null;
   }
   /** Escape. False: nothing to go back to. */
   back(): boolean {
     if (this.screen === 'result' && this.past) { this.showBeyond(false); return true; }
-    const to = ({ setup: 'pick', material: 'setup', result: 'setup', mesh: 'result', pick: null } as const)[this.screen];
+    const to = ({ setup: 'pick', bodies: 'setup', material: this.many ? 'bodies' : 'setup', result: 'setup', mesh: 'result', pick: null } as const)[this.screen];
     if (to) this.go(to);
     return !!to;
   }
@@ -211,6 +257,7 @@ export class PartState {
   /** A tap: chooses the face for the tool in hand, or gives it back. */
   tap(id: number): void {
     const face = this.face(id);
+    if (face && this.screen === 'bodies') { this.light(this.groupOf(id)); return; }
     if (!face || this.busy || this.screen !== 'setup') return;
     this.hint = null;
     const isFixed = this.fixed.includes(id), isLoaded = this.loads.some((q) => q.face === id);
@@ -332,6 +379,7 @@ export class PartState {
   }
   /** back to the result up to yield, before another run comes on screen */
   #elastic(): void {
+    this.group = null;
     if (this.beyond || this.kind === 'plastic') this.kind = 'vonmises';
     this.beyond = false;
     this.#dropScene();

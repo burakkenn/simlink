@@ -16,7 +16,7 @@ olduğu yerde uygulama bunu kendisi söyler.
 **Var:** tek parça katı gövde, STEP (`.step`, `.stp`), statik, doğrusal elastik, sabit yüzey, kuvvet (N), basınç (MPa),
 gerilme ve yer değiştirme, güvenlik katsayısı, kendi ağırlığı (isteğe bağlı), akma aşılınca istenirse akmadan sonrası, PDF/Word raporu, Geçmiş'ten yeniden açma.
 
-**Yok (ilk sürüm):** montaj ve temas, ölçü değiştirme ve tarama, moment, titreşim,
+**Yok (ilk sürüm):** montaj ve temas (sonra eklendi: 2026-12-24-montaj-design.md), ölçü değiştirme ve tarama, moment, titreşim,
 burkulma, ısı, IGES/STL, çatlak başlangıcı, ters çözüm, Geçmiş'te Karşılaştır. Olmayan düğme parça için
 gösterilmez.
 

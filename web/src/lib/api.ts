@@ -162,7 +162,7 @@ export const refineRun = () => post<JobStatus>('/api/run/refine');
 /** ANSYS result of one case as 3D data; arrays are base64 little-endian float32 (tris, edges: uint32) */
 export interface SceneFile {
   v: 1; shape: 'revolve' | 'solid' | 'plane'; thickness: number | null; n_points: number;
-  tris: string; edges: string; points: string; kinds: string[];
+  tris: string; edges: string; points: string; kinds: string[]; group?: string;
   /** per kind, the largest value of all frames (older files: of the last one) */
   max: Record<string, number>;
   /** i: index on outputs.curve (plate: one frame, 0); u: displacement, 3 per point */

@@ -53,6 +53,9 @@ export class PartStage {
   private plain: THREE.Mesh | null = null;
   private marks: Marks = { fixed: [], loads: [], weight: null };
   private tool: 'fix' | 'load' = 'fix';
+  private tones: Map<number, [string, number]> | null = null;
+  private faint = new THREE.MeshBasicMaterial({ color: '#8aa3bb', transparent: true, opacity: 0.12, depthWrite: false });
+  private rest: THREE.Mesh | null = null; // the parts of an assembly that are not coloured
   private hovered: number | null = null;
   private result: { scene: PartScene; body: Body; mesh: THREE.Mesh; u: Float32Array; v: Float32Array; top: number } | null = null;
   private kind = 'vonmises';
@@ -128,6 +131,7 @@ export class PartStage {
   setShape(shape: PartShape | null): void {
     if (shape === this.shape) return;
     this.setResult(null, this.kind);
+    if (this.rest) { this.turnable.remove(this.rest); this.rest = null; }
     if (this.plain) { this.turnable.remove(this.plain); this.plain.geometry.dispose(); this.plain = null; }
     this.shape = shape;
     this.marks = { fixed: [], loads: [], weight: null };
@@ -148,6 +152,13 @@ export class PartStage {
     this.marks = marks;
     this.tool = tool;
     this.sync();
+  }
+
+  /** The colour and its strength of every face where the parts of an assembly are told apart */
+  setTones(tones: Map<number, [string, number]> | null): void {
+    if (!tones && !this.tones) return;
+    this.tones = tones;
+    this.paint();
   }
 
   /** The face under the pointer, or chosen with the arrow keys */
@@ -276,7 +287,7 @@ export class PartStage {
       o.geometry.dispose();
       (o.material as THREE.Material).dispose();
     });
-    [this.paintable, this.coloured, this.arrowMaterial, this.softArrow, this.ghost, this.rod, this.head, shadowMap()].forEach((d) => d.dispose());
+    [this.paintable, this.faint, this.coloured, this.arrowMaterial, this.softArrow, this.ghost, this.rod, this.head, shadowMap()].forEach((d) => d.dispose());
   }
 
   private stop(): void {
@@ -315,7 +326,16 @@ export class PartStage {
     this.layer.replaceChildren();
     this.tags = [];
     this.pin = null;
-    if (this.shape && this.mode !== 'pick') {
+    if (this.rest) { this.turnable.remove(this.rest); this.rest = null; }
+    const some = colours && !!this.result!.scene.only;
+    if (some && this.plain) {
+      this.rest = new THREE.Mesh(this.plain.geometry, this.faint);
+      this.rest.frustumCulled = false;
+      this.rest.renderOrder = 2;
+      this.turnable.add(this.rest);
+    }
+    if (some) this.pin = this.tag('', 'pin', [], true);
+    else if (this.shape && this.mode !== 'pick') {
       for (const m of this.marks.loads) {
         const [push] = m.arrows.map((a) => this.arrow(a)), [a] = m.arrows;
         if (a) this.tags.push(this.tag(m.text, 'load', [a.tip.clone().addScaledVector(a.dir, -1.12 * a.long)], false, push));
@@ -333,8 +353,9 @@ export class PartStage {
   private paint(): void {
     if (!this.plain || !this.shape) return;
     const of = new Map<number, number[]>(), rgb = (c: string, a: number) => [...new THREE.Color(c).toArray(), a];
-    if (this.mode === 'setup' && this.hovered !== null) of.set(this.hovered, rgb(this.tool === 'fix' ? FIX : LOAD, 0.62));
-    if (this.mode !== 'pick') {
+    this.tones?.forEach(([c, a], f) => of.set(f, rgb(c, a)));
+    if (this.mode === 'setup' && !this.tones && this.hovered !== null) of.set(this.hovered, rgb(this.tool === 'fix' ? FIX : LOAD, 0.62));
+    if (this.mode !== 'pick' && !this.tones) {
       for (const m of this.marks.fixed) of.set(m.face.id, rgb(FIX, 0.88));
       for (const m of this.marks.loads) of.set(m.face.id, rgb(LOAD, 0.88));
     }
@@ -565,16 +586,21 @@ export class PartStage {
       const text = this.words(this.result.v[this.result.top] * this.result.scene.max[this.kind], this.kind);
       if (pin.el.textContent !== text) pin.el.textContent = text;
     }
+    const taken: [number, number][] = [];
     for (const tag of pin ? [...this.tags, pin] : this.tags) {
       const wanted = !!tag.now && !!area && (tag !== pin || this.amount > 0.02);
       const at = wanted && tag.push ? tag.now!.clone().add(tag.push.group.position).sub(tag.push.home) : tag.now;
-      const p = wanted ? this.project(this.world(at!)) : null, y = p ? p.y - (tag.line ? 42 : 0) : 0;
+      const p = wanted ? this.project(this.world(at!)) : null, y0 = p ? p.y - (tag.line ? 42 : 0) : 0;
+      let y = y0;
+      if (p && tag === pin) while (y > y0 - 120 && taken.some(([a, b]) => Math.abs(a - p.x) < 78 && Math.abs(b - y) < 28)) y -= 4; // over a label that is in its way
       const seen = !!p && y > area!.top + 4 && p.y < area!.bottom - 4 && p.x > area!.left && p.x < area!.right;
       tag.el.style.display = seen ? '' : 'none';
       if (tag.line) tag.line.style.display = seen ? '' : 'none';
       if (!seen) continue;
+      taken.push([p!.x, y]);
+      if (tag.line) tag.line.style.height = `${30 + y0 - y}px`;
       tag.el.style.transform = `translate(${p!.x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
-      if (tag.line) tag.line.style.transform = `translate(${(p!.x - 1).toFixed(1)}px, ${(p!.y - 30).toFixed(1)}px)`;
+      if (tag.line) tag.line.style.transform = `translate(${(p!.x - 1).toFixed(1)}px, ${(p!.y - 30 - y0 + y).toFixed(1)}px)`;
     }
   }
 

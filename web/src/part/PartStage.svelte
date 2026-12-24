@@ -51,8 +51,9 @@
     current?.setShape(part.shape);
     current?.setMode(mode);
     current?.setMarks(marks, part.tool);
+    current?.setTones(part.screen === 'bodies' ? new Map(part.view?.faces.map((f) => { const g = part.groupOf(f.id); return [f.id, [part.groups[g].tone, part.group === null ? 0.62 : part.group === g ? 0.95 : 0.12]]; })) : null);
   });
-  $effect(() => current?.setResult(mode === 'result' ? part.scene : null, part.kind, words));
+  $effect(() => current?.setResult(mode === 'result' ? part.shown : null, part.kind, words));
   $effect(() => { if (current) current.quiet = part.busy; });
   $effect(() => current?.setAmount(part.amount));
   $effect(() => current?.setHover(hover));

@@ -10,7 +10,7 @@ import json
 import subprocess
 import sys
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +22,8 @@ NO_GMSH = ("STEP dosyası açmak için Gmsh gerekli, ama kurulu değil. SimLink 
            ".venv\\Scripts\\python.exe -m pip install -r requirements.txt")
 UNREADABLE = "Bu dosya okunamadı. STEP (.step, .stp) dosyası olduğunu ve bozuk olmadığını kontrol et."
 NO_SOLID = "Bu dosyada katı gövde yok, yalnızca yüzeyler var. CAD programından katı parça olarak kaydet."
+MAX_BODIES = 30
+NO_SPLIT = "Parçaların birbirine değdiği yerler ayrılamadı. Montajı CAD programından yeniden kaydet."
 NO_MESH = "Parçaya ağ örülemedi. Çok küçük yuvarlatmaları, yazıları ve ince ayrıntıları kaldırıp yeniden dene."
 READ_SLOW = "Bu parça çok karmaşık: dosya {s} saniyede okunamadı. Parçayı sadeleştirip yeniden dene."
 MESH_SLOW = "Bu parça çok karmaşık: ağ {s} saniyede örülemedi. Parçayı sadeleştirip yeniden dene."
@@ -44,6 +46,26 @@ class Face:
     area: float
     normal: list[float] | None  # outward, planes only
     center: list[float]
+    body: int = 1
+
+
+@dataclass
+class Body:
+    """One solid of an assembly."""
+    id: int  # from 1
+    name: str  # as in the file; "": it has none
+    same: int  # the first body with the same shape
+    volume: float
+    area: float
+    size: list[float]
+
+
+@dataclass
+class Pair:
+    """Two bodies that share a surface."""
+    a: int
+    b: int  # the higher one
+    area: float
 
 
 @dataclass
@@ -56,10 +78,17 @@ class Part:
     points: np.ndarray  # (n, 3), for drawing
     tris: np.ndarray  # (m, 3) facing out
     tri_face: np.ndarray  # (m,) face id
+    bodies: list[Body] = field(default_factory=list)  # empty: a run of before there were assemblies
+    pairs: list[Pair] = field(default_factory=list)
+    lapped: bool = False  # some bodies were inside each other
 
     @property
     def diagonal(self) -> float:
         return float(np.linalg.norm(self.size))
+
+    @property
+    def many(self) -> bool:
+        return len(self.bodies) > 1
 
     def face(self, i: int) -> Face | None:
         return next((f for f in self.faces if f.id == i), None)
@@ -70,6 +99,8 @@ class Mesh:
     xyz: np.ndarray  # (n, 3)
     tets: np.ndarray  # (k, 10) in ANSYS's SOLID187 order, from 0
     faces: dict[int, np.ndarray]  # face id -> (m, 6) facing out, corners first
+    of: np.ndarray | None = None  # (k,) the body of every element, in an assembly
+    seams: dict[tuple[int, int], np.ndarray] = field(default_factory=dict)  # two bodies -> (m, 6) triangles between them
 
 
 def available() -> bool:
@@ -85,7 +116,8 @@ def read_part(step: Path, work: Path, stop=None) -> Part:
         raise PartError(UNREADABLE)
     info, a = _run({"do": "read", "step": str(step)}, work, READ_SECONDS, READ_SLOW, UNREADABLE, stop)
     faces = [Face(**f) for f in info.pop("faces")]
-    return Part(faces=faces, points=a["points"], tris=a["tris"], tri_face=a["tri_face"], **info)
+    bodies, pairs = [Body(**b) for b in info.pop("bodies")], [Pair(**p) for p in info.pop("pairs")]
+    return Part(faces=faces, bodies=bodies, pairs=pairs, points=a["points"], tris=a["tris"], tri_face=a["tri_face"], **info)
 
 
 def mesh_part(step: Path, work: Path, size: float, curvature: int, balls=(), stop=None) -> Mesh:
@@ -94,7 +126,8 @@ def mesh_part(step: Path, work: Path, size: float, curvature: int, balls=(), sto
     job = {"do": "mesh", "step": str(step), "size": float(size), "curvature": int(curvature),
            "balls": [[float(v) for v in b] for b in balls]}
     info, a = _run(job, work, MESH_SECONDS, MESH_SLOW, NO_MESH, stop)
-    return Mesh(a["xyz"], a["tets"], {i: a[f"face_{i}"] for i in info["ids"]})
+    return Mesh(a["xyz"], a["tets"], {i: a[f"face_{i}"] for i in info["ids"]}, a.get("of"),
+                {(p, q): a[f"seam_{p}_{q}"] for p, q in info["seams"]})
 
 
 def _run(job: dict, work: Path, seconds: float, slow: str, failed: str, stop) -> tuple[dict, dict]:
@@ -143,18 +176,74 @@ def _main(work: Path) -> None:
         except Exception as exc:
             raise PartError(UNREADABLE) from exc
         solids = gmsh.model.getEntities(3)
-        if len(solids) > 1:
-            raise PartError(f"Dosyada {len(solids)} parça var. Şimdilik tek parça açılıyor; parçayı tek başına kaydet.")
+        if len(solids) > MAX_BODIES:
+            raise PartError(f"Dosyada {len(solids)} parça var, en fazla {MAX_BODIES} parça açılabilir. Küçük parçaları çıkarıp yeniden kaydet.")
         if not solids:
             raise PartError(NO_SOLID if gmsh.model.getEntities(2) else UNREADABLE)
-        sides = {abs(t): (1 if t > 0 else -1) for _, t in gmsh.model.getBoundary(solids, oriented=True)}
-        info, arrays = (_read if job["do"] == "read" else _mesh)(gmsh, job, solids[0][1], sides)
+        info, arrays = (_read if job["do"] == "read" else _mesh)(gmsh, job, _split(gmsh, [t for _, t in solids]))
         np.savez(work / "gmsh_data.npz", **arrays)
         (work / "gmsh_info.json").write_text(json.dumps(info), encoding="utf-8")
     except PartError as exc:
         (work / "gmsh_error.txt").write_text(str(exc), encoding="utf-8")
     finally:
         gmsh.finalize()
+
+
+@dataclass
+class _Solids:
+    bodies: list[Body]
+    volumes: list[list[int]]  # of every body
+    outer: list[dict[int, int]]  # per body: CAD face -> 1 or -1, its direction
+    seams: dict[tuple[int, int], list[int]]
+    lapped: bool
+
+
+def _split(gmsh, solids: list[int]) -> _Solids:
+    """The bodies of the file, cut where they touch, so that both sides have the very same surface there."""
+    occ, model = gmsh.model.occ, gmsh.model
+    names = [model.getEntityName(3, t).split("/")[-1].strip() for t in solids]
+    names = ["" if n.startswith("Open CASCADE") else n for n in names]
+    volumes, lapped = [[t] for t in solids], False
+    same = list(range(len(solids)))
+    if len(solids) > 1:
+        skin = [sum(occ.getMass(2, f) for _, f in model.getBoundary([(3, t)], oriented=False)) for t in solids]
+        shape = [np.array([occ.getMass(3, t), a, *np.linalg.eigvalsh(np.array(occ.getMatrixOfInertia(3, t)).reshape(3, 3))]) for t, a in zip(solids, skin)]
+        same = []
+        for i, s in enumerate(shape):  # compared with the first of each kind only
+            same.append(next((j for j in range(i) if same[j] == j and np.allclose(shape[j], s, rtol=1e-4, atol=0)), i))
+        try:
+            _, came = occ.fragment([(3, t) for t in solids], [])
+            occ.synchronize()
+        except Exception as exc:
+            raise PartError(NO_SPLIT) from exc
+        pieces = [[t for d, t in c if d == 3] for c in came[:len(solids)]]
+        volumes = [[] for _ in solids]
+        for t in sorted({t for c in pieces for t in c}):
+            of = [i for i, c in enumerate(pieces) if t in c]
+            lapped |= len(of) > 1
+            volumes[min(of, key=lambda i: (shape[i][0], i))].append(t)  # what two of them claim goes to the smaller one
+        if not all(volumes):
+            raise PartError("Dosyada üst üste duran iki parça var. Fazla olanı çıkarıp yeniden kaydet.")
+    owners: dict[int, list[tuple[int, int]]] = {}
+    for i, ts in enumerate(volumes):
+        for t in ts:
+            for _, f in model.getBoundary([(3, t)], oriented=True):
+                owners.setdefault(abs(f), []).append((i, 1 if f > 0 else -1))
+    outer: list[dict[int, int]] = [{} for _ in solids]
+    seams: dict[tuple[int, int], list[int]] = {}
+    for f, who in sorted(owners.items()):
+        if len(who) == 1:
+            outer[who[0][0]][f] = who[0][1]
+        elif who[0][0] != who[1][0]:
+            a, b = sorted((who[0][0], who[1][0]))
+            seams.setdefault((a + 1, b + 1), []).append(f)
+    bodies = []
+    for i, ts in enumerate(volumes):
+        box = np.array([occ.getBoundingBox(3, t) for t in ts])
+        faces = [*outer[i], *(f for pair, fs in seams.items() if i + 1 in pair for f in fs)]
+        bodies.append(Body(i + 1, names[i], same[i] + 1, sum(occ.getMass(3, t) for t in ts), sum(occ.getMass(2, f) for f in faces),
+                           (box[:, 3:].max(axis=0) - box[:, :3].min(axis=0)).tolist()))
+    return _Solids(bodies, volumes, outer, dict(sorted(seams.items())), lapped)
 
 
 def _groups(gmsh, tags: list[int]) -> list[list[int]]:
@@ -192,8 +281,9 @@ def _nodes(gmsh):
     return index, xyz.reshape(-1, 3)
 
 
-def _read(gmsh, job, solid: int, sides: dict[int, int]):
-    box = np.array(gmsh.model.occ.getBoundingBox(3, solid))
+def _read(gmsh, job, s: _Solids):
+    box = np.array([gmsh.model.occ.getBoundingBox(3, t) for ts in s.volumes for t in ts])
+    box = np.concatenate([box[:, :3].min(axis=0), box[:, 3:].max(axis=0)])
     gmsh.option.setNumber("Mesh.MeshSizeMax", float(np.linalg.norm(box[3:] - box[:3])) / 12)
     gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 48)
     try:
@@ -201,14 +291,14 @@ def _read(gmsh, job, solid: int, sides: dict[int, int]):
     except Exception as exc:
         raise PartError(NO_MESH) from exc
     index, xyz = _nodes(gmsh)
-    groups = _groups(gmsh, sorted(sides))
+    groups = [(b, sides, tags) for b, sides in enumerate(s.outer, start=1) for tags in _groups(gmsh, sorted(sides))]
     faces, tris, owner = [], [], []
-    for i, tags in enumerate(groups, start=1):
+    for i, (body, sides, tags) in enumerate(groups, start=1):
         t = np.vstack([index[gmsh.model.mesh.getElementsByType(2, k)[1].astype(int)].reshape(-1, 3)[:, ::sides[k]]
                        for k in tags])
         if not len(t):
             raise PartError(NO_MESH)
-        faces.append(asdict(_describe(gmsh, i, tags, xyz[t])))
+        faces.append({**asdict(_describe(gmsh, i, tags, xyz[t])), "body": body})
         tris.append(t)
         owner.append(np.full(len(t), i))
     t = np.vstack(tris)
@@ -220,8 +310,9 @@ def _read(gmsh, job, solid: int, sides: dict[int, int]):
     box = np.where(abs(box - drawn) <= 0.01 * np.linalg.norm(drawn[3:] - drawn[:3]), box, drawn)
     size = box[3:] - box[:3]
     keep, new = np.unique(t, return_inverse=True)
-    return ({"size": size.tolist(), "low": box[:3].tolist(), "volume": gmsh.model.occ.getMass(3, solid),
-             "area": sum(f["area"] for f in faces), "faces": faces},
+    return ({"size": size.tolist(), "low": box[:3].tolist(), "volume": sum(b.volume for b in s.bodies),
+             "area": sum(b.area for b in s.bodies), "faces": faces, "bodies": [asdict(b) for b in s.bodies], "lapped": s.lapped,
+             "pairs": [asdict(Pair(a, b, sum(gmsh.model.occ.getMass(2, f) for f in fs))) for (a, b), fs in s.seams.items()]},
             {"points": xyz[keep], "tris": new.reshape(-1, 3), "tri_face": np.concatenate(owner)})
 
 
@@ -269,7 +360,7 @@ def _straight(gmsh, tags: list[int]) -> list[np.ndarray]:
     return out
 
 
-def _mesh(gmsh, job, solid: int, sides: dict[int, int]):
+def _mesh(gmsh, job, s: _Solids):
     opt = gmsh.option.setNumber
     opt("Mesh.MeshSizeMax", job["size"])
     opt("Mesh.MeshSizeFromCurvature", job["curvature"])
@@ -296,7 +387,9 @@ def _mesh(gmsh, job, solid: int, sides: dict[int, int]):
             if linear:
                 raise PartError(NO_MESH) from exc
             continue
-        tags, tets = gmsh.model.mesh.getElementsByType(11)
+        each = [[gmsh.model.mesh.getElementsByType(11, t) for t in ts] for ts in s.volumes]
+        tags, tets = (np.concatenate([e[k] for es in each for e in es]) for k in (0, 1))
+        of = np.concatenate([np.full(len(e[0]), b) for b, es in enumerate(each, start=1) for e in es])
         if len(tags) and min(gmsh.model.mesh.getElementQualities(tags, "minSJ")) > 0:
             break
     else:
@@ -308,15 +401,23 @@ def _mesh(gmsh, job, solid: int, sides: dict[int, int]):
     place[keep] = np.arange(len(keep))
     tets = new.reshape(-1, 10)[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]]  # Gmsh numbers the last two midsides the other way
     xyz = xyz[keep]
-    groups = _groups(gmsh, sorted(sides))
+    groups = [tags for sides in s.outer for tags in _groups(gmsh, sorted(sides))]
     arrays = {"xyz": xyz, "tets": tets}
     inner = _opposite(tets)
-    for i, ts in enumerate(groups, start=1):
+
+    def triangles(ts):
         f = np.vstack([place[index[gmsh.model.mesh.getElementsByType(9, k)[1].astype(int)]].reshape(-1, 6) for k in ts])
         if not len(f) or f.min() < 0:
             raise PartError(NO_MESH)
-        arrays[f"face_{i}"] = _outward(xyz, f, inner)
-    return {"ids": list(range(1, len(groups) + 1))}, arrays
+        return f
+
+    for i, ts in enumerate(groups, start=1):
+        arrays[f"face_{i}"] = _outward(xyz, triangles(ts), inner)
+    if len(s.bodies) > 1:
+        arrays["of"] = of
+        for (a, b), ts in s.seams.items():
+            arrays[f"seam_{a}_{b}"] = triangles(ts)
+    return {"ids": list(range(1, len(groups) + 1)), "seams": [list(k) for k in s.seams]}, arrays
 
 
 def _key(corners: np.ndarray, n: int) -> np.ndarray:

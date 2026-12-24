@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from simlink.meshstats import change_pct
+from simlink.part.assembly import weakest
 
 LIMIT_PCT = 2.0
 NO_YIELD, OVER, SHARP, ROUGH, EDGE, HOLDS = "no_yield", "over", "sharp", "rough", "edge", "holds"
@@ -33,3 +34,27 @@ def summary(outputs: dict, values: list[float], yield_: float | None, thickness:
             "edge_higher": edge is not None and edge > watch,
             "all_near": bool(outputs.get("all_near")),
             "large": outputs["u_max"] > 0.5 * thickness}
+
+
+CALM = 0.5  # a stress still moving below this share of its yield decides nothing
+
+
+def assembly_summary(outputs: dict, meshes: list[list[dict]], yields: list[float | None], thickness: float) -> dict:
+    """The same for an assembly, from the rows of every body on every mesh (assembly.read); "body": the weakest, "bodies": each."""
+    last, each = meshes[-1], []
+    for i, (row, sy) in enumerate(zip(last, yields)):
+        values = [m[i]["s"] for m in meshes]
+        code, change = judge(values, row["edge"], sy), change_pct(values[-2], values[-1]) if len(values) > 1 else None
+        settled = len(values) > 1 and (change is None or change <= LIMIT_PCT)
+        if code in (SHARP, ROUGH) and row["s"] < CALM * sy:
+            code = EDGE if row["edge"] is not None and row["edge"] > sy else HOLDS
+        each.append({"code": code, "s": row["s"], "edge": row["edge"], "yield": sy, "settled": settled, "factor": sy / row["s"] if sy and row["s"] > 0 else None})
+    lead = weakest(last, yields)
+    order = (OVER, NO_YIELD, SHARP, ROUGH, EDGE, HOLDS)
+    code = min((e["code"] for e in each), key=order.index)
+    if each[lead]["code"] != code:  # the sentence is about the body it is true for
+        lead = max((i for i, e in enumerate(each) if e["code"] == code), key=lambda i: (each[i]["edge"] if code == EDGE else each[i]["s"]) / (yields[i] or 1))
+    edge = max((e["edge"] for e in each if e["edge"] is not None), default=None)
+    return {"code": code, "factor": each[lead]["factor"] if code in (OVER, EDGE, HOLDS) else None, "yield": yields[lead], "settled": each[lead]["settled"],
+            "edge_higher": edge is not None and edge > max(e["s"] for e in each), "edge": edge, "all_near": bool(last[lead]["all_near"]),
+            "large": outputs["u_max"] > 0.5 * thickness, "body": lead + 1, "bodies": each}

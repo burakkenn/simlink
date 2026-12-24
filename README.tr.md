@@ -109,6 +109,9 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
 - **Kendi parçanız:** STEP dosyasını açın, parçanın tutulduğu ve yüklendiği yüzeylere dokunun; gerilmeyi, yer
   değiştirmeyi ve güvenlik katsayısını parçanın üzerinde görün. Parçanın kendi ağırlığı da hesaba katılabilir; sonuç
   PDF/Word raporu olarak kaydedilebilir.
+- **Montajlar:** STEP dosyasında 30'a kadar parça olabilir. Her birinin malzemesi ayrı seçilir; birbirine değen
+  parçaları SimLink kendisi bulur, her bağlantı yapışık ya da ayrılabilir olur. Sonuç, her parçanın gerilmesini ve
+  güvenlik katsayısını gösterir.
 - **Akmadan sonrası:** kendi parçanızda gerilme akmayı aşarsa ikinci bir hesap, parçanın nerede kalıcı şekil
   değiştirdiğini, yük kalkınca ne kadar eğri kaldığını ve yükün kaç katını taşıyabildiğini gösterir.
 - **Çatlak başlangıcı** (kritik plastik gerinim), parametre taramaları, kontur görüntüleri, çalışma geçmişi ve PDF/Word
@@ -301,6 +304,9 @@ değildir.
 | Kendi parçanız: aynı kiriş, kendi ağırlığı altında | Eğilme gerilmesi %0,3, uç sehimi %0,6; yer değiştirmeler ANSYS'in kendi yerçekimi yüküyle aynı |
 | Kendi parçanız, akmadan sonrası: bütün kesiti akana kadar çekilen çubuk | Taşıma payı 1,25; teoride 1,25 |
 | Kendi parçanız, akmadan sonrası: ilk akma yükünün 1,4 katıyla yüklenen ankastre kiriş | Uç sehimi %1,4, kalan eğilme 0,18 mm (teoride 0,22 mm); ilk akma yükünün 1,56 katında çöker (teoride, tutulan yüzeyin desteğine göre 1,5 ile 1,73 arası) |
+| Montaj, yapışık: aynı kirişin iki parçalı hâli ve kiriş teorisi | Eğilme gerilmesi %0,1'den az, uç sehimi %0,5 |
+| Montaj, yapışık: boyuna çekilen çelik ve alüminyum çubuk | Uzama %0,2 |
+| Montaj, ayrılabilir: birbirinden çekilen, sonra birbirine bastırılan iki yarım | Çekilince bağlantıdan gerilme geçmez. Bastırılınca gerilme farkı %1,8 |
 | Kendi parçanız: aynı köşenin yuvarlatılmış ve keskin hâli | Yuvarlatılmış: gerilme oturur. Keskin: artmaya devam eder ve uygulama buna gerçek değer demez |
 
 ![Uygulamada yassı Al 6061 numunesi: von Mises gerilmesi, ANSYS eğrisi ve ölçülen test](docs/img/flat-mesh-contour.tr.png)
@@ -448,18 +454,22 @@ eğrisi çizilir.
 
 ### Kendi parçanızı kullanmak
 
-1. **Dosyayı açın:** *STEP dosyası seç* düğmesine tıklayın ya da dosyayı pencereye bırakın. Dosyada tek bir katı parça
-   olmalıdır. Ölçüler mm olarak yazar, böylece yanlış birim göze çarpar.
+1. **Dosyayı açın:** *STEP dosyası seç* düğmesine tıklayın ya da dosyayı pencereye bırakın. Dosyada tek bir parça ya da
+   en fazla 30 parçalı bir montaj olabilir. Ölçüler mm olarak yazar, böylece yanlış birim göze çarpar.
 2. **Malzemeyi seçin:** *Malzeme* altında E ve ν şarttır. Akma gerilmesi yoksa uygulama parçanın dayanıp dayanmadığını
-   söyleyemez; yoğunluk yoksa kütle göstermez.
+   söyleyemez; yoğunluk yoksa kütle göstermez. Montajda bu satırın adı *Parçalar ve bağlantılar* olur: her parçaya malzeme,
+   her bağlantıya *Yapışık* (kaynak, yapıştırma) ya da *Ayrılabilir* (cıvatayla tutulan, birbirine yalnız yaslanan
+   yüzeyler) seçin. Ayrılabilir bağlantıların hesabı daha uzun sürer.
 3. **Nereden tutulduğunu ve yüklendiğini gösterin:** *Sabitle* ile yerinden oynamayan yüzeylere, *Yük uygula* ile kuvvet
    (N) ya da basınç (MPa) taşıyan yüzeylere dokunun. Parçayı çevirmek için sürükleyin. Oklar her yükün yönünü gösterir.
 4. ***Çöz* düğmesine basın** ve karar cümlesini okuyun. Paneldeki sayı, sabit yüzeylerden uzaktaki en büyük gerilmedir;
-   renkler parçanın tamamını gösterir. *Yükü uygula* yükü %0'dan %100'e kadar bindirir.
+   renkler parçanın tamamını gösterir. *Yükü uygula* yükü %0'dan %100'e kadar bindirir. Montajda bütün
+   parçalar bir tabloda listelenir; satıra basınca yalnız o parça görünür.
 5. *Ağ* satırını **kontrol edin**; çözülen bütün ağlar orada listelenir.
 6. **Akma aşıldıysa** *Akmadan sonrasını hesapla* düğmesine basın (birkaç dakika, ayrıntılı bir parçada 10 dakikaya kadar). Kaydırıcı artık parçayı yükler ve
    sonra bırakır. Parça, çözüm sırasında Malzeme adımında yüklü olan çekme testinin malzemesindense o testin sertleşme
-   eğrisi kullanılır; değilse malzemenin hiç sertleşmediği kabul edilir, bu da güvenli taraftadır.
+   eğrisi kullanılır; değilse malzemenin hiç sertleşmediği kabul edilir, bu da güvenli taraftadır. Bu hesap tek parçalı
+   dosyalar içindir.
 
 ### Simülasyon sonuçlarını okumak
 
@@ -484,6 +494,7 @@ Her çalışma `Documents\SimLink\runs\<date-time>_<template>` klasörüne kayde
 | `case_XXX_curve.csv`, `case_XXX_<type>.png` | Eğriler; von Mises, plastik gerinim ve yer değiştirme görüntüleri (`…_en.png`: İngilizce etiketli) |
 | `case_XXX_scene.json` | Numunenin üzerinde gösterilen 3B sonuç |
 | `parca.step`, `parca.json` | Kendi parçanız: dosyanın kopyası ve yüzeyleri |
+| `parcalar.json` | Montaj: her parçanın her ağdaki sonuçları |
 | `akma_sonrasi.json`, `akma_sonrasi_scene.json` | Kendi parçanız, akmadan sonrası: sayılar ve 3B sonuç |
 | `ag_gecmisi.csv` | Ağ geçmişi: her ağın eleman sayısı, ana değeri ve yerel değerleri |
 | `ters_cozum/` | Ters çözümle kalibrasyon: bütün denemeler (`denemeler.csv`) ve bulunan eğri (`egri.csv`) |
@@ -532,9 +543,11 @@ SimLink yalnızca Windows'ta çalışır.
 ### Simülasyon adımının sınırları
 
 - Hazır numunelerin ölçüleri değiştirilebilir; STEP parçasının ölçüleri değiştirilemez.
-- Kendi parçanız tek bir katı gövdedir ve küçük yer değiştirme kabulüyle çözülür: montaj, temas, moment,
-  burkulma ve titreşim yoktur. Sabit yüzeyler hiç kımıldamaz; bu yüzden
-  kenarlarındaki gerilme çoğunlukla gerçekte olandan yüksektir.
+- Kendi parçanız küçük yer değiştirme kabulüyle çözülür: moment, burkulma ve titreşim yoktur.
+- Montajda parçalar yalnız yüzeyleri birbirine tam değiyorsa bağlanır; CAD dosyasındaki boşluk onları ayrı bırakır.
+  Cıvataların sıkma kuvveti hesaba katılmaz. Yapışık bağlantıda gerçek bir montajın cıvataları burada görünenden çok
+  daha fazla zorlanır. Ayrılabilir bağlantılar boşluksuz başlar ve sürtünme katsayısı 0,15'tir.
+- Kendi parçanızın sabit yüzeyleri hiç kımıldamaz; bu yüzden kenarlarındaki gerilme çoğunlukla gerçekte olandan yüksektir.
 - Akmadan sonrasında kendi parçanızın taşıma payı, parçanın çöktüğü ya da sabit yüzeylerden uzakta plastik gerinimin
   %5'i geçtiği yerde biter. Tekrarlı yük ve yırtılma hesaplanmaz.
 - Yalnızca çatlak başlangıcı tahmin edilir. Çatlak ilerlemesi ve kopmadaki kuvvet düşüşü modellenmez.

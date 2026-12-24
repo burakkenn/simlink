@@ -3,6 +3,7 @@
   import { t } from '../lib/i18n.svelte';
   import { app } from '../lib/store.svelte';
   import { BOXES, otherTest, READY, TEST, wrong, type Box } from './material';
+  import { groupText } from './bodies';
   import { part } from './store.svelte';
 
   const TEXT: Record<Box, [name: string, unit: string, note: string, range: string]> = {
@@ -11,6 +12,7 @@
     sy: ['Akma gerilmesi', 'MPa', 'Boşsa “Dayanıyor” demez', 'Sıfırdan büyük olmalı'],
     rho: ['Yoğunluk', 'g/cm³', 'Boşsa kütle yazmaz', 'Sıfırdan büyük olmalı'],
   };
+  const back = $derived(part.many ? 'bodies' as const : 'setup' as const);
   const on = (name: string) => part.mat.from === name && !part.mat.own && !otherTest(part.mat, app.material);
   const source = $derived(!part.mat.from ? t('Listeden seç ya da değerleri elle yaz.') : part.mat.own ? t('Değerleri elle değiştirdin.')
     : otherTest(part.mat, app.material) ? t('Bu değerler önceki bir çekme testinden.')
@@ -19,8 +21,9 @@
 </script>
 
 <section class="screen" aria-label={t('Malzeme')}>
-  <div class="nav"><button class="word" onclick={() => part.go('setup')}>‹ {t('Kendi parçan')}</button></div>
+  <div class="nav"><button class="word" onclick={() => part.go(back)}>‹ {part.many ? t('Parçalar') : t('Kendi parçan')}</button></div>
   <h2 tabindex="-1">{t('Malzeme')}</h2>
+  {#if part.many}<p class="small">{groupText(part.groups[part.at])}</p>{/if}
   <div role="group" aria-label={t('Hazır malzemeler')}>
     <p class="title">{t('Hazır malzemeler')}</p>
     <div class="list">{#each READY as [name] (name)}<button class="word" class:on={on(name)} aria-pressed={on(name)} onclick={() => part.choose(name, null)}>{t(name)}</button>{/each}</div>
@@ -44,7 +47,7 @@
     {/each}
   </div>
   <p class="small">{source}</p>
-  <div class="solve-foot"><button class="primary wide" disabled={!part.material} onclick={() => part.go('setup')}>{t('Bunu kullan')}</button></div>
+  <div class="solve-foot"><button class="primary wide" disabled={!part.material} onclick={() => part.go(back)}>{t('Bunu kullan')}</button></div>
 </section>
 
 <style>

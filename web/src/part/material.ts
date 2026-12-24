@@ -1,4 +1,5 @@
 /** The material of a part: four boxes, filled from a short list, from the Malzeme step or by hand. */
+import { t } from '../lib/i18n.svelte';
 import { parseNum } from '../lib/parse';
 import type { PartMaterial } from './api';
 
@@ -41,6 +42,10 @@ export function materialOf(m: MaterialBoxes): PartMaterial | null {
   const v = (b: Box) => parseNum(m.text[b]) ?? null;
   return { E: Number((v('E')! * 1000).toPrecision(9)), nu: v('nu')!, sy: v('sy'), rho: v('rho'), name: m.own && m.from === TEST ? '' : m.from ?? '' };
 }
+
+/** What the lists call it. */
+export const materialName = (m: MaterialBoxes, test: Parameters<typeof otherTest>[1]): string =>
+  (otherTest(m, test) ? t('Önceki çekme testi') : m.from ? t(m.from) + (m.own ? ` ${t('(değiştirildi)')}` : '') : t('Elle girilen'));
 
 /** The boxes of a run that was solved with `m`. */
 export function boxesOf(m: PartMaterial, comma: boolean): MaterialBoxes {

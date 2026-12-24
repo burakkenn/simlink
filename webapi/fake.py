@@ -222,7 +222,7 @@ class FakePart(PartTemplate):
         vm = push * 0.2 / (0.2 + np.linalg.norm(mesh.xyz - (held + loaded) / 2, axis=1) / d) / self.part.area * 40
         far = np.linalg.norm(mesh.xyz - held, axis=1) / d
         u = np.outer(far ** 2, total / (np.linalg.norm(total) or 1)) * push * d / (self.setup.material.E * self.part.area) * 300
-        return vm, u, -total
+        return (vm[mesh.own.node] if self.part.many else vm), u, -total
 
     def plastic(self, m, mesh, force, curve, strain, watched, u0, end, tell):
         vm, u, _ = self._ansys(m, mesh, force)

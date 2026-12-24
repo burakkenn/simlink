@@ -15,8 +15,8 @@ test.beforeAll(() => {
 });
 test.afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
 test.beforeEach(() => { test.setTimeout(45_000 * slow); });
-test.afterEach(async ({ request }, info) => {
-  if (info.status !== info.expectedStatus) console.log('the solve at that moment:', (await (await request.get('/api/part/run')).text()).slice(0, 1500));
+test.afterEach(async ({ page, request }, info) => {
+  if (info.status !== info.expectedStatus) console.log('on the page:', await own(page).innerText().catch(() => 'nothing'), '\n','the solve at that moment:', (await (await request.get('/api/part/run')).text()).slice(0, 1500));
   // a solve that a failed test left behind would refuse every file of the next one
   await request.post('/api/part/stop');
   await expect.poll(async () => ['ANSYS açılıyor', 'çözülüyor'].includes((await (await request.get('/api/part/run')).json()).state), { timeout: 20_000 * slow }).toBe(false);
@@ -26,7 +26,7 @@ test.afterEach(async ({ request }, info) => {
 const bay = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const own = (page: Page) => page.locator('.own');
 const solve = (page: Page) => own(page).getByRole('button', { name: 'Çöz', exact: true });
-const part = (page: Page) => page.getByRole('group', { name: /^Parça/ });
+const part = (page: Page) => page.getByRole('group', { name: /^Parça(?!lar$)/ });
 
 async function start(page: Page): Promise<void> {
   await page.request.put('/api/settings', { data: { step: 'sim', bay: 'own' } });

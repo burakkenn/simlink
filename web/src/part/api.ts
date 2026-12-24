@@ -1,11 +1,15 @@
 import { ApiError, type CaseRow, type JobStatus, type SceneFile } from '../lib/api';
 
 export type FaceKind = 'plane' | 'hole' | 'cylinder' | 'inner' | 'outer' | 'curved';
-export interface Face { id: number; tags: number[]; kind: FaceKind; dims: number[]; area: number; normal: number[] | null; center: number[] }
+export interface Face { id: number; tags: number[]; kind: FaceKind; dims: number[]; area: number; normal: number[] | null; center: number[]; body?: number }
+/** One solid of an assembly; same: the first one of its shape */
+export interface Body { id: number; name: string; same: number; volume: number; area: number; size: number[] }
 /** An opened part (simlink/part/mesher.py), mm, z up; points: base64 float32, tris and tri_face: uint32 */
 export interface PartView {
   id: string; name: string; size: number[]; low: number[]; volume: number; area: number; faces: Face[];
   points: string; tris: string; tri_face: string;
+  /** runs of before there were assemblies have none of these */
+  bodies?: Body[]; pairs?: { a: number; b: number; area: number }[]; lapped?: boolean;
 }
 export type Unit = 'N' | 'MPa';
 /** n: square to the face, into the part */
@@ -15,12 +19,17 @@ export interface Load { face: number; value: number; unit: Unit; dir: Dir; sign:
 export interface PartMaterial { E: number; nu: number; sy: number | null; rho: number | null; name: string }
 /** the part's own weight, along an axis of the file */
 export interface Weight { dir: 'X' | 'Y' | 'Z'; sign: number }
-export interface Setup { material: PartMaterial; fixed: number[]; loads: Load[]; weight: Weight | null }
+export interface Setup { material: PartMaterial; fixed: number[]; loads: Load[]; weight: Weight | null;
+  /** an assembly: of every part, and the pairs that may part */
+  materials?: PartMaterial[]; loose?: [number, number][] }
 
 export type Code = 'no_yield' | 'over' | 'sharp' | 'rough' | 'edge' | 'holds';
 /** simlink/part/verdict.py */
 export interface Say {
   code: Code; factor: number | null; yield: number | null; settled: boolean; edge_higher: boolean; all_near: boolean; large: boolean;
+  /** an assembly: the number of the part the sentence is about, and every part */
+  body?: number; edge?: number | null;
+  bodies?: { code: Code; s: number; edge: number | null; yield: number | null; settled: boolean; factor: number | null }[];
 }
 /** simlink/part/beyond.py; limit: times the load, null: more than limit_tried */
 export interface Beyond {

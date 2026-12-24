@@ -108,6 +108,8 @@ was written with AI assistance (Claude).
 - **Your own part:** open a STEP file, tap the faces where the part is held and loaded, and see the stress, the
   displacement and the safety factor on the part itself. Its own weight can be included, and the result can be saved as
   a PDF/Word report.
+- **Assemblies:** a STEP file may hold up to 30 parts. Each gets its own material, SimLink finds where they touch, and
+  each joint is either glued or free to separate. The result shows the stress and safety factor of every part.
 - **Beyond yield:** when the stress in your own part passes the yield stress, a second calculation shows where the part
   deforms permanently, how much bend stays after the load is removed, and how many times the load it can carry.
 - **Crack initiation** (critical plastic strain), parameter sweeps, contour plots, a run history and PDF/Word reports.
@@ -297,6 +299,9 @@ notches.
 | Your own part: the same beam under its own weight | Bending stress 0.3 %, tip deflection 0.6 %; displacements equal to those of ANSYS's own gravity load |
 | Your own part beyond yield: a bar pulled until its whole section yields | Load margin 1.25, theory 1.25 |
 | Your own part beyond yield: cantilever beam at 1.4 times its first yield | Tip deflection 1.4 %, bend that stays 0.18 mm against 0.22 mm; gives way at 1.56 times its first yield (theory: 1.5 to 1.73, depending on how far the held face stiffens it) |
+| Assembly, glued: the same beam in two pieces against beam theory | Bending stress below 0.1 %, tip deflection 0.5 % |
+| Assembly, glued: a bar of steel and aluminium pulled along its length | Elongation 0.2 % |
+| Assembly, separable: two halves pulled apart, then pressed together | Apart: no stress crosses the joint. Together: stress 1.8 % |
 | Your own part: the same corner rounded and sharp | Rounded: the stress settles. Sharp: it keeps growing and the app refuses to call it a real value |
 
 ![Flat Al 6061 specimen in the app: von Mises stress, and the ANSYS curve with the measured test](docs/img/flat-mesh-contour.png)
@@ -443,18 +448,22 @@ curve of every test.
 
 ### Using your own part
 
-1. **Open the file:** *Choose STEP file*, or drop the file on the window. It must hold one solid part. The size in mm is
-   shown, so a wrong unit is easy to notice.
+1. **Open the file:** *Choose STEP file*, or drop the file on the window. It may hold one part or an
+   assembly of up to 30. The size in mm is shown, so a wrong unit is easy to notice.
 2. **Choose the material** under *Material*. E and ν are required. Without a yield stress the app cannot say whether the
-   part holds; without a density it shows no mass.
+   part holds; without a density it shows no mass. For an assembly the row is called *Parts and joints*: choose a material
+   for every part, and for every joint *Glued* (welds, adhesive) or *Separable* (faces held by bolts, which only rest on
+   each other). Separable joints take longer to solve.
 3. **Show how it is held and loaded:** with *Fix*, tap the faces that cannot move; with *Load*, tap the faces that carry
    a force (N) or a pressure (MPa). Drag the part to turn it. The arrows show where each load pushes.
 4. **Press *Solve*** and read the verdict. The number in the panel is the largest stress away from the fixed faces; the
    colours show the whole part. *Apply the load* puts the load on from 0 to 100 %.
+   For an assembly a table lists every part; press a row to see only that part.
 5. **Check** the row *Mesh*, which lists every mesh that was solved.
 6. **If the yield stress is exceeded,** press *Calculate beyond yield* (a few minutes, up to 10 for a detailed part). The slider then loads the part and
    lets it go again. When the part is made of the tensile test that is loaded in the Material step at the time of the
    solve, its hardening curve is used; otherwise the material is taken not to harden at all, which is on the safe side.
+   This is for files with a single part.
 
 ### Reading the simulation results
 
@@ -479,6 +488,7 @@ Each run is saved in `Documents\SimLink\runs\<date-time>_<template>`:
 | `case_XXX_curve.csv`, `case_XXX_<type>.png` | Curves; von Mises, plastic strain and displacement plots (`…_en.png`: English labels) |
 | `case_XXX_scene.json` | The 3D result shown on the specimen |
 | `parca.step`, `parca.json` | Your own part: a copy of the file, and its faces |
+| `parcalar.json` | An assembly: the results of every part on every mesh |
 | `akma_sonrasi.json`, `akma_sonrasi_scene.json` | Your own part beyond yield: the numbers and the 3D result |
 | `ag_gecmisi.csv` | Mesh history: elements, main value and local values of every mesh |
 | `ters_cozum/` | Inverse calibration: all trials (`denemeler.csv`) and the curve found (`egri.csv`) |
@@ -527,9 +537,11 @@ SimLink runs on Windows only.
 ### Limits of the Simulation step
 
 - The dimensions of the ready specimens can be changed; those of a STEP part cannot.
-- Your own part is a single solid, solved with small displacements: no assemblies, contact, moments, buckling or
-  vibration. Its fixed faces cannot move at all, so the stress at their
-  edges is usually higher than in reality.
+- Your own part is solved with small displacements: no moments, buckling or vibration.
+- In an assembly, parts are joined only where their faces touch exactly; a gap in the CAD file leaves them apart. The
+  tightening force of bolts is not included. With glued joints the bolts of a real assembly are stressed far more than
+  shown. Separable joints start without a gap and use a friction coefficient of 0.15.
+- The faces that hold your own part cannot move at all, so the stress at their edges is usually higher than in reality.
 - Beyond yield, the load margin of your own part ends where the part gives way or where the plastic strain passes 5 %
   away from the fixed faces. Repeated loading and tearing are not calculated.
 - Only crack initiation is estimated. Crack growth and the force drop at fracture are not modelled.

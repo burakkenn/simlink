@@ -56,7 +56,7 @@ def test_split_hole_is_one_face(files, tmp_path):
     assert area(mesh, holes[0].id) == pytest.approx(holes[0].area, rel=0.02)
 
 
-@pytest.mark.parametrize("name, words", [("two", "2 parça"), ("surface", "katı gövde yok")])
+@pytest.mark.parametrize("name, words", [("surface", "katı gövde yok")])
 def test_refused_files(files, tmp_path, name, words):
     with pytest.raises(PartError, match=words):
         read_part(files(name), tmp_path)

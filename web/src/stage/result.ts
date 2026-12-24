@@ -8,6 +8,8 @@ export interface Scene3D {
   thickness: number | null;
   points: Float32Array;
   tris: Uint32Array;
+  /** an assembly: the number of the part a point is of */
+  group?: Uint32Array;
   edges: Uint32Array;
   kinds: string[];
   /** per kind, the largest value of all moments: the end of the colour scale */
@@ -55,7 +57,7 @@ export function decodeScene(json: SceneFile): Scene3D {
     }
     if (top > 0) exaggeration = (PLATE_WARP * 2 * end) / top;
   }
-  return { shape: json.shape, thickness: json.thickness, points, tris: ids(json.tris, 3), edges: ids(json.edges, 2),
+  return { ...(json.group ? { group: new Uint32Array(bytes(json.group)) } : {}), shape: json.shape, thickness: json.thickness, points, tris: ids(json.tris, 3), edges: ids(json.edges, 2),
     kinds: json.kinds, max: Object.fromEntries(json.kinds.map((k) => [k, largest(json.max[k], frames.map((f) => f.values[k]))])), frames, exaggeration };
 }
 

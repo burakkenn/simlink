@@ -108,10 +108,10 @@ def save(mapdl, sets, folder: Path, index: int, *, kinds, shape: Shape, mirror=(
 
 
 def write(path: Path, points: np.ndarray, cells: dict, moments, read, *, kinds, shape: Shape, mirror=(),
-          thickness=None, curve=None) -> None:
+          thickness=None, curve=None, group=None) -> None:
     """`cells`: VTK cell type -> (n, corners) point numbers; `moments`: (curve index, key) in curve order;
     `read(key)` -> (u (n, 3), {kind: (n,)}), called only for the frames that fit into MAX_BYTES; `curve`, needed
-    with more than one moment, says which those are."""
+    with more than one moment, says which those are; `group`: (n,) a number every point keeps, the body it is of."""
     cells = _linear(cells)
     all_points, source, sign, cells = _mirrored(points, cells, mirror)
     edges = np.empty((0, 2), int)
@@ -130,7 +130,7 @@ def write(path: Path, points: np.ndarray, cells: dict, moments, read, *, kinds, 
     data = {"v": 1, "shape": shape, "thickness": None if thickness is None else float(thickness),
             "n_points": int(len(keep)), "tris": _pack(new[tris], "<u4"), "edges": _pack(new[edges], "<u4"),
             "points": _pack(all_points[keep], "<f4"), "kinds": list(kinds),
-            "max": {kind: -sys.float_info.max for kind in kinds}, "frames": []}  # max: its longest, for the size
+            "max": {kind: -sys.float_info.max for kind in kinds}, "frames": [], **({} if group is None else {"group": _pack(np.asarray(group)[src], "<u4")})}  # max: its longest, for the size
     moments = list(moments)
     keys = dict(moments)
     fit = (MAX_BYTES - len(_json(data))) // _frame_bytes(len(keep), kinds, max(keys))

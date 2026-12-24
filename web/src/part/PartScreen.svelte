@@ -3,6 +3,8 @@
   import { tick, untrack } from 'svelte';
   import { app } from '../lib/store.svelte';
   import { t, tr } from '../lib/i18n.svelte';
+  import { bodyName } from './bodies';
+  import BodiesPage from './BodiesPage.svelte';
   import Bays from './Bays.svelte';
   import MaterialPage from './MaterialPage.svelte';
   import PartMesh from './PartMesh.svelte';
@@ -129,7 +131,7 @@
         aria-label={part.screen === 'setup' ? t('Parça: sürükle ya da sol ve sağ okla çevir, dokunarak ya da yukarı ve aşağı okla yüzey seç, Enter ile onayla') : t('Parçayı çevir: sürükle ya da sol ve sağ ok tuşlarını kullan')}>
         {#if !solid}<p class="flat">{t('3D görüntü bu ekranda çizilemiyor. Yüzey seçmek için 3D gerekir.')}</p>{/if}
       </div>
-      <span class="hidden" aria-live="polite">{lit && part.screen === 'setup' ? faceName(lit) : ''}</span>
+      <span class="hidden" aria-live="polite">{lit && part.screen === 'setup' ? [part.bodyOf(lit) && bodyName(part.bodyOf(lit)!), faceName(lit)].filter(Boolean).join(': ') : ''}</span>
       {#if part.screen === 'result' && part.scene}
         <div class="kinds" role="group" aria-label={t('Görüntü türü')}>
           <button class="word" class:on={part.kind === 'vonmises'} aria-pressed={part.kind === 'vonmises'} onclick={() => (part.kind = 'vonmises')}>{t('Gerilme (von Mises)')}</button>
@@ -141,6 +143,7 @@
         <div class="inner">
           {#if part.screen === 'setup'}<SetupPanel />
           {:else if part.screen === 'material'}<MaterialPage />
+          {:else if part.screen === 'bodies'}<BodiesPage />
           {:else if part.screen === 'mesh'}<PartMesh />
           {:else}<PartResult />{/if}
         </div>

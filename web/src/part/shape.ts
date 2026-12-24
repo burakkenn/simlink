@@ -114,6 +114,8 @@ export function weightArrow(s: PartShape, w: Weight): Arrow {
 const WARP = 0.05, MOST = 0.25; // the largest move on screen as a share of the diagonal: usual, and at its real size at most
 
 export interface PartScene extends Scene3D {
+  /** only these parts are coloured */
+  only?: number[];
   /** per kind: where its largest value is, and that value */
   peak: Record<string, { point: number; value: number }>;
 }
@@ -131,4 +133,18 @@ export function onStage(scene: Scene3D, s: PartShape): PartScene {
     return [k, { point, value: v[point] }];
   }));
   return { ...scene, points, frames, exaggeration, peak };
+}
+
+/** Only the parts `ids` of an assembly, with colours of their own; null: all of them, the label where the part `lead` is stressed most. */
+export function onlyOf(scene: PartScene, ids: number[] | null, lead: number): PartScene {
+  const group = scene.group!, mine = ids ?? [lead], v = scene.frames.at(-1)!.values;
+  const peak = Object.fromEntries(scene.kinds.map((k) => {
+    let point = -1;
+    v[k].forEach((x, i) => { if (mine.includes(group[i]) && (point < 0 || x > v[k][point])) point = i; });
+    return [k, { point, value: v[k][point] ?? 0 }];
+  }));
+  if (!ids) return { ...scene, peak: { ...peak, deform: scene.peak.deform } };
+  const tris: number[] = [];
+  for (let i = 0; i < scene.tris.length; i += 3) if (ids.includes(group[scene.tris[i]])) tris.push(scene.tris[i], scene.tris[i + 1], scene.tris[i + 2]);
+  return { ...scene, tris: new Uint32Array(tris), peak, max: Object.fromEntries(scene.kinds.map((k) => [k, peak[k].value])), only: ids };
 }

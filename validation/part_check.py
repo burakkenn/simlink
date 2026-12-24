@@ -16,16 +16,16 @@ sys.path[:0] = [str(REPO), str(REPO / "tests")]
 from parts import make  # noqa: E402
 
 from simlink import runner  # noqa: E402
-from simlink.part import beyond  # noqa: E402
+from simlink.part import assembly, beyond  # noqa: E402
 from simlink.part.loads import Load, Weight  # noqa: E402
 from simlink.part.mesher import read_part  # noqa: E402
 from simlink.part.template import PartMaterial, PartTemplate, Setup  # noqa: E402
-from simlink.part.verdict import summary  # noqa: E402
+from simlink.part.verdict import assembly_summary, summary  # noqa: E402
 from simlink.session import start_mapdl  # noqa: E402
 from simlink.templates.plate import PLATE  # noqa: E402
 
 STEEL = PartMaterial(210000, 0.3, 1e5, 7.85)
-NAMES = ("plate", "beam", "round", "sharp", "pressure", "hole", "weight", "pull", "bend")
+NAMES = ("plate", "beam", "round", "sharp", "pressure", "hole", "weight", "pull", "bend", "glued", "metals", "opens", "presses")
 
 
 def flat(part, axis, at):
@@ -65,13 +65,17 @@ def past_yield(name: str, m, work: Path) -> list[tuple[str, bool]]:
 def check(name: str, m, work: Path) -> list[tuple[str, bool]]:
     if name in ("pull", "bend"):
         return past_yield(name, m, work)
-    shape = {"pressure": "beam", "weight": "beam", "hole": "plate"}.get(name, name)
+    shape = {"pressure": "beam", "weight": "beam", "hole": "plate", "glued": "halves", "metals": "halves", "opens": "halves", "presses": "halves"}.get(name, name)
     step = make(shape, work / f"{shape}.step")
     part = read_part(step, work)
     if name == "plate":
         fixed, loads = [flat(part, 0, -100)], [Load(flat(part, 0, 100), 10000, "N", "X")]
-    elif name == "beam":
+    elif name in ("beam", "glued"):
         fixed, loads = [flat(part, 0, 0)], [Load(flat(part, 0, 200), 500, "N", "Z", -1)]
+    elif name == "metals":
+        fixed, loads = [flat(part, 0, 0)], [Load(flat(part, 0, 200), 1000, "N", "X")]
+    elif name in ("opens", "presses"):  # held at both ends, only the right half is heavy
+        fixed, loads = [flat(part, 0, 0), flat(part, 0, 200)], []
     elif name == "pressure":
         fixed, loads = [flat(part, 0, 0)], [Load(flat(part, 2, 20), 0.25, "MPa", "n")]
     elif name == "weight":
@@ -80,6 +84,14 @@ def check(name: str, m, work: Path) -> list[tuple[str, bool]]:
         fixed, loads = [flat(part, 0, -100)], [Load(next(f.id for f in part.faces if f.kind == "hole"), 50, "MPa", "n")]
     else:
         fixed, loads = [flat(part, 0, 0)], [Load(flat(part, 0, 60), 300, "N", "Z", -1)]
+    more = {}
+    if name in ("glued", "metals"):
+        more = {"materials": [STEEL, PartMaterial(70000, 0.3, 1e5, 2.7) if name == "metals" else STEEL]}
+    elif name in ("opens", "presses"):
+        more = {"materials": [PartMaterial(210000, 0.3, 1e5, 1e-9), STEEL], "loose": [[1, 2]], "weight": Weight("X", 1 if name == "opens" else -1)}
+    elif name == "weight":
+        more = {"weight": Weight()}
+    setup = Setup(STEEL, fixed, loads, **more)
     seen = {}
 
     class Watched(PartTemplate):
@@ -90,14 +102,16 @@ def check(name: str, m, work: Path) -> list[tuple[str, bool]]:
             return out
 
     t0 = time.time()
-    rows, _ = runner.run_study(Watched(step, part, Setup(STEEL, fixed, loads, Weight() if name == "weight" else None), work / name), [{"E": 210000.0, "nu": 0.3}],
+    rows, folder = runner.run_study(Watched(step, part, setup, work / name), [{"E": 210000.0, "nu": 0.3}],
                                mapdl_factory=lambda: Kept(m), out_root=work / "runs")
     r = rows[0]
     if r.status != "tamam":
         return [(f"{r.status}: {r.message}", False)]
     values = [q["value"] for q in r.mesh]
-    said = summary(r.outputs, values, STEEL.sy, 2 * part.volume / part.area)
-    print(f"   meshes {[round(v, 2) for v in values]} nodes {r.outputs['nodes']} {time.time() - t0:.0f} s  edge {r.outputs['s_edge']:.1f}"
+    thickness = 2 * part.volume / part.area
+    said = (assembly_summary(r.outputs, assembly.read(folder), [q.sy for q in setup.materials], thickness) if setup.materials else
+            summary(r.outputs, values, STEEL.sy, thickness))
+    print(f"   meshes {[round(v, 2) for v in values]} nodes {r.outputs['nodes']} {time.time() - t0:.0f} s  edge {r.outputs['s_edge']:.3g}"
           f"  u {r.outputs['u_max']:.5f}  reaction {np.round(seen['r'], 3)}  {said['code']}", flush=True)
     x, sx = seen["mesh"].xyz, seen["sx"]
     corner = np.isin(np.arange(len(x)), seen["mesh"].tets[:, :4])
@@ -109,7 +123,18 @@ def check(name: str, m, work: Path) -> list[tuple[str, bool]]:
         flat2d = PLATE.solve(m, dict(W=50, L=200, t=5, d=10, F=10000, E=210000, nu=0.3), 1)["sigma_max"]
         return [(f"hole edge, mean through the thickness {mean:.2f}, SimLink 2D {flat2d:.2f} MPa", abs(mean / flat2d - 1) < 0.01),
                 ("settled", said["code"] == "holds")]
-    if name == "beam":
+    if name == "metals":
+        tip = float(seen["u"][np.isclose(x[:, 0], 200), 0].mean())
+        theory = 1000 / 200 * (100 / 210000 + 100 / 70000)
+        return [(f"tip {tip:.5f}, theory {theory:.5f} mm", abs(tip / theory - 1) < 0.01)]
+    if name in ("opens", "presses"):
+        own = seen["mesh"].own
+        middle = (own.of == 1) & np.isin(np.arange(len(own.of)), own.cells[:, :4]) & (np.abs(x[own.node, 0] - 50) < 8)
+        s, force = float(seen["vm"][middle].mean()), 7.85e-6 * 9.80665 * 20000
+        theory = 0.0 if name == "opens" else force / 4 / 200  # pressed on, the left half carries a quarter
+        return [(f"stress in the left half {s:.3e}, theory {theory:.3e} MPa", abs(s - theory) < 0.02 * force / 4 / 200),
+                (f"reaction {np.round(seen['r'], 4)}, weight {force:.4f} N", abs(abs(seen["r"][0]) / force - 1) < 1e-3)]
+    if name in ("beam", "glued"):
         inertia = 10 * 20 ** 3 / 12
         mid = corner & np.isclose(x[:, 2], 20) & (np.abs(x[:, 0] - 100) < 8)
         ratio = float(np.mean(sx[mid] / (500 * (200 - x[mid, 0]) * 10 / inertia)))

@@ -8,11 +8,13 @@
   import { short } from '../lib/format';
   import { rich, t, tr } from '../lib/i18n.svelte';
   import { app } from '../lib/store.svelte';
+  import { factorText, groupText, rowOf, sayBodies } from './bodies';
   import { part } from './store.svelte';
   import { carries, partFailed, partJobText, sayBeyond, sayPart } from './words';
 
   const row = $derived(part.row);
-  const said = $derived(row ? sayPart(row) : null);
+  const each = $derived(!!row?.say?.bodies && part.many);
+  const said = $derived(!row ? null : each ? sayBodies(row.say!, part.view!.bodies!, !part.loose.length) : sayPart(row));
   const say = $derived(row?.say);
   const settled = $derived(!part.moving.stress && !part.moving.shift);
   const warp = $derived(part.scene?.exaggeration ?? 1);
@@ -36,7 +38,7 @@
 
 {#snippet colours()}
   {#if part.scene}
-    <ColourScale kind={part.kind} max={part.scene.max[part.kind]} />
+    <ColourScale kind={part.kind} max={(part.shown ?? part.scene).max[part.kind]} />
     <p class="small">{warp === 1 ? t('Şekil değişimi gerçek ölçüsünde gösteriliyor.') : warp > 1 ? t('Şekil değişimi görünsün diye {k} kat büyütüldü.', { k: short(warp) }) : t('Şekil değişimi ekrana sığsın diye küçültüldü.')}</p>
   {:else if part.sceneState === 'failed' || !(past || row?.scene)}<p class="err" role="alert">{t('3D sonuç açılamadı.')}</p>
   {:else}<p class="small" role="status">{t('3D sonuç yükleniyor…')}</p>{/if}
@@ -66,11 +68,22 @@
     {:else}
     <p class="verdict" class:bad={said.bad} class:amber={said.amber} role="status">{said.main}</p>
     {#each said.warn as w (w)}<p class="warn"><span aria-hidden="true">⚠</span> {w}</p>{/each}
+    {#if each}
+    <div role="group" aria-label={t('Parçalar')}>
+      <div class="tr head" aria-hidden="true"><span>{t('Parça')}</span><span>{t('Gerilme')}</span><span>{t('Güvenlik')}</span></div>
+      {#each part.groups as g, i (i)}
+        {@const r = rowOf(g, say)}
+        <button class="tr" class:sel={part.group === i} aria-pressed={part.group === i} onclick={() => part.light(i)}><b>{groupText(g)}</b><span>{r.settled ? '' : '≈ '}{short(r.s)} MPa</span><span>{factorText(r.factor)}</span></button>
+      {/each}
+      <p class="small after">{part.group === null ? t('Bir parçaya bas, yalnız o görünsün.') : t('Aynı satıra yeniden bas, hepsi geri gelsin.')} {t('En çok yer değiştirme')} {short(row.outputs.u_max)} mm{part.moving.shift ? ` (${t('yaklaşık')})` : ''}.</p>
+    </div>
+    {:else}
     <div class="nums">
       <div><b>{say.factor == null ? '–' : short(say.factor)}</b><span>{say.code === 'edge' ? t('Güvenlik katsayısı, kenardan uzakta') : t('Güvenlik katsayısı')}</span></div>
       <div><b>{short(row.outputs.s_watch)} MPa</b><span>{say.edge_higher ? t('Kenardan uzakta') : t('En yüksek gerilme')}{say.settled ? '' : ` (${t('yaklaşık')})`}</span></div>
       <div><b>{short(row.outputs.u_max)} mm</b><span>{t('En çok yer değiştirme')}{part.moving.shift ? ` (${t('yaklaşık')})` : ''}</span></div>
     </div>
+    {/if}
     <div>
       <label class="load" for="part-amount"><span>{t('Yükü uygula')}</span><span>{t('%{v}', { v: percent })}</span></label>
       <input id="part-amount" class="slide" type="range" min="0" max="100" value={percent} style:--p={`${percent}%`} oninput={(e) => (part.amount = Number(e.currentTarget.value) / 100)} />
@@ -78,6 +91,7 @@
     {@render colours()}
     {#if say.code === 'over' && part.job?.beyond}
       <button class="primary wide" onclick={() => part.showBeyond(true)}>{t('Akmadan sonrasını göster')}</button>
+    {:else if say.code === 'over' && each}<p class="small">{t('Akmadan sonrası yalnız tek parçalı dosyalarda hesaplanıyor.')}</p>
     {:else if say.code === 'over'}
       {#if solving}
         <button class="stop" disabled={part.job?.stopping} onclick={() => part.stop()}><Icon name="stop" size={16} /> {t('Durdur')}</button>
@@ -114,6 +128,12 @@
   .nums b { display: block; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .load { display: flex; justify-content: space-between; font-size: 16px; font-weight: 700; }
   .ends { display: flex; justify-content: space-between; margin-top: 4px; font-size: 13px; color: var(--muted); }
+  .tr { display: grid; grid-template-columns: 1fr 96px 122px; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 4px 8px; border-radius: 8px;
+    border-bottom: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); background: none; text-align: right; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .tr > :first-child { min-width: 0; text-align: left; overflow-wrap: anywhere; }
+  .head { min-height: 24px; font-size: 13px; color: var(--muted); }
+  .sel, .sel:hover:not(:disabled) { background: var(--ink); color: var(--bg); }
+  .after { margin-top: 6px; }
   .stop { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 50px; border-radius: 12px; font-size: 16px; font-weight: 700; }
   .link { align-self: flex-start; }
 </style>
