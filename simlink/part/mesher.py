@@ -7,13 +7,17 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import queue
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import numpy as np
+
+from simlink.part.resize import NO_FIT, NoFit, Shape, reach, surface
 
 MAX_BYTES = 50 * 1024 * 1024
 READ_SECONDS, MESH_SECONDS = 60, 300
@@ -26,6 +30,7 @@ MAX_BODIES = 30
 NO_SPLIT = "Parçaların birbirine değdiği yerler ayrılamadı. Montajı CAD programından yeniden kaydet."
 NO_MESH = "Parçaya ağ örülemedi. Çok küçük yuvarlatmaları, yazıları ve ince ayrıntıları kaldırıp yeniden dene."
 READ_SLOW = "Bu parça çok karmaşık: dosya {s} saniyede okunamadı. Parçayı sadeleştirip yeniden dene."
+NO_SIZE = "Bu ölçüyle parça oluşturulamadı. Ölçüyü değiştirip yeniden dene."
 MESH_SLOW = "Bu parça çok karmaşık: ağ {s} saniyede örülemedi. Parçayı sadeleştirip yeniden dene."
 
 
@@ -81,6 +86,7 @@ class Part:
     bodies: list[Body] = field(default_factory=list)  # empty: a run of before there were assemblies
     pairs: list[Pair] = field(default_factory=list)
     lapped: bool = False  # some bodies were inside each other
+    put: bool = False  # other sizes than in the file were put on it (resize.py): its faces keep the numbers of the file's
 
     @property
     def diagonal(self) -> float:
@@ -115,19 +121,86 @@ def read_part(step: Path, work: Path, stop=None) -> Part:
     if b"ISO-10303-21" not in head:
         raise PartError(UNREADABLE)
     info, a = _run({"do": "read", "step": str(step)}, work, READ_SECONDS, READ_SLOW, UNREADABLE, stop)
+    return _part(info, a)
+
+
+def mesh_part(step: Path, work: Path, size: float, curvature: int, balls=(), stop=None, ids=None) -> Mesh:
+    """`size`: largest element, mm; `curvature`: elements around a full turn; `balls`: (x, y, z, radius, size) places
+    with smaller elements; `ids`: the numbers of the faces of a part with other sizes, in the order it was read in."""
+    job = {"do": "mesh", "step": str(step), "size": float(size), "curvature": int(curvature), "put": ids is not None,
+           "balls": [[float(v) for v in b] for b in balls]}
+    info, a = _run(job, work, MESH_SECONDS, MESH_SLOW, NO_MESH, stop)
+    return Mesh(a["xyz"], a["tets"], {k: a[f"face_{i}"] for i, k in zip(info["ids"], ids or info["ids"], strict=True)}, a.get("of"),
+                {(p, q): a[f"seam_{p}_{q}"] for p, q in info["seams"]})
+
+
+class Bench:
+    """A Gmsh process that stays: it has one part open and puts other sizes on it while a slider moves."""
+
+    def __init__(self, step: Path, part: Part, work: Path):
+        if not available():
+            raise PartError(NO_GMSH)
+        self.work = Path(work).resolve()
+        self.work.mkdir(parents=True, exist_ok=True)
+        self._lock, self._said = threading.Lock(), queue.Queue()
+        self._child = subprocess.Popen([sys.executable, "-m", "simlink.part.mesher", "--bench"], cwd=REPO, stdin=subprocess.PIPE,
+                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
+                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        threading.Thread(target=self._listen, daemon=True).start()
+        try:
+            self._ask({"do": "open", "step": str(Path(step).resolve()), "faces": [asdict(f) for f in part.faces]})
+        except BaseException:
+            self.close()
+            raise
+
+    def _listen(self) -> None:
+        for line in self._child.stdout:
+            if line.startswith("{"):
+                self._said.put(json.loads(line))
+        self._said.put(None)
+
+    def _ask(self, job: dict) -> dict:
+        with self._lock:
+            try:
+                self._child.stdin.write(json.dumps(job) + "\n")
+                self._child.stdin.flush()
+                said = self._said.get(timeout=READ_SECONDS)
+            except (OSError, ValueError, queue.Empty):
+                said = None
+            if said is None:
+                self.close()
+                raise PartError(NO_SIZE)
+        if "error" in said:
+            raise PartError(said["error"])
+        return said
+
+    @property
+    def open(self) -> bool:
+        return self._child.poll() is None
+
+    def put(self, sizes: dict[str, float], step: Path) -> tuple[Part, dict]:
+        """The part with these sizes, also written to `step`, and more: `edges` that can be rounded, `made`: faces of new roundings -> their keys."""
+        data = self.work / "bench.npz"
+        info = self._ask({"do": "put", "sizes": sizes, "out": str(Path(step).resolve()), "data": str(data)})
+        with np.load(data) as z:
+            a = dict(z)
+        more = {k: info.pop(k) for k in ("edges", "made")}
+        return _part(info, a), more
+
+    def reach(self, sizes: dict[str, float], keys: list[str]) -> tuple[float, float]:
+        said = self._ask({"do": "reach", "sizes": sizes, "keys": keys})
+        return said["low"], said["high"]
+
+    def close(self) -> None:
+        if self._child.poll() is None:
+            self._child.kill()
+            self._child.wait()
+
+
+def _part(info: dict, a: dict) -> Part:
     faces = [Face(**f) for f in info.pop("faces")]
     bodies, pairs = [Body(**b) for b in info.pop("bodies")], [Pair(**p) for p in info.pop("pairs")]
     return Part(faces=faces, bodies=bodies, pairs=pairs, points=a["points"], tris=a["tris"], tri_face=a["tri_face"], **info)
-
-
-def mesh_part(step: Path, work: Path, size: float, curvature: int, balls=(), stop=None) -> Mesh:
-    """`size`: largest element, mm; `curvature`: elements around a full turn; `balls`: (x, y, z, radius, size) places
-    with smaller elements."""
-    job = {"do": "mesh", "step": str(step), "size": float(size), "curvature": int(curvature),
-           "balls": [[float(v) for v in b] for b in balls]}
-    info, a = _run(job, work, MESH_SECONDS, MESH_SLOW, NO_MESH, stop)
-    return Mesh(a["xyz"], a["tets"], {i: a[f"face_{i}"] for i in info["ids"]}, a.get("of"),
-                {(p, q): a[f"seam_{p}_{q}"] for p, q in info["seams"]})
 
 
 def _run(job: dict, work: Path, seconds: float, slow: str, failed: str, stop) -> tuple[dict, dict]:
@@ -189,6 +262,51 @@ def _main(work: Path) -> None:
         gmsh.finalize()
 
 
+def _bench() -> None:
+    """Answers one line of JSON with another until its input ends."""
+    import gmsh
+    gmsh.initialize(interruptible=False)
+    gmsh.option.setNumber("General.Terminal", 0)
+    gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
+    shape, kinds = None, {}
+    for line in sys.stdin:
+        job = json.loads(line)
+        try:
+            if job["do"] == "open":
+                shape, kinds = Shape(gmsh, job["step"], job["faces"]), {f["id"]: f["kind"] for f in job["faces"]}
+                said = {"ok": True}
+            elif job["do"] == "reach":
+                low, high = reach(shape, job["sizes"], job["keys"], lambda tags: _groups(gmsh, tags, True))
+                said = {"low": low, "high": high}
+            else:
+                said = _put(gmsh, shape, kinds, job)
+        except (NoFit, PartError) as exc:
+            said = {"error": str(exc)}
+        except Exception:  # noqa: BLE001 — Gmsh raises bare ones
+            said = {"error": NO_SIZE}
+        print(json.dumps(said), flush=True)
+    gmsh.finalize()
+
+
+def _put(gmsh, shape: Shape, kinds: dict[int, str], job: dict) -> dict:
+    """What is read back is the file that was written, so that meshing it later meets the same faces in the same order."""
+    shape.put(job["sizes"])
+    gmsh.write(job["out"])
+    gmsh.clear()
+    gmsh.model.occ.importShapes(job["out"])
+    gmsh.model.occ.synchronize()
+    s = _split(gmsh, [t for _, t in gmsh.model.getEntities(3)])
+    ids, edges = shape.numbers(_groups(gmsh, sorted(s.outer[0]), True)), shape.marks()
+    info, arrays = _read(gmsh, {"put": True}, s)
+    for f, i in zip(info["faces"], ids, strict=True):
+        f["id"] = i
+        if i in kinds and f["kind"] != kinds[i]:
+            raise NoFit(NO_FIT)
+    arrays["tri_face"] = np.array(ids)[arrays["tri_face"] - 1]
+    np.savez(job["data"], **arrays)
+    return {**info, "put": True, "edges": edges, "made": {str(i): k for i, k in shape.named.items()}}
+
+
 @dataclass
 class _Solids:
     bodies: list[Body]
@@ -246,9 +364,10 @@ def _split(gmsh, solids: list[int]) -> _Solids:
     return _Solids(bodies, volumes, outer, dict(sorted(seams.items())), lapped)
 
 
-def _groups(gmsh, tags: list[int]) -> list[list[int]]:
-    """CAD faces that are one to the eye: touching cylinder pieces with the same axis and radius."""
-    axis, parent = {}, {t: t for t in tags}
+def _groups(gmsh, tags: list[int], put: bool = False) -> list[list[int]]:
+    """CAD faces that are one to the eye: touching cylinder pieces with the same axis and radius.
+    `put`: other sizes were put on it: also touching pieces of one plane, as they are left behind where a face was moved."""
+    axis, plane, parent = {}, {}, {t: t for t in tags}
 
     def root(t):
         while parent[t] != t:
@@ -256,15 +375,23 @@ def _groups(gmsh, tags: list[int]) -> list[list[int]]:
         return t
 
     for t in tags:
-        if gmsh.model.getType(2, t) == "Cylinder":
-            r = gmsh.model.getEntityProperties(2, t)[1]
-            axis[t] = np.array(r[:3]), np.array(r[3:6]) / np.linalg.norm(r[3:6]), float(r[6])
+        what, at, d, r = surface(gmsh, t) if put or gmsh.model.getType(2, t) == "Cylinder" else ("", None, None, 0)
+        if what == "Cylinder":
+            axis[t] = at, d, r
+        elif what == "Plane":
+            plane[t] = at, d
     by_edge: dict[int, list[int]] = {}
-    for t in axis:
+    for t in (*axis, *plane):
         for e in gmsh.model.getAdjacencies(2, t)[1]:
             by_edge.setdefault(int(e), []).append(t)
     for ts in by_edge.values():
         for a, b in zip(ts, ts[1:]):
+            if a in plane and b in plane:
+                (p, u), (q, v) = plane[a], plane[b]
+                if np.linalg.norm(np.cross(u, v)) < 1e-6 and abs((q - p) @ u) < 1e-4:
+                    parent[max(root(a), root(b))] = min(root(a), root(b))
+            if a in plane or b in plane:
+                continue
             (p, u, r), (q, v, s) = axis[a], axis[b]
             if abs(r - s) < 1e-4 * r and np.linalg.norm(np.cross(u, v)) < 1e-4 and np.linalg.norm(np.cross(q - p, u)) < 1e-4 * r:
                 parent[max(root(a), root(b))] = min(root(a), root(b))
@@ -291,7 +418,7 @@ def _read(gmsh, job, s: _Solids):
     except Exception as exc:
         raise PartError(NO_MESH) from exc
     index, xyz = _nodes(gmsh)
-    groups = [(b, sides, tags) for b, sides in enumerate(s.outer, start=1) for tags in _groups(gmsh, sorted(sides))]
+    groups = [(b, sides, tags) for b, sides in enumerate(s.outer, start=1) for tags in _groups(gmsh, sorted(sides), job.get("put", False))]
     faces, tris, owner = [], [], []
     for i, (body, sides, tags) in enumerate(groups, start=1):
         t = np.vstack([index[gmsh.model.mesh.getElementsByType(2, k)[1].astype(int)].reshape(-1, 3)[:, ::sides[k]]
@@ -323,7 +450,7 @@ def _describe(gmsh, i: int, tags: list[int], p: np.ndarray) -> Face:
     center = np.einsum("i,ij->j", each, p.mean(axis=1)) / each.sum()
     area = float(sum(gmsh.model.occ.getMass(2, k) for k in tags))
     kind, dims, normal = "curved", [], None
-    what = gmsh.model.getType(2, tags[0])
+    what, at, axis, radius = surface(gmsh, tags[0])
     if what == "Plane":
         n = cross.sum(axis=0)
         normal = n / np.linalg.norm(n)
@@ -333,9 +460,7 @@ def _describe(gmsh, i: int, tags: list[int], p: np.ndarray) -> Face:
         flat = p.reshape(-1, 3) @ np.c_[u, np.cross(normal, u)]
         kind, dims = "plane", sorted(np.ptp(flat, axis=0).tolist(), reverse=True)
     elif what == "Cylinder":
-        r = np.array(gmsh.model.getEntityProperties(2, tags[0])[1])
-        axis, radius = r[3:6] / np.linalg.norm(r[3:6]), float(r[6])
-        out = p.mean(axis=1) - r[:3]
+        out = p.mean(axis=1) - at
         out -= np.outer(out @ axis, axis)
         convex = np.einsum("ij,ij->", cross, out) > 0
         around = area / (radius * float(np.ptp(p.reshape(-1, 3) @ axis)))  # angle it covers, a little less where it is cut
@@ -401,7 +526,7 @@ def _mesh(gmsh, job, s: _Solids):
     place[keep] = np.arange(len(keep))
     tets = new.reshape(-1, 10)[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]]  # Gmsh numbers the last two midsides the other way
     xyz = xyz[keep]
-    groups = [tags for sides in s.outer for tags in _groups(gmsh, sorted(sides))]
+    groups = [tags for sides in s.outer for tags in _groups(gmsh, sorted(sides), job.get("put", False))]
     arrays = {"xyz": xyz, "tets": tets}
     inner = _opposite(tets)
 
@@ -447,4 +572,4 @@ def _outward(xyz: np.ndarray, f: np.ndarray, inner) -> np.ndarray:
 
 
 if __name__ == "__main__":
-    _main(Path(sys.argv[1]))
+    _bench() if sys.argv[1] == "--bench" else _main(Path(sys.argv[1]))

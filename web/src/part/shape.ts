@@ -15,6 +15,8 @@ export interface PartShape {
   /** half of the bounding box, y up */
   half: [number, number, number];
   diagonal: number;
+  /** the opened file it belongs to */
+  of: string;
 }
 
 function bytes(text: string): ArrayBuffer {
@@ -32,8 +34,9 @@ function upright(a: Float32Array, middle: number[] = [0, 0, 0]): Float32Array {
   return a;
 }
 
-export function decodePart(v: PartView): PartShape {
-  const middle = v.size.map((s, i) => v.low[i] + s / 2);
+/** `at`: drawn where and as large as this one, so that the part does not jump while its sizes change */
+export function decodePart(v: PartView, at: PartView = v): PartShape {
+  const middle = at.size.map((s, i) => at.low[i] + s / 2);
   const points = upright(new Float32Array(bytes(v.points)), middle), n = points.length / 3;
   const tris = new Uint32Array(bytes(v.tris)), triFace = new Uint32Array(bytes(v.tri_face));
   const own = new Map<number, number>(), from: number[] = [], pointFace: number[] = [], index = new Uint32Array(tris.length);
@@ -49,7 +52,7 @@ export function decodePart(v: PartView): PartShape {
   const position = new Float32Array(3 * from.length);
   from.forEach((p, i) => position.set(points.subarray(3 * p, 3 * p + 3), 3 * i));
   return { position, index, triFace, pointFace: new Uint32Array(pointFace), middle,
-    half: [v.size[0] / 2, v.size[2] / 2, v.size[1] / 2], diagonal: Math.hypot(...v.size) };
+    half: [at.size[0] / 2, at.size[2] / 2, at.size[1] / 2], diagonal: Math.hypot(...at.size), of: v.id };
 }
 
 /** A direction of the file on the stage */

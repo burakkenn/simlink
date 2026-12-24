@@ -108,6 +108,8 @@ was written with AI assistance (Claude).
 - **Your own part:** open a STEP file, tap the faces where the part is held and loaded, and see the stress, the
   displacement and the safety factor on the part itself. Its own weight can be included, and the result can be saved as
   a PDF/Word report.
+- **Other sizes for your own part:** change hole and shaft diameters and rounding radii, move flat faces and round sharp
+  edges without going back to the CAD program; the part on the screen follows. The changed part can be saved as STEP.
 - **Assemblies:** a STEP file may hold up to 30 parts. Each gets its own material, SimLink finds where they touch, and
   each joint is either glued or free to separate. The result shows the stress and safety factor of every part.
 - **Beyond yield:** when the stress in your own part passes the yield stress, a second calculation shows where the part
@@ -454,13 +456,17 @@ curve of every test.
    part holds; without a density it shows no mass. For an assembly the row is called *Parts and joints*: choose a material
    for every part, and for every joint *Glued* (welds, adhesive) or *Separable* (faces held by bolts, which only rest on
    each other). Separable joints take longer to solve.
-3. **Show how it is held and loaded:** with *Fix*, tap the faces that cannot move; with *Load*, tap the faces that carry
+3. **Change sizes if you want** under *Dimensions*: tap a hole, a shaft, a rounding or a flat face and use the slider or type a
+   number; tap an orange edge to round it. Holes or roundings of the same size change together unless you choose *Only
+   this one*. The faint shape is the part as in the file; the file itself never changes. *Save as STEP* writes the
+   changed part to a new file. This is for files with a single part.
+4. **Show how it is held and loaded:** with *Fix*, tap the faces that cannot move; with *Load*, tap the faces that carry
    a force (N) or a pressure (MPa). Drag the part to turn it. The arrows show where each load pushes.
-4. **Press *Solve*** and read the verdict. The number in the panel is the largest stress away from the fixed faces; the
+5. **Press *Solve*** and read the verdict. The number in the panel is the largest stress away from the fixed faces; the
    colours show the whole part. *Apply the load* puts the load on from 0 to 100 %.
    For an assembly a table lists every part; press a row to see only that part.
-5. **Check** the row *Mesh*, which lists every mesh that was solved.
-6. **If the yield stress is exceeded,** press *Calculate beyond yield* (a few minutes, up to 10 for a detailed part). The slider then loads the part and
+6. **Check** the row *Mesh*, which lists every mesh that was solved.
+7. **If the yield stress is exceeded,** press *Calculate beyond yield* (a few minutes, up to 10 for a detailed part). The slider then loads the part and
    lets it go again. When the part is made of the tensile test that is loaded in the Material step at the time of the
    solve, its hardening curve is used; otherwise the material is taken not to harden at all, which is on the safe side.
    This is for files with a single part.
@@ -488,6 +494,7 @@ Each run is saved in `Documents\SimLink\runs\<date-time>_<template>`:
 | `case_XXX_curve.csv`, `case_XXX_<type>.png` | Curves; von Mises, plastic strain and displacement plots (`…_en.png`: English labels) |
 | `case_XXX_scene.json` | The 3D result shown on the specimen |
 | `parca.step`, `parca.json` | Your own part: a copy of the file, and its faces |
+| `parca_dosya.step`, `parca_dosya.json` | Your own part solved with other sizes: the part as in the file (`parca.step` is then the changed part) |
 | `parcalar.json` | An assembly: the results of every part on every mesh |
 | `akma_sonrasi.json`, `akma_sonrasi_scene.json` | Your own part beyond yield: the numbers and the 3D result |
 | `ag_gecmisi.csv` | Mesh history: elements, main value and local values of every mesh |
@@ -536,7 +543,9 @@ SimLink runs on Windows only.
 
 ### Limits of the Simulation step
 
-- The dimensions of the ready specimens can be changed; those of a STEP part cannot.
+- Of a STEP part, the diameter of round holes and shafts, the radius of roundings between two flat faces, the place of a
+  flat face whose neighbours are square to it, and straight sharp edges can be changed. Free-form faces, conical holes,
+  chamfers and assemblies cannot; the app says so when such a face is tapped.
 - Your own part is solved with small displacements: no moments, buckling or vibration.
 - In an assembly, parts are joined only where their faces touch exactly; a gap in the CAD file leaves them apart. The
   tightening force of bolts is not included. With glued joints the bolts of a real assembly are stressed far more than

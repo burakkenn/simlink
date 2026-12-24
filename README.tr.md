@@ -109,6 +109,9 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
 - **Kendi parçanız:** STEP dosyasını açın, parçanın tutulduğu ve yüklendiği yüzeylere dokunun; gerilmeyi, yer
   değiştirmeyi ve güvenlik katsayısını parçanın üzerinde görün. Parçanın kendi ağırlığı da hesaba katılabilir; sonuç
   PDF/Word raporu olarak kaydedilebilir.
+- **Kendi parçanıza başka ölçüler:** delik ve mil çaplarını, yuvarlatma yarıçaplarını değiştirin, düz yüzeyleri kaydırın,
+  keskin kenarları yuvarlatın; CAD programına dönmek gerekmez, ekrandaki parça hemen değişir. Yeni hâli STEP olarak
+  kaydedilebilir.
 - **Montajlar:** STEP dosyasında 30'a kadar parça olabilir. Her birinin malzemesi ayrı seçilir; birbirine değen
   parçaları SimLink kendisi bulur, her bağlantı yapışık ya da ayrılabilir olur. Sonuç, her parçanın gerilmesini ve
   güvenlik katsayısını gösterir.
@@ -460,13 +463,18 @@ eğrisi çizilir.
    söyleyemez; yoğunluk yoksa kütle göstermez. Montajda bu satırın adı *Parçalar ve bağlantılar* olur: her parçaya malzeme,
    her bağlantıya *Yapışık* (kaynak, yapıştırma) ya da *Ayrılabilir* (cıvatayla tutulan, birbirine yalnız yaslanan
    yüzeyler) seçin. Ayrılabilir bağlantıların hesabı daha uzun sürer.
-3. **Nereden tutulduğunu ve yüklendiğini gösterin:** *Sabitle* ile yerinden oynamayan yüzeylere, *Yük uygula* ile kuvvet
+3. **İsterseniz ölçüleri değiştirin:** *Ölçüler* altında bir deliğe, mile, yuvarlatmaya ya da düz yüzeye dokunun; kaydırıcıyı
+   kullanın ya da sayıyı yazın. Turuncu bir kenara dokunursanız o kenar yuvarlatılır. Aynı ölçüdeki delikler ve
+   yuvarlatmalar birlikte değişir; istemezseniz *Yalnız bu* seçeneğini kullanın. Silik görünen şekil parçanın dosyadaki
+   hâlidir; dosyanın kendisi hiç değişmez. *STEP olarak kaydet* yeni hâli ayrı bir dosyaya yazar. Bu özellik tek parçalı
+   dosyalar içindir.
+4. **Nereden tutulduğunu ve yüklendiğini gösterin:** *Sabitle* ile yerinden oynamayan yüzeylere, *Yük uygula* ile kuvvet
    (N) ya da basınç (MPa) taşıyan yüzeylere dokunun. Parçayı çevirmek için sürükleyin. Oklar her yükün yönünü gösterir.
-4. ***Çöz* düğmesine basın** ve karar cümlesini okuyun. Paneldeki sayı, sabit yüzeylerden uzaktaki en büyük gerilmedir;
+5. ***Çöz* düğmesine basın** ve karar cümlesini okuyun. Paneldeki sayı, sabit yüzeylerden uzaktaki en büyük gerilmedir;
    renkler parçanın tamamını gösterir. *Yükü uygula* yükü %0'dan %100'e kadar bindirir. Montajda bütün
    parçalar bir tabloda listelenir; satıra basınca yalnız o parça görünür.
-5. *Ağ* satırını **kontrol edin**; çözülen bütün ağlar orada listelenir.
-6. **Akma aşıldıysa** *Akmadan sonrasını hesapla* düğmesine basın (birkaç dakika, ayrıntılı bir parçada 10 dakikaya kadar). Kaydırıcı artık parçayı yükler ve
+6. *Ağ* satırını **kontrol edin**; çözülen bütün ağlar orada listelenir.
+7. **Akma aşıldıysa** *Akmadan sonrasını hesapla* düğmesine basın (birkaç dakika, ayrıntılı bir parçada 10 dakikaya kadar). Kaydırıcı artık parçayı yükler ve
    sonra bırakır. Parça, çözüm sırasında Malzeme adımında yüklü olan çekme testinin malzemesindense o testin sertleşme
    eğrisi kullanılır; değilse malzemenin hiç sertleşmediği kabul edilir, bu da güvenli taraftadır. Bu hesap tek parçalı
    dosyalar içindir.
@@ -494,6 +502,7 @@ Her çalışma `Documents\SimLink\runs\<date-time>_<template>` klasörüne kayde
 | `case_XXX_curve.csv`, `case_XXX_<type>.png` | Eğriler; von Mises, plastik gerinim ve yer değiştirme görüntüleri (`…_en.png`: İngilizce etiketli) |
 | `case_XXX_scene.json` | Numunenin üzerinde gösterilen 3B sonuç |
 | `parca.step`, `parca.json` | Kendi parçanız: dosyanın kopyası ve yüzeyleri |
+| `parca_dosya.step`, `parca_dosya.json` | Başka ölçülerle çözülen kendi parçanız: dosyadaki hâli (`parca.step` bu durumda değişen parçadır) |
 | `parcalar.json` | Montaj: her parçanın her ağdaki sonuçları |
 | `akma_sonrasi.json`, `akma_sonrasi_scene.json` | Kendi parçanız, akmadan sonrası: sayılar ve 3B sonuç |
 | `ag_gecmisi.csv` | Ağ geçmişi: her ağın eleman sayısı, ana değeri ve yerel değerleri |
@@ -542,7 +551,9 @@ SimLink yalnızca Windows'ta çalışır.
 
 ### Simülasyon adımının sınırları
 
-- Hazır numunelerin ölçüleri değiştirilebilir; STEP parçasının ölçüleri değiştirilemez.
+- STEP parçasında yuvarlak deliklerin ve millerin çapı, iki düz yüzey arasındaki yuvarlatmaların yarıçapı, komşuları
+  kendisine dik olan düz yüzeylerin yeri ve düz keskin kenarlar değiştirilebilir. Serbest biçimli yüzeyler, konik
+  delikler, pahlar ve montajlar değiştirilemez; böyle bir yüzeye dokununca uygulama bunu söyler.
 - Kendi parçanız küçük yer değiştirme kabulüyle çözülür: moment, burkulma ve titreşim yoktur.
 - Montajda parçalar yalnız yüzeyleri birbirine tam değiyorsa bağlanır; CAD dosyasındaki boşluk onları ayrı bırakır.
   Cıvataların sıkma kuvveti hesaba katılmaz. Yapışık bağlantıda gerçek bir montajın cıvataları burada görünenden çok

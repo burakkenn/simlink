@@ -11,6 +11,12 @@ export interface PartView {
   /** runs of before there were assemblies have none of these */
   bodies?: Body[]; pairs?: { a: number; b: number; area: number }[]; lapped?: boolean;
 }
+/** face or edge -> mm (simlink/part/resize.py) */
+export type Sizes = Record<string, number>;
+/** An edge that can be rounded */
+export interface Edge { key: string; ends: [number[], number[]] }
+/** The part with other sizes; made: faces of new roundings -> their key */
+export interface PartForm extends PartView { edges: Edge[]; made: Record<string, string> }
 export type Unit = 'N' | 'MPa';
 /** n: square to the face, into the part */
 export type Dir = 'n' | 'X' | 'Y' | 'Z';
@@ -21,7 +27,9 @@ export interface PartMaterial { E: number; nu: number; sy: number | null; rho: n
 export interface Weight { dir: 'X' | 'Y' | 'Z'; sign: number }
 export interface Setup { material: PartMaterial; fixed: number[]; loads: Load[]; weight: Weight | null;
   /** an assembly: of every part, and the pairs that may part */
-  materials?: PartMaterial[]; loose?: [number, number][] }
+  materials?: PartMaterial[]; loose?: [number, number][];
+  /** other than in the file */
+  sizes?: Sizes }
 
 export type Code = 'no_yield' | 'over' | 'sharp' | 'rough' | 'edge' | 'holds';
 /** simlink/part/verdict.py */
@@ -46,12 +54,13 @@ export interface PartStatus extends Omit<JobStatus, 'rows' | 'mode'> {
   rows: PartRow[]; part?: { id: string; name: string; setup: Setup; thickness: number } | null;
 }
 
+const AWAY = 'Sunucuya ulaşılamadı. SimLink penceresini kapatıp yeniden aç.';
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   let r: Response;
   try {
     r = await fetch(url, init);
   } catch {
-    throw new ApiError('Sunucuya ulaşılamadı. SimLink penceresini kapatıp yeniden aç.');
+    throw new ApiError(AWAY);
   }
   if (r.ok) return r.json() as Promise<T>;
   const said = await r.json().then((b) => b.error, () => null);
@@ -66,6 +75,14 @@ export function openPart(file: File): Promise<PartView> {
   return call('/api/part/open', { method: 'POST', body });
 }
 export const viewPart = (id: string) => call<PartView>(`/api/part/view/${id}`);
+export const partSizes = (id: string, sizes: Sizes) => post<PartForm>('/api/part/sizes', { id, sizes });
+export const partReach = (id: string, sizes: Sizes, keys: string[]) => post<{ low: number; high: number }>('/api/part/reach', { id, sizes, keys });
+export async function stepBlob(id: string, sizes: Sizes): Promise<Blob> {
+  const r = await fetch('/api/part/step', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, sizes }) }).catch(() => null);
+  if (!r) throw new ApiError(AWAY);
+  if (!r.ok) throw new ApiError((await r.json().catch(() => null))?.error?.message ?? `Sunucu hatası (${r.status}).`);
+  return r.blob();
+}
 export const runPart = (id: string, setup: Setup) => post<PartStatus>('/api/part/run', { id, ...setup });
 export const partStatus = () => call<PartStatus>('/api/part/run');
 export const stopPart = () => post<{ ok: boolean }>('/api/part/stop');

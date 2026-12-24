@@ -6,14 +6,15 @@ import { parseNum } from '../lib/parse';
 import { saveBay, type Bay } from '../lib/theme';
 import type { MaterialInfo } from '../lib/api';
 import * as api from './api';
-import type { Dir, Face, PartStatus, PartView, Setup, Unit, Weight } from './api';
+import type { Dir, Face, PartStatus, PartView, Setup, Sizes, Unit, Weight } from './api';
 import { ACTIVE } from './job';
 import { BOXES, boxesOf, materialOf, NOTHING, READY, TEST, write, type Box, type MaterialBoxes } from './material';
+import { keyOf, Sizing } from './sizes.svelte';
 import { decodePart, onlyOf, onStage, type PartScene, type PartShape } from './shape';
 
-export type Screen = 'pick' | 'setup' | 'bodies' | 'material' | 'result' | 'mesh';
+export type Screen = 'pick' | 'setup' | 'sizes' | 'bodies' | 'material' | 'result' | 'mesh';
 export interface LoadBox { face: number; text: string; unit: Unit; dir: Dir; sign: number }
-interface Kept { id: string; fixed: number[]; loads: LoadBox[]; mats: MaterialBoxes[]; loose: [number, number][]; weight?: Weight | null }
+interface Kept { id: string; fixed: number[]; loads: LoadBox[]; mats: MaterialBoxes[]; loose: [number, number][]; weight?: Weight | null; sizes?: Sizes }
 
 const POLL_MS = 500, KEEP = 'simlink-part';
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -22,7 +23,8 @@ const canon = (s: Setup): string => JSON.stringify([
   [s.material.E, s.material.nu, s.material.sy, s.material.rho].map((v) => (v == null ? null : Number(v.toPrecision(9)))),
   [...s.fixed].sort((a, b) => a - b), [...s.loads].sort((a, b) => a.face - b.face).map((q) => [q.face, Number(q.value.toPrecision(9)), q.unit, q.dir, q.sign]),
   s.weight ? [s.weight.dir, s.weight.sign] : null,
-  (s.materials ?? []).map((m) => [m.E, m.nu, m.sy, m.rho].map((v) => (v == null ? null : Number(v.toPrecision(9))))), (s.loose ?? []).map(String).sort()]);
+  (s.materials ?? []).map((m) => [m.E, m.nu, m.sy, m.rho].map((v) => (v == null ? null : Number(v.toPrecision(9))))), (s.loose ?? []).map(String).sort(),
+  Object.entries(s.sizes ?? {}).map(([k, v]) => `${k} ${v}`).sort()]);
 
 export class PartState {
   bay = $state<Bay>('ready');
@@ -31,6 +33,10 @@ export class PartState {
   screen = $state<Screen>('pick');
   view = $state.raw<PartView | null>(null);
   shape = $state.raw<PartShape | null>(null);
+  /** the part as in the file; `view` may have other sizes */
+  file = $state.raw<PartView | null>(null);
+  fileShape = $state.raw<PartShape | null>(null);
+  sizing = new Sizing(() => this.file, (view) => this.#resized(view));
   /** the name of the file on its way */
   opening = $state<string | null>(null);
   /** what went wrong with the last button */
@@ -99,6 +105,8 @@ export class PartState {
     if (!scene?.group || !many || !view) return scene;
     return onlyOf(scene, ids, row?.say?.body ?? 1);
   });
+  /** grams, of the part as in the file */
+  get fileMass(): number | null { const rho = this.material?.rho; return this.file && rho ? this.file.volume * rho / 1000 : null; }
   /** grams; null: no density */
   get mass(): number | null {
     const { view } = this;
@@ -119,7 +127,7 @@ export class PartState {
   get setup(): Setup | null {
     if (this.missing) return null;
     const of = this.many ? this.view!.bodies!.map((b) => this.materialOf(this.groups.findIndex((g) => g.ids.includes(b.id)))!) : [];
-    return { material: of[0] ?? materialOf(this.mats[0])!, materials: of, loose: this.loose.map((p) => [...p]), fixed: [...this.fixed], weight: this.weight && { ...this.weight },
+    return { sizes: { ...this.sizing.put }, material: of[0] ?? materialOf(this.mats[0])!, materials: of, loose: this.loose.map((p) => [...p]), fixed: [...this.fixed], weight: this.weight && { ...this.weight },
       loads: this.loads.map((q) => ({ face: q.face, value: parseNum(q.text)!, unit: q.unit, dir: q.dir, sign: q.sign })) };
   }
 
@@ -172,13 +180,14 @@ export class PartState {
       this.loads = kept.loads;
       this.weight = kept.weight ?? null;
       if (kept.mats?.length === this.mats.length) { this.mats = kept.mats; this.loose = kept.loose ?? []; }
-    } else if (about && await this.#take(about.id)) this.#fill(about.setup);
+      if (kept.sizes && Object.keys(kept.sizes).length) await this.sizing.load(kept.sizes);
+    } else if (about && await this.#take(about.id)) await this.#fill(about.setup);
     else return;
     this.screen = this.row ? 'result' : 'setup';
   }
   keep(): void {
     try {
-      if (this.view) sessionStorage.setItem(KEEP, JSON.stringify({ id: this.view.id, fixed: this.fixed, loads: this.loads, mats: this.mats, loose: this.loose, weight: this.weight } satisfies Kept));
+      if (this.view) sessionStorage.setItem(KEEP, JSON.stringify({ id: this.view.id, fixed: this.fixed, loads: this.loads, mats: this.mats, loose: this.loose, weight: this.weight, sizes: this.sizing.put } satisfies Kept));
     } catch { /* a reload starts empty */ }
   }
   async #take(id: string): Promise<boolean> {
@@ -192,9 +201,18 @@ export class PartState {
       return false; // SimLink started again meanwhile
     }
   }
-  #show(view: PartView): void {
-    this.shape = decodePart(view);
+  /** other sizes were put on the part; what stood on a face that is gone goes with it */
+  #resized(view: PartView): void {
+    this.shape = decodePart(view, this.screen === 'sizes' ? this.file! : view);
     this.view = view;
+    const there = new Set(view.faces.map((f) => f.id));
+    if (this.fixed.some((f) => !there.has(f))) this.fixed = this.fixed.filter((f) => there.has(f));
+    if (this.loads.some((q) => !there.has(q.face))) this.loads = this.loads.filter((q) => there.has(q.face));
+  }
+  #show(view: PartView): void {
+    this.shape = this.fileShape = decodePart(view);
+    this.view = this.file = view;
+    this.sizing.clear();
     this.group = null;
     this.loose = [];
     this.at = 0;
@@ -207,8 +225,9 @@ export class PartState {
     this.hint = this.error = null;
     this.#elastic();
   }
-  #fill(s: Setup): void {
+  async #fill(s: Setup): Promise<void> {
     const comma = lang() === 'tr';
+    if (s.sizes && Object.keys(s.sizes).length) await this.sizing.load(s.sizes);
     this.fixed = [...s.fixed];
     this.weight = s.weight ? { ...s.weight } : null;
     this.loads = s.loads.map((q) => ({ face: q.face, text: write(q.value, comma, 10), unit: q.unit, dir: q.dir, sign: q.sign }));
@@ -222,6 +241,10 @@ export class PartState {
     void saveBay(bay);
   }
   go(screen: Screen): void {
+    if (this.view && (screen === 'sizes') !== (this.screen === 'sizes')) {
+      this.sizing.leave();
+      this.shape = decodePart(this.view, screen === 'sizes' ? this.file! : this.view);
+    }
     if (screen === 'result' && this.screen !== 'mesh') this.amount = this.full;
     this.screen = screen;
     this.group = null;
@@ -231,7 +254,7 @@ export class PartState {
   /** Escape. False: nothing to go back to. */
   back(): boolean {
     if (this.screen === 'result' && this.past) { this.showBeyond(false); return true; }
-    const to = ({ setup: 'pick', bodies: 'setup', material: this.many ? 'bodies' : 'setup', result: 'setup', mesh: 'result', pick: null } as const)[this.screen];
+    const to = ({ setup: 'pick', sizes: 'setup', bodies: 'setup', material: this.many ? 'bodies' : 'setup', result: 'setup', mesh: 'result', pick: null } as const)[this.screen];
     if (to) this.go(to);
     return !!to;
   }
@@ -256,6 +279,7 @@ export class PartState {
 
   /** A tap: chooses the face for the tool in hand, or gives it back. */
   tap(id: number): void {
+    if (this.screen === 'sizes') { this.sizing.pick(keyOf(id, this.sizing.made)); return; }
     const face = this.face(id);
     if (face && this.screen === 'bodies') { this.light(this.groupOf(id)); return; }
     if (!face || this.busy || this.screen !== 'setup') return;
@@ -297,7 +321,7 @@ export class PartState {
   // ---------------------------------------------------------------- solving
   async run(): Promise<void> {
     const { setup, view } = this;
-    if (!setup || !view || this.busy) return;
+    if (!setup || !view || this.busy || this.sizing.busy) return;
     this.error = null;
     try {
       this.job = await api.runPart(view.id, setup);
@@ -348,7 +372,7 @@ export class PartState {
       if (!job.part || !await this.#take(job.part.id)) return 'Bu çalışmanın dosyaları eksik ya da bozuk; açılamadı.';
       this.job = job;
       this.#elastic();
-      this.#fill(job.part.setup);
+      await this.#fill(job.part.setup);
       this.go(this.row ? 'result' : 'setup');
       this.setBay('own');
       return null;

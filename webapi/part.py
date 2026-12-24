@@ -5,19 +5,21 @@ import base64
 import hashlib
 import json
 import shutil
+import threading
 import time
 import uuid
 from collections import OrderedDict
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Literal
 
 import numpy as np
 from fastapi import FastAPI, File, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from simlink import history
-from simlink.part import assembly, beyond, mesher
+from simlink.part import assembly, beyond, mesher, resize
 from simlink.part.loads import Load, Weight
 from simlink.part.template import PartMaterial, PartTemplate, Setup
 from simlink.part.verdict import OVER, assembly_summary, summary
@@ -26,6 +28,8 @@ from . import fake, jobs
 from .errors import ApiError
 
 STEP_NAME, VIEW_NAME = "parca.step", "parca.json"  # in the run folder
+FILE_STEP, FILE_VIEW = "parca_dosya.step", "parca_dosya.json"  # the part as in the file, when other sizes were put on it
+ONE_ONLY = "Ölçü değiştirme yalnız tek parçalı dosyalarda çalışıyor."
 KEPT = 6  # parts that stay open on the server
 LOST = "Parça SimLink'te artık açık değil. STEP dosyasını yeniden seç."
 CHANGED = "STEP dosyası açıldıktan sonra değişmiş; seçtiğin yüzeyler tutmayabilir. Dosyayı yeniden seç."
@@ -62,6 +66,13 @@ class PartRunIn(BaseModel):
     weight: WeightIn | None = None
     materials: list[PartMaterialIn] = []
     loose: list[tuple[int, int]] = []
+    sizes: dict[str, float] = {}
+
+
+class SizesIn(BaseModel):
+    id: str
+    sizes: dict[str, float] = {}
+    keys: list[str] = []
 
 
 class FolderIn(BaseModel):
@@ -75,6 +86,7 @@ class Opened:
     part: mesher.Part
     digest: str
     own: Path | None  # the folder made for it here; None: it lies in a run folder
+    forms: OrderedDict = field(default_factory=OrderedDict)  # sizes -> (STEP file, part, edges and new faces), the last few
 
 
 def digest_of(path: Path) -> str:
@@ -95,7 +107,7 @@ def part_from(d: dict) -> mesher.Part:
     a = {k: np.frombuffer(base64.b64decode(d[k]), kind) for k, kind in _ARRAYS.items()}
     return mesher.Part(size=d["size"], low=d["low"], volume=d["volume"], area=d["area"], faces=[mesher.Face(**f) for f in d["faces"]],
                        points=a["points"].reshape(-1, 3), tris=a["tris"].reshape(-1, 3), tri_face=a["tri_face"],
-                       bodies=[mesher.Body(**b) for b in d.get("bodies", [])], pairs=[mesher.Pair(**p) for p in d.get("pairs", [])], lapped=d.get("lapped", False))
+                       bodies=[mesher.Body(**b) for b in d.get("bodies", [])], pairs=[mesher.Pair(**p) for p in d.get("pairs", [])], lapped=d.get("lapped", False), put=d.get("put", False))
 
 
 class Parts:
@@ -109,8 +121,9 @@ class Parts:
         self._all[key] = o
         while len(self._all) > KEPT:
             _, old = self._all.popitem(last=False)
-            if old.own:
-                shutil.rmtree(old.own, ignore_errors=True)
+            for folder in (old.own, *(f[0].parent for f in old.forms.values())):
+                if folder:
+                    shutil.rmtree(folder, ignore_errors=True)
         return key
 
     def get(self, key: str) -> Opened:
@@ -123,7 +136,7 @@ class Parts:
         """A new one; what an earlier SimLink left behind goes after a day."""
         self.root.mkdir(parents=True, exist_ok=True)
         for old in self.root.iterdir():
-            if old.is_dir() and time.time() - old.stat().st_mtime > 86400 and all(o.own != old for o in self._all.values()):
+            if old.is_dir() and time.time() - old.stat().st_mtime > 86400 and all(o.own != old and all(f[0].parent != old for f in o.forms.values()) for o in self._all.values()):
                 shutil.rmtree(old, ignore_errors=True)
         new = self.root / uuid.uuid4().hex[:12]
         new.mkdir()
@@ -136,6 +149,45 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
     parts, job = Parts(root), jobs.Job()
     app.state.part_job, app.state.parts = job, parts
     solved: dict = {}  # the file of the run on screen, for one more mesh
+    bench: dict = {}  # the Gmsh process with one part open: "of" (its key), "is"
+    at_bench = threading.Lock()
+
+    def leave_bench() -> None:
+        if bench:
+            bench.pop("is").close()
+            bench.clear()
+
+    def bench_for(key: str, o: Opened) -> mesher.Bench:
+        if o.part.many:
+            raise ApiError(ONE_ONLY, "sizes")
+        if digest_of(o.step) != o.digest:
+            raise ApiError(CHANGED, "sizes", 409)
+        if bench.get("of") != key or not bench["is"].open:
+            leave_bench()
+            made = mesher.Bench(o.step, o.part, parts.root / "bench")
+            bench.update({"of": key, "is": made})
+        return bench["is"]
+
+    def form(key: str, sizes: dict[str, float]) -> tuple[Path, mesher.Part, dict]:
+        """The part with these sizes."""
+        o, name = parts.get(key), json.dumps(sizes, sort_keys=True)
+        with at_bench:
+            if name not in o.forms:
+                folder = parts.root / f"form-{uuid.uuid4().hex[:12]}"
+                folder.mkdir(parents=True)
+                try:
+                    part, more = bench_for(key, o).put(sizes, folder / STEP_NAME)
+                except mesher.PartError as exc:
+                    shutil.rmtree(folder, ignore_errors=True)
+                    raise ApiError(str(exc), "sizes") from exc
+                o.forms[name] = folder / STEP_NAME, part, more
+                while len(o.forms) > KEPT:
+                    _, old = o.forms.popitem(last=False)
+                    shutil.rmtree(old[0].parent, ignore_errors=True)
+            o.forms.move_to_end(name)
+            return o.forms[name]
+
+    app.router.add_event_handler("shutdown", leave_bench)
 
     def view(key: str) -> dict:
         o = parts.get(key)
@@ -156,13 +208,15 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
                             summary(r["outputs"], values, about["setup"]["material"]["sy"], about["thickness"]))
         return st
 
-    def about(key: str, o: Opened, setup: Setup) -> dict:
-        return {"id": key, "name": o.name, "setup": setup.to_json(), "thickness": 2 * o.part.volume / o.part.area}
+    def about(key: str, o: Opened, setup: Setup, part: mesher.Part) -> dict:
+        return {"id": key, "name": o.name, "setup": setup.to_json(), "thickness": 2 * part.volume / part.area}
 
     @app.post("/api/part/open")
     def part_open(file: UploadFile = File(...)):
         if job.busy:
             raise ApiError(FIRST, "part", 409)
+        with at_bench:
+            leave_bench()
         folder = parts.folder()
         try:
             with (folder / STEP_NAME).open("wb") as f:
@@ -178,17 +232,43 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
     def part_view(key: str):
         return view(key)
 
+    @app.post("/api/part/sizes")
+    def part_sizes(body: SizesIn):
+        """The part with other sizes; the opened one stays as it is. `edges`: those that can be rounded; `made`: faces of new roundings."""
+        _, part, more = form(body.id, body.sizes)
+        return {**view(body.id), **part_json(part), **more}
+
+    @app.post("/api/part/reach")
+    def part_reach(body: SizesIn):
+        """How far the slider of these keys goes."""
+        o = parts.get(body.id)
+        if not body.keys:
+            raise ApiError(resize.ODD_FACE, "sizes")
+        with at_bench:
+            try:
+                low, high = bench_for(body.id, o).reach(body.sizes, body.keys)
+            except mesher.PartError as exc:
+                raise ApiError(str(exc), "sizes") from exc
+        return {"low": low, "high": high}
+
+    @app.post("/api/part/step")
+    def part_step(body: SizesIn):
+        """The STEP file with these sizes, to keep."""
+        path, _, _ = form(body.id, body.sizes)
+        return FileResponse(path, media_type="application/step", filename=f"{Path(parts.get(body.id).name).stem}-yeni.step")
+
     @app.post("/api/part/run")
     def part_run(body: PartRunIn):
         o = parts.get(body.id)
         setup = Setup(PartMaterial(**body.material.model_dump()), list(dict.fromkeys(body.fixed)),
                       [Load(**q.model_dump()) for q in body.loads], Weight(**body.weight.model_dump()) if body.weight else None,
-                      [PartMaterial(**m.model_dump()) for m in body.materials], [list(p) for p in body.loose])
-        bad = setup.problem(o.part)
-        if bad:
-            raise ApiError(bad, "part")
+                      [PartMaterial(**m.model_dump()) for m in body.materials], [list(p) for p in body.loose], dict(body.sizes))
         if digest_of(o.step) != o.digest:
             raise ApiError(CHANGED, "part", 409)
+        step, part = form(body.id, setup.sizes)[:2] if setup.sizes else (o.step, o.part)
+        bad = setup.problem(part)
+        if bad:
+            raise ApiError(bad, "part")
         if busy():
             raise ApiError(jobs.BUSY_MSG, "part", 409)
 
@@ -199,19 +279,21 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
 
         def keep(folder: Path) -> None:
             """The run folder can be opened again without this one."""
-            shutil.copyfile(o.step, folder / STEP_NAME)
-            (folder / VIEW_NAME).write_text(json.dumps({"name": o.name, "digest": o.digest, **part_json(o.part)}, ensure_ascii=False),
-                                            encoding="utf-8")
+            kept = [(step, part, STEP_NAME, VIEW_NAME)] + ([(o.step, o.part, FILE_STEP, FILE_VIEW)] if setup.sizes else [])
+            for path, p, step_name, view_name in kept:
+                shutil.copyfile(path, folder / step_name)
+                (folder / view_name).write_text(json.dumps({"name": o.name, "digest": digest_of(folder / step_name), **part_json(p)}, ensure_ascii=False),
+                                                encoding="utf-8")
             # a finer mesh later is made from this copy: the opened one goes when other parts are opened
             t.step = folder / STEP_NAME
-            solved.update(step=t.step, digest=o.digest)
+            solved.update(step=t.step, digest=digest_of(t.step))
 
         make = fake.FakePart if fake.enabled() else PartTemplate
         work = parts.root / f"work-{uuid.uuid4().hex[:8]}"
-        t = make(o.step, o.part, setup, work, stop)
+        t = make(step, part, setup, work, stop)
         try:
             job.start(t, [{"E": setup.material.E, "nu": setup.material.nu}], mapdl_factory, app.state.out_root,
-                      extra={"part": about(body.id, o, setup)}, meta={"part_name": o.name, "part_curve": None if o.part.many else beyond.curve_of(app.state.material, setup.material)}, on_folder=keep,
+                      extra={"part": about(body.id, o, setup, part)}, meta={"part_name": o.name, "part_curve": None if o.part.many else beyond.curve_of(app.state.material, setup.material)}, on_folder=keep,
                       on_end=lambda: shutil.rmtree(work, ignore_errors=True))
         except RuntimeError as exc:
             raise ApiError(str(exc), "part", 409) from exc
@@ -311,6 +393,8 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
             kept = json.loads((folder / VIEW_NAME).read_text(encoding="utf-8"))
             inputs = json.loads((folder / "inputs.json").read_text(encoding="utf-8"))
             setup, part = Setup.from_json(inputs["part"]), part_from(kept)
+            of_file = json.loads((folder / FILE_VIEW).read_text(encoding="utf-8")) if setup.sizes else kept
+            whole = part_from(of_file), of_file["digest"]
             st = history.load_run(folder)
             if setup.materials and any(r["status"] == "tamam" for r in st["rows"]):
                 rows = assembly.read(folder)
@@ -318,7 +402,7 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
                     raise ValueError(assembly.NAME)
         except Exception as exc:  # noqa: BLE001 — a folder someone changed by hand
             raise ApiError("Bu çalışmanın dosyaları eksik ya da bozuk; açılamadı.", "history") from exc
-        o = Opened(folder / STEP_NAME, kept["name"], part, kept["digest"], None)
+        o = Opened(folder / (FILE_STEP if setup.sizes else STEP_NAME), kept["name"], *whole, None)
         key = parts.add(o)
-        job.show_old({**st, "part": about(key, o, setup), "beyond": beyond.read(folder)}, history.run_label(folder.name))
+        job.show_old({**st, "part": about(key, o, setup, part), "beyond": beyond.read(folder)}, history.run_label(folder.name))
         return status()

@@ -324,7 +324,11 @@ for (const [name, size, theme, lang] of [['wide', { width: 1400, height: 860 }, 
     await fits('setup');
     await own(page).locator('.weight button').nth(1).click();
     await fits('own weight');
-    await own(page).locator('.material').click();
+    await own(page).locator('.material').first().click();
     await fits('material');
+    await page.keyboard.press('Escape');
+    await own(page).locator('.material').nth(1).click();
+    await expect(own(page).getByText(/turuncu kenar|orange edge/)).toBeVisible();
+    await fits('sizes');
   });
 }

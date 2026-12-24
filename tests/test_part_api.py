@@ -351,3 +351,56 @@ def test_an_assembly_solved_reopened_and_reported(client, joint):
     assert "say" not in client.get("/api/part/run").json()["rows"][0]
     assert client.get("/api/part/report", params={"fmt": "docx", "run": st["folder"]}).status_code == 409
     assert client.post("/api/part/runs/open", json={"folder": st["folder"]}).status_code >= 400
+
+
+# ---------------------------------------------------------------- other sizes
+def test_sizes(client, step):
+    v = opened(client, step)
+    hole, end = f"f{face(v, 'hole', dims=(0, 12.0))}", f"f{face(v, 'plane', normal=(0, 1), center=(0, 70))}"
+    new = client.post("/api/part/sizes", json={"id": v["id"], "sizes": {hole: 16, end: 10}}).json()
+    assert new["id"] == v["id"] and new["size"][0] == pytest.approx(80) and new["edges"]
+    assert next(f for f in new["faces"] if f"f{f['id']}" == hole)["dims"] == [16]
+    assert client.get(f"/api/part/view/{v['id']}").json()["volume"] == v["volume"]  # the opened one stays
+    r = client.post("/api/part/sizes", json={"id": v["id"], "sizes": {hole: 60}})
+    assert r.status_code == 422 and r.json()["error"] == {"message": "Bu ölçü parçaya sığmıyor.", "field": "sizes"}
+    r = client.post("/api/part/reach", json={"id": v["id"], "sizes": {hole: 16}, "keys": [hole]}).json()
+    assert r["low"] < 16 < r["high"]
+    assert client.post("/api/part/reach", json={"id": v["id"]}).status_code == 422
+    kept = client.post("/api/part/step", json={"id": v["id"], "sizes": {hole: 16}})
+    assert kept.content.startswith(b"ISO-10303-21") and "braket-yeni.step" in kept.headers["content-disposition"]
+
+
+def test_sizes_need_a_single_part(client, tmp_path):
+    v = opened(client, make("stack", tmp_path / "s.step"))
+    r = client.post("/api/part/sizes", json={"id": v["id"]})
+    assert r.status_code == 422 and r.json()["error"]["message"] == part.ONE_ONLY
+
+
+def test_run_with_sizes_and_open_it_again(client, step, tmp_path):
+    v = opened(client, step)
+    hole = f"f{face(v, 'hole', dims=(0, 12.0))}"
+    assert client.post("/api/part/run", json=body(v, sizes={hole: 90})).status_code == 422
+    r = client.post("/api/part/run", json=body(v, sizes={hole: 20}))
+    assert r.status_code == 200, r.text
+    st = finish(client)
+    assert st["rows"][0]["status"] == "tamam" and st["part"]["setup"]["sizes"] == {hole: 20}
+    folder = Path(st["folder"])
+    solved = json.loads((folder / part.VIEW_NAME).read_text(encoding="utf-8"))
+    assert solved["volume"] < v["volume"] - 1500 and solved["put"]
+    assert (folder / part.FILE_STEP).read_bytes() == step.read_bytes()
+    st = client.post("/api/part/runs/open", json={"folder": str(folder)}).json()
+    key = st["part"]["id"]
+    assert client.get(f"/api/part/view/{key}").json()["volume"] == pytest.approx(v["volume"])
+    again = client.post("/api/part/sizes", json={"id": key, "sizes": st["part"]["setup"]["sizes"]}).json()
+    assert again["volume"] == pytest.approx(solved["volume"])
+    doc = part_report.build(folder, "tr")
+    assert any(getattr(b, "rows", None) == [["Delik Ø12 mm", "Ø12", "Ø20"]] for b in doc.blocks)
+    (folder / part.FILE_VIEW).unlink()
+    assert client.post("/api/part/runs/open", json={"folder": str(folder)}).status_code == 422
+
+
+def test_a_face_that_is_gone_cannot_be_held(client, step):
+    v = opened(client, step)
+    blend = face(v, "inner")
+    r = client.post("/api/part/run", json=body(v, fixed=[blend], sizes={f"f{blend}": 0}))
+    assert r.status_code == 422 and "bu parçada yok" in r.json()["error"]["message"]

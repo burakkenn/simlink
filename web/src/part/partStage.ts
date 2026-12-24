@@ -7,8 +7,8 @@ import { dragOn, TURN } from '../stage/drag';
 import { clamp } from '../stage/motion';
 import { poseAt } from '../stage/result';
 import { light, metal, type Metal } from '../stage/shading';
-import type { Face } from './api';
-import { arrows, spots, type Arrow, type PartScene, type PartShape } from './shape';
+import type { Edge, Face } from './api';
+import { arrows, spots, type Arrow, type PartScene, type PartShape, turned } from './shape';
 import { SIGN, stepSign } from './sign';
 
 export type StageMode = 'pick' | 'setup' | 'result';
@@ -27,6 +27,8 @@ const MAX_ZOOM = 4;
 interface Push { group: THREE.Group; home: THREE.Vector3; node: number }
 /** push: the label goes with this arrow */
 interface Tag { el: HTMLElement; line: HTMLElement | null; at: THREE.Vector3[]; now: THREE.Vector3 | null; push: Push | null }
+
+export interface Sizing { edges: Edge[]; old: PartShape | null; key: string | null; face: Face | null; text: string }
 
 export class PartStage {
   private renderer: THREE.WebGLRenderer | null = null;
@@ -57,6 +59,13 @@ export class PartStage {
   private faint = new THREE.MeshBasicMaterial({ color: '#8aa3bb', transparent: true, opacity: 0.12, depthWrite: false });
   private rest: THREE.Mesh | null = null; // the parts of an assembly that are not coloured
   private hovered: number | null = null;
+  private sizing: Sizing | null = null;
+  private edges: { key: string; a: THREE.Vector3; b: THREE.Vector3 }[] = [];
+  private bars = new THREE.Group();
+  private old: THREE.Mesh | null = null;
+  private barLook = new THREE.MeshBasicMaterial({ color: '#ff8a4c' });
+  /** behind the part where both have the same surface */
+  private veil = new THREE.MeshBasicMaterial({ color: '#a9c4dd', transparent: true, opacity: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 });
   private result: { scene: PartScene; body: Body; mesh: THREE.Mesh; u: Float32Array; v: Float32Array; top: number } | null = null;
   private kind = 'vonmises';
   private amount = 1;
@@ -96,7 +105,7 @@ export class PartStage {
       return;
     }
     this.camera.position.z = EYE;
-    this.turnable.add(this.arrowGroup);
+    this.turnable.add(this.arrowGroup, this.bars);
     this.scene.add(this.turnable, this.sign, this.signShadow, this.partShadow);
     const on = (target: EventTarget, type: string, fn: () => void) => {
       target.addEventListener(type, fn);
@@ -130,6 +139,7 @@ export class PartStage {
 
   setShape(shape: PartShape | null): void {
     if (shape === this.shape) return;
+    const same = !!shape && shape.of === this.shape?.of; // other sizes: it stays as it is turned
     this.setResult(null, this.kind);
     if (this.rest) { this.turnable.remove(this.rest); this.rest = null; }
     if (this.plain) { this.turnable.remove(this.plain); this.plain.geometry.dispose(); this.plain = null; }
@@ -144,7 +154,7 @@ export class PartStage {
     this.plain = new THREE.Mesh(g, this.paintable);
     this.plain.frustumCulled = false;
     this.turnable.add(this.plain);
-    this.yaw = FRONT.yaw; this.tilt = FRONT.tilt; this.goal = null; this.speed = 0; this.zoom = 1; this.size = 0;
+    if (!same) { this.yaw = FRONT.yaw; this.tilt = FRONT.tilt; this.goal = null; this.speed = 0; this.zoom = 1; this.size = 0; }
     this.sync();
   }
 
@@ -159,6 +169,36 @@ export class PartStage {
     if (!tones && !this.tones) return;
     this.tones = tones;
     this.paint();
+  }
+
+  /** Other sizes are being given: the edges that can be rounded, the part as in the file where it was taken away, the size of what is chosen. */
+  setSizing(on: Sizing | null): void {
+    if (!on && !this.sizing) return;
+    this.sizing = on;
+    this.bars.clear();
+    if (this.old && this.old.userData.of !== on?.old) { this.turnable.remove(this.old); this.old.geometry.dispose(); this.old = null; }
+    this.edges = [];
+    if (on && this.ok && this.shape) {
+      const { middle, diagonal } = this.shape, up = new THREE.Vector3(0, 1, 0);
+      this.edges = on.edges.map((e) => { const [a, b] = e.ends.map((p) => turned(p.map((c, i) => c - middle[i]))); return { key: e.key, a, b }; });
+      for (const { key, a, b } of this.edges) {
+        const bar = new THREE.Mesh(this.rod, this.barLook), d = b.clone().sub(a), thick = (key === on.key ? 0.009 : 0.0045) * diagonal;
+        bar.scale.set(thick, d.length(), thick);
+        bar.position.copy(a).lerp(b, 0.5);
+        bar.quaternion.setFromUnitVectors(up, d.normalize());
+        this.bars.add(bar);
+      }
+      if (on.old && !this.old) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(on.old.position, 3));
+        g.setIndex(new THREE.BufferAttribute(on.old.index, 1));
+        this.old = new THREE.Mesh(g, this.veil);
+        this.old.renderOrder = 2;
+        this.old.userData.of = on.old;
+        this.turnable.add(this.old);
+      }
+    }
+    this.sync();
   }
 
   /** The face under the pointer, or chosen with the arrow keys */
@@ -207,7 +247,7 @@ export class PartStage {
   }
 
   /** `el` lies over the part: dragging turns it, the wheel zooms, a tap picks a face. Returns the function that lets go. */
-  attach(el: HTMLElement, on: { tap(id: number): void; hover(id: number | null): void }): () => void {
+  attach(el: HTMLElement, on: { tap(id: number): void; hover(id: number | null): void; edge?(key: string): void }): () => void {
     this.area = el;
     this.placed = false;
     const free = dragOn(el, {
@@ -230,6 +270,8 @@ export class PartStage {
       from = null;
       if (!still || this.mode !== 'setup') return;
       this.speed = 0;
+      const edge = this.edgeAt(e.clientX, e.clientY);
+      if (edge) { on.edge?.(edge); return; }
       const id = this.near(e.clientX, e.clientY);
       if (id !== null) on.tap(id);
     };
@@ -287,7 +329,7 @@ export class PartStage {
       o.geometry.dispose();
       (o.material as THREE.Material).dispose();
     });
-    [this.paintable, this.faint, this.coloured, this.arrowMaterial, this.softArrow, this.ghost, this.rod, this.head, shadowMap()].forEach((d) => d.dispose());
+    [this.paintable, this.faint, this.coloured, this.arrowMaterial, this.softArrow, this.ghost, this.rod, this.head, this.veil, this.barLook, shadowMap()].forEach((d) => d.dispose());
   }
 
   private stop(): void {
@@ -302,6 +344,20 @@ export class PartStage {
   }
 
   /** a tap in a hole or just beside a small face still means that face */
+  /** The edge under a tap or right beside it */
+  edgeAt(clientX: number, clientY: number): string | null {
+    const r = this.canvas.getBoundingClientRect(), x = clientX - r.left, y = clientY - r.top, n = 24;
+    let best = 10, found: string | null = null;
+    for (const { key, a, b } of this.edges) {
+      const at = Array.from({ length: n + 1 }, (_, i) => a.clone().lerp(b, i / n)), on = at.map((p) => this.project(this.world(p)));
+      for (let i = 0; i < n; i++) {
+        const p = on[i], dx = on[i + 1].x - p.x, dy = on[i + 1].y - p.y;
+        const q = Math.min(1, Math.max(0, ((x - p.x) * dx + (y - p.y) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(p.x + q * dx - x, p.y + q * dy - y);
+        if (d < best && !this.hidden(at[i].clone().lerp(at[i + 1], q))) { best = d; found = key; }
+      }
+    }
+    return found;
+  }
   private near(x: number, y: number): number | null {
     const here = this.faceAt(x, y);
     if (here !== null) return here;
@@ -333,6 +389,11 @@ export class PartStage {
       this.rest.frustumCulled = false;
       this.rest.renderOrder = 2;
       this.turnable.add(this.rest);
+    }
+    if (this.sizing?.text && this.mode === 'setup' && this.shape) {
+      const { key, face, text } = this.sizing, line = this.edges.find((e) => e.key === key);
+      const at = line ? [0.5, 0.2, 0.8].map((q) => line.a.clone().lerp(line.b, q)) : face ? spots(this.shape, face, 8).map((s) => s.at) : [];
+      if (at.length) this.tags.push(this.tag(text, 'pin', at, true));
     }
     if (some) this.pin = this.tag('', 'pin', [], true);
     else if (this.shape && this.mode !== 'pick') {

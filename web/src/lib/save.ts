@@ -96,3 +96,22 @@ export async function saveReport(stem: string, fetchBlob: (fmt: ReportFmt) => Pr
   (env.download ?? browserDownload)(await fetchBlob(can.pdf ? 'pdf' : 'docx'), name);
   return { result: 'downloaded', name };
 }
+
+/** A STEP file: the "Save as" window, else a download. Its name; '' when the user cancelled. */
+export async function saveStep(suggested: string, fetchBlob: () => Promise<Blob>, env: SaveEnv = defaultEnv()): Promise<string> {
+  const blob = await fetchBlob();
+  if (!env.picker) {
+    (env.download ?? browserDownload)(blob, suggested);
+    return suggested;
+  }
+  try {
+    const handle = await env.picker({ suggestedName: suggested, types: [{ description: t('STEP dosyası'), accept: { 'application/step': ['.step', '.stp'] } }], excludeAcceptAllOption: true });
+    const out = await handle.createWritable();
+    await out.write(blob);
+    await out.close();
+    return handle.name || suggested;
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') return '';
+    throw e;
+  }
+}

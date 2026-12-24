@@ -58,6 +58,11 @@
         {#if mat}<small>E {short(mat.E / 1000)} GPa · {mat.sy ? t('akma {v} MPa', { v: dec(mat.sy) }) : t('akma girilmedi')}</small>{/if}</span>
       <span class="go">{mat ? t('Değiştir') : t('Seç')} ›</span>
     </button>
+    <button class="material" onclick={() => part.go('sizes')}>
+      <span><small>{t('Ölçüler')}</small><b>{part.sizing.changes.length ? t('{n} değişiklik', { n: part.sizing.changes.length }) : t('Dosyadaki gibi')}</b>
+        <small>{part.sizing.changes.length ? part.sizing.changes.map((c) => `${c.name}: ${c.text}`).join(', ') : t('Delik, yuvarlatma, yüzey')}</small></span>
+      <span class="go">{t('Değiştir')} ›</span>
+    </button>
     {/if}
     <div class="tools" role="group" aria-label={t('Ne seçiyorsun')}>
       <button class="word" class:on={part.tool === 'fix'} aria-pressed={part.tool === 'fix'} onclick={() => { part.tool = 'fix'; part.hint = null; }}>{t('Sabitle')}</button>
@@ -117,7 +122,7 @@
     <div class="bar" role="progressbar" aria-label={t('Çözüm')}><span></span></div>
     <p class="small" role="status">{partJobText(part.job)}</p>
   {:else}
-    <button class="primary wide" disabled={!!part.missing || otherBusy} onclick={() => part.run()}>{t('Çöz')}</button>
+    <button class="primary wide" disabled={!!part.missing || otherBusy || part.sizing.busy} onclick={() => part.run()}>{t('Çöz')}</button>
     <p class="small">{#if part.missing === 'floating'}{t('{ad} hiçbir sabit yüzeye bağlı değil. Ona değen bir parçayla bağlantısını yapışık yap ya da onu da sabitle.', { ad: bodyName(part.floating[0]) })}{:else if part.missing}{t(WHY[part.missing])}{:else if otherBusy}{t('Hazır numunelerde bir çözüm sürüyor; bitince çözebilirsin.')}{:else}{@html rich(t('ANSYS lisansı için **İTÜ VPN açık olmalı.**'))}{/if}</p>
   {/if}
   {#if part.error}<p class="err" role="alert">{tr(part.error)}</p>{:else if failed}<p class="err" role="alert">{failed}</p>{/if}
@@ -138,9 +143,17 @@
     .setup .choices { gap: 6px; }
     .setup h2 { font-size: 28px; }
     .setup .material { padding: 5px 0; min-height: 50px; }
+    .setup .material + .material { margin-top: -7px; }
     .setup .solve-foot { padding: 6px 0 8px; gap: 5px; }
     .setup li { padding: 0; }
   }
+  /* two rows one above the other: each on one line, so that the list keeps its place */
+  @media (min-width: 1000px) and (max-height: 680px) {
+    .setup .material:has(+ .material), .setup .material + .material { min-height: 38px; padding: 0; }
+    .setup .material:has(+ .material) > span:first-child, .setup .material + .material > span:first-child { display: flex; align-items: baseline; gap: 10px; }
+    .setup .material:has(+ .material) b ~ small, .setup .material + .material b ~ small { display: none; }
+  }
+  .material + .material { margin-top: -13px; }
   .about { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
   .choices { display: flex; flex-direction: column; gap: 12px; transition: opacity 150ms; }
   .dim { opacity: 0.55; }

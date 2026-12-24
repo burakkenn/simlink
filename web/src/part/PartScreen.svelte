@@ -12,6 +12,7 @@
   import PartStageView from './PartStage.svelte';
   import type { Box, PartStage } from './partStage';
   import Side from './Side.svelte';
+  import SizesPage from './SizesPage.svelte';
   import SetupPanel from './SetupPanel.svelte';
   import { part } from './store.svelte';
   import { faceName } from './words';
@@ -28,7 +29,7 @@
   let hover = $state<number | null>(null);
   let over = $state(false);
 
-  $effect(() => (stage && grab ? stage.attach(grab, { tap: (id) => part.tap(id), hover: (id) => (hover = id) }) : undefined));
+  $effect(() => (stage && grab ? stage.attach(grab, { tap: (id) => part.tap(id), hover: (id) => (hover = id), edge: (key) => part.sizing.pick(key) }) : undefined));
   $effect(() => { void part.sceneKey; if (on && (part.screen === 'result' || part.screen === 'mesh')) untrack(() => void part.loadScene()); });
   // a result that no longer belongs to what is chosen is not shown
   $effect(() => { if ((part.screen === 'result' || part.screen === 'mesh') && !part.row && !part.busy) part.go('setup'); });
@@ -87,7 +88,7 @@
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     const faces = part.view?.faces ?? [], step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') stage?.turn(e.key === 'ArrowLeft' ? -1 : 1);
-    else if (step && part.screen === 'setup' && faces.length) {
+    else if (step && (part.screen === 'setup' || part.screen === 'sizes') && faces.length) {
       const at = faces.findIndex((f) => f.id === hover);
       const next = faces[at < 0 ? (step > 0 ? 0 : faces.length - 1) : (at + step + faces.length) % faces.length];
       hover = next.id;
@@ -128,10 +129,10 @@
     {:else}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div class="beside" bind:this={grab} tabindex="0" role="group" {onkeydown} onblur={() => (hover = null)}
-        aria-label={part.screen === 'setup' ? t('Parça: sürükle ya da sol ve sağ okla çevir, dokunarak ya da yukarı ve aşağı okla yüzey seç, Enter ile onayla') : t('Parçayı çevir: sürükle ya da sol ve sağ ok tuşlarını kullan')}>
+        aria-label={part.screen === 'setup' || part.screen === 'sizes' ? t('Parça: sürükle ya da sol ve sağ okla çevir, dokunarak ya da yukarı ve aşağı okla yüzey seç, Enter ile onayla') : t('Parçayı çevir: sürükle ya da sol ve sağ ok tuşlarını kullan')}>
         {#if !solid}<p class="flat">{t('3D görüntü bu ekranda çizilemiyor. Yüzey seçmek için 3D gerekir.')}</p>{/if}
       </div>
-      <span class="hidden" aria-live="polite">{lit && part.screen === 'setup' ? [part.bodyOf(lit) && bodyName(part.bodyOf(lit)!), faceName(lit)].filter(Boolean).join(': ') : ''}</span>
+      <span class="hidden" aria-live="polite">{lit && (part.screen === 'setup' || part.screen === 'sizes') ? [part.bodyOf(lit) && bodyName(part.bodyOf(lit)!), faceName(lit)].filter(Boolean).join(': ') : ''}</span>
       {#if part.screen === 'result' && part.scene}
         <div class="kinds" role="group" aria-label={t('Görüntü türü')}>
           <button class="word" class:on={part.kind === 'vonmises'} aria-pressed={part.kind === 'vonmises'} onclick={() => (part.kind = 'vonmises')}>{t('Gerilme (von Mises)')}</button>
@@ -143,6 +144,7 @@
         <div class="inner">
           {#if part.screen === 'setup'}<SetupPanel />
           {:else if part.screen === 'material'}<MaterialPage />
+          {:else if part.screen === 'sizes'}<SizesPage />
           {:else if part.screen === 'bodies'}<BodiesPage />
           {:else if part.screen === 'mesh'}<PartMesh />
           {:else}<PartResult />{/if}

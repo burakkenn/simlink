@@ -47,6 +47,28 @@ def face_name(f: dict, lang: str) -> str:
     return i18n.t(lang, FACE[f["kind"]], a=a, b=b)
 
 
+def size_rows(faces: list[dict], sizes: dict[str, float], lang: str) -> list[list[str]]:
+    """What was changed (changesOf in web/src/part/sizes.svelte.ts)."""
+    def num(v):
+        return local(np.format_float_positional(round(v, 3), trim="-"), lang)
+
+    def rounding(v):
+        return f"R{num(v)}" if v else i18n.t(lang, "keskin")
+
+    of, out = {f"f{f['id']}": f for f in faces}, []
+    for key, v in sizes.items():
+        f = of.get(key)
+        if f is None:
+            out.append([i18n.t(lang, "Yeni yuvarlatma"), rounding(0), rounding(v)])
+        elif f["kind"] == "plane":
+            out.append([face_name(f, lang), "–", i18n.t(lang, "{v} mm dışarı" if v > 0 else "{v} mm içeri", v=num(abs(v)))])
+        elif f["kind"] in ("hole", "cylinder"):
+            out.append([face_name(f, lang), f"Ø{num(f['dims'][0])}", f"Ø{num(v)}"])
+        else:
+            out.append([face_name(f, lang), rounding(f["dims"][0]), rounding(v)])
+    return out
+
+
 def short3(v: float, lang: str) -> str:
     return local(np.format_float_positional(float(f"{v:.3g}"), trim="-"), lang)
 
@@ -471,6 +493,10 @@ def build(folder: Path, lang: str = "tr"):
         rows.append([t("Yoğunluk"), f"{local(format(mat['rho'], '.4g'), lang)} g/cm³"])
     if not many:
         add(Table([t("Özellik"), t("Değer")], rows))
+
+    if setup.get("sizes"):
+        head(t("Değiştirilen ölçüler"))
+        add(Table([t("Yer"), t("Dosyada"), t("Çözülen")], size_rows(json.loads((folder / "parca_dosya.json").read_text(encoding="utf-8"))["faces"], setup["sizes"], lang)))
 
     head(t("Tutulan yer ve yükler"))
     rows = [[t("Sabit"), place(i), "–", "–", "–"] for i in setup["fixed"]]

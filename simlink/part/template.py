@@ -43,6 +43,7 @@ class Setup:
     weight: Weight | None = None
     materials: list[PartMaterial] = field(default_factory=list)  # of every body of an assembly; `material` is the first
     loose: list[list[int]] = field(default_factory=list)  # pairs of bodies that may part; the others are glued
+    sizes: dict[str, float] = field(default_factory=dict)  # other than in the file (resize.py)
 
     def of(self, body: int) -> PartMaterial:
         return self.materials[body - 1] if self.materials else self.material
@@ -87,7 +88,7 @@ class Setup:
     def from_json(cls, d: dict) -> Setup:
         return cls(PartMaterial(**d["material"]), list(d["fixed"]), [Load(**q) for q in d["loads"]],
                    Weight(**d["weight"]) if d.get("weight") else None,
-                   [PartMaterial(**m) for m in d.get("materials", [])], [list(p) for p in d.get("loose", [])])
+                   [PartMaterial(**m) for m in d.get("materials", [])], [list(p) for p in d.get("loose", [])], dict(d.get("sizes", {})))
 
 
 class PartTemplate:
@@ -117,7 +118,8 @@ class PartTemplate:
         if level not in self._meshes:
             d, k = self.part.diagonal, FINER ** level
             balls = [b[1:] for b in self._balls if b[0] <= level]
-            mesh = mesher.mesh_part(self.step, self.work, d * self.first_size / k, round(self.curvature * k), balls, self.stop)
+            mesh = mesher.mesh_part(self.step, self.work, d * self.first_size / k, round(self.curvature * k), balls, self.stop,
+                                    [f.id for f in self.part.faces] if self.part.put else None)
             self._meshes = {level: assembly.separate(mesh, self.part, self.setup.loose) if self.part.many else mesh}
         return self._meshes[level]
 

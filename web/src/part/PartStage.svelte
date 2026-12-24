@@ -7,6 +7,7 @@
   import type { Face, Load } from './api';
   import { PartStage, type Box, type StageMode } from './partStage';
   import { arrows, weightArrow } from './shape';
+  import { keyOf, sizeText } from './sizes.svelte';
   import { part } from './store.svelte';
   import { weightText } from './words';
 
@@ -35,7 +36,7 @@
   const free = $derived(!!part.past && part.amount >= 199.5); // the load was taken away
   const marks = $derived.by(() => {
     const { shape } = part;
-    if (!shape) return { fixed: [], loads: [], weight: null };
+    if (!shape || part.screen === 'sizes') return { fixed: [], loads: [], weight: null };
     return {
       weight: free ? null : part.weight && { text: [t('Ağırlık'), weightText(part.mass).split(', ')[1]].filter(Boolean).join(' '), arrow: weightArrow(shape, part.weight) },
       fixed: part.fixed.flatMap((id) => { const f = face(id); return f ? [{ face: f, text: t('Sabit') }] : []; }),
@@ -47,11 +48,27 @@
   });
   const words = (v: number, kind: string) => (kind === 'plastic' ? t('%{v}', { v: short(v) }) : `${short(v)} ${kind === 'deform' ? 'mm' : 'MPa'}`);
 
+  const sizing = $derived.by(() => {
+    const { key, item, value, edges, changes, made } = part.sizing;
+    if (part.screen !== 'sizes') return null;
+    return { edges, old: changes.length ? part.fileShape : null, key, face: part.view?.faces.find((f) => keyOf(f.id, made) === key) ?? null, text: item ? sizeText(item.what, value) : '' };
+  });
+  /** what is chosen, what was changed and what lies under the pointer */
+  const sized = $derived.by(() => {
+    const { keys, put, made } = part.sizing, out = new Map<number, [string, number]>();
+    for (const f of part.view?.faces ?? []) {
+      const key = keyOf(f.id, made), share = keys.includes(key) ? 0.88 : f.id === hover ? 0.5 : key in put ? 0.32 : 0;
+      if (share) out.set(f.id, ['#ff6b2c', share]);
+    }
+    return out;
+  });
+
   $effect(() => {
     current?.setShape(part.shape);
     current?.setMode(mode);
     current?.setMarks(marks, part.tool);
-    current?.setTones(part.screen === 'bodies' ? new Map(part.view?.faces.map((f) => { const g = part.groupOf(f.id); return [f.id, [part.groups[g].tone, part.group === null ? 0.62 : part.group === g ? 0.95 : 0.12]]; })) : null);
+    current?.setSizing(sizing);
+    current?.setTones(part.screen === 'sizes' ? sized : part.screen === 'bodies' ? new Map(part.view?.faces.map((f) => { const g = part.groupOf(f.id); return [f.id, [part.groups[g].tone, part.group === null ? 0.62 : part.group === g ? 0.95 : 0.12]]; })) : null);
   });
   $effect(() => current?.setResult(mode === 'result' ? part.shown : null, part.kind, words));
   $effect(() => { if (current) current.quiet = part.busy; });
