@@ -18,7 +18,7 @@ sys.path[:0] = [str(REPO), str(REPO / "tests")]
 from parts import make  # noqa: E402
 
 from simlink import runner  # noqa: E402
-from simlink.part import assembly, beyond, doctor, live  # noqa: E402
+from simlink.part import assembly, beyond, doctor, live, many  # noqa: E402
 from simlink.part.loads import Load, Weight  # noqa: E402
 from simlink.part.mesher import Bench, read_part  # noqa: E402
 from simlink.part.template import PartMaterial, PartTemplate, Setup  # noqa: E402
@@ -27,7 +27,7 @@ from simlink.session import start_mapdl  # noqa: E402
 from simlink.templates.plate import PLATE  # noqa: E402
 
 STEEL = PartMaterial(210000, 0.3, 1e5, 7.85)
-NAMES = ("plate", "beam", "round", "sharp", "pressure", "hole", "weight", "pull", "bend", "glued", "metals", "opens", "presses", "live", "doctor")
+NAMES = ("plate", "beam", "round", "sharp", "pressure", "hole", "weight", "pull", "bend", "glued", "metals", "opens", "presses", "live", "doctor", "many")
 
 
 def flat(part, axis, at):
@@ -106,11 +106,32 @@ def cured(m, work: Path) -> list[tuple[str, bool]]:
     return out
 
 
+def spread(m, work: Path) -> list[tuple[str, bool]]:
+    """1000 parça on the same beam: its sizes a fifth smaller and larger."""
+    step = make("beam", work / "many.step")
+    part = read_part(step, work)
+    setup = Setup(PartMaterial(210000, 0.3, 250, 7.85), [flat(part, 0, 0)], [Load(flat(part, 0, 200), 500, "N", "Z", -1)])
+    rows, folder = runner.run_study(PartTemplate(step, part, setup, work / "one"), [{"E": 210000.0, "nu": 0.3}], mapdl_factory=lambda: Kept(m), out_root=work / "runs")
+    bench, t0 = Bench(step, part, work / "bench2"), time.time()
+    try:
+        said = many.Many(folder, work / "sizes", part, setup, {"outputs": rows[0].outputs}, bench.put, PartTemplate, print, lambda: False).solve(m)
+    finally:
+        bench.close()
+    out = [(f"{len(said['sizes'])} sizes in {time.time() - t0:.0f} s, {said['left_out']} left out", len(said["sizes"]) >= 2 and not said["left_out"])]
+    for q in said["sizes"]:
+        for at, s in zip(q["at"][::2], q["s"][::2]):
+            want = (q["old"] / at) ** (2 if abs(q["axis"][2]) > 0.9 else 1)
+            out.append((f"{q['old']:g} -> {at:g} mm: stress x {s / said['s']:.4f}, theory {want:.4f}", abs(s / said["s"] / want - 1) < 0.02))
+    return out
+
+
 def check(name: str, m, work: Path) -> list[tuple[str, bool]]:
     if name == "live":
         return summed(m, work)
     if name == "doctor":
         return cured(m, work)
+    if name == "many":
+        return spread(m, work)
     if name in ("pull", "bend"):
         return past_yield(name, m, work)
     shape = {"pressure": "beam", "weight": "beam", "hole": "plate", "glued": "halves", "metals": "halves", "opens": "halves", "presses": "halves"}.get(name, name)

@@ -114,6 +114,10 @@ export function partJobText(j: PartJob | null): string {
     const [, i, n] = (j.stage ?? '').split(' ').map(Number);
     return i ? t('{i}. değişiklik çözülüyor, toplam {n}…', { i, n }) : t('Denenecek değişiklikler aranıyor…');
   }
+  if (j.mode === 'many') {
+    const [, i, n] = (j.stage ?? '').split(' ').map(Number);
+    return i ? t('{i}. ölçü çözülüyor, toplam {n}…', { i, n }) : t('Etkili ölçüler aranıyor…');
+  }
   if (j.mode === 'beyond' || j.mode === 'live') return t(STAGE[(j.stage as keyof typeof STAGE | null) ?? (j.mode === 'live' ? 'ways' : 'load')]);
   return j.mode === 'refine' ? t('Ağ sıklaştırılıyor…') : j.n > 1 ? t('Çözülüyor… {i}. ölçü, toplam {n}', { i: Math.min(j.i + 1, j.n), n: j.n }) : t('Çözülüyor…');
 }

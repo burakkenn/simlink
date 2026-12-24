@@ -410,6 +410,75 @@ test('Kırık dedektifi: the broken place is marked, the direction that explains
   expect(errors).toEqual([]);
 });
 
+test('1000 parça: counted at once, the sizes solved, a part picked, still there after a reload', async ({ page }) => {
+  test.setTimeout(160_000 * slow); // eight real meshes for the sizes
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await solved(page);
+  const button = (name: string | RegExp) => own(page).getByRole('button', { name, exact: true }), big = own(page).locator('.big b'), slide = (name: RegExp) => own(page).getByRole('slider', { name });
+  const count = async () => Number((await big.textContent())!.replace('.', '')), put = (name: RegExp, v: number) => slide(name).evaluate((e: HTMLInputElement, q) => { e.value = String(q); e.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+  await button('1000 parça').click();
+  await expect(own(page).getByRole('heading', { name: '1000 parça', level: 2 })).toBeFocused();
+  await expect(slide(/^Yük/)).toHaveAttribute('aria-valuetext', '500 N'); // the load as it was entered
+  await expect(page.locator('.tags')).toHaveCSS('display', 'none'); // nothing of the single part lies over the field
+
+  const end = Number(await slide(/^Yük/).getAttribute('max'));
+  await put(/^Yük/, 0.9 * end); // more than the part as drawn carries
+  const many = await count();
+  expect(many).toBeGreaterThan(500);
+  await expect(own(page).getByText('Çizimdeki parça bile eğiliyor: önce yükü azalt ya da parçayı güçlendir.')).toBeVisible();
+  await button(/^1000’de ortalama en çok 1 eğilsin/).click();
+  expect(await count()).toBeLessThan(6);
+  await expect(own(page).getByText(/^Çizimdeki parçada güvenlik 1,\d+/)).toBeVisible();
+  await put(/^Malzemenin/, 0);
+  await put(/^Gelen/, 0);
+  expect(await count()).toBe(0); // all the same, and the one as drawn holds
+  await expect(own(page).locator('.why')).toHaveCount(0);
+  await put(/^Gelen/, 20);
+  await put(/^Malzemenin/, 12);
+  await expect(own(page).locator('.why > div')).toHaveCount(2);
+
+  await button('Ölçü farkını da kat').click();
+  await expect(slide(/^Parçanın ölçüleri/)).toBeVisible({ timeout: 100_000 * slow });
+  await expect(own(page).getByRole('heading', { name: '1000 parça', level: 2 })).toBeVisible(); // it stayed here
+  await expect(own(page).locator('.why > div')).toHaveCount(3);
+  await expect(own(page).getByText(/^Şu ölçülerin etkisini ANSYS hesapladı: .+ En çok etkileyen: /)).toBeVisible();
+
+  await put(/^Yük/, 0.6 * end);
+  await button('Eğilen bir parçayı göster').click();
+  await expect(page.locator('.tip')).toContainText(/^\d+\. parça eğildi/);
+  await button('Yeni 1000 parça üret').click();
+  await expect(page.locator('.tip')).toHaveCount(0);
+  const field = page.locator('.crowd'), at = (await field.boundingBox())!;
+  await field.click({ position: { x: at.width / 2, y: at.height / 2 } });
+  await expect(page.locator('.tip')).toContainText(/^\d+\. parça (sağlam|eğildi)Gelen yük [\d.,]+ N/);
+  const before = await field.locator('canvas').screenshot();
+  await field.focus();
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(150 * slow);
+  expect((await field.locator('canvas').screenshot()).equals(before)).toBe(false); // turned
+
+  await page.keyboard.press('Escape');
+  await expect(own(page).getByRole('heading', { name: 'Kendi parçan' })).toBeFocused();
+  await expect(page.locator('.tags')).not.toHaveCSS('display', 'none');
+  await page.reload();
+  await button('1000 parça').click();
+  await expect(slide(/^Parçanın ölçüleri/)).toBeVisible(); // the sizes are not solved again
+  expect(errors).toEqual([]);
+});
+
+test('1000 parça without 3D still counts', async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) { return this.closest('.crowd') ? null : (real as (...a: unknown[]) => unknown).call(this, kind, ...rest); } as typeof real;
+  });
+  await solved(page);
+  await own(page).getByRole('button', { name: '1000 parça', exact: true }).click();
+  await expect(page.getByText('3D görüntü bu ekranda çizilemiyor. Sayılar yine doğru.')).toBeVisible();
+  await expect(own(page).locator('.big b')).toHaveText(/^\d+$/);
+});
+
 test('Parça doktoru: tries changes, shows before and after, puts one on the part, kept in Geçmiş', async ({ page }) => {
   test.setTimeout(150_000 * slow);
   const errors: string[] = [];
@@ -475,6 +544,7 @@ test('what was chosen is still there after a reload, and the solve can be stoppe
 
 for (const [name, size, theme, lang] of [['wide', { width: 1400, height: 860 }, 'dark', 'tr'], ['narrow', { width: 390, height: 780 }, 'dark', 'en'], ['low', { width: 1100, height: 640 }, 'light', 'en']] as const) {
   test(`nothing sticks out or is cut: ${name}`, async ({ page }) => {
+    test.setTimeout(110_000 * slow);
       await page.setViewportSize(size);
     const fits = async (where: string) => {
       const wrong = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.own :is(h2, p, b, small, button, input, label, table, li)')].filter((e) => {
@@ -490,6 +560,16 @@ for (const [name, size, theme, lang] of [['wide', { width: 1400, height: 860 }, 
     await page.reload();
     await expect(own(page).locator('.nums')).toBeVisible();
     await fits('result');
+    await own(page).getByRole('button', { name: /^(1000 parça|1000 parts)$/ }).click();
+    await fits('1000 parts');
+    await own(page).getByRole('button', { name: /^(Ölçü farkını da kat|Include differences in size)$/ }).click();
+    await expect(own(page).locator('#many-t')).toBeVisible({ timeout: 60_000 * slow });
+    await own(page).locator('#many-load').press('End');
+    await own(page).getByRole('button', { name: /^(Eğilen bir parçayı göster|Show a part that bent)$/ }).click();
+    const tip = (await page.locator('.tip').boundingBox())!;
+    expect(tip.x >= 0 && tip.x + tip.width <= size.width && tip.y >= 0 && tip.y + tip.height <= size.height).toBe(true);
+    await fits('1000 parts, with sizes');
+    await page.keyboard.press('Escape');
     await own(page).getByRole('button', { name: /^(Kırık dedektifi|Broken part detective)$/ }).click();
     await expect(own(page).locator('.pills button').first()).toBeVisible({ timeout: 30_000 * slow });
     await fits('detective');

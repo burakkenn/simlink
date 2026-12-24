@@ -128,8 +128,11 @@
         <button class="stop" disabled={part.job?.stopping} onclick={() => part.stop()}><Icon name="stop" size={16} /> {t('Durdur')}</button>
         <p class="small" role="status">{partJobText(part.job)} {t('Durdurursan o ana kadar çözülenler kalır.')}</p>
       {:else}
-        <button class="primary wide" disabled={!part.doctorKey && (part.busy || otherBusy)} onclick={() => part.askDoctor()}>{t('Parça doktoru')}</button>
-        <p class="small">{#if part.doctorKey}{t('Küçük değişiklikler denendi: hangisi parçayı güçlendirir, nereden hafifletebilirsin gör.')}{:else}{@html rich(t('Küçük değişiklikleri tek tek dener; hangisi parçayı güçlendirir, nereden hafifletebilirsin söyler. ANSYS’te 10 dakikayı bulur, ayrıntılı bir parçada daha uzun sürer; **İTÜ VPN açık olmalı.**'))}{/if}</p>
+        <div class="pair">
+          <button class="primary wide" disabled={!part.doctorKey && (part.busy || otherBusy)} onclick={() => part.askDoctor()}>{t('Parça doktoru')}</button>
+          {#if part.manyFits}<button class="primary wide" onclick={() => part.go('many')}>{t('1000 parça')}</button>{/if}
+        </div>
+        <p class="small">{#if part.doctorKey}{t('Küçük değişiklikler denendi: hangisi parçayı güçlendirir, nereden hafifletebilirsin gör.')}{:else}{@html rich(t('Doktor küçük değişiklikleri tek tek dener, hangisi güçlendirir ya da hafifletir söyler. ANSYS’te 10 dakikayı bulur, ayrıntılı parçada daha uzun sürer; **İTÜ VPN açık olmalı.**'))}{/if} {part.manyFits ? t('1000 parça üretsen kaçı eğilir, onu da gör.') : ''}</p>
         {#if part.job?.mode === 'doctor' && part.job.state === 'durduruldu'}<p class="small" role="status">{t('Hesap durduruldu.')}</p>
         {:else if part.job?.mode === 'doctor' && partFailed(part.job)}<p class="err" role="alert">{partFailed(part.job)}</p>{/if}
       {/if}

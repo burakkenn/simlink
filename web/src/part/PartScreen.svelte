@@ -7,6 +7,8 @@
   import BodiesPage from './BodiesPage.svelte';
   import Bays from './Bays.svelte';
   import MaterialPage from './MaterialPage.svelte';
+  import Crowd from './Crowd.svelte';
+  import ManyPage from './ManyPage.svelte';
   import CrackPage from './CrackPage.svelte';
   import { crack } from './crack.svelte';
   import { live } from './live.svelte';
@@ -44,6 +46,7 @@
 
   $effect(() => { if (part.screen === 'live' && !part.liveKey) part.go('result'); });
   $effect(() => { if (part.screen === 'crack' && !part.crackKey) part.go('result'); });
+  $effect(() => { if (part.screen === 'many' && !part.manyKey) part.go('result'); });
   $effect(() => { if (part.screen === 'doctor' && !part.doctorKey) part.go('result'); });
   $effect(() => { if (part.screen === 'sweep' && !part.swept && !part.busy) part.go('setup'); });
   $effect(() => { void part.range.asks; untrack(() => part.range.check()); });
@@ -144,11 +147,14 @@
         </div>
       </div>
     {:else}
+      {#if part.screen === 'many'}<div class="beside">{#key part.shape}<Crowd />{/key}</div>
+      {:else}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div class="beside" bind:this={grab} tabindex="0" role="group" {onkeydown} onblur={() => (hover = null)}
         aria-label={part.screen === 'setup' || part.screen === 'sizes' ? t('Parça: sürükle ya da sol ve sağ okla çevir, dokunarak ya da yukarı ve aşağı okla yüzey seç, Enter ile onayla') : part.screen === 'crack' && !crack.spot ? t('Parça: sürükle ya da sol ve sağ okla çevir, kırılan yere dokun') : part.screen === 'live' || part.screen === 'crack' ? t('Parçayı çevir: sürükle ya da sol ve sağ ok tuşlarını kullan. Yükü çevir: topu sürükle ya da Shift ile ok tuşlarını kullan') : t('Parçayı çevir: sürükle ya da sol ve sağ ok tuşlarını kullan')}>
         {#if !solid}<p class="flat">{t('3D görüntü bu ekranda çizilemiyor. Yüzey seçmek için 3D gerekir.')}</p>{/if}
       </div>
+      {/if}
       <span class="hidden" aria-live="polite">{lit && (part.screen === 'setup' || part.screen === 'sizes') ? [part.bodyOf(lit) && bodyName(part.bodyOf(lit)!), faceName(lit)].filter(Boolean).join(': ') : ''}</span>
       {#if (part.screen === 'result' && part.scene) || part.screen === 'live'}
         <div class="kinds" role="group" aria-label={t('Görüntü türü')}>
@@ -175,6 +181,7 @@
           {:else if part.screen === 'live'}<LivePage />
           {:else if part.screen === 'doctor'}<DoctorPage />
           {:else if part.screen === 'crack'}<CrackPage />
+          {:else if part.screen === 'many'}<ManyPage />
           {:else}<PartResult />{/if}
         </div>
       </div>

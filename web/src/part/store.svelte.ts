@@ -13,7 +13,7 @@ import { Range, type Box as RangeOf } from './range.svelte';
 import { keyOf, Sizing } from './sizes.svelte';
 import { decodePart, onlyOf, onStage, type PartScene, type PartShape } from './shape';
 
-export type Screen = 'pick' | 'setup' | 'sizes' | 'sweep' | 'bodies' | 'material' | 'result' | 'mesh' | 'live' | 'doctor' | 'crack';
+export type Screen = 'pick' | 'setup' | 'sizes' | 'sweep' | 'bodies' | 'material' | 'result' | 'mesh' | 'live' | 'doctor' | 'crack' | 'many';
 export interface LoadBox { face: number; text: string; unit: Unit; dir: Dir; sign: number; way?: number[] | null }
 interface Kept { id: string; fixed: number[]; loads: LoadBox[]; mats: MaterialBoxes[]; loose: [number, number][]; weight?: Weight | null; sizes?: Sizes; range?: RangeOf | null }
 
@@ -231,6 +231,22 @@ export class PartState {
       this.error = message(e);
     }
   }
+  // ---------------------------------------------------------------- 1000 parça
+  /** simlink/part/many.py, problem: one part with a yield stress, under loads that grow together */
+  get manyFits(): boolean { return this.doctorFits && !this.weight; }
+  /** changes with the result it is about; '': it cannot be shown */
+  get manyKey(): string { const { job, row } = this; return row && this.manyFits ? `${job!.folder}|${row.outputs.s_watch}` : ''; }
+  /** '': ANSYS has not looked at the sizes of the result on screen */
+  get sizesKey(): string { const { job, row } = this; return this.manyKey && job?.many && job.many.s === row!.outputs.s_watch ? `${job.folder}|${job.many.stamp}` : ''; }
+  async solveSizes(): Promise<void> {
+    this.error = null;
+    try {
+      this.job = await api.manyPart(this.job!.folder!);
+      this.#again();
+    } catch (e) {
+      this.error = message(e);
+    }
+  }
   /** These sizes are put on the part; the page of the sizes says what changed and can take it back. */
   async useSizes(sizes: Sizes): Promise<void> {
     this.go('sizes');
@@ -377,7 +393,7 @@ export class PartState {
   /** Escape. False: nothing to go back to. */
   back(): boolean {
     if (this.screen === 'result' && this.past) { this.showBeyond(false); return true; }
-    const to = ({ setup: 'pick', sizes: 'setup', sweep: 'setup', bodies: 'setup', material: this.many ? 'bodies' : 'setup', result: this.swept ? 'sweep' : 'setup', mesh: 'result', live: 'result', crack: 'result', doctor: 'result', pick: null } as const)[this.screen];
+    const to = ({ setup: 'pick', sizes: 'setup', sweep: 'setup', bodies: 'setup', material: this.many ? 'bodies' : 'setup', result: this.swept ? 'sweep' : 'setup', mesh: 'result', live: 'result', crack: 'result', many: 'result', doctor: 'result', pick: null } as const)[this.screen];
     if (to) this.go(to);
     return !!to;
   }

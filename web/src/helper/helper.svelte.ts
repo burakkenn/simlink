@@ -35,6 +35,7 @@ export class Helper {
     if (part.screen === 'mesh') return [t('Yakınsadı ne demek?'), t('Bu sonuç ne demek?')];
     if (part.screen === 'material') return [t('Hangi malzemeyi seçeyim?'), t('Akma gerilmesi ne demek?')];
     if (part.screen === 'crack') return [t('Parçam neden kırılmış olabilir?'), t('Bu ekranda ne yapıyorum?')];
+    if (part.screen === 'many') return [t('Eğilen parçayı nasıl azaltırım?'), t('Bu ekranda ne yapıyorum?')];
     return [t('Bu sonuç ne demek?'), ...(part.doctorFits ? [t('Parçayı hafiflet ama sağlam kalsın')] : []), t('Hangi malzemeyi seçeyim?')];
   });
 

@@ -8,6 +8,7 @@ import { crack } from '../part/crack.svelte';
 import { percent, sayCrack } from '../part/crackWords';
 import { doctor } from '../part/doctor.svelte';
 import { changeText, placeOf } from '../part/doctorWords';
+import { many } from '../part/many.svelte';
 import { live } from '../part/live.svelte';
 import { otherTest, READY } from '../part/material';
 import { part, type Screen as PartScreenName } from '../part/store.svelte';
@@ -28,7 +29,7 @@ export const noPaths = (s: string): string => s
   .replace(/(?:\b[A-Za-z]:[\\/]|\\\\)(?:[^"'\n]*?\.\w{1,5}\b|[^"'\n]*[\\/][^\s"']*|[^\s"']*)/g, '…') // a folder may have spaces in it: up to the end of a file name, or the last \
   .replace(/[^\s"']+\.(?:ste?p|csv|xlsx?|txt|json|dat|db|png|zip)\b/gi, '…');
 
-export const PLACES: Record<PartScreenName, string> = { result: 'Sonuç', doctor: 'Parça doktoru', mesh: 'Ağ yakınsaması', live: 'Canlı dene', crack: 'Kırık dedektifi', setup: 'Yüzeyler', material: 'Malzeme seçimi', sizes: 'Ölçüler', sweep: 'Bütün ölçüler', bodies: 'Parçalar', pick: 'Parça seçimi' };
+export const PLACES: Record<PartScreenName, string> = { result: 'Sonuç', doctor: 'Parça doktoru', mesh: 'Ağ yakınsaması', live: 'Canlı dene', crack: 'Kırık dedektifi', many: '1000 parça', setup: 'Yüzeyler', material: 'Malzeme seçimi', sizes: 'Ölçüler', sweep: 'Bütün ölçüler', bodies: 'Parçalar', pick: 'Parça seçimi' };
 /** screens without the menu on the right */
 export const onPick = (): boolean => app.step === 'sim' && (part.bay === 'own' ? part.screen === 'pick' : app.view === 'pick');
 export function place(): string {
@@ -41,7 +42,7 @@ export function opens(): PartScreenName[] {
   if (app.step !== 'sim' || part.bay !== 'own') return [];
   if (!part.view) return ['pick'];
   const { row } = part;
-  return (['setup', ...(part.many ? ['bodies'] : ['material', 'sizes']), ...(part.resultScreen ? [part.resultScreen] : []), ...(row ? ['mesh'] : []), ...(part.liveKey ? ['live'] : []), ...(part.crackKey ? ['crack'] : []), ...(part.doctorKey ? ['doctor'] : [])] as PartScreenName[]).filter((q) => q !== part.screen);
+  return (['setup', ...(part.many ? ['bodies'] : ['material', 'sizes']), ...(part.resultScreen ? [part.resultScreen] : []), ...(row ? ['mesh'] : []), ...(part.liveKey ? ['live'] : []), ...(part.crackKey ? ['crack'] : []), ...(part.manyKey ? ['many'] : []), ...(part.doctorKey ? ['doctor'] : [])] as PartScreenName[]).filter((q) => q !== part.screen);
 }
 
 export function screenNow(): Screen {
@@ -115,6 +116,15 @@ export function screenNow(): Screen {
     say('cf', 'load that starts to yield in that direction', `${short(Number(crack.now.force.toPrecision(3)))} N along ${crack.dir.map((c) => short(c)).join(', ')}`, true);
     say('cd', 'the same share for the direction that was entered', percent(crack.mine), true);
     if (crack.presses(crack.solved)) say('cp', 'about the entered direction', 'it pushes the marked place together; a load the other way round pulls it open');
+  }
+  if (part.screen === 'many') {
+    say('mn', '1000 parts screen: of 1000 parts that differ a little, how many yield (statistics by SimLink on the ANSYS stress)', String(many.bent));
+    say('ml', '1000 parts screen: mean load shown there', many.text(many.load));
+    say('mg', '1000 parts screen: safety factor of the part as drawn at that load', short(many.factor));
+    say('mr', '1000 parts screen: yielding parts per 1000 in the long run', short(1000 * many.share));
+    say('ms', '1000 parts screen: load at which 1 in 1000 yields', many.text(many.safe));
+    say('md', '1000 parts screen: differences the person assumes, 95 of 100 parts inside', `strength ±${short(many.dy)} %, load ±${short(many.df)} %, ${many.sizes.length ? `sizes ±${short(many.dt)} mm (${many.names.join(', ')})` : 'sizes not counted yet'}`);
+    say('mw', '1000 parts screen: share of strength, load and sizes in the differences', many.why.map((q) => `${Math.round(100 * q)} %`).join(', '));
   }
   if (part.doctorKey && doctor.file) {
     const { file } = doctor;

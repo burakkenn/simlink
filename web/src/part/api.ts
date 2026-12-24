@@ -68,14 +68,18 @@ export type Loops = number[][][];
 export interface Drawing { old: Loops; new: Loops; plus: Loops; minus: Loops; dims: [Dim[], Dim[]]; box: number[]; from: 'side' | 'top' }
 export interface DoctorShape { view: Omit<PartView, 'id' | 'name'>; add: string | null; gone: string | null; draw: Drawing | null; spots: number[][][] }
 export interface PartRow extends CaseRow { say?: Say }
+/** simlink/part/many.py: a size, a bit smaller and a bit larger, and the highest stress at each */
+export type SolvedSize = Change & { at: number[]; s: number[]; settled: boolean };
 export interface PartStatus extends Omit<JobStatus, 'rows' | 'mode'> {
-  mode?: 'solve' | 'refine' | 'beyond' | 'live' | 'doctor';
+  mode?: 'solve' | 'refine' | 'beyond' | 'live' | 'doctor' | 'many';
   /** of Parça doktoru: 'doctor 3 12', the third change of twelve */
   stage?: string | null; beyond?: Beyond | null;
   /** Canlı dene was solved, on this mesh */
   live?: { level: number } | null;
   /** Parça doktoru is done, for the result with this stress */
   doctor?: { stamp: number; n: number; s: number } | null;
+  /** 1000 parça: what a size does to the highest stress, for the result with this stress */
+  many?: { stamp: number; s: number; sizes: SolvedSize[]; left_out: number } | null;
   rows: PartRow[]; part?: { id: string; name: string; setup: Setup; thickness: number;
     /** of a range: the part at every size */
     cases?: { volume: number; thickness: number }[] } | null;
@@ -119,6 +123,7 @@ export const beyondPart = (folder: string) => post<PartStatus>('/api/part/beyond
 export const beyondScene = (folder: string) => call<SceneFile>(`/api/part/beyond/scene?run=${encodeURIComponent(folder)}`);
 export const livePart = (folder: string) => post<PartStatus>('/api/part/live', { folder });
 export const liveData = (folder: string, version: number) => call<LiveFile>(`/api/part/live/data?run=${encodeURIComponent(folder)}&v=${version}`);
+export const manyPart = (folder: string) => post<PartStatus>('/api/part/many', { folder });
 /** keep: kinds of sizes that stay as they are */
 export const doctorPart = (folder: string, keep: Change['what'][] = []) => post<PartStatus>('/api/part/doctor', { folder, keep });
 const ofDoctor = <T>(what: string) => (folder: string, stamp: number, i = 0) => call<T>(`/api/part/doctor${what}?run=${encodeURIComponent(folder)}&v=${stamp}&i=${i}`);

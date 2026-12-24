@@ -121,6 +121,8 @@ was written with AI assistance (Claude).
 - **Part doctor:** it tries small changes on your own part (a softer corner, a thicker or thinner wall, a shorter end, a
   smaller hole), solves each one in ANSYS and shows which makes the part stronger and which makes it lighter. The old and
   the new shape stand side by side with their sizes.
+- **1000 parts:** no two real parts are the same. Say how much the material, the load and the sizes can differ, and see 1000 of
+  your parts side by side: how many bend for good, which difference causes it, and the load at which only 1 in 1000 does.
 - **Beyond yield:** when the stress in your own part passes the yield stress, a second calculation shows where the part
   deforms permanently, how much bend stays after the load is removed, and how many times the load it can carry.
 - **Crack initiation** (critical plastic strain), parameter sweeps, contour plots, a run history and PDF/Word reports.
@@ -509,6 +511,13 @@ curve of every test.
    while the safety factor stays above the limit you choose. Open a row to see the shape before and after, and press *Use
    this change* to put it on the part; your file does not change. It works for a file with a single part whose yield
    stress is known. It judges only this load, so check yourself that the changed part still fits in its place.
+11. **To see how many of 1000 parts would bend,** press *1000 parts*. Each part gets its own strength and load at random; ±
+   is the range in which 95 of 100 parts stay (normal distribution, independent of each other). The strength difference comes
+   from your tensile tests when the part is made of a tested material with several specimens; the others are your estimate.
+   *Include differences in size* solves up to four sizes near the highest stress a fifth smaller and larger in ANSYS (about 5
+   minutes) and takes their effect from there; until then differences in size are not counted. *Bend* means that the highest
+   stress away from the fixed faces passes the yield stress, not that the part breaks. It works for a file with a single
+   part, without its own weight and with a known yield stress.
 
 ### Using the Helper
 
@@ -556,6 +565,7 @@ Each run is saved in `Documents\SimLink\runs\<date-time>_<template>`:
 | `akma_sonrasi.json`, `akma_sonrasi_scene.json` | Your own part beyond yield: the numbers and the 3D result |
 | `ag_001.json`, `canli.json` | Your own part: how the mesh was set, and the results of the three directions for *Try it live* and the *Broken part detective* |
 | `doktor.json`, `doktor_NNN*.json` | Your own part: the changes *Part doctor* tried, with the shape, the drawing and the colours of each |
+| `bin_parca.json` | Your own part: the sizes solved a bit smaller and larger for *1000 parts* |
 | `ag_gecmisi.csv` | Mesh history: elements, main value and local values of every mesh |
 | `ters_cozum/` | Inverse calibration: all trials (`denemeler.csv`) and the curve found (`egri.csv`) |
 

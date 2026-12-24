@@ -124,6 +124,9 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
 - **Parça doktoru:** kendi parçanızda küçük değişiklikler dener (daha yumuşak bir köşe, daha kalın ya da ince bir duvar,
   daha kısa bir uç, daha küçük bir delik), her birini ANSYS'te çözer; hangisinin parçayı güçlendirdiğini, hangisinin
   hafiflettiğini gösterir. Eski ve yeni şekil, ölçüleriyle yan yana durur.
+- **1000 parça:** gerçekte hiçbir parça ötekinin aynısı değildir. Malzemenin, yükün ve ölçülerin ne kadar değişebileceğini
+  söyleyin, parçanızdan 1000 tanesini yan yana görün: kaçı kalıcı eğiliyor, buna en çok hangi fark yol açıyor ve hangi yükte
+  1000 parçadan yalnız 1'i eğiliyor.
 - **Akmadan sonrası:** kendi parçanızda gerilme akmayı aşarsa ikinci bir hesap, parçanın nerede kalıcı şekil
   değiştirdiğini, yük kalkınca ne kadar eğri kaldığını ve yükün kaç katını taşıyabildiğini gösterir.
 - **Çatlak başlangıcı** (kritik plastik gerinim), parametre taramaları, kontur görüntüleri, çalışma geçmişi ve PDF/Word
@@ -513,6 +516,12 @@ eğrisi çizilir.
    sınırın üstünde kalırken malzeme kazandıranları sıralar. Bir satırı açınca şeklin eski ve yeni hâli görünür; *Bu
    değişikliği uygula* onu parçaya geçirir, dosyanız değişmez. Tek parçalı dosyada ve akma gerilmesi belliyken çalışır.
    Yalnız bu yüke göre karar verir; değişen parçanın yerine sığıp sığmadığına siz bakın.
+11. **1000 parçadan kaçının eğileceğini görmek için** *1000 parça* düğmesine basın. Her parçaya rastgele bir dayanım ve yük verilir;
+   ±, 100 parçadan 95'inin kaldığı aralıktır (normal dağılım, farklar birbirinden bağımsız). Parça, birkaç numuneyle test
+   edilmiş malzemedense dayanım farkı o testlerden hesaplanır; ötekiler sizin tahmininizdir. *Ölçü farkını da kat*, en yüksek
+   gerilmeye yakın en çok dört ölçüyü ANSYS'te beşte bir küçük ve beşte bir büyük çözer (yaklaşık 5 dakika) ve etkilerini oradan
+   alır; o ana kadar ölçü farkı sayılmaz. *Eğilmek*, sabit yüzeylerden uzaktaki en yüksek gerilmenin akmayı aşmasıdır,
+   kırılma değildir. Tek parçalı dosyada, kendi ağırlığı kapalıyken ve akma gerilmesi belliyken çalışır.
 
 ### Yardımcı'yı kullanmak
 
@@ -560,6 +569,7 @@ Her çalışma `Documents\SimLink\runs\<date-time>_<template>` klasörüne kayde
 | `akma_sonrasi.json`, `akma_sonrasi_scene.json` | Kendi parçanız, akmadan sonrası: sayılar ve 3B sonuç |
 | `ag_001.json`, `canli.json` | Kendi parçanız: ağın ayarı ve *Canlı dene* ile *Kırık dedektifi* için üç yönün sonuçları |
 | `doktor.json`, `doktor_NNN*.json` | Kendi parçanız: *Parça doktoru*nun denediği değişiklikler; her birinin şekli, çizimi ve renkleri |
+| `bin_parca.json` | Kendi parçanız: *1000 parça* için biraz küçük ve biraz büyük çözülen ölçüler |
 | `ag_gecmisi.csv` | Ağ geçmişi: her ağın eleman sayısı, ana değeri ve yerel değerleri |
 | `ters_cozum/` | Ters çözümle kalibrasyon: bütün denemeler (`denemeler.csv`) ve bulunan eğri (`egri.csv`) |
 

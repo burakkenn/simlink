@@ -35,7 +35,7 @@
     return () => { s.destroy(); current = stage = null; };
   });
 
-  const mode = $derived<StageMode>(part.screen === 'pick' || !part.shape ? 'pick' : part.screen === 'result' || part.screen === 'mesh' || part.screen === 'live' || part.screen === 'doctor' || part.screen === 'crack' ? 'result' : 'setup');
+  const mode = $derived<StageMode>(part.screen === 'pick' || !part.shape ? 'pick' : part.screen === 'result' || part.screen === 'mesh' || part.screen === 'live' || part.screen === 'doctor' || part.screen === 'crack' || part.screen === 'many' ? 'result' : 'setup');
   const face = (id: number): Face | undefined => part.face(id);
   const free = $derived(!!part.past && part.amount >= 199.5); // the load was taken away
   const broken = $derived(part.screen === 'crack' && crack.state === 'ready' && !!crack.spot);
@@ -108,7 +108,7 @@
 </script>
 
 <canvas bind:this={canvas} class:gone={!ok} aria-hidden="true"></canvas>
-<div class="tags" bind:this={layer} aria-hidden="true"></div>
+<div class="tags" style:display={part.screen === 'many' ? 'none' : null} bind:this={layer} aria-hidden="true"></div>
 
 <style>
   canvas { display: block; width: 100%; height: 100%; }

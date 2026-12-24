@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from simlink import history
-from simlink.part import assembly, beyond, doctor, live, mesher, resize
+from simlink.part import assembly, beyond, doctor, live, many, mesher, resize
 from simlink.part.loads import Load, Weight
 from simlink.part.template import PartMaterial, PartTemplate, Setup, Sweep, SweepTemplate
 from simlink.part.verdict import OVER, assembly_summary, summary
@@ -416,17 +416,10 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
         key = st["part"]["id"]
         o = parts.get(key)
 
-        def at_the_bench(what):
-            with at_bench:
-                try:
-                    return what(bench_for(key, o))
-                except ApiError as exc:
-                    raise CaseError(str(exc)) from exc
-
         def work_on(t, m, folder, inputs, tell):
             make = type(t)
-            d = doctor.Doctor(folder, t.work, folder / STEP_NAME, t.part, t.setup, row, lambda *a: at_the_bench(lambda b: b.put(*a)),
-                              lambda *a: at_the_bench(lambda b: b.compare(*a)), make, part_json, tell, t.stop, body.keep)
+            d = doctor.Doctor(folder, t.work, folder / STEP_NAME, t.part, t.setup, row, at_the_bench(key, o, "put"),
+                              at_the_bench(key, o, "compare"), make, part_json, tell, t.stop, body.keep)
             whole = True
             try:
                 d.run(m)
@@ -439,6 +432,29 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
             return d.keep(whole)
 
         return once_more("doctor", st, work_on)
+
+    def at_the_bench(key: str, o: Opened, what: str):
+        """Something the Gmsh process does, for work in the background."""
+        def go(*a):
+            with at_bench:
+                try:
+                    return getattr(bench_for(key, o), what)(*a)
+                except ApiError as exc:
+                    raise CaseError(str(exc)) from exc
+        return go
+
+    @app.post("/api/part/many")
+    def part_many(body: FolderIn):
+        """The sizes nearest to the highest stress of the part on screen, each solved a bit smaller and a bit larger."""
+        st, row = on_screen(body.folder)
+        if row["status"] != "tamam" or "say" not in row:
+            raise ApiError("Bu çalışmanın dosyaları eksik ya da bozuk; açılamadı.", "part")
+        bad = many.problem(Setup.from_json(st["part"]["setup"]))
+        if bad:
+            raise ApiError(bad, "part")
+        key = st["part"]["id"]
+        o = parts.get(key)
+        return once_more("many", st, lambda t, m, folder, inputs, tell: many.Many(folder, t.work, t.part, t.setup, row, at_the_bench(key, o, "put"), type(t), tell, t.stop).solve(m))
 
     def of_doctor(run: str, name: str, v: int | None) -> Response:
         """`v`: the stamp of the study the page has; another one has other changes under the same numbers."""
@@ -555,5 +571,5 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
             raise ApiError("Bu çalışmanın dosyaları eksik ya da bozuk; açılamadı.", "history") from exc
         o = Opened(folder / (FILE_STEP if setup.sizes else STEP_NAME), kept["name"], *whole, None)
         key = parts.add(o)
-        job.show_old({**st, "part": about(key, o, setup, part, each), "beyond": beyond.read(folder), "live": live.read(folder), "doctor": doctor.read(folder)}, history.run_label(folder.name))
+        job.show_old({**st, "part": about(key, o, setup, part, each), "beyond": beyond.read(folder), "live": live.read(folder), "doctor": doctor.read(folder), "many": many.read(folder)}, history.run_label(folder.name))
         return status()
