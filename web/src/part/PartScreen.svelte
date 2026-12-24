@@ -23,6 +23,8 @@
   import SizesPage from './SizesPage.svelte';
   import SetupPanel from './SetupPanel.svelte';
   import SweepResult from './SweepResult.svelte';
+  import ToolPage from './ToolPage.svelte';
+  import ToolRow from './ToolRow.svelte';
   import { part } from './store.svelte';
   import { faceName } from './words';
 
@@ -38,11 +40,13 @@
   let hover = $state<number | null>(null);
   let over = $state(false);
 
+  /** the screens with the four tools over the part */
+  const tooled = $derived(!!part.row && ['result', 'tool', 'live', 'crack', 'doctor', 'many'].includes(part.screen));
   const marking = $derived(part.screen === 'crack');
   $effect(() => (stage && grab ? stage.attach(grab, { tap: (id) => part.tap(id), hover: (id) => (hover = id), edge: (key) => part.sizing.pick(key), spot: marking ? (p) => crack.tap(p) : undefined }) : undefined));
   $effect(() => { void part.sceneKey; if (on && (part.screen === 'result' || part.screen === 'mesh')) untrack(() => void part.loadScene()); });
   // a result that no longer belongs to what is chosen is not shown
-  $effect(() => { if ((part.screen === 'result' || part.screen === 'mesh') && !part.row && !part.busy) part.go('setup'); });
+  $effect(() => { if ((part.screen === 'result' || part.screen === 'mesh' || part.screen === 'tool') && !part.row && !part.busy) part.go('setup'); });
 
   $effect(() => { if (part.screen === 'live' && !part.liveKey) part.go('result'); });
   $effect(() => { if (part.screen === 'crack' && !part.crackKey) part.go('result'); });
@@ -73,7 +77,7 @@
   /** The keyboard goes on from the heading of the new screen. */
   let was: string = part.screen;
   $effect(() => {
-    const now = part.screen + (part.screen === 'result' && part.past ? ' past' : ''), before = was;
+    const now = part.screen + (part.screen === 'result' && part.past ? ' past' : part.screen === 'tool' ? ` ${part.extra}` : ''), before = was;
     was = now;
     if (!on || now === before) return;
     void tick().then(() => {
@@ -122,7 +126,7 @@
 
 <svelte:window {ondragover} {ondrop} ondragleave={(e) => { if (!e.relatedTarget) over = false; }} onpagehide={() => part.keep()} />
 
-<div class="own" class:over>
+<div class="own" class:over class:tooled>
   <Side {on} from="left"><PartStageView {grab} {hover} bind:ok={solid} bind:stage onsign={(b) => (sign = b)} /></Side>
   {#if on}
     <input bind:this={input} class="file" type="file" accept=".step,.stp" tabindex="-1" aria-hidden="true" data-testid="step-file" onchange={(e) => choose(e.currentTarget.files)} />
@@ -156,7 +160,8 @@
       </div>
       {/if}
       <span class="hidden" aria-live="polite">{lit && (part.screen === 'setup' || part.screen === 'sizes') ? [part.bodyOf(lit) && bodyName(part.bodyOf(lit)!), faceName(lit)].filter(Boolean).join(': ') : ''}</span>
-      {#if (part.screen === 'result' && part.scene) || part.screen === 'live'}
+      {#if tooled}<ToolRow />{/if}
+      {#if ((part.screen === 'result' || part.screen === 'tool') && part.scene) || part.screen === 'live'}
         <div class="kinds" role="group" aria-label={t('Görüntü türü')}>
           <button class="word" class:on={part.kind === 'vonmises'} aria-pressed={part.kind === 'vonmises'} onclick={() => (part.kind = 'vonmises')}>{t('Gerilme (von Mises)')}</button>
           {#if part.past}<button class="word" class:on={part.kind === 'plastic'} aria-pressed={part.kind === 'plastic'} onclick={() => (part.kind = 'plastic')}>{t('Kalıcı şekil değişimi')}</button>{/if}
@@ -182,6 +187,7 @@
           {:else if part.screen === 'doctor'}<DoctorPage />
           {:else if part.screen === 'crack'}<CrackPage />
           {:else if part.screen === 'many'}<ManyPage />
+          {:else if part.screen === 'tool'}<ToolPage />
           {:else}<PartResult />{/if}
         </div>
       </div>
@@ -208,6 +214,7 @@
   .acts .primary { min-height: 54px; padding: 12px 28px; font-size: 18px; font-weight: 800; }
 
   .beside { position: fixed; inset: var(--bar) var(--panel) 0 0; cursor: grab; border-radius: 14px; }
+  .tooled .beside { top: calc(var(--bar) + 88px); }
   .beside:active { cursor: grabbing; }
   .beside:focus-visible { outline-offset: -6px; }
   .flat { margin: 30vh auto 0; max-width: 24em; padding: 0 var(--edge); font-size: 16px; color: var(--muted); text-align: center; }
@@ -243,6 +250,7 @@
     .foot p { font-size: 16px; }
     .acts { flex-direction: column-reverse; align-items: stretch; gap: 4px; }
     .beside { inset: var(--bar) 0 50%; }
+    .tooled .beside { top: calc(var(--bar) + 50px); }
     .kinds { bottom: 50%; }
     .panel { inset: 50% 0 var(--dock, 0px); width: auto; padding: 0 var(--edge); }
     .inner { max-width: 620px; margin: 0 auto; }

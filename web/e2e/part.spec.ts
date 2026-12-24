@@ -293,8 +293,10 @@ test('Canlı dene: solved once, turned by hand, another material, solved like th
   await solved(page);
   const button = (name: string | RegExp) => own(page).getByRole('button', { name, exact: true }), nums = own(page).locator('.nums b');
   const [, stress, shift] = await nums.allTextContents();
-  await expect(own(page).getByText(/bir kez üç yönde çözer/)).toBeVisible();
   await button('Canlı dene').click();
+  await expect(own(page).getByText(/bir kez üç yönde çözer/)).toBeVisible();
+  await button('Başlat').click();
+  await expect(own(page).getByRole('button', { name: 'Canlı dene' })).toHaveAccessibleDescription('ANSYS çalışıyor…');
   await expect(own(page).getByRole('heading', { name: 'Canlı dene' })).toBeFocused({ timeout: 30_000 * slow });
   await expect(nums.nth(1)).toHaveText(stress); // the direction it was solved in
   await expect(nums.nth(2)).toHaveText(shift);
@@ -364,8 +366,13 @@ test('Kırık dedektifi: the broken place is marked, the direction that explains
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await solved(page);
   const button = (name: string | RegExp) => own(page).getByRole('button', { name, exact: true }), nums = own(page).locator('.nums b'), who = own(page).locator('.who');
-  await button('Kırık dedektifi').click(); // solves the three directions, then opens this and not Canlı dene
+  await button('Kırık dedektifi').click();
+  await button('Başlat').click(); // solves the three directions, then opens this and not Canlı dene
   await expect(own(page).getByRole('heading', { name: 'Kırık dedektifi' })).toBeFocused({ timeout: 30_000 * slow });
+  await expect(own(page).getByText('Parçan nereden kırıldıysa oraya dokun.')).toBeVisible();
+  await button('Canlı dene').click(); // from one tool to the next
+  await expect(own(page).getByRole('heading', { name: 'Canlı dene' })).toBeFocused();
+  await button('Kırık dedektifi').click();
   await expect(own(page).getByText('Parçan nereden kırıldıysa oraya dokun.')).toBeVisible();
   await expect(nums).toHaveCount(0);
 
@@ -488,6 +495,7 @@ test('Parça doktoru: tries changes, shows before and after, puts one on the par
   const button = (name: string | RegExp) => own(page).getByRole('button', { name, exact: true }), nums = own(page).locator('.nums b');
   const factor = (await nums.nth(0).textContent())!;
   await button('Parça doktoru').click();
+  await button('Başlat').click();
   await expect(own(page).getByText(/değişiklik çözülüyor, toplam/)).toBeVisible({ timeout: 20_000 * slow });
   await expect(own(page).getByRole('heading', { name: 'Parça doktoru' })).toBeFocused({ timeout: 90_000 * slow });
   await expect(own(page).getByText(/^Zayıf yer: /)).toBeVisible();
@@ -525,6 +533,28 @@ test('Parça doktoru: tries changes, shows before and after, puts one on the par
   await page.keyboard.press('Escape');
   await expect(own(page).getByRole('heading', { name: 'Kendi parçan' })).toBeFocused();
   expect(errors).toEqual([]);
+});
+
+test('a tool that cannot be used stays and says why', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page);
+  await material(page, 'S235 çeliği');
+  await choose(page, 'Sabitle', 'Düz yüzey 70 × 50 mm');
+  await choose(page, 'Yük uygula', 'Düz yüzey 50 × 8 mm');
+  await own(page).locator('.weight button').nth(1).click();
+  await solve(page).click();
+  await expect(own(page).locator('.nums')).toBeVisible({ timeout: 30_000 * slow });
+  const tool = (name: string) => own(page).getByRole('button', { name, exact: true });
+  for (const name of ['Canlı dene', 'Kırık dedektifi', '1000 parça']) await expect(tool(name)).toHaveAccessibleDescription('Kendi ağırlığı açıkken çalışmaz');
+  await expect(tool('Parça doktoru')).toHaveAccessibleDescription('Neresini değiştirsem?');
+  await tool('1000 parça').click();
+  await expect(own(page).getByRole('heading', { name: '1000 parça', level: 2 })).toBeFocused();
+  await tool('Kırık dedektifi').click();
+  await expect(own(page).getByRole('heading', { name: 'Kırık dedektifi' })).toBeFocused();
+  await expect(tool('Başlat')).toHaveCount(0);
+  await tool('Yükleri düzenle').click();
+  await expect(solve(page)).toBeVisible();
+  await expect(tool('Kırık dedektifi')).toHaveCount(0); // only over a solved part
 });
 
 test('what was chosen is still there after a reload, and the solve can be stopped', async ({ page }) => {
@@ -571,6 +601,8 @@ for (const [name, size, theme, lang] of [['wide', { width: 1400, height: 860 }, 
     await fits('1000 parts, with sizes');
     await page.keyboard.press('Escape');
     await own(page).getByRole('button', { name: /^(Kırık dedektifi|Broken part detective)$/ }).click();
+    await fits('detective, not started');
+    await own(page).getByRole('button', { name: /^(Başlat|Start)$/ }).click();
     await expect(own(page).locator('.pills button').first()).toBeVisible({ timeout: 30_000 * slow });
     await fits('detective');
     await own(page).locator('.pills button').first().click();

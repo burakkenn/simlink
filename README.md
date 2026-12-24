@@ -492,7 +492,9 @@ curve of every test.
    lets it go again. When the part is made of the tensile test that is loaded in the Material step at the time of the
    solve, its hardening curve is used; otherwise the material is taken not to harden at all, which is on the safe side.
    This is for files with a single part.
-8. **To see other directions,** press *Try it live*. ANSYS solves the part once in three directions (a minute or two); after
+   The four tools below stand above the part. One that cannot be used for this part is faded and says why; press it to read
+   more.
+8. **To see other directions,** press *Try it live*, then *Start*. ANSYS solves the part once in three directions (a minute or two); after
    that everything is immediate. Drag the orange ball or press a direction, change the load and the material. This quick
    calculation uses the mesh that was refined for the first load, so in another direction or material the stress can be
    slightly different; press *Solve it like this in ANSYS* to be sure. It works for a file with a single part, with one
@@ -505,7 +507,7 @@ curve of every test.
    you chose and uses a linear calculation: a scratch, a bad weld or a blow on another face is not included. For a break at the
    edge of a held face the direction is not certain. It works for a file with a single part, with one force, without its own
    weight and with a known yield stress.
-10. **To improve the part,** press *Part doctor*. SimLink finds up to eleven small changes on the surfaces that are neither
+10. **To improve the part,** press *Part doctor*, then *Start*. SimLink finds up to eleven small changes on the surfaces that are neither
    fixed nor loaded, solves each one, then solves the best ones together (about 10 minutes for a simple part; if you stop
    it, what is solved by then is kept). *Make stronger* lists what lowers the stress, *Make lighter* what saves material
    while the safety factor stays above the limit you choose. Open a row to see the shape before and after, and press *Use

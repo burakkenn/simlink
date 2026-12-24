@@ -29,12 +29,12 @@ export const noPaths = (s: string): string => s
   .replace(/(?:\b[A-Za-z]:[\\/]|\\\\)(?:[^"'\n]*?\.\w{1,5}\b|[^"'\n]*[\\/][^\s"']*|[^\s"']*)/g, '…') // a folder may have spaces in it: up to the end of a file name, or the last \
   .replace(/[^\s"']+\.(?:ste?p|csv|xlsx?|txt|json|dat|db|png|zip)\b/gi, '…');
 
-export const PLACES: Record<PartScreenName, string> = { result: 'Sonuç', doctor: 'Parça doktoru', mesh: 'Ağ yakınsaması', live: 'Canlı dene', crack: 'Kırık dedektifi', many: '1000 parça', setup: 'Yüzeyler', material: 'Malzeme seçimi', sizes: 'Ölçüler', sweep: 'Bütün ölçüler', bodies: 'Parçalar', pick: 'Parça seçimi' };
+export const PLACES: Record<PartScreenName, string> = { result: 'Sonuç', doctor: 'Parça doktoru', mesh: 'Ağ yakınsaması', live: 'Canlı dene', crack: 'Kırık dedektifi', many: '1000 parça', tool: 'Sonuç', setup: 'Yüzeyler', material: 'Malzeme seçimi', sizes: 'Ölçüler', sweep: 'Bütün ölçüler', bodies: 'Parçalar', pick: 'Parça seçimi' };
 /** screens without the menu on the right */
 export const onPick = (): boolean => app.step === 'sim' && (part.bay === 'own' ? part.screen === 'pick' : app.view === 'pick');
 export function place(): string {
   if (app.step === 'mat') return t('Malzeme');
-  if (part.bay === 'own') return t(PLACES[part.screen]);
+  if (part.bay === 'own') return t(PLACES[part.screen === 'tool' ? part.extra : part.screen]);
   return t(app.view === 'pick' ? 'Hazır numuneler' : app.view === 'result' ? 'Sonuç' : 'Ölçüler');
 }
 /** the screens of Kendi parçan that can be opened now */

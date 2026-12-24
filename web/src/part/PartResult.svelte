@@ -25,8 +25,6 @@
   const end = $derived(past?.u_left == null ? past?.top ?? 100 : 200);
   const otherBusy = $derived(app.busy || app.calibBusy);
   const solving = $derived(part.busy && part.job?.mode === 'beyond');
-  const living = $derived(part.busy && part.job?.mode === 'live');
-  const curing = $derived(part.busy && part.job?.mode === 'doctor');
 
   const file = $derived(report.of(part.job?.folder));
   let can = $state({ pdf: true });
@@ -108,35 +106,6 @@
         {:else if part.job?.mode === 'beyond' && partFailed(part.job)}<p class="err" role="alert">{partFailed(part.job)}</p>{/if}
       {/if}
     {/if}
-    {#if part.liveFits}
-      {#if living}
-        <button class="stop" disabled={part.job?.stopping} onclick={() => part.stop()}><Icon name="stop" size={16} /> {t('Durdur')}</button>
-        <p class="small" role="status">{partJobText(part.job)}</p>
-      {:else}
-        <div class="pair">
-          <button class="primary wide" disabled={!part.liveKey && (part.busy || otherBusy)} onclick={() => part.tryLive()}>{t('Canlı dene')}</button>
-          {#if say.yield}<button class="primary wide" disabled={!part.crackKey && (part.busy || otherBusy)} onclick={() => part.tryLive('crack')}>{t('Kırık dedektifi')}</button>{/if}
-        </div>
-        <p class="small">{t('Yükün yönünü ve malzemeyi değiştir, sonucu hemen gör.')} {say.yield ? t('Parçan kırıldıysa yerini göster, hangi yükün kırdığını bulsun.') : t('Kırık dedektifi için malzemenin akma gerilmesi gerekir.')}
-          {#if !part.liveKey}{@html rich(t('ANSYS önce parçayı bir kez üç yönde çözer, bir iki dakika sürer; **İTÜ VPN açık olmalı.**'))}{/if}</p>
-        {#if part.job?.mode === 'live' && part.job.state === 'durduruldu'}<p class="small" role="status">{t('Hesap durduruldu.')}</p>
-        {:else if part.job?.mode === 'live' && partFailed(part.job)}<p class="err" role="alert">{partFailed(part.job)}</p>{/if}
-      {/if}
-    {:else if !each && !part.swept}<p class="small">{t('Canlı dene tek parçalı dosyada, tek kuvvetle ve kendi ağırlığı kapalıyken çalışır.')}</p>{/if}
-    {#if part.doctorFits}
-      {#if curing}
-        <button class="stop" disabled={part.job?.stopping} onclick={() => part.stop()}><Icon name="stop" size={16} /> {t('Durdur')}</button>
-        <p class="small" role="status">{partJobText(part.job)} {t('Durdurursan o ana kadar çözülenler kalır.')}</p>
-      {:else}
-        <div class="pair">
-          <button class="primary wide" disabled={!part.doctorKey && (part.busy || otherBusy)} onclick={() => part.askDoctor()}>{t('Parça doktoru')}</button>
-          {#if part.manyFits}<button class="primary wide" onclick={() => part.go('many')}>{t('1000 parça')}</button>{/if}
-        </div>
-        <p class="small">{#if part.doctorKey}{t('Küçük değişiklikler denendi: hangisi parçayı güçlendirir, nereden hafifletebilirsin gör.')}{:else}{@html rich(t('Doktor küçük değişiklikleri tek tek dener, hangisi güçlendirir ya da hafifletir söyler. ANSYS’te 10 dakikayı bulur, ayrıntılı parçada daha uzun sürer; **İTÜ VPN açık olmalı.**'))}{/if} {part.manyFits ? t('1000 parça üretsen kaçı eğilir, onu da gör.') : ''}</p>
-        {#if part.job?.mode === 'doctor' && part.job.state === 'durduruldu'}<p class="small" role="status">{t('Hesap durduruldu.')}</p>
-        {:else if part.job?.mode === 'doctor' && partFailed(part.job)}<p class="err" role="alert">{partFailed(part.job)}</p>{/if}
-      {/if}
-    {:else if !each && !part.swept}<p class="small">{t('Parça doktoru için malzemenin akma gerilmesi gerekir.')}</p>{/if}
     <div>
       <RowLink page="mesh" name={t('Ağ')} state={settled ? t('yakınsadı') : t('yetersiz')} bad={!settled} onclick={() => part.go('mesh')} />
     </div>
@@ -169,7 +138,5 @@
   .sel, .sel:hover:not(:disabled) { background: var(--ink); color: var(--bg); }
   .after { margin-top: 6px; }
   .stop { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 50px; border-radius: 12px; font-size: 16px; font-weight: 700; }
-  .pair { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
-  .pair button { padding-inline: 6px; }
   .link, .use { align-self: flex-start; }
 </style>

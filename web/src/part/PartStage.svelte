@@ -35,7 +35,7 @@
     return () => { s.destroy(); current = stage = null; };
   });
 
-  const mode = $derived<StageMode>(part.screen === 'pick' || !part.shape ? 'pick' : part.screen === 'result' || part.screen === 'mesh' || part.screen === 'live' || part.screen === 'doctor' || part.screen === 'crack' || part.screen === 'many' ? 'result' : 'setup');
+  const mode = $derived<StageMode>(part.screen === 'pick' || !part.shape ? 'pick' : part.screen === 'result' || part.screen === 'mesh' || part.screen === 'live' || part.screen === 'doctor' || part.screen === 'crack' || part.screen === 'many' || part.screen === 'tool' ? 'result' : 'setup');
   const face = (id: number): Face | undefined => part.face(id);
   const free = $derived(!!part.past && part.amount >= 199.5); // the load was taken away
   const broken = $derived(part.screen === 'crack' && crack.state === 'ready' && !!crack.spot);

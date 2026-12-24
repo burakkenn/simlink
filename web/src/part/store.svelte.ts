@@ -12,8 +12,9 @@ import { BOXES, boxesOf, materialOf, NOTHING, READY, TEST, write, type Box, type
 import { Range, type Box as RangeOf } from './range.svelte';
 import { keyOf, Sizing } from './sizes.svelte';
 import { decodePart, onlyOf, onStage, type PartScene, type PartShape } from './shape';
+import { whyNot, type Tool, type Why } from './tools';
 
-export type Screen = 'pick' | 'setup' | 'sizes' | 'sweep' | 'bodies' | 'material' | 'result' | 'mesh' | 'live' | 'doctor' | 'crack' | 'many';
+export type Screen = 'pick' | 'setup' | 'sizes' | 'sweep' | 'bodies' | 'material' | 'result' | 'mesh' | 'live' | 'doctor' | 'crack' | 'many' | 'tool';
 export interface LoadBox { face: number; text: string; unit: Unit; dir: Dir; sign: number; way?: number[] | null }
 interface Kept { id: string; fixed: number[]; loads: LoadBox[]; mats: MaterialBoxes[]; loose: [number, number][]; weight?: Weight | null; sizes?: Sizes; range?: RangeOf | null }
 
@@ -185,6 +186,26 @@ export class PartState {
     }
   }
 
+  // ---------------------------------------------------------------- the four tools
+  /** the one the 'tool' screen is about: it has not worked on this part yet, or cannot */
+  extra = $state<Tool>('live');
+  /** the one the three directions are solved for */
+  #turning = $state<'live' | 'crack'>('live');
+  whyNot(tool: Tool): Why | null {
+    return whyNot(tool, { bodies: this.many, range: !!this.range.box, loads: this.loads.map((q) => q.unit), weight: !!this.weight, yields: !!this.row?.say?.yield });
+  }
+  /** the one ANSYS is working for */
+  get working(): Tool | null {
+    const mode = this.busy ? this.job?.mode : null;
+    return mode === 'doctor' ? 'doctor' : mode === 'live' ? this.#turning : null;
+  }
+  openTool(tool: Tool): void {
+    if (this.past) this.showBeyond(false); // they all start from the result up to yield
+    const ready = { live: this.liveKey, crack: this.crackKey, doctor: this.doctorKey, many: this.manyKey }[tool];
+    if (!ready) this.extra = tool;
+    this.go(ready ? tool : 'tool');
+  }
+
   // ---------------------------------------------------------------- Canlı dene
   /** simlink/part/live.py, problem: one part, one force and nothing else */
   get liveFits(): boolean { return !this.many && !this.range.box && !this.weight && this.loads.length === 1 && this.loads[0].unit === 'N'; }
@@ -192,11 +213,9 @@ export class PartState {
   get liveKey(): string { const { job, row } = this; return row && this.liveFits && job?.live && job.live.level === (row.mesh_level ?? 0) ? `${job.folder}|${job.live.level}` : ''; }
   /** changes when other data is wanted; '': the detective needs the same three directions, and the yield stress */
   get crackKey(): string { return this.row?.say?.yield ? this.liveKey : ''; }
-  /** the screen the three directions are solved for */
-  #then: 'live' | 'crack' = 'live';
-  async tryLive(then: 'live' | 'crack' = 'live'): Promise<void> {
-    if (this.liveKey) { this.go(then); return; }
-    this.#then = then;
+  /** The three directions for the tool whose page is open. */
+  async tryLive(): Promise<void> {
+    this.#turning = this.extra === 'crack' ? 'crack' : 'live';
     this.error = null;
     try {
       this.job = await api.livePart(this.job!.folder!);
@@ -225,7 +244,7 @@ export class PartState {
     this.error = null;
     try {
       this.job = await api.doctorPart(this.job!.folder!, keep);
-      if (again) this.go('result');
+      if (again) { this.extra = 'doctor'; this.go('tool'); }
       this.#again();
     } catch (e) {
       this.error = message(e);
@@ -393,7 +412,7 @@ export class PartState {
   /** Escape. False: nothing to go back to. */
   back(): boolean {
     if (this.screen === 'result' && this.past) { this.showBeyond(false); return true; }
-    const to = ({ setup: 'pick', sizes: 'setup', sweep: 'setup', bodies: 'setup', material: this.many ? 'bodies' : 'setup', result: this.swept ? 'sweep' : 'setup', mesh: 'result', live: 'result', crack: 'result', many: 'result', doctor: 'result', pick: null } as const)[this.screen];
+    const to = ({ setup: 'pick', sizes: 'setup', sweep: 'setup', bodies: 'setup', material: this.many ? 'bodies' : 'setup', result: this.swept ? 'sweep' : 'setup', mesh: 'result', live: 'result', crack: 'result', many: 'result', doctor: 'result', tool: 'result', pick: null } as const)[this.screen];
     if (to) this.go(to);
     return !!to;
   }
@@ -497,8 +516,8 @@ export class PartState {
     }
     if (this.busy) { this.#again(); return; }
     if (was && this.job.mode === 'beyond' && this.job.beyond && this.job.state === 'bitti' && this.row && (this.screen === 'result' || this.screen === 'setup')) this.showBeyond(true);
-    if (was && this.job.mode === 'live' && this.job.state === 'bitti' && this.liveKey && this.screen === 'result') this.go(this.#then);
-    if (was && this.job.mode === 'doctor' && this.job.state === 'bitti' && this.doctorKey && this.screen === 'result') this.go('doctor');
+    if (was && this.job.mode === 'live' && this.job.state === 'bitti' && this.liveKey && (this.screen === 'result' || (this.screen === 'tool' && this.extra !== 'doctor' && this.extra !== 'many'))) this.openTool(this.screen === 'tool' ? this.extra : this.#turning);
+    if (was && this.job.mode === 'doctor' && this.job.state === 'bitti' && this.doctorKey && (this.screen === 'result' || (this.screen === 'tool' && this.extra === 'doctor'))) this.go('doctor');
     if (was && this.job.mode === 'solve') this.#first();
     if (was && this.screen === 'setup' && this.resultScreen) this.go(this.resultScreen); // not away from another screen
   }

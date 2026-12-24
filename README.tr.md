@@ -499,7 +499,9 @@ eğrisi çizilir.
    sonra bırakır. Parça, çözüm sırasında Malzeme adımında yüklü olan çekme testinin malzemesindense o testin sertleşme
    eğrisi kullanılır; değilse malzemenin hiç sertleşmediği kabul edilir, bu da güvenli taraftadır. Bu hesap tek parçalı
    dosyalar içindir.
-8. **Başka yönleri görmek için** *Canlı dene* düğmesine basın. ANSYS parçayı bir kez üç yönde çözer (bir iki dakika); sonrası
+   Aşağıdaki dört araç parçanın üstünde durur. Bu parçada kullanılamayan araç soluk görünür ve nedenini yazar; ayrıntısı
+   için üstüne basın.
+8. **Başka yönleri görmek için** *Canlı dene* düğmesine, sonra *Başlat*'a basın. ANSYS parçayı bir kez üç yönde çözer (bir iki dakika); sonrası
    anında olur. Turuncu topu sürükleyin ya da bir yöne basın, yükü ve malzemeyi değiştirin. Bu hızlı hesap ilk yük için
    sıklaştırılmış ağı kullanır, bu yüzden başka bir yönde ya da malzemede gerilme biraz oynayabilir; kesin karar için
    *Bu hâliyle ANSYS'te çöz* düğmesine basın. Tek parçalı dosyada, tek kuvvetle ve kendi ağırlığı kapalıyken çalışır.
@@ -510,7 +512,7 @@ eğrisi çizilir.
    açılacağı varsayımıyla çizilir. Yükün seçtiğiniz yüzeyden bindiğini varsayar ve doğrusal hesap kullanır: çizik, kaynak
    hatası ya da başka yüzeye gelen darbe hesaba girmez. Sabitlenen yüzeyin kenarındaki kırıkta yön kesin çıkmaz. Tek
    parçalı dosyada, tek kuvvetle, kendi ağırlığı kapalıyken ve akma gerilmesi belliyken çalışır.
-10. **Parçayı iyileştirmek için** *Parça doktoru* düğmesine basın. SimLink, sabit ya da yüklü olmayan yüzeylerde en çok on
+10. **Parçayı iyileştirmek için** *Parça doktoru* düğmesine, sonra *Başlat*'a basın. SimLink, sabit ya da yüklü olmayan yüzeylerde en çok on
    bir küçük değişiklik bulur, her birini çözer, sonra en iyilerini birlikte dener (basit bir parçada yaklaşık 10 dakika;
    durdurursanız o ana kadar çözülenler kalır). *Güçlendir* gerilmeyi düşürenleri, *Hafiflet* güvenlik katsayısı seçtiğiniz
    sınırın üstünde kalırken malzeme kazandıranları sıralar. Bir satırı açınca şeklin eski ve yeni hâli görünür; *Bu
