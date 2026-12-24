@@ -357,6 +357,54 @@ test('Canlı dene: solved once, turned by hand, another material, solved like th
   expect(errors).toEqual([]);
 });
 
+test('Parça doktoru: tries changes, shows before and after, puts one on the part, kept in Geçmiş', async ({ page }) => {
+  test.setTimeout(150_000 * slow);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await solved(page);
+  const button = (name: string | RegExp) => own(page).getByRole('button', { name, exact: true }), nums = own(page).locator('.nums b');
+  const factor = (await nums.nth(0).textContent())!;
+  await button('Parça doktoru').click();
+  await expect(own(page).getByText(/değişiklik çözülüyor, toplam/)).toBeVisible({ timeout: 20_000 * slow });
+  await expect(own(page).getByRole('heading', { name: 'Parça doktoru' })).toBeFocused({ timeout: 90_000 * slow });
+  await expect(own(page).getByText(/^Zayıf yer: /)).toBeVisible();
+
+  // one that is open: both drawings with their sizes, and the label on the part
+  const rows = own(page).locator('.row'), open = own(page).locator('.row.on');
+  await button('Hafiflet').click();
+  await own(page).getByRole('slider', { name: /Güvenlik en az/ }).fill('1.1');
+  await expect(open).toHaveCount(1);
+  await expect(own(page).getByRole('img', { name: /^Eski hâli: / })).toBeVisible();
+  await expect(own(page).getByRole('img', { name: /^Yeni hâli: / }).locator('text').first()).toBeVisible();
+  await expect(page.locator('.tags span.chg').first()).toHaveText(/ → /);
+  const sum = await open.locator('.what span').textContent();
+  await button('Eski gerilme').click();
+  await expect(nums.nth(0)).toHaveText(factor);
+  await expect(page.getByRole('img', { name: /^Renk ölçeği/ })).toBeVisible();
+  await expect(page.locator('.tags span.chg')).toHaveCount(0);
+  await button('Yeni gerilme').click();
+  await expect(nums.nth(0)).toHaveText((await open.locator('.f').textContent())!.replace('≈ ', ''));
+  if (await rows.count() > 1) { // another row: back to the change
+    await rows.nth(1).click();
+    await expect(button('Değişiklik')).toHaveAttribute('aria-pressed', 'true');
+    await rows.nth(0).click();
+    await expect(open.locator('.what span')).toHaveText(sum!);
+  }
+
+  await button('Bu değişikliği uygula').click();
+  await expect(own(page).getByRole('heading', { name: 'Ölçüler' })).toBeVisible();
+  await expect(own(page).getByText(/ → |mm (dışarı|içeri)/).first()).toBeVisible({ timeout: 15_000 * slow });
+
+  await (await openHistory(page)).nth(0).getByRole('button', { name: 'Aç' }).click();
+  await button('Parça doktoru').click(); // there at once
+  await expect(own(page).getByRole('heading', { name: 'Parça doktoru' })).toBeFocused();
+  await expect(rows.first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(own(page).getByRole('heading', { name: 'Kendi parçan' })).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
 test('what was chosen is still there after a reload, and the solve can be stopped', async ({ page }) => {
   await open(page);
   await material(page, 'S235 çeliği');

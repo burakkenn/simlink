@@ -195,6 +195,14 @@ class Bench:
         """Which of these values the keys can have, the others as in `sizes`."""
         return self._ask({"do": "fits", "sizes": sizes, "keys": keys, "values": values})["fits"]
 
+    def compare(self, old: Path, new: Path, look: np.ndarray, u: np.ndarray, v: np.ndarray) -> dict:
+        """What `new` has more (`add`) and less (`gone`) than `old`, as loose triangles (n, 3, 3), and both cut square to
+        `look`: `old`, `new`, `plus`, `minus`: outlines in the directions u, v. What Gmsh cannot make is left out."""
+        data = self.work / "compare.npz"
+        said = self._ask({"do": "compare", "old": str(Path(old).resolve()), "new": str(Path(new).resolve()), "data": str(data), "axes": [list(map(float, q)) for q in (look, u, v)]})
+        with np.load(data) as z:
+            return {**said["cut"], **dict(z)}
+
     def close(self) -> None:
         if self._child.poll() is None:
             self._child.kill()
@@ -284,6 +292,8 @@ def _bench() -> None:
                 said = {"low": low, "high": high}
             elif job["do"] == "fits":
                 said = {"fits": [fits(shape, {**job["sizes"], **dict.fromkeys(job["keys"], v)}, lambda tags: _groups(gmsh, tags, True)) for v in job["values"]]}
+            elif job["do"] == "compare":
+                said = _compare(gmsh, job)
             else:
                 said = _put(gmsh, shape, kinds, job)
         except (NoFit, PartError) as exc:
@@ -311,6 +321,95 @@ def _put(gmsh, shape: Shape, kinds: dict[int, str], job: dict) -> dict:
     arrays["tri_face"] = np.array(ids)[arrays["tri_face"] - 1]
     np.savez(job["data"], **arrays)
     return {**info, "put": True, "edges": edges, "made": {str(i): k for i, k in shape.named.items()}}
+
+
+def _compare(gmsh, job: dict) -> dict:
+    occ, model = gmsh.model.occ, gmsh.model
+    look, u, v = np.array(job["axes"])
+
+    def read(path):
+        return [q for q in occ.importShapes(path) if q[0] == 3]
+
+    def left(a, b):
+        return [q for q in occ.cut(a, b)[0] if q[0] == 3]
+
+    kept, places = {}, []
+    for name, a, b in (("add", "new", "old"), ("gone", "old", "new")):
+        try:
+            gmsh.clear()
+            some = left(read(job[a]), read(job[b]))
+            occ.synchronize()
+            if not some or sum(occ.getMass(*q) for q in some) < 1e-9 * np.linalg.norm(_box(gmsh)[1] - _box(gmsh)[0]) ** 3:
+                continue
+            low, high = _box(gmsh)
+            gmsh.option.setNumber("Mesh.MeshSizeMax", float(np.linalg.norm(high - low)) / 4)
+            gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 28)
+            model.mesh.generate(2)
+            tags, xyz, _ = model.mesh.getNodes()
+            at = np.zeros((int(tags.max()) + 1, 3))
+            at[tags.astype(int)] = xyz.reshape(-1, 3)
+            kept[name] = at[model.mesh.getElementsByType(2)[1].astype(int)].reshape(-1, 3, 3).astype("f4")
+            places.append(np.array([kept[name].reshape(-1, 3) @ look]))
+        except Exception:  # noqa: BLE001 — the page shows the change without it
+            continue
+    np.savez(job["data"], **kept)
+    try:
+        return {"cut": _cuts(gmsh, job, places, look, u, v, read, left) if places else {}}
+    except Exception:  # noqa: BLE001
+        return {"cut": {}}
+
+
+def _box(gmsh) -> np.ndarray:
+    return np.array(gmsh.model.getBoundingBox(-1, -1)).reshape(2, 3)
+
+
+def _cuts(gmsh, job, places, look, u, v, read, left) -> dict:
+    occ, model = gmsh.model.occ, gmsh.model
+    gmsh.clear()
+    old, new = read(job["old"]), read(job["new"])
+    solids = {"old": old, "new": new, "plus": left(occ.copy(new), occ.copy(old)), "minus": left(occ.copy(old), occ.copy(new))}
+    occ.synchronize()
+    low, high = _box(gmsh)
+    long, middle = float(np.linalg.norm(high - low)), (low + high) / 2
+    reach = [(float(p.min()), float(p.max())) for p in places]
+    best = None
+    for share in (0.5, 0.3, 0.7, 0.12, 0.88):  # where it shows every change with the fewest holes in the way
+        a, b = max(q[0] for q in reach), min(q[1] for q in reach)
+        if a >= b:
+            a, b = reach[0]
+        foot = middle + (a + share * (b - a) - middle @ look) * look
+        p = [occ.addPoint(*(foot + long * (i * u + j * v))) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        sheet = occ.addPlaneSurface([occ.addCurveLoop([occ.addLine(p[i], p[(i + 1) % 4]) for i in range(4)])])
+        out = {}
+        for name, bodies in solids.items():
+            got = occ.intersect([(2, sheet)], bodies, removeObject=False, removeTool=False)[0] if bodies else []
+            occ.synchronize()
+            out[name] = [w for d, t in got if d == 2 for w in _outline(gmsh, t, u, v, 1e-5 * long)]
+        seen = sum(bool(out[k]) for k, some in (("plus", solids["plus"]), ("minus", solids["minus"])) if some)
+        rank = -seen, len(out["old"]) + len(out["new"])
+        if seen and (best is None or rank < best[0]):
+            best = rank, out
+    return best[1] if best else {}
+
+
+def _outline(gmsh, t: int, u, v, eps: float) -> list[list[list[float]]]:
+    """The closed lines around a flat face."""
+    model, pieces, out = gmsh.model, [], []
+    for _, c in model.getBoundary([(2, t)], oriented=False):
+        (a,), (b,) = model.getParametrizationBounds(1, c)
+        q = np.array(model.getValue(1, c, np.linspace(a, b, 2 if model.getType(1, c) == "Line" else 25))).reshape(-1, 3)
+        pieces.append(np.c_[q @ u, q @ v])
+    while pieces:
+        run = pieces.pop(0)
+        while np.linalg.norm(run[0] - run[-1]) > eps:
+            i = min(range(len(pieces)), key=lambda k: min(np.linalg.norm(pieces[k][0] - run[-1]), np.linalg.norm(pieces[k][-1] - run[-1])))
+            q = pieces.pop(i)
+            q = q if np.linalg.norm(q[0] - run[-1]) <= np.linalg.norm(q[-1] - run[-1]) else q[::-1]
+            if np.linalg.norm(q[0] - run[-1]) > 10 * eps:
+                raise ValueError("open")
+            run = np.vstack([run, q[1:]])
+        out.append(np.round(run, 3).tolist())
+    return out
 
 
 @dataclass

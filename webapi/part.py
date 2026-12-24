@@ -20,10 +20,11 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from simlink import history
-from simlink.part import assembly, beyond, live, mesher, resize
+from simlink.part import assembly, beyond, doctor, live, mesher, resize
 from simlink.part.loads import Load, Weight
 from simlink.part.template import PartMaterial, PartTemplate, Setup, Sweep, SweepTemplate
 from simlink.part.verdict import OVER, assembly_summary, summary
+from simlink.templates.base import CaseError
 
 from . import fake, jobs
 from .errors import ApiError
@@ -399,6 +400,61 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
             raise ApiError(bad, "part")
         return once_more("live", st, lambda t, m, folder, inputs, tell: live.solve(t, m, folder, row["mesh_level"] or 0, tell))
 
+    @app.post("/api/part/doctor")
+    def part_doctor(body: FolderIn):
+        """Small changes of the part on screen, each solved."""
+        st, row = on_screen(body.folder)
+        if row["status"] != "tamam" or "say" not in row:
+            raise ApiError("Bu çalışmanın dosyaları eksik ya da bozuk; açılamadı.", "part")
+        bad = doctor.problem(Setup.from_json(st["part"]["setup"]))
+        if bad:
+            raise ApiError(bad, "part")
+        key = st["part"]["id"]
+        o = parts.get(key)
+
+        def at_the_bench(what):
+            with at_bench:
+                try:
+                    return what(bench_for(key, o))
+                except ApiError as exc:
+                    raise CaseError(str(exc)) from exc
+
+        def work_on(t, m, folder, inputs, tell):
+            make = type(t)
+            d = doctor.Doctor(folder, t.work, folder / STEP_NAME, t.part, t.setup, row, lambda *a: at_the_bench(lambda b: b.put(*a)),
+                              lambda *a: at_the_bench(lambda b: b.compare(*a)), make, part_json, tell, t.stop)
+            whole = True
+            try:
+                d.run(m)
+            except jobs.StopRequested:
+                whole = False
+                if not d.tries:
+                    raise
+            if not d.tries:
+                raise CaseError("Denenen değişikliklerin hiçbiri bu parçaya uymadı.")
+            return d.keep(whole)
+
+        return once_more("doctor", st, work_on)
+
+    def of_doctor(run: str, name: str, v: int | None) -> Response:
+        """`v`: the stamp of the study the page has; another one has other changes under the same numbers."""
+        st = job.status()
+        if run != st["folder"] or not st.get("doctor") or v not in (None, st["doctor"]["stamp"]):
+            raise ApiError("Bu görüntü yok.", "part", 404)
+        return scene_answer(Path(run) / name)
+
+    @app.get("/api/part/doctor")
+    def part_doctor_list(run: str, v: int | None = None):
+        return of_doctor(run, doctor.NAME, v)
+
+    @app.get("/api/part/doctor/shape")
+    def part_doctor_shape(run: str, i: int, v: int | None = None):
+        return of_doctor(run, doctor.shape_name(i), v)
+
+    @app.get("/api/part/doctor/scene")
+    def part_doctor_scene(run: str, i: int, v: int | None = None):
+        return of_doctor(run, doctor.scene_name(i), v)
+
     def on_screen(name: str) -> tuple[dict, dict]:
         """The status and the first row of the run in this folder, when it is the one on screen and ANSYS is free."""
         if busy():
@@ -495,5 +551,5 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
             raise ApiError("Bu çalışmanın dosyaları eksik ya da bozuk; açılamadı.", "history") from exc
         o = Opened(folder / (FILE_STEP if setup.sizes else STEP_NAME), kept["name"], *whole, None)
         key = parts.add(o)
-        job.show_old({**st, "part": about(key, o, setup, part, each), "beyond": beyond.read(folder), "live": live.read(folder)}, history.run_label(folder.name))
+        job.show_old({**st, "part": about(key, o, setup, part, each), "beyond": beyond.read(folder), "live": live.read(folder), "doctor": doctor.read(folder)}, history.run_label(folder.name))
         return status()

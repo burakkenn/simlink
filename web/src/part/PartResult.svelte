@@ -26,6 +26,7 @@
   const otherBusy = $derived(app.busy || app.calibBusy);
   const solving = $derived(part.busy && part.job?.mode === 'beyond');
   const living = $derived(part.busy && part.job?.mode === 'live');
+  const curing = $derived(part.busy && part.job?.mode === 'doctor');
 
   const file = $derived(report.of(part.job?.folder));
   let can = $state({ pdf: true });
@@ -118,6 +119,17 @@
         {:else if part.job?.mode === 'live' && partFailed(part.job)}<p class="err" role="alert">{partFailed(part.job)}</p>{/if}
       {/if}
     {:else if !each && !part.swept}<p class="small">{t('Canlı dene tek parçalı dosyada, tek kuvvetle ve kendi ağırlığı kapalıyken çalışır.')}</p>{/if}
+    {#if part.doctorFits}
+      {#if curing}
+        <button class="stop" disabled={part.job?.stopping} onclick={() => part.stop()}><Icon name="stop" size={16} /> {t('Durdur')}</button>
+        <p class="small" role="status">{partJobText(part.job)} {t('Durdurursan o ana kadar çözülenler kalır.')}</p>
+      {:else}
+        <button class="primary wide" disabled={!part.doctorKey && (part.busy || otherBusy)} onclick={() => part.askDoctor()}>{t('Parça doktoru')}</button>
+        <p class="small">{#if part.doctorKey}{t('Küçük değişiklikler denendi: hangisi parçayı güçlendirir, nereden hafifletebilirsin gör.')}{:else}{@html rich(t('Küçük değişiklikleri tek tek dener; hangisi parçayı güçlendirir, nereden hafifletebilirsin söyler. ANSYS’te 10 dakikayı bulur, ayrıntılı bir parçada daha uzun sürer; **İTÜ VPN açık olmalı.**'))}{/if}</p>
+        {#if part.job?.mode === 'doctor' && part.job.state === 'durduruldu'}<p class="small" role="status">{t('Hesap durduruldu.')}</p>
+        {:else if part.job?.mode === 'doctor' && partFailed(part.job)}<p class="err" role="alert">{partFailed(part.job)}</p>{/if}
+      {/if}
+    {:else if !each && !part.swept}<p class="small">{t('Parça doktoru için malzemenin akma gerilmesi gerekir.')}</p>{/if}
     <div>
       <RowLink page="mesh" name={t('Ağ')} state={settled ? t('yakınsadı') : t('yetersiz')} bad={!settled} onclick={() => part.go('mesh')} />
     </div>

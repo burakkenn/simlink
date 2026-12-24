@@ -18,16 +18,16 @@ sys.path[:0] = [str(REPO), str(REPO / "tests")]
 from parts import make  # noqa: E402
 
 from simlink import runner  # noqa: E402
-from simlink.part import assembly, beyond, live  # noqa: E402
+from simlink.part import assembly, beyond, doctor, live  # noqa: E402
 from simlink.part.loads import Load, Weight  # noqa: E402
-from simlink.part.mesher import read_part  # noqa: E402
+from simlink.part.mesher import Bench, read_part  # noqa: E402
 from simlink.part.template import PartMaterial, PartTemplate, Setup  # noqa: E402
 from simlink.part.verdict import assembly_summary, summary  # noqa: E402
 from simlink.session import start_mapdl  # noqa: E402
 from simlink.templates.plate import PLATE  # noqa: E402
 
 STEEL = PartMaterial(210000, 0.3, 1e5, 7.85)
-NAMES = ("plate", "beam", "round", "sharp", "pressure", "hole", "weight", "pull", "bend", "glued", "metals", "opens", "presses", "live")
+NAMES = ("plate", "beam", "round", "sharp", "pressure", "hole", "weight", "pull", "bend", "glued", "metals", "opens", "presses", "live", "doctor")
 
 
 def flat(part, axis, at):
@@ -83,9 +83,34 @@ def summed(m, work: Path) -> list[tuple[str, bool]]:
     return [(f"{k}: summed {top[k]:.6g}, solved {o[of]:.6g}", abs(top[k] / o[of] - 1) < 1e-4) for k, of in (("watch", "s_watch"), ("edge", "s_edge"), ("move", "u_max"))]
 
 
+def cured(m, work: Path) -> list[tuple[str, bool]]:
+    """Parça doktoru on a beam held at one end: stress goes with 1 / (width · height²), whatever is changed."""
+    step = make("beam", work / "doctor.step")
+    part = read_part(step, work)
+    setup = Setup(PartMaterial(210000, 0.3, 250, 7.85), [flat(part, 0, 0)], [Load(flat(part, 0, 200), 500, "N", "Z", -1)])
+    rows, folder = runner.run_study(PartTemplate(step, part, setup, work / "sick"), [{"E": 210000.0, "nu": 0.3}], mapdl_factory=lambda: Kept(m), out_root=work / "runs")
+    row = {"outputs": rows[0].outputs, "say": None}
+    bench = Bench(step, part, work / "bench")
+    try:
+        d = doctor.Doctor(folder, work / "cure", step, part, setup, row, bench.put, bench.compare, PartTemplate, lambda p: {}, print, lambda: False)
+        d.run(m)
+    finally:
+        bench.close()
+    said = d.keep(True)
+    out = [(f"{said['n']} changes solved, {d.left_out} left out", said["n"] >= 5 and not d.left_out)]
+    for q in d.tries:
+        want = 1.0
+        for c in q.changes:
+            want *= (c.old / c.new) ** (2 if abs(c.axis[2]) > 0.9 else 1)
+        out.append((f"{[(c.old, c.new) for c in q.changes]}: stress × {q.s / d.before.s:.4f}, theory {want:.4f}", abs(q.s / d.before.s / want - 1) < 0.02))
+    return out
+
+
 def check(name: str, m, work: Path) -> list[tuple[str, bool]]:
     if name == "live":
         return summed(m, work)
+    if name == "doctor":
+        return cured(m, work)
     if name in ("pull", "bend"):
         return past_yield(name, m, work)
     shape = {"pressure": "beam", "weight": "beam", "hole": "plate", "glued": "halves", "metals": "halves", "opens": "halves", "presses": "halves"}.get(name, name)

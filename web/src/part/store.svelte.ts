@@ -13,7 +13,7 @@ import { Range, type Box as RangeOf } from './range.svelte';
 import { keyOf, Sizing } from './sizes.svelte';
 import { decodePart, onlyOf, onStage, type PartScene, type PartShape } from './shape';
 
-export type Screen = 'pick' | 'setup' | 'sizes' | 'sweep' | 'bodies' | 'material' | 'result' | 'mesh' | 'live';
+export type Screen = 'pick' | 'setup' | 'sizes' | 'sweep' | 'bodies' | 'material' | 'result' | 'mesh' | 'live' | 'doctor';
 export interface LoadBox { face: number; text: string; unit: Unit; dir: Dir; sign: number; way?: number[] | null }
 interface Kept { id: string; fixed: number[]; loads: LoadBox[]; mats: MaterialBoxes[]; loose: [number, number][]; weight?: Weight | null; sizes?: Sizes; range?: RangeOf | null }
 
@@ -210,6 +210,28 @@ export class PartState {
     await this.run();
   }
 
+  // ---------------------------------------------------------------- Parça doktoru
+  /** simlink/part/doctor.py, problem: one part with a yield stress */
+  get doctorFits(): boolean { return !this.many && !this.range.box && !!this.row?.say?.yield; }
+  /** changes when other data is wanted; '': it has not looked at the result on screen */
+  get doctorKey(): string { const { job, row } = this; return row && this.doctorFits && job?.doctor && job.doctor.s === row.outputs.s_watch ? `${job.folder}|${job.doctor.stamp}` : ''; }
+  async askDoctor(again = false): Promise<void> {
+    if (this.doctorKey && !again) { this.go('doctor'); return; }
+    this.error = null;
+    try {
+      this.job = await api.doctorPart(this.job!.folder!);
+      if (again) this.go('result');
+      this.#again();
+    } catch (e) {
+      this.error = message(e);
+    }
+  }
+  /** These sizes are put on the part; the page of the sizes says what changed and can take it back. */
+  async useSizes(sizes: Sizes): Promise<void> {
+    this.go('sizes');
+    await this.sizing.load({ ...sizes });
+  }
+
   // ---------------------------------------------------------------- start
   async init(bay: Bay): Promise<void> {
     this.bay = bay;
@@ -308,7 +330,7 @@ export class PartState {
       this.shape = decodePart(this.view, screen === 'sizes' ? this.file! : this.view);
     }
     if (screen === 'result' && this.screen !== 'mesh') this.amount = this.full;
-    if (screen === 'live') this.amount = 1;
+    if (screen === 'live' || screen === 'doctor') this.amount = 1;
     this.screen = screen;
     if (screen === 'sweep' && this.stands !== this.case) void this.showCase(this.case);
     this.group = null;
@@ -350,7 +372,7 @@ export class PartState {
   /** Escape. False: nothing to go back to. */
   back(): boolean {
     if (this.screen === 'result' && this.past) { this.showBeyond(false); return true; }
-    const to = ({ setup: 'pick', sizes: 'setup', sweep: 'setup', bodies: 'setup', material: this.many ? 'bodies' : 'setup', result: this.swept ? 'sweep' : 'setup', mesh: 'result', live: 'result', pick: null } as const)[this.screen];
+    const to = ({ setup: 'pick', sizes: 'setup', sweep: 'setup', bodies: 'setup', material: this.many ? 'bodies' : 'setup', result: this.swept ? 'sweep' : 'setup', mesh: 'result', live: 'result', doctor: 'result', pick: null } as const)[this.screen];
     if (to) this.go(to);
     return !!to;
   }
@@ -455,6 +477,7 @@ export class PartState {
     if (this.busy) { this.#again(); return; }
     if (was && this.job.mode === 'beyond' && this.job.beyond && this.job.state === 'bitti' && this.row && (this.screen === 'result' || this.screen === 'setup')) this.showBeyond(true);
     if (was && this.job.mode === 'live' && this.job.state === 'bitti' && this.liveKey && this.screen === 'result') this.go('live');
+    if (was && this.job.mode === 'doctor' && this.job.state === 'bitti' && this.doctorKey && this.screen === 'result') this.go('doctor');
     if (was && this.job.mode === 'solve') this.#first();
     if (was && this.screen === 'setup' && this.resultScreen) this.go(this.resultScreen); // not away from another screen
   }

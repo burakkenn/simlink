@@ -212,7 +212,7 @@ class Job:
             self.state, self.mode, self.stage, self.error = DONE, "solve", None, None
             self.n = self.i = len(st["rows"])
             self.rows, self.folder, self.template = list(st["rows"]), st["folder"], st["template"]
-            self.extra = {k: st[k] for k in ("test_curve", "test_curves", "specimen_curves", "fracture", "inputs", "part", "beyond", "live") if k in st}
+            self.extra = {k: st[k] for k in ("test_curve", "test_curves", "specimen_curves", "fracture", "inputs", "part", "beyond", "live", "doctor") if k in st}
             self._last, self.old = None, label
 
     def back(self) -> None:

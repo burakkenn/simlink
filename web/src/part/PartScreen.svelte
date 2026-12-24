@@ -8,6 +8,8 @@
   import Bays from './Bays.svelte';
   import MaterialPage from './MaterialPage.svelte';
   import { live } from './live.svelte';
+  import DoctorPage from './DoctorPage.svelte';
+  import { doctor } from './doctor.svelte';
   import LivePage from './LivePage.svelte';
   import PartMesh from './PartMesh.svelte';
   import PartResult from './PartResult.svelte';
@@ -38,6 +40,7 @@
   $effect(() => { if ((part.screen === 'result' || part.screen === 'mesh') && !part.row && !part.busy) part.go('setup'); });
 
   $effect(() => { if (part.screen === 'live' && !part.liveKey) part.go('result'); });
+  $effect(() => { if (part.screen === 'doctor' && !part.doctorKey) part.go('result'); });
   $effect(() => { if (part.screen === 'sweep' && !part.swept && !part.busy) part.go('setup'); });
   $effect(() => { void part.range.asks; untrack(() => part.range.check()); });
 
@@ -149,6 +152,13 @@
           <button class="word" class:on={part.kind === 'deform'} aria-pressed={part.kind === 'deform'} onclick={() => (part.kind = 'deform')}>{t('Yer değiştirme')}</button>
         </div>
       {/if}
+      {#if part.screen === 'doctor' && doctor.pick}
+        <div class="kinds" role="group" aria-label={t('Parçada ne görünsün?')}>
+          {#each [['shape', 'Değişiklik'], ['before', 'Eski gerilme'], ['after', 'Yeni gerilme']] as const as [look, name] (look)}
+            <button class="word" class:on={doctor.look === look} aria-pressed={doctor.look === look} onclick={() => doctor.see(look)}>{t(name)}</button>
+          {/each}
+        </div>
+      {/if}
       <div class="panel" bind:this={panel}>
         <div class="inner">
           {#if part.screen === 'setup'}<SetupPanel />
@@ -158,6 +168,7 @@
           {:else if part.screen === 'bodies'}<BodiesPage />
           {:else if part.screen === 'mesh'}<PartMesh />
           {:else if part.screen === 'live'}<LivePage />
+          {:else if part.screen === 'doctor'}<DoctorPage />
           {:else}<PartResult />{/if}
         </div>
       </div>

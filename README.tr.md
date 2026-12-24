@@ -119,6 +119,9 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
   güvenlik katsayısını gösterir.
 - **Canlı dene:** kendi parçanız çözüldükten sonra yükün yönünü parçanın üstünde elinizle çevirin, yükü ve malzemeyi
   değiştirin; renkler, gerilme ve güvenlik katsayısı anında değişir. En kötü ve en dayanıklı yönü de bulur.
+- **Parça doktoru:** kendi parçanızda küçük değişiklikler dener (daha yumuşak bir köşe, daha kalın ya da ince bir duvar,
+  daha kısa bir uç, daha küçük bir delik), her birini ANSYS'te çözer; hangisinin parçayı güçlendirdiğini, hangisinin
+  hafiflettiğini gösterir. Eski ve yeni şekil, ölçüleriyle yan yana durur.
 - **Akmadan sonrası:** kendi parçanızda gerilme akmayı aşarsa ikinci bir hesap, parçanın nerede kalıcı şekil
   değiştirdiğini, yük kalkınca ne kadar eğri kaldığını ve yükün kaç katını taşıyabildiğini gösterir.
 - **Çatlak başlangıcı** (kritik plastik gerinim), parametre taramaları, kontur görüntüleri, çalışma geçmişi ve PDF/Word
@@ -310,6 +313,7 @@ değildir.
 | Kendi parçanız: ankastre kiriş ve kiriş teorisi | Eğilme gerilmesi %0,1, uç sehimi %0,5 |
 | Kendi parçanız: aynı kiriş, kendi ağırlığı altında | Eğilme gerilmesi %0,3, uç sehimi %0,6; yer değiştirmeler ANSYS'in kendi yerçekimi yüküyle aynı |
 | Kendi parçanız, *Canlı dene*: eğik yüklenen braket ve aynı yükün ANSYS'te doğrudan çözümü | Gerilme ve yer değiştirme aynı (fark %0,01'in altında) |
+| Kendi parçanız, *Parça doktoru*: ankastre kirişin eninde ve yüksekliğinde altı değişiklik ve kiriş teorisi | Gerilmedeki değişim %1'den az farklı |
 | Kendi parçanız, akmadan sonrası: bütün kesiti akana kadar çekilen çubuk | Taşıma payı 1,25; teoride 1,25 |
 | Kendi parçanız, akmadan sonrası: ilk akma yükünün 1,4 katıyla yüklenen ankastre kiriş | Uç sehimi %1,4, kalan eğilme 0,18 mm (teoride 0,22 mm); ilk akma yükünün 1,56 katında çöker (teoride, tutulan yüzeyin desteğine göre 1,5 ile 1,73 arası) |
 | Montaj, yapışık: aynı kirişin iki parçalı hâli ve kiriş teorisi | Eğilme gerilmesi %0,1'den az, uç sehimi %0,5 |
@@ -489,6 +493,12 @@ eğrisi çizilir.
    anında olur. Turuncu topu sürükleyin ya da bir yöne basın, yükü ve malzemeyi değiştirin. Bu hızlı hesap ilk yük için
    sıklaştırılmış ağı kullanır, bu yüzden başka bir yönde ya da malzemede gerilme biraz oynayabilir; kesin karar için
    *Bu hâliyle ANSYS'te çöz* düğmesine basın. Tek parçalı dosyada, tek kuvvetle ve kendi ağırlığı kapalıyken çalışır.
+9. **Parçayı iyileştirmek için** *Parça doktoru* düğmesine basın. SimLink, sabit ya da yüklü olmayan yüzeylerde en çok on
+   bir küçük değişiklik bulur, her birini çözer, sonra en iyilerini birlikte dener (basit bir parçada yaklaşık 10 dakika;
+   durdurursanız o ana kadar çözülenler kalır). *Güçlendir* gerilmeyi düşürenleri, *Hafiflet* güvenlik katsayısı seçtiğiniz
+   sınırın üstünde kalırken malzeme kazandıranları sıralar. Bir satırı açınca şeklin eski ve yeni hâli görünür; *Bu
+   değişikliği uygula* onu parçaya geçirir, dosyanız değişmez. Tek parçalı dosyada ve akma gerilmesi belliyken çalışır.
+   Yalnız bu yüke göre karar verir; değişen parçanın yerine sığıp sığmadığına siz bakın.
 
 ### Simülasyon sonuçlarını okumak
 
@@ -518,6 +528,7 @@ Her çalışma `Documents\SimLink\runs\<date-time>_<template>` klasörüne kayde
 | `parcalar.json` | Montaj: her parçanın her ağdaki sonuçları |
 | `akma_sonrasi.json`, `akma_sonrasi_scene.json` | Kendi parçanız, akmadan sonrası: sayılar ve 3B sonuç |
 | `ag_001.json`, `canli.json` | Kendi parçanız: ağın ayarı ve *Canlı dene* için üç yönün sonuçları |
+| `doktor.json`, `doktor_NNN*.json` | Kendi parçanız: *Parça doktoru*nun denediği değişiklikler; her birinin şekli, çizimi ve renkleri |
 | `ag_gecmisi.csv` | Ağ geçmişi: her ağın eleman sayısı, ana değeri ve yerel değerleri |
 | `ters_cozum/` | Ters çözümle kalibrasyon: bütün denemeler (`denemeler.csv`) ve bulunan eğri (`egri.csv`) |
 

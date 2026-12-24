@@ -34,6 +34,9 @@ function upright(a: Float32Array, middle: number[] = [0, 0, 0]): Float32Array {
   return a;
 }
 
+/** Loose triangles of the file, on the stage */
+export const solidOf = (s: string, middle: number[]): Float32Array => upright(new Float32Array(bytes(s)), middle);
+
 /** `at`: drawn where and as large as this one, so that the part does not jump while its sizes change */
 export function decodePart(v: PartView, at: PartView = v): PartShape {
   const middle = at.size.map((s, i) => at.low[i] + s / 2);
