@@ -88,7 +88,9 @@ test.describe('one server, two pages', () => {
     const started = page.waitForResponse((r) => r.url().endsWith('/api/calibrate') && r.request().method() === 'POST');
     await find.click();
     expect((await started).ok()).toBe(true);
-    await expect(find).toBeVisible({ timeout: 20_000 * slow }); // finished
+    // the button is still there for a moment after the press, so the server says when the search is over
+    await expect.poll(async () => (await calib()).state, { timeout: 20_000 * slow }).toBe('bitti');
+    await expect(find).toBeVisible();
     await toSizes(page);
     await expect(summary(page)).toContainText('ters çözüm');
     await matButton(page).click();
