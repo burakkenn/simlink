@@ -113,8 +113,12 @@
         <button class="stop" disabled={part.job?.stopping} onclick={() => part.stop()}><Icon name="stop" size={16} /> {t('Durdur')}</button>
         <p class="small" role="status">{partJobText(part.job)}</p>
       {:else}
-        <button class="primary wide" disabled={!part.liveKey && (part.busy || otherBusy)} onclick={() => part.tryLive()}>{t('Canlı dene')}</button>
-        <p class="small">{#if part.liveKey}{t('Yükün yönünü ve malzemeyi değiştir, sonucu hemen gör.')}{:else}{@html rich(t('Yükün yönünü ve malzemeyi değiştir, sonucu hemen gör. ANSYS önce parçayı bir kez üç yönde çözer, bir iki dakika sürer; **İTÜ VPN açık olmalı.**'))}{/if}</p>
+        <div class="pair">
+          <button class="primary wide" disabled={!part.liveKey && (part.busy || otherBusy)} onclick={() => part.tryLive()}>{t('Canlı dene')}</button>
+          {#if say.yield}<button class="primary wide" disabled={!part.crackKey && (part.busy || otherBusy)} onclick={() => part.tryLive('crack')}>{t('Kırık dedektifi')}</button>{/if}
+        </div>
+        <p class="small">{t('Yükün yönünü ve malzemeyi değiştir, sonucu hemen gör.')} {say.yield ? t('Parçan kırıldıysa yerini göster, hangi yükün kırdığını bulsun.') : t('Kırık dedektifi için malzemenin akma gerilmesi gerekir.')}
+          {#if !part.liveKey}{@html rich(t('ANSYS önce parçayı bir kez üç yönde çözer, bir iki dakika sürer; **İTÜ VPN açık olmalı.**'))}{/if}</p>
         {#if part.job?.mode === 'live' && part.job.state === 'durduruldu'}<p class="small" role="status">{t('Hesap durduruldu.')}</p>
         {:else if part.job?.mode === 'live' && partFailed(part.job)}<p class="err" role="alert">{partFailed(part.job)}</p>{/if}
       {/if}
@@ -162,5 +166,7 @@
   .sel, .sel:hover:not(:disabled) { background: var(--ink); color: var(--bg); }
   .after { margin-top: 6px; }
   .stop { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 50px; border-radius: 12px; font-size: 16px; font-weight: 700; }
+  .pair { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+  .pair button { padding-inline: 6px; }
   .link, .use { align-self: flex-start; }
 </style>

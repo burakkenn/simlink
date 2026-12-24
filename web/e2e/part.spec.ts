@@ -357,6 +357,59 @@ test('Canlı dene: solved once, turned by hand, another material, solved like th
   expect(errors).toEqual([]);
 });
 
+test('Kırık dedektifi: the broken place is marked, the direction that explains it is found, solved like that', async ({ page }) => {
+  test.setTimeout(100_000 * slow);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await solved(page);
+  const button = (name: string | RegExp) => own(page).getByRole('button', { name, exact: true }), nums = own(page).locator('.nums b'), who = own(page).locator('.who');
+  await button('Kırık dedektifi').click(); // solves the three directions, then opens this and not Canlı dene
+  await expect(own(page).getByRole('heading', { name: 'Kırık dedektifi' })).toBeFocused({ timeout: 30_000 * slow });
+  await expect(own(page).getByText('Parçan nereden kırıldıysa oraya dokun.')).toBeVisible();
+  await expect(nums).toHaveCount(0);
+
+  await own(page).locator('.pills button').first().click(); // a place that is the weakest one in some direction
+  await expect(nums.first()).toHaveText('%100');
+  await expect(own(page).locator('.verdict')).toHaveText(/^Yük büyük olasılıkla şu yöne bindi: /);
+  await expect(who.first()).toHaveAttribute('aria-pressed', 'true');
+  for (const q of await own(page).locator('.pills button').all()) { await q.click(); await expect(page.locator('span.crack')).toBeVisible(); } // the part turns there, also from behind
+  await own(page).locator('.pills button').first().click();
+  await expect(page.locator('span.crack')).toHaveText('Kırık');
+  await expect(page.locator('span.load')).toHaveText(`${await nums.nth(1).textContent()}`);
+
+  await part(page).focus();
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect(own(page).locator('.who.on')).toHaveCount(0); // turned by hand
+  await who.first().click();
+  await expect(who.first()).toHaveAttribute('aria-pressed', 'true');
+  await own(page).getByText('Uyan bütün yönleri göster').click();
+  await own(page).getByText('Beklenen çatlak çizgisi').click();
+  await expect(own(page).getByText(/^Turuncu noktalar/)).toHaveCount(0);
+
+  // the place is tapped on the part itself
+  await button('Kırığı baştan işaretle').click();
+  await expect(nums).toHaveCount(0);
+  await expect(page.locator('span.crack')).toHaveCount(0);
+  const area = (await part(page).boundingBox())!;
+  for (let y = 0.3; y < 0.75 && !(await nums.count()); y += 0.06) for (let x = 0.35; x < 0.7 && !(await nums.count()); x += 0.07) await page.mouse.click(area.x + x * area.width, area.y + y * area.height);
+  await expect(nums.first()).toHaveText(/^%\d+$/);
+
+  await own(page).locator('.pills button').first().click();
+  const force = parseFloat((await nums.nth(1).textContent())!.replace(/\./g, '').replace(',', '.'));
+  await button('Bu yükü ANSYS’te çöz').click();
+  await expect(own(page).getByRole('heading', { name: 'Kendi parçan' })).toBeFocused();
+  await expect(own(page).locator('.nums')).toBeVisible({ timeout: 30_000 * slow });
+  const run = await (await page.request.get('/api/part/run')).json();
+  expect(Math.abs(run.part.setup.loads[0].value / force - 1)).toBeLessThan(0.01);
+  await (await openHistory(page)).nth(1).getByRole('button', { name: 'Aç' }).click();
+  await button('Kırık dedektifi').click(); // there at once
+  await expect(own(page).getByRole('heading', { name: 'Kırık dedektifi' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(own(page).getByRole('heading', { name: 'Kendi parçan' })).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
 test('Parça doktoru: tries changes, shows before and after, puts one on the part, kept in Geçmiş', async ({ page }) => {
   test.setTimeout(150_000 * slow);
   const errors: string[] = [];
@@ -437,6 +490,14 @@ for (const [name, size, theme, lang] of [['wide', { width: 1400, height: 860 }, 
     await page.reload();
     await expect(own(page).locator('.nums')).toBeVisible();
     await fits('result');
+    await own(page).getByRole('button', { name: /^(Kırık dedektifi|Broken part detective)$/ }).click();
+    await expect(own(page).locator('.pills button').first()).toBeVisible({ timeout: 30_000 * slow });
+    await fits('detective');
+    await own(page).locator('.pills button').first().click();
+    await expect(own(page).locator('.who').first()).toBeVisible();
+    await expect(page.locator('span.crack')).toBeVisible();
+    await fits('detective, marked');
+    await page.keyboard.press('Escape');
     await own(page).locator('.row-link').click();
     await fits('mesh');
     await page.keyboard.press('Escape');

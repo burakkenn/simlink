@@ -116,6 +116,8 @@ was written with AI assistance (Claude).
   each joint is either glued or free to separate. The result shows the stress and safety factor of every part.
 - **Try it live:** once your own part is solved, turn the load by hand on the part and change its size and the material;
   colours, stress and safety factor follow at once. It also finds the worst and the strongest direction.
+- **Broken part detective:** if the part you have broke, tap the place; it shows which direction of the load stresses the part
+  most exactly there, at which load yielding starts and how the crack is expected to run.
 - **Part doctor:** it tries small changes on your own part (a softer corner, a thicker or thinner wall, a shorter end, a
   smaller hole), solves each one in ANSYS and shows which makes the part stronger and which makes it lighter. The old and
   the new shape stand side by side with their sizes.
@@ -493,7 +495,15 @@ curve of every test.
    calculation uses the mesh that was refined for the first load, so in another direction or material the stress can be
    slightly different; press *Solve it like this in ANSYS* to be sure. It works for a file with a single part, with one
    force and without its own weight.
-9. **To improve the part,** press *Part doctor*. SimLink finds up to eleven small changes on the surfaces that are neither
+9. **To find out why a part broke,** press *Broken part detective* and tap the place where it broke. It uses the same three
+   directions as *Try it live*; if they are not there yet, ANSYS solves them once. *Fit to the break* is the stress of the
+   broken place as a share of the highest stress in the part for that direction: at 100% the part is stressed most right
+   there. Up to three suspected directions are listed; you can also search by dragging the orange ball. The black line with
+   the white rim assumes that a crack opens square to the largest pull. The detective assumes that the load was on the face
+   you chose and uses a linear calculation: a scratch, a bad weld or a blow on another face is not included. For a break at the
+   edge of a held face the direction is not certain. It works for a file with a single part, with one force, without its own
+   weight and with a known yield stress.
+10. **To improve the part,** press *Part doctor*. SimLink finds up to eleven small changes on the surfaces that are neither
    fixed nor loaded, solves each one, then solves the best ones together (about 10 minutes for a simple part; if you stop
    it, what is solved by then is kept). *Make stronger* lists what lowers the stress, *Make lighter* what saves material
    while the safety factor stays above the limit you choose. Open a row to see the shape before and after, and press *Use
@@ -544,7 +554,7 @@ Each run is saved in `Documents\SimLink\runs\<date-time>_<template>`:
 | `olcu_001.step`, `olcu_001.json`, … | Your own part solved over a range: the part at every size |
 | `parcalar.json` | An assembly: the results of every part on every mesh |
 | `akma_sonrasi.json`, `akma_sonrasi_scene.json` | Your own part beyond yield: the numbers and the 3D result |
-| `ag_001.json`, `canli.json` | Your own part: how the mesh was set, and the results of the three directions for *Try it live* |
+| `ag_001.json`, `canli.json` | Your own part: how the mesh was set, and the results of the three directions for *Try it live* and the *Broken part detective* |
 | `doktor.json`, `doktor_NNN*.json` | Your own part: the changes *Part doctor* tried, with the shape, the drawing and the colours of each |
 | `ag_gecmisi.csv` | Mesh history: elements, main value and local values of every mesh |
 | `ters_cozum/` | Inverse calibration: all trials (`denemeler.csv`) and the curve found (`egri.csv`) |

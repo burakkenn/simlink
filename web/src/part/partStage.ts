@@ -33,8 +33,9 @@ interface Tag { el: HTMLElement; line: HTMLElement | null; at: THREE.Vector3[]; 
 export interface Sizing { edges: Edge[]; old: PartShape | null; key: string | null; face: Face | null; text: string }
 
 /** A load that is turned by hand (Canlı dene). at: the loaded face, dir: the way it is pushed, both on the stage; share × the
- *  value of a dot: 1 is the end of the colour scale; map: the dots stay; turnTo: the ball was dragged */
-export interface LiveLoad { at: THREE.Vector3; dir: THREE.Vector3; text: string; pin: string; dots: Dot[]; share: number; map: boolean; turnTo(dir: THREE.Vector3): void }
+ *  value of a dot: 1 is the end of the colour scale; map: the dots stay; turnTo: the ball was dragged.
+ *  tone: colours of the dots by their value; crack (Kırık dedektifi): the marked place as it is drawn, and the line from there */
+export interface LiveLoad { at: THREE.Vector3; dir: THREE.Vector3; text: string; pin: string; dots: Dot[]; share: number; map: boolean; tone?: (v: number) => string; crack?: { line: THREE.Vector3[]; at: THREE.Vector3; text: string }; turnTo(dir: THREE.Vector3): void }
 
 export class PartStage {
   private renderer: THREE.WebGLRenderer | null = null;
@@ -81,6 +82,7 @@ export class PartStage {
   private words: (value: number, kind: string) => string = String;
   private live: LiveLoad | null = null;
   private aimed: AimArrow | null = null;
+  private crackTag: Tag | null = null;
   private liveTag: Tag | null = null;
   private aiming = false;
   private lift = 0; // the ball needs room too: how far the part stands from the middle, mm
@@ -262,12 +264,27 @@ export class PartStage {
     this.change = { group, looks, grown: 0 };
   }
 
+  private crackLine: THREE.Group | null = null;
+  private crackOf: THREE.Vector3[] | null = null;
+  /** A dark line with a white rim, over the colours of the result */
+  private drawCrack(line: THREE.Vector3[] | null): void {
+    if (line === this.crackOf) return;
+    this.crackOf = line;
+    if (this.crackLine) { this.turnable.remove(this.crackLine); this.crackLine.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); o.material.dispose(); } }); this.crackLine = null; }
+    if (!line || line.length < 2 || !this.shape) return;
+    const path = new THREE.CatmullRomCurve3(line, false, 'centripetal'), r = (this.width < 1000 ? 0.009 : 0.0065) * this.shape.diagonal, tube = (wide: number) => new THREE.TubeGeometry(path, 160, wide, 12);
+    this.crackLine = new THREE.Group().add(new THREE.Mesh(tube(1.7 * r), new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.BackSide })), new THREE.Mesh(tube(r), new THREE.MeshBasicMaterial({ color: '#0a0a0c' })));
+    this.turnable.add(this.crackLine);
+  }
+
   setLive(on: LiveLoad | null): void {
     if (!on && !this.live) return;
     const fresh = !this.live;
     this.live = on;
     this.stale = true;
+    this.drawCrack(on?.crack?.line ?? null);
     if (!on) {
+      this.crackTag = null;
       if (this.aimed) { this.turnable.remove(this.aimed.group); this.aimed.dispose(); }
       this.aimed = this.liveTag = null;
       this.aiming = false;
@@ -277,8 +294,9 @@ export class PartStage {
     if (!this.ok || !this.shape) return;
     if (!this.aimed) this.turnable.add((this.aimed = new AimArrow(this.shape.diagonal, LOAD)).group);
     this.aimed.place(on.at, on.dir);
-    this.aimed.paint(on.dots, on.share, on.map || this.aiming);
-    if (fresh || !this.liveTag) this.sync();
+    this.aimed.paint(on.dots, on.share, on.map || this.aiming, on.tone);
+    if (this.crackTag && on.crack) { this.crackTag.at = [on.crack.at]; this.crackTag.now = on.crack.at; }
+    if (fresh || !this.liveTag || !!on.crack !== !!this.crackTag) this.sync();
     else if (this.liveTag.el.textContent !== on.text) this.liveTag.el.textContent = on.text;
   }
   /** On the canvas: the ball, the loaded face, and how far apart they are when the arrow lies square to the view; z: the ball stands before the face */
@@ -321,7 +339,7 @@ export class PartStage {
       e.stopImmediatePropagation();
       finger = null;
       this.aiming = false;
-      if (this.live) this.aimed?.paint(this.live.dots, this.live.share, this.live.map);
+      if (this.live) this.aimed?.paint(this.live.dots, this.live.share, this.live.map, this.live.tone);
     };
     const all = { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up, lostpointercapture: up };
     for (const [type, fn] of Object.entries(all)) el.addEventListener(type, fn as EventListener);
@@ -341,13 +359,17 @@ export class PartStage {
     if (this.reduce.matches) this.yaw += dx * 0.35; else this.speed = dx * 2.2;
   }
   /** Turns the part until the face can be seen. */
+  /** turns until that place is seen */
+  showPlace(at: THREE.Vector3, normal: THREE.Vector3): void { this.aim(at, normal); }
   show(face: Face): void {
     const [s] = this.shape ? spots(this.shape, face, 1) : [];
     if (s) this.aim(s.at, s.normal);
   }
 
   /** `el` lies over the part: dragging turns it, the wheel zooms, a tap picks a face. Returns the function that lets go. */
-  attach(el: HTMLElement, on: { tap(id: number): void; hover(id: number | null): void; edge?(key: string): void }): () => void {
+  attach(el: HTMLElement, on: { tap(id: number): void; hover(id: number | null): void; edge?(key: string): void;
+    /** a tap on the result is a place of it, not a face */
+    spot?(p: THREE.Vector3): void }): () => void {
     this.area = el;
     this.placed = false;
     const freeBall = this.dragBall(el); // before the others: what takes the ball does not turn the part
@@ -369,6 +391,7 @@ export class PartStage {
     const up = (e: PointerEvent) => {
       const still = from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 6;
       from = null;
+      if (still && on.spot) { const p = this.spotAt(e.clientX, e.clientY); if (p) on.spot(p); return; }
       if (!still || this.mode !== 'setup') return;
       this.speed = 0;
       const edge = this.edgeAt(e.clientX, e.clientY);
@@ -402,6 +425,16 @@ export class PartStage {
     };
   }
 
+  /** the place of the drawn part that is there */
+  private spotAt(clientX: number, clientY: number): THREE.Vector3 | null {
+    const body = this.result?.mesh ?? this.plain, r = this.canvas.getBoundingClientRect();
+    if (!body) return null;
+    this.turnable.updateMatrixWorld();
+    this.ray.far = Infinity;
+    this.ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2), this.camera);
+    const hit = this.ray.intersectObject(body, false)[0];
+    return hit ? this.turnable.worldToLocal(hit.point.clone()) : null;
+  }
   faceAt(clientX: number, clientY: number): number | null {
     if (!this.plain || !this.shape) return null;
     const r = this.canvas.getBoundingClientRect();
@@ -513,6 +546,8 @@ export class PartStage {
       for (const m of this.marks.changed ?? []) this.tags.push(this.tag(m.text, 'chg', m.at?.map((p) => turned(p.map((c, i) => c - this.shape!.middle[i]))) ?? spots(this.shape, m.face, 8).map((s) => s.at), true));
       if (colours) this.pin = this.tag('', 'pin', [], true);
     }
+    this.crackTag = this.live?.crack ? this.tag(this.live.crack.text, 'crack', [this.live.crack.at], true) : null;
+    if (this.crackTag) this.tags.push(this.crackTag);
     this.liveTag = this.live && colours ? this.tag(this.live.text, 'load', [this.live.at], false) : null;
     if (this.liveTag) this.tags.push(this.liveTag);
     this.paint();
@@ -551,7 +586,7 @@ export class PartStage {
     return push;
   }
 
-  private tag(text: string, kind: 'fix' | 'load' | 'pin' | 'chg', at: THREE.Vector3[], lead: boolean, push: Push | null = null): Tag {
+  private tag(text: string, kind: 'fix' | 'load' | 'pin' | 'chg' | 'crack', at: THREE.Vector3[], lead: boolean, push: Push | null = null): Tag {
     const el = document.createElement('span'), line = lead ? document.createElement('i') : null;
     el.textContent = text;
     el.className = kind;
@@ -782,7 +817,7 @@ export class PartStage {
     }
     const taken: [number, number][] = [];
     for (const tag of pin ? [...this.tags, pin] : this.tags) {
-      const wanted = !!tag.now && !!area && (tag !== pin || (this.amount > 0.02 && !(this.width < 1000 && this.marks.changed?.length)));
+      const wanted = !!tag.now && !!area && (tag !== pin || (!this.crackTag && this.amount > 0.02 && !(this.width < 1000 && this.marks.changed?.length)));
       const at = wanted && tag.push ? tag.now!.clone().add(tag.push.group.position).sub(tag.push.home) : tag.now;
       const p = !wanted ? null : tag === this.liveTag && this.aimed ? this.besideBall(area!) : this.project(this.world(at!)), y0 = p ? p.y - (tag.line ? 42 : 0) : 0;
       let y = y0;

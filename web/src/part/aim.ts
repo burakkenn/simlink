@@ -9,6 +9,8 @@ export class AimArrow {
   /** from the loaded face to the ball */
   readonly reach: number;
   private balls: [THREE.Mesh, number][] = [];
+  /** of these directions */
+  private of: Dot[] = [];
   private press = 1;
   private seen = false;
   private globe: THREE.Points | null = null;
@@ -53,14 +55,18 @@ export class AimArrow {
     look.opacity += ((this.seen ? 0.6 : 0) - look.opacity) * ease;
     this.globe.visible = look.opacity > 0.01;
   }
+  /** where the ball stands for each of them */
+  private static around(dots: Dot[], reach: number): THREE.BufferAttribute { return new THREE.BufferAttribute(new Float32Array(dots.flatMap((q) => turned(q.dir).multiplyScalar(-reach).toArray())), 3); }
   /** the ball with its rim, as a share of `reach` */
   static readonly BALL = 0.043 / 0.29;
 
-  /** share × the value of a dot: 1 is the end of the colour scale */
-  paint(dots: Dot[], share: number, seen: boolean): void {
+  /** share × the value of a dot: 1 is the end of the colour scale; `own`: colours of its own instead */
+  paint(dots: Dot[], share: number, seen: boolean, own?: (v: number) => string): void {
+    if (this.globe && this.of !== dots) this.globe.geometry.setAttribute('position', AimArrow.around(dots, this.reach));
+    this.of = dots;
     if (!this.globe && dots.length) {
       const g = new THREE.BufferGeometry(), look = new THREE.PointsMaterial({ size: 0.042, vertexColors: true, transparent: true, opacity: 0, depthWrite: false });
-      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(dots.flatMap((q) => turned(q.dir).multiplyScalar(-this.reach).toArray())), 3)); // where the ball stands for it
+      g.setAttribute('position', AimArrow.around(dots, this.reach));
       g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(3 * dots.length), 3));
       this.globe = new THREE.Points(g, look);
       this.mine.push(g, look);
@@ -69,8 +75,9 @@ export class AimArrow {
     if (!this.globe) return;
     this.seen = seen;
     if (!seen) return;
-    const c = this.globe.geometry.getAttribute('color') as THREE.BufferAttribute, tone = BANDS.map((b) => new THREE.Color(b));
-    dots.forEach((q, i) => { const t = tone[Math.min(tone.length - 1, Math.floor(tone.length * q.peak * share))]; c.setXYZ(i, t.r, t.g, t.b); });
+    const c = this.globe.geometry.getAttribute('color') as THREE.BufferAttribute, tone = BANDS.map((b) => new THREE.Color(b)), mine = new Map<string, THREE.Color>();
+    const ownTone = (v: number) => { const k = own!(v); if (!mine.has(k)) mine.set(k, new THREE.Color(k)); return mine.get(k)!; };
+    dots.forEach((q, i) => { const t = own ? ownTone(q.peak) : tone[Math.min(tone.length - 1, Math.floor(tone.length * q.peak * share))]; c.setXYZ(i, t.r, t.g, t.b); });
     c.needsUpdate = true;
   }
   dispose(): void { this.mine.forEach((m) => m.dispose()); }

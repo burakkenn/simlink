@@ -119,6 +119,8 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
   güvenlik katsayısını gösterir.
 - **Canlı dene:** kendi parçanız çözüldükten sonra yükün yönünü parçanın üstünde elinizle çevirin, yükü ve malzemeyi
   değiştirin; renkler, gerilme ve güvenlik katsayısı anında değişir. En kötü ve en dayanıklı yönü de bulur.
+- **Kırık dedektifi:** elinizdeki parça kırıldıysa kırılan yere dokunun; hangi yönden gelen yükün parçayı tam orada en çok
+  zorladığını, akmanın hangi yükte başladığını ve çatlağın nasıl ilerlemesinin beklendiğini gösterir.
 - **Parça doktoru:** kendi parçanızda küçük değişiklikler dener (daha yumuşak bir köşe, daha kalın ya da ince bir duvar,
   daha kısa bir uç, daha küçük bir delik), her birini ANSYS'te çözer; hangisinin parçayı güçlendirdiğini, hangisinin
   hafiflettiğini gösterir. Eski ve yeni şekil, ölçüleriyle yan yana durur.
@@ -498,7 +500,14 @@ eğrisi çizilir.
    anında olur. Turuncu topu sürükleyin ya da bir yöne basın, yükü ve malzemeyi değiştirin. Bu hızlı hesap ilk yük için
    sıklaştırılmış ağı kullanır, bu yüzden başka bir yönde ya da malzemede gerilme biraz oynayabilir; kesin karar için
    *Bu hâliyle ANSYS'te çöz* düğmesine basın. Tek parçalı dosyada, tek kuvvetle ve kendi ağırlığı kapalıyken çalışır.
-9. **Parçayı iyileştirmek için** *Parça doktoru* düğmesine basın. SimLink, sabit ya da yüklü olmayan yüzeylerde en çok on
+9. **Kırılmış bir parçada sebebi bulmak için** *Kırık dedektifi* düğmesine basın ve parçanın kırıldığı yere dokunun.
+   *Canlı dene* ile aynı üç yönü kullanır; daha önce çözülmediyse ANSYS bir kez çözer. *Kırığa uyum*, o yöndeki yükte kırılan
+   yerin gerilmesinin parçadaki en yüksek gerilmeye oranıdır: %100 ise parça önce orada zorlanır. En çok üç şüpheli yön
+   listelenir; turuncu topu sürükleyerek kendiniz de arayabilirsiniz. Beyaz kenarlı siyah çizgi, çatlağın en büyük çekmeye dik
+   açılacağı varsayımıyla çizilir. Yükün seçtiğiniz yüzeyden bindiğini varsayar ve doğrusal hesap kullanır: çizik, kaynak
+   hatası ya da başka yüzeye gelen darbe hesaba girmez. Sabitlenen yüzeyin kenarındaki kırıkta yön kesin çıkmaz. Tek
+   parçalı dosyada, tek kuvvetle, kendi ağırlığı kapalıyken ve akma gerilmesi belliyken çalışır.
+10. **Parçayı iyileştirmek için** *Parça doktoru* düğmesine basın. SimLink, sabit ya da yüklü olmayan yüzeylerde en çok on
    bir küçük değişiklik bulur, her birini çözer, sonra en iyilerini birlikte dener (basit bir parçada yaklaşık 10 dakika;
    durdurursanız o ana kadar çözülenler kalır). *Güçlendir* gerilmeyi düşürenleri, *Hafiflet* güvenlik katsayısı seçtiğiniz
    sınırın üstünde kalırken malzeme kazandıranları sıralar. Bir satırı açınca şeklin eski ve yeni hâli görünür; *Bu
@@ -549,7 +558,7 @@ Her çalışma `Documents\SimLink\runs\<date-time>_<template>` klasörüne kayde
 | `olcu_001.step`, `olcu_001.json`, … | Bir aralıkta çözülen kendi parçanız: her ölçüdeki hâli |
 | `parcalar.json` | Montaj: her parçanın her ağdaki sonuçları |
 | `akma_sonrasi.json`, `akma_sonrasi_scene.json` | Kendi parçanız, akmadan sonrası: sayılar ve 3B sonuç |
-| `ag_001.json`, `canli.json` | Kendi parçanız: ağın ayarı ve *Canlı dene* için üç yönün sonuçları |
+| `ag_001.json`, `canli.json` | Kendi parçanız: ağın ayarı ve *Canlı dene* ile *Kırık dedektifi* için üç yönün sonuçları |
 | `doktor.json`, `doktor_NNN*.json` | Kendi parçanız: *Parça doktoru*nun denediği değişiklikler; her birinin şekli, çizimi ve renkleri |
 | `ag_gecmisi.csv` | Ağ geçmişi: her ağın eleman sayısı, ana değeri ve yerel değerleri |
 | `ters_cozum/` | Ters çözümle kalibrasyon: bütün denemeler (`denemeler.csv`) ve bulunan eğri (`egri.csv`) |

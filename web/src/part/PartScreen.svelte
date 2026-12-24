@@ -7,6 +7,8 @@
   import BodiesPage from './BodiesPage.svelte';
   import Bays from './Bays.svelte';
   import MaterialPage from './MaterialPage.svelte';
+  import CrackPage from './CrackPage.svelte';
+  import { crack } from './crack.svelte';
   import { live } from './live.svelte';
   import DoctorPage from './DoctorPage.svelte';
   import { doctor } from './doctor.svelte';
@@ -34,12 +36,14 @@
   let hover = $state<number | null>(null);
   let over = $state(false);
 
-  $effect(() => (stage && grab ? stage.attach(grab, { tap: (id) => part.tap(id), hover: (id) => (hover = id), edge: (key) => part.sizing.pick(key) }) : undefined));
+  const marking = $derived(part.screen === 'crack');
+  $effect(() => (stage && grab ? stage.attach(grab, { tap: (id) => part.tap(id), hover: (id) => (hover = id), edge: (key) => part.sizing.pick(key), spot: marking ? (p) => crack.tap(p) : undefined }) : undefined));
   $effect(() => { void part.sceneKey; if (on && (part.screen === 'result' || part.screen === 'mesh')) untrack(() => void part.loadScene()); });
   // a result that no longer belongs to what is chosen is not shown
   $effect(() => { if ((part.screen === 'result' || part.screen === 'mesh') && !part.row && !part.busy) part.go('setup'); });
 
   $effect(() => { if (part.screen === 'live' && !part.liveKey) part.go('result'); });
+  $effect(() => { if (part.screen === 'crack' && !part.crackKey) part.go('result'); });
   $effect(() => { if (part.screen === 'doctor' && !part.doctorKey) part.go('result'); });
   $effect(() => { if (part.screen === 'sweep' && !part.swept && !part.busy) part.go('setup'); });
   $effect(() => { void part.range.asks; untrack(() => part.range.check()); });
@@ -99,6 +103,7 @@
     const faces = part.view?.faces ?? [], step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
     const turn = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
     if (part.screen === 'live' && e.shiftKey && turn) live.nudge(turn[0], turn[1]);
+    else if (part.screen === 'crack' && crack.spot && e.shiftKey && turn) crack.nudge(turn[0], turn[1]);
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') stage?.turn(e.key === 'ArrowLeft' ? -1 : 1);
     else if (step && (part.screen === 'setup' || part.screen === 'sizes') && faces.length) {
       const at = faces.findIndex((f) => f.id === hover);
@@ -141,7 +146,7 @@
     {:else}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div class="beside" bind:this={grab} tabindex="0" role="group" {onkeydown} onblur={() => (hover = null)}
-        aria-label={part.screen === 'setup' || part.screen === 'sizes' ? t('Parça: sürükle ya da sol ve sağ okla çevir, dokunarak ya da yukarı ve aşağı okla yüzey seç, Enter ile onayla') : part.screen === 'live' ? t('Parçayı çevir: sürükle ya da sol ve sağ ok tuşlarını kullan. Yükü çevir: topu sürükle ya da Shift ile ok tuşlarını kullan') : t('Parçayı çevir: sürükle ya da sol ve sağ ok tuşlarını kullan')}>
+        aria-label={part.screen === 'setup' || part.screen === 'sizes' ? t('Parça: sürükle ya da sol ve sağ okla çevir, dokunarak ya da yukarı ve aşağı okla yüzey seç, Enter ile onayla') : part.screen === 'crack' && !crack.spot ? t('Parça: sürükle ya da sol ve sağ okla çevir, kırılan yere dokun') : part.screen === 'live' || part.screen === 'crack' ? t('Parçayı çevir: sürükle ya da sol ve sağ ok tuşlarını kullan. Yükü çevir: topu sürükle ya da Shift ile ok tuşlarını kullan') : t('Parçayı çevir: sürükle ya da sol ve sağ ok tuşlarını kullan')}>
         {#if !solid}<p class="flat">{t('3D görüntü bu ekranda çizilemiyor. Yüzey seçmek için 3D gerekir.')}</p>{/if}
       </div>
       <span class="hidden" aria-live="polite">{lit && (part.screen === 'setup' || part.screen === 'sizes') ? [part.bodyOf(lit) && bodyName(part.bodyOf(lit)!), faceName(lit)].filter(Boolean).join(': ') : ''}</span>
@@ -169,6 +174,7 @@
           {:else if part.screen === 'mesh'}<PartMesh />
           {:else if part.screen === 'live'}<LivePage />
           {:else if part.screen === 'doctor'}<DoctorPage />
+          {:else if part.screen === 'crack'}<CrackPage />
           {:else}<PartResult />{/if}
         </div>
       </div>
