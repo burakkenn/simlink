@@ -6,15 +6,15 @@ import { parseNum } from '../lib/parse';
 import { saveBay, type Bay } from '../lib/theme';
 import type { MaterialInfo } from '../lib/api';
 import * as api from './api';
-import type { Dir, Face, PartStatus, PartView, Setup, Sizes, Unit, Weight } from './api';
+import type { Dir, Face, PartMaterial, PartStatus, PartView, Setup, Sizes, Unit, Weight } from './api';
 import { ACTIVE } from './job';
 import { BOXES, boxesOf, materialOf, NOTHING, READY, TEST, write, type Box, type MaterialBoxes } from './material';
 import { Range, type Box as RangeOf } from './range.svelte';
 import { keyOf, Sizing } from './sizes.svelte';
 import { decodePart, onlyOf, onStage, type PartScene, type PartShape } from './shape';
 
-export type Screen = 'pick' | 'setup' | 'sizes' | 'sweep' | 'bodies' | 'material' | 'result' | 'mesh';
-export interface LoadBox { face: number; text: string; unit: Unit; dir: Dir; sign: number }
+export type Screen = 'pick' | 'setup' | 'sizes' | 'sweep' | 'bodies' | 'material' | 'result' | 'mesh' | 'live';
+export interface LoadBox { face: number; text: string; unit: Unit; dir: Dir; sign: number; way?: number[] | null }
 interface Kept { id: string; fixed: number[]; loads: LoadBox[]; mats: MaterialBoxes[]; loose: [number, number][]; weight?: Weight | null; sizes?: Sizes; range?: RangeOf | null }
 
 const POLL_MS = 500, KEEP = 'simlink-part';
@@ -22,7 +22,7 @@ const message = (e: unknown): string => (e instanceof Error ? e.message : String
 /** numbers that went through text and back are still the same */
 const canon = (s: Setup): string => JSON.stringify([
   [s.material.E, s.material.nu, s.material.sy, s.material.rho].map((v) => (v == null ? null : Number(v.toPrecision(9)))),
-  [...s.fixed].sort((a, b) => a - b), [...s.loads].sort((a, b) => a.face - b.face).map((q) => [q.face, Number(q.value.toPrecision(9)), q.unit, q.dir, q.sign]),
+  [...s.fixed].sort((a, b) => a - b), [...s.loads].sort((a, b) => a.face - b.face).map((q) => [q.face, Number(q.value.toPrecision(9)), q.unit, q.dir, q.sign, q.dir === 'v' ? q.way!.map((c) => Number(c.toFixed(6))) : null]),
   s.weight ? [s.weight.dir, s.weight.sign] : null,
   (s.materials ?? []).map((m) => [m.E, m.nu, m.sy, m.rho].map((v) => (v == null ? null : Number(v.toPrecision(9))))), (s.loose ?? []).map(String).sort(),
   Object.entries(s.sizes ?? {}).map(([k, v]) => `${k} ${v}`).sort(),
@@ -143,7 +143,7 @@ export class PartState {
     if (this.missing) return null;
     const of = this.many ? this.view!.bodies!.map((b) => this.materialOf(this.groups.findIndex((g) => g.ids.includes(b.id)))!) : [];
     return { sizes: { ...this.sizing.put }, sweep: this.range.sweep, material: of[0] ?? materialOf(this.mats[0])!, materials: of, loose: this.loose.map((p) => [...p]), fixed: [...this.fixed], weight: this.weight && { ...this.weight },
-      loads: this.loads.map((q) => ({ face: q.face, value: parseNum(q.text)!, unit: q.unit, dir: q.dir, sign: q.sign })) };
+      loads: this.loads.map((q) => ({ face: q.face, value: parseNum(q.text)!, unit: q.unit, dir: q.dir, sign: q.sign, ...(q.dir === 'v' ? { way: [...q.way!] } : {}) })) };
   }
 
   /** the solved case of the part on screen, also when something was changed since */
@@ -183,6 +183,31 @@ export class PartState {
     } catch (e) {
       this.error = message(e);
     }
+  }
+
+  // ---------------------------------------------------------------- Canlı dene
+  /** simlink/part/live.py, problem: one part, one force and nothing else */
+  get liveFits(): boolean { return !this.many && !this.range.box && !this.weight && this.loads.length === 1 && this.loads[0].unit === 'N'; }
+  /** changes when other data is wanted; '': the mesh on screen was not solved in every direction */
+  get liveKey(): string { const { job, row } = this; return row && this.liveFits && job?.live && job.live.level === (row.mesh_level ?? 0) ? `${job.folder}|${job.live.level}` : ''; }
+  async tryLive(): Promise<void> {
+    if (this.liveKey) { this.go('live'); return; }
+    this.error = null;
+    try {
+      this.job = await api.livePart(this.job!.folder!);
+      this.#again();
+    } catch (e) {
+      this.error = message(e);
+    }
+  }
+  /** The part once more, with the force and the material of Canlı dene. */
+  async solveLike(way: number[], force: number, m: PartMaterial, other: boolean, same: boolean): Promise<void> {
+    const comma = lang() === 'tr', axis = way.findIndex((c) => Math.abs(c) > 1 - 1e-9), text = write(force, comma);
+    this.loads = this.loads.map((q) => ({ ...q, text: parseNum(q.text) === force ? q.text : text,
+      ...(same ? {} : axis < 0 ? { dir: 'v' as const, sign: 1, way: way.map((c) => Number(c.toFixed(6))) } : { dir: (['X', 'Y', 'Z'] as const)[axis], sign: Math.sign(way[axis]), way: null }) }));
+    if (other) this.mat = boxesOf(m, comma);
+    this.go('setup');
+    await this.run();
   }
 
   // ---------------------------------------------------------------- start
@@ -261,7 +286,7 @@ export class PartState {
     this.range.from(s.sweep);
     this.fixed = [...s.fixed];
     this.weight = s.weight ? { ...s.weight } : null;
-    this.loads = s.loads.map((q) => ({ face: q.face, text: write(q.value, comma, 10), unit: q.unit, dir: q.dir, sign: q.sign }));
+    this.loads = s.loads.map((q) => ({ face: q.face, text: write(q.value, comma, 10), unit: q.unit, dir: q.dir, sign: q.sign, ...(q.dir === 'v' ? { way: q.way } : {}) }));
     this.mats = this.many && s.materials?.length ? this.groups.map((g) => boxesOf(s.materials![g.ids[0] - 1], comma)) : this.mats.length > 1 ? this.mats : [boxesOf(s.material, comma)];
     this.loose = (s.loose ?? []).map(([a, b]) => [a, b]);
   }
@@ -283,6 +308,7 @@ export class PartState {
       this.shape = decodePart(this.view, screen === 'sizes' ? this.file! : this.view);
     }
     if (screen === 'result' && this.screen !== 'mesh') this.amount = this.full;
+    if (screen === 'live') this.amount = 1;
     this.screen = screen;
     if (screen === 'sweep' && this.stands !== this.case) void this.showCase(this.case);
     this.group = null;
@@ -324,7 +350,7 @@ export class PartState {
   /** Escape. False: nothing to go back to. */
   back(): boolean {
     if (this.screen === 'result' && this.past) { this.showBeyond(false); return true; }
-    const to = ({ setup: 'pick', sizes: 'setup', sweep: 'setup', bodies: 'setup', material: this.many ? 'bodies' : 'setup', result: this.swept ? 'sweep' : 'setup', mesh: 'result', pick: null } as const)[this.screen];
+    const to = ({ setup: 'pick', sizes: 'setup', sweep: 'setup', bodies: 'setup', material: this.many ? 'bodies' : 'setup', result: this.swept ? 'sweep' : 'setup', mesh: 'result', live: 'result', pick: null } as const)[this.screen];
     if (to) this.go(to);
     return !!to;
   }
@@ -428,6 +454,7 @@ export class PartState {
     }
     if (this.busy) { this.#again(); return; }
     if (was && this.job.mode === 'beyond' && this.job.beyond && this.job.state === 'bitti' && this.row && (this.screen === 'result' || this.screen === 'setup')) this.showBeyond(true);
+    if (was && this.job.mode === 'live' && this.job.state === 'bitti' && this.liveKey && this.screen === 'result') this.go('live');
     if (was && this.job.mode === 'solve') this.#first();
     if (was && this.screen === 'setup' && this.resultScreen) this.go(this.resultScreen); // not away from another screen
   }

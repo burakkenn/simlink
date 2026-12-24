@@ -21,8 +21,15 @@ class Load:
     face: int
     value: float
     unit: Literal["N", "MPa"]
-    dir: Literal["n", "X", "Y", "Z"]  # n: square to the face, into the part; a pressure is always n
+    dir: Literal["n", "X", "Y", "Z", "v"]  # n: square to the face, into the part; a pressure is always n; v: along `way`
     sign: int = 1  # -1: the other way
+    way: list[float] | None = None  # in the file's axes, of any length
+
+
+def way_of(dir: str, way, normal) -> np.ndarray:
+    """The unit vector of a force's direction."""
+    v = -np.asarray(normal, float) if dir == "n" else np.asarray(way, float) if dir == "v" else np.eye(3)[AXES[dir]]
+    return v / np.linalg.norm(v) if dir == "v" else v
 
 
 @dataclass(frozen=True)
@@ -88,7 +95,7 @@ def nodal_forces(xyz: np.ndarray, faces: dict[int, np.ndarray], loads: list[Load
             each = -q.sign * q.value * _over(xyz[t], True)
             size += q.value * float(_over(xyz[t], False).sum())
         else:
-            way = -np.asarray(normals[q.face], float) if q.dir == "n" else np.eye(3)[AXES[q.dir]]
+            way = way_of(q.dir, q.way, normals[q.face])
             share = _over(xyz[t], False)
             each = (share / share.sum())[:, :, None] * (q.sign * q.value * way)
             size += q.value

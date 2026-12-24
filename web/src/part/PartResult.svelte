@@ -25,6 +25,7 @@
   const end = $derived(past?.u_left == null ? past?.top ?? 100 : 200);
   const otherBusy = $derived(app.busy || app.calibBusy);
   const solving = $derived(part.busy && part.job?.mode === 'beyond');
+  const living = $derived(part.busy && part.job?.mode === 'live');
 
   const file = $derived(report.of(part.job?.folder));
   let can = $state({ pdf: true });
@@ -106,6 +107,17 @@
         {:else if part.job?.mode === 'beyond' && partFailed(part.job)}<p class="err" role="alert">{partFailed(part.job)}</p>{/if}
       {/if}
     {/if}
+    {#if part.liveFits}
+      {#if living}
+        <button class="stop" disabled={part.job?.stopping} onclick={() => part.stop()}><Icon name="stop" size={16} /> {t('Durdur')}</button>
+        <p class="small" role="status">{partJobText(part.job)}</p>
+      {:else}
+        <button class="primary wide" disabled={!part.liveKey && (part.busy || otherBusy)} onclick={() => part.tryLive()}>{t('Canlı dene')}</button>
+        <p class="small">{#if part.liveKey}{t('Yükün yönünü ve malzemeyi değiştir, sonucu hemen gör.')}{:else}{@html rich(t('Yükün yönünü ve malzemeyi değiştir, sonucu hemen gör. ANSYS önce parçayı bir kez üç yönde çözer, bir iki dakika sürer; **İTÜ VPN açık olmalı.**'))}{/if}</p>
+        {#if part.job?.mode === 'live' && part.job.state === 'durduruldu'}<p class="small" role="status">{t('Hesap durduruldu.')}</p>
+        {:else if part.job?.mode === 'live' && partFailed(part.job)}<p class="err" role="alert">{partFailed(part.job)}</p>{/if}
+      {/if}
+    {:else if !each && !part.swept}<p class="small">{t('Canlı dene tek parçalı dosyada, tek kuvvetle ve kendi ağırlığı kapalıyken çalışır.')}</p>{/if}
     <div>
       <RowLink page="mesh" name={t('Ağ')} state={settled ? t('yakınsadı') : t('yetersiz')} bad={!settled} onclick={() => part.go('mesh')} />
     </div>

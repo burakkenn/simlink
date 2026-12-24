@@ -285,6 +285,78 @@ test('beyond yield: offered only there, loaded and let go again, kept in Geçmi�
   expect(errors).toEqual([]);
 });
 
+test('Canlı dene: solved once, turned by hand, another material, solved like that, kept in Geçmiş', async ({ page }) => {
+  test.setTimeout(100_000 * slow);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await solved(page);
+  const button = (name: string | RegExp) => own(page).getByRole('button', { name, exact: true }), nums = own(page).locator('.nums b');
+  const [, stress, shift] = await nums.allTextContents();
+  await expect(own(page).getByText(/bir kez üç yönde çözer/)).toBeVisible();
+  await button('Canlı dene').click();
+  await expect(own(page).getByRole('heading', { name: 'Canlı dene' })).toBeFocused({ timeout: 30_000 * slow });
+  await expect(nums.nth(1)).toHaveText(stress); // the direction it was solved in
+  await expect(nums.nth(2)).toHaveText(shift);
+  await expect(button('Aşağı')).toHaveAttribute('aria-pressed', 'true');
+  await expect(button('Çözülen yön')).toHaveAttribute('aria-pressed', 'true');
+  const label = page.locator('span.load');
+  await expect(label).toHaveText('500 N');
+
+  // the ball is dragged: the load turns, the part stays as it is turned
+  const tag = (await label.boundingBox())!, area = (await part(page).boundingBox())!;
+  let ball: { x: number; y: number } | null = null;
+  for (let y = tag.y - 70; y < tag.y + 100 && !ball; y += 8) for (let x = tag.x - 50; x < tag.x + 120 && !ball; x += 8) {
+    await page.mouse.move(x, y);
+    if ((await part(page).evaluate((e) => (e as HTMLElement).style.cursor)) === 'move') ball = { x: x + 8, y: y + 12 };
+  }
+  await page.mouse.move(ball!.x, ball!.y);
+  await page.mouse.down();
+  await page.mouse.move(ball!.x - area.width * 0.15, ball!.y + area.height * 0.2, { steps: 8 });
+  await page.mouse.up();
+  await expect(nums.nth(1)).not.toHaveText(stress);
+  await expect(button('Aşağı')).toHaveAttribute('aria-pressed', 'false');
+  await expect(own(page).getByText(/^⚠ Hızlı hesap/)).toBeVisible();
+  await button('Çözülen yön').click(); // with the load as it was, everything stands where it stood
+  await expect.poll(async () => { const b = (await label.boundingBox())!; return Math.hypot(b.x - tag.x, b.y - tag.y); }).toBeLessThan(3);
+
+  await part(page).focus();
+  await page.keyboard.press('Shift+ArrowUp');
+  await expect(button('Aşağı')).toHaveAttribute('aria-pressed', 'false');
+  await button(/^En kötü yön/).click();
+  await expect(button(/^En kötü yön/)).toHaveAttribute('aria-pressed', 'true');
+  await expect(nums.nth(1)).toHaveText(stress); // the made-up part is worst along Z
+  await button(/^En dayanıklı yön/).click();
+  const best = parseFloat((await nums.nth(1).textContent())!.replace(',', '.'));
+  expect(best).toBeLessThan(0.35 * parseFloat(stress.replace(',', '.')));
+  await own(page).getByText('Bütün yönleri renklendir').click();
+  await expect(own(page).getByText('Her nokta bir yön: mavi rahat, kırmızı akıyor.')).toBeVisible();
+  await button(/^Ti-6Al-4V/).click();
+  await expect(button(/^Ti-6Al-4V/)).toHaveAttribute('aria-pressed', 'true');
+  await own(page).getByRole('textbox', { name: 'Yük (N)' }).fill('750');
+  await expect(label).toHaveText('750 N');
+  await own(page).getByRole('button', { name: 'Yer değiştirme' }).click();
+  await expect(page.getByRole('img', { name: /^Renk ölçeği/ })).toBeVisible();
+
+  const left = (await nums.nth(1).textContent())!;
+  await button('Bu hâliyle ANSYS’te çöz').click();
+  await expect(own(page).getByRole('heading', { name: 'Kendi parçan' })).toBeFocused();
+  await expect(own(page).getByText(/^Dayanıyor/)).toBeVisible({ timeout: 30_000 * slow });
+  const run = await (await page.request.get('/api/part/run')).json();
+  expect(run.part.setup.loads[0]).toMatchObject({ value: 750, sign: 1, dir: 'X' }); // the easiest one of the made-up part
+  expect(run.part.setup.material.name).toBe('Ti-6Al-4V');
+  await (await openHistory(page)).nth(1).getByRole('button', { name: 'Aç' }).click();
+  await button('Canlı dene').click(); // there at once
+  await expect(own(page).getByRole('heading', { name: 'Canlı dene' })).toBeFocused();
+  await expect(nums.nth(1)).toHaveText(left); // as it was left
+  await page.keyboard.press('Escape');
+  await expect(own(page).getByRole('heading', { name: 'Kendi parçan' })).toBeFocused();
+  await button('‹ Yüzeyler').click();
+  await button('Var').click();
+  await expect(own(page).getByRole('button', { name: 'Sonuç ›' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('what was chosen is still there after a reload, and the solve can be stopped', async ({ page }) => {
   await open(page);
   await material(page, 'S235 çeliği');

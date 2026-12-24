@@ -3,6 +3,8 @@
 Values are read where the theory is, not where the page shows its highest. Needs a licence (İTÜ VPN)."""
 from __future__ import annotations
 
+import base64
+import json
 import sys
 import tempfile
 import time
@@ -16,7 +18,7 @@ sys.path[:0] = [str(REPO), str(REPO / "tests")]
 from parts import make  # noqa: E402
 
 from simlink import runner  # noqa: E402
-from simlink.part import assembly, beyond  # noqa: E402
+from simlink.part import assembly, beyond, live  # noqa: E402
 from simlink.part.loads import Load, Weight  # noqa: E402
 from simlink.part.mesher import read_part  # noqa: E402
 from simlink.part.template import PartMaterial, PartTemplate, Setup  # noqa: E402
@@ -25,7 +27,7 @@ from simlink.session import start_mapdl  # noqa: E402
 from simlink.templates.plate import PLATE  # noqa: E402
 
 STEEL = PartMaterial(210000, 0.3, 1e5, 7.85)
-NAMES = ("plate", "beam", "round", "sharp", "pressure", "hole", "weight", "pull", "bend", "glued", "metals", "opens", "presses")
+NAMES = ("plate", "beam", "round", "sharp", "pressure", "hole", "weight", "pull", "bend", "glued", "metals", "opens", "presses", "live")
 
 
 def flat(part, axis, at):
@@ -62,7 +64,28 @@ def past_yield(name: str, m, work: Path) -> list[tuple[str, bool]]:
             (f"gives way at {held:.3f} times first yield, theory 1.5 to 1.732", 1.5 <= held <= 1.732)]
 
 
+def summed(m, work: Path) -> list[tuple[str, bool]]:
+    """Canlı dene: a bracket under a slanted force, solved as it is and as the sum of X, Y and Z."""
+    step = make("bracket", work / "live.step")
+    part, way, force = read_part(step, work), np.array([0.48, -0.6, 0.64]), 1500.0
+    hole = next(f.id for f in part.faces if f.kind == "hole" and abs(f.dims[0] - 12) < 0.01)
+    setup = Setup(PartMaterial(68900, 0.33, 276, 2.7), [flat(part, 0, 0)], [Load(hole, force, "N", "v", 1, way.tolist())])
+    rows, folder = runner.run_study(PartTemplate(step, part, setup, work / "live"), [{"E": 68900.0, "nu": 0.33}], mapdl_factory=lambda: Kept(m), out_root=work / "runs")
+    o, t0 = rows[0].outputs, time.time()
+    live.solve(PartTemplate(step, part, setup, work / "live2"), m, folder, rows[0].mesh_level)
+    took, d = time.time() - t0, json.loads((Path(folder) / live.NAME).read_text(encoding="utf-8"))
+    x, y, z = way
+    top = {}
+    for k in ("watch", "edge", "move"):
+        six = np.frombuffer(base64.b64decode(d[k]["m"]), "<f4").reshape(-1, 6)
+        top[k] = float(np.sqrt((six @ [x * x, y * y, z * z, 2 * x * y, 2 * y * z, 2 * x * z]).max())) * force / d["N"]
+    print(f"   mesh {rows[0].mesh_level}, {o['nodes']} nodes, three ways in {took:.0f} s, points kept {[len(d[k]['m']) // 32 for k in top]} of {d['n']}, file {(Path(folder) / live.NAME).stat().st_size / 1e6:.1f} MB", flush=True)
+    return [(f"{k}: summed {top[k]:.6g}, solved {o[of]:.6g}", abs(top[k] / o[of] - 1) < 1e-4) for k, of in (("watch", "s_watch"), ("edge", "s_edge"), ("move", "u_max"))]
+
+
 def check(name: str, m, work: Path) -> list[tuple[str, bool]]:
+    if name == "live":
+        return summed(m, work)
     if name in ("pull", "bend"):
         return past_yield(name, m, work)
     shape = {"pressure": "beam", "weight": "beam", "hole": "plate", "glued": "halves", "metals": "halves", "opens": "halves", "presses": "halves"}.get(name, name)

@@ -85,10 +85,10 @@ export function spots(s: PartShape, face: Face, n: number): Spot[] {
 
 export interface Arrow { tip: Vector3; dir: Vector3; long: number }
 
-const AXIS: Record<Exclude<Dir, 'n'>, number[]> = { X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1] };
+const AXIS: Record<Exclude<Dir, 'n' | 'v'>, number[]> = { X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1] };
 
 /** The arrows of a load, the first with its label at the tail. A pressure pushes everywhere, so it gets several. */
-export function arrows(s: PartShape, face: Face, load: Pick<Load, 'unit' | 'dir' | 'sign'>): Arrow[] {
+export function arrows(s: PartShape, face: Face, load: Pick<Load, 'unit' | 'dir' | 'sign' | 'way'>): Arrow[] {
   const long = 0.19 * s.diagonal;
   const at = (q: Spot, dir: Vector3, l: number): Arrow => ({
     dir, long: l, tip: dir.dot(q.normal) > 1e-6 ? q.at.clone().addScaledVector(dir, l) : q.at.clone(), // one that pulls starts at the face
@@ -98,7 +98,7 @@ export function arrows(s: PartShape, face: Face, load: Pick<Load, 'unit' | 'dir'
   }
   const [first] = spots(s, face, 1);
   if (!first) return [];
-  const dir = (load.dir === 'n' ? turned(face.normal ?? [0, 0, 1]).negate() : turned(AXIS[load.dir])).multiplyScalar(load.sign).normalize();
+  const dir = (load.dir === 'n' ? turned(face.normal ?? [0, 0, 1]).negate() : turned(load.dir === 'v' ? load.way! : AXIS[load.dir])).multiplyScalar(load.sign).normalize();
   if (face.normal) return [at(first, dir, long)];
   // a hole or a shaft: the arrow ends where it reaches the face, on the line through its middle
   const middle = turned(face.center.map((c, i) => c - s.middle[i]));

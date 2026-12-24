@@ -117,6 +117,8 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
 - **Montajlar:** STEP dosyasında 30'a kadar parça olabilir. Her birinin malzemesi ayrı seçilir; birbirine değen
   parçaları SimLink kendisi bulur, her bağlantı yapışık ya da ayrılabilir olur. Sonuç, her parçanın gerilmesini ve
   güvenlik katsayısını gösterir.
+- **Canlı dene:** kendi parçanız çözüldükten sonra yükün yönünü parçanın üstünde elinizle çevirin, yükü ve malzemeyi
+  değiştirin; renkler, gerilme ve güvenlik katsayısı anında değişir. En kötü ve en dayanıklı yönü de bulur.
 - **Akmadan sonrası:** kendi parçanızda gerilme akmayı aşarsa ikinci bir hesap, parçanın nerede kalıcı şekil
   değiştirdiğini, yük kalkınca ne kadar eğri kaldığını ve yükün kaç katını taşıyabildiğini gösterir.
 - **Çatlak başlangıcı** (kritik plastik gerinim), parametre taramaları, kontur görüntüleri, çalışma geçmişi ve PDF/Word
@@ -307,6 +309,7 @@ değildir.
 | Kendi parçanız: delikli plaka, delik kenarındaki gerilme ve 2B plaka şablonu | %0,6 |
 | Kendi parçanız: ankastre kiriş ve kiriş teorisi | Eğilme gerilmesi %0,1, uç sehimi %0,5 |
 | Kendi parçanız: aynı kiriş, kendi ağırlığı altında | Eğilme gerilmesi %0,3, uç sehimi %0,6; yer değiştirmeler ANSYS'in kendi yerçekimi yüküyle aynı |
+| Kendi parçanız, *Canlı dene*: eğik yüklenen braket ve aynı yükün ANSYS'te doğrudan çözümü | Gerilme ve yer değiştirme aynı (fark %0,01'in altında) |
 | Kendi parçanız, akmadan sonrası: bütün kesiti akana kadar çekilen çubuk | Taşıma payı 1,25; teoride 1,25 |
 | Kendi parçanız, akmadan sonrası: ilk akma yükünün 1,4 katıyla yüklenen ankastre kiriş | Uç sehimi %1,4, kalan eğilme 0,18 mm (teoride 0,22 mm); ilk akma yükünün 1,56 katında çöker (teoride, tutulan yüzeyin desteğine göre 1,5 ile 1,73 arası) |
 | Montaj, yapışık: aynı kirişin iki parçalı hâli ve kiriş teorisi | Eğilme gerilmesi %0,1'den az, uç sehimi %0,5 |
@@ -482,6 +485,10 @@ eğrisi çizilir.
    sonra bırakır. Parça, çözüm sırasında Malzeme adımında yüklü olan çekme testinin malzemesindense o testin sertleşme
    eğrisi kullanılır; değilse malzemenin hiç sertleşmediği kabul edilir, bu da güvenli taraftadır. Bu hesap tek parçalı
    dosyalar içindir.
+8. **Başka yönleri görmek için** *Canlı dene* düğmesine basın. ANSYS parçayı bir kez üç yönde çözer (bir iki dakika); sonrası
+   anında olur. Turuncu topu sürükleyin ya da bir yöne basın, yükü ve malzemeyi değiştirin. Bu hızlı hesap ilk yük için
+   sıklaştırılmış ağı kullanır, bu yüzden başka bir yönde ya da malzemede gerilme biraz oynayabilir; kesin karar için
+   *Bu hâliyle ANSYS'te çöz* düğmesine basın. Tek parçalı dosyada, tek kuvvetle ve kendi ağırlığı kapalıyken çalışır.
 
 ### Simülasyon sonuçlarını okumak
 
@@ -510,6 +517,7 @@ Her çalışma `Documents\SimLink\runs\<date-time>_<template>` klasörüne kayde
 | `olcu_001.step`, `olcu_001.json`, … | Bir aralıkta çözülen kendi parçanız: her ölçüdeki hâli |
 | `parcalar.json` | Montaj: her parçanın her ağdaki sonuçları |
 | `akma_sonrasi.json`, `akma_sonrasi_scene.json` | Kendi parçanız, akmadan sonrası: sayılar ve 3B sonuç |
+| `ag_001.json`, `canli.json` | Kendi parçanız: ağın ayarı ve *Canlı dene* için üç yönün sonuçları |
 | `ag_gecmisi.csv` | Ağ geçmişi: her ağın eleman sayısı, ana değeri ve yerel değerleri |
 | `ters_cozum/` | Ters çözümle kalibrasyon: bütün denemeler (`denemeler.csv`) ve bulunan eğri (`egri.csv`) |
 

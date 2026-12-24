@@ -1,4 +1,5 @@
 import { ApiError, type CaseRow, type JobStatus, type SceneFile } from '../lib/api';
+import type { LiveFile } from './live';
 
 export type FaceKind = 'plane' | 'hole' | 'cylinder' | 'inner' | 'outer' | 'curved';
 export interface Face { id: number; tags: number[]; kind: FaceKind; dims: number[]; area: number; normal: number[] | null; center: number[]; body?: number }
@@ -20,9 +21,9 @@ export interface Edge { key: string; ends: [number[], number[]] }
 /** The part with other sizes; made: faces of new roundings -> their key */
 export interface PartForm extends PartView { edges: Edge[]; made: Record<string, string> }
 export type Unit = 'N' | 'MPa';
-/** n: square to the face, into the part */
-export type Dir = 'n' | 'X' | 'Y' | 'Z';
-export interface Load { face: number; value: number; unit: Unit; dir: Dir; sign: number }
+/** n: square to the face, into the part; v: along `way`, in the file's axes */
+export type Dir = 'n' | 'X' | 'Y' | 'Z' | 'v';
+export interface Load { face: number; value: number; unit: Unit; dir: Dir; sign: number; way?: number[] | null }
 /** E, sy: MPa; rho: g/cm³ */
 export interface PartMaterial { E: number; nu: number; sy: number | null; rho: number | null; name: string }
 /** the part's own weight, along an axis of the file */
@@ -52,7 +53,9 @@ export interface Beyond {
 }
 export interface PartRow extends CaseRow { say?: Say }
 export interface PartStatus extends Omit<JobStatus, 'rows' | 'mode'> {
-  mode?: 'solve' | 'refine' | 'beyond'; stage?: 'load' | 'release' | 'limit' | null; beyond?: Beyond | null;
+  mode?: 'solve' | 'refine' | 'beyond' | 'live'; stage?: 'load' | 'release' | 'limit' | 'ways' | null; beyond?: Beyond | null;
+  /** Canlı dene was solved, on this mesh */
+  live?: { level: number } | null;
   rows: PartRow[]; part?: { id: string; name: string; setup: Setup; thickness: number;
     /** of a range: the part at every size */
     cases?: { volume: number; thickness: number }[] } | null;
@@ -94,6 +97,8 @@ export const stopPart = () => post<{ ok: boolean }>('/api/part/stop');
 export const refinePart = () => post<PartStatus>('/api/part/refine');
 export const beyondPart = (folder: string) => post<PartStatus>('/api/part/beyond', { folder });
 export const beyondScene = (folder: string) => call<SceneFile>(`/api/part/beyond/scene?run=${encodeURIComponent(folder)}`);
+export const livePart = (folder: string) => post<PartStatus>('/api/part/live', { folder });
+export const liveData = (folder: string, version: number) => call<LiveFile>(`/api/part/live/data?run=${encodeURIComponent(folder)}&v=${version}`);
 export const openPartRun = (folder: string) => post<PartStatus>('/api/part/runs/open', { folder });
 export const partScene = (folder: string, version: number, i = 0) =>
   call<SceneFile>(`/api/part/scene?run=${encodeURIComponent(folder)}&v=${version}&i=${i}`);

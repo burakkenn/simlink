@@ -224,6 +224,17 @@ class FakePart(PartTemplate):
         u = np.outer(far ** 2, total / (np.linalg.norm(total) or 1)) * push * d / (self.setup.material.E * self.part.area) * 300
         return (vm[mesh.own.node] if self.part.many else vm), u, -total
 
+    def directions(self, m, mesh, forces):
+        """Z as _ansys has it; X and Y are easier on the part, each in a component of its own."""
+        _delay()
+        self.stop()
+        stress, moved = np.zeros((3, len(mesh.xyz), 6)), []
+        for k, (force, share) in enumerate(zip(forces, (0.3, 0.6, 1.0))):
+            vm, u, _ = FakePart._ansys(self, m, mesh, force)
+            stress[k, :, 3 + k] = share * vm / 3 ** 0.5
+            moved.append(share * u)
+        return stress, np.stack(moved)
+
     def plastic(self, m, mesh, force, curve, strain, watched, u0, end, tell):
         vm, u, _ = self._ansys(m, mesh, force)
         sy = self.setup.material.sy

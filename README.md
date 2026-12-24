@@ -114,6 +114,8 @@ was written with AI assistance (Claude).
   and compare stress, displacement, safety factor and mass in a chart and a table.
 - **Assemblies:** a STEP file may hold up to 30 parts. Each gets its own material, SimLink finds where they touch, and
   each joint is either glued or free to separate. The result shows the stress and safety factor of every part.
+- **Try it live:** once your own part is solved, turn the load by hand on the part and change its size and the material;
+  colours, stress and safety factor follow at once. It also finds the worst and the strongest direction.
 - **Beyond yield:** when the stress in your own part passes the yield stress, a second calculation shows where the part
   deforms permanently, how much bend stays after the load is removed, and how many times the load it can carry.
 - **Crack initiation** (critical plastic strain), parameter sweeps, contour plots, a run history and PDF/Word reports.
@@ -301,6 +303,7 @@ notches.
 | Your own part: plate with a hole, stress at the edge of the hole against the 2D plate template | 0.6 % |
 | Your own part: cantilever beam against beam theory | Bending stress 0.1 %, tip deflection 0.5 % |
 | Your own part: the same beam under its own weight | Bending stress 0.3 %, tip deflection 0.6 %; displacements equal to those of ANSYS's own gravity load |
+| Your own part, *Try it live*: a bracket under a slanted force against the same load solved directly in ANSYS | Stress and displacement are the same (difference below 0.01 %) |
 | Your own part beyond yield: a bar pulled until its whole section yields | Load margin 1.25, theory 1.25 |
 | Your own part beyond yield: cantilever beam at 1.4 times its first yield | Tip deflection 1.4 %, bend that stays 0.18 mm against 0.22 mm; gives way at 1.56 times its first yield (theory: 1.5 to 1.73, depending on how far the held face stiffens it) |
 | Assembly, glued: the same beam in two pieces against beam theory | Bending stress below 0.1 %, tip deflection 0.5 % |
@@ -474,6 +477,11 @@ curve of every test.
    lets it go again. When the part is made of the tensile test that is loaded in the Material step at the time of the
    solve, its hardening curve is used; otherwise the material is taken not to harden at all, which is on the safe side.
    This is for files with a single part.
+8. **To see other directions,** press *Try it live*. ANSYS solves the part once in three directions (a minute or two); after
+   that everything is immediate. Drag the orange ball or press a direction, change the load and the material. This quick
+   calculation uses the mesh that was refined for the first load, so in another direction or material the stress can be
+   slightly different; press *Solve it like this in ANSYS* to be sure. It works for a file with a single part, with one
+   force and without its own weight.
 
 ### Reading the simulation results
 
@@ -502,6 +510,7 @@ Each run is saved in `Documents\SimLink\runs\<date-time>_<template>`:
 | `olcu_001.step`, `olcu_001.json`, … | Your own part solved over a range: the part at every size |
 | `parcalar.json` | An assembly: the results of every part on every mesh |
 | `akma_sonrasi.json`, `akma_sonrasi_scene.json` | Your own part beyond yield: the numbers and the 3D result |
+| `ag_001.json`, `canli.json` | Your own part: how the mesh was set, and the results of the three directions for *Try it live* |
 | `ag_gecmisi.csv` | Mesh history: elements, main value and local values of every mesh |
 | `ters_cozum/` | Inverse calibration: all trials (`denemeler.csv`) and the curve found (`egri.csv`) |
 

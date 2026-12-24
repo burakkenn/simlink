@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from simlink import i18n, pictures
-from simlink.part.loads import AXES, G, weight_of
+from simlink.part.loads import AXES, G, way_of, weight_of
 from simlink.part import assembly, beyond
 from simlink.part.verdict import assembly_summary, summary
 
@@ -297,10 +297,10 @@ def arrows_of(setup: dict, faces: dict, places: dict, points: np.ndarray, own: d
         if q["unit"] == "MPa":
             ways = [(at, -q["sign"] * normal, normal, 0.7 * long) for at, normal in spots[:5]]
         elif f["normal"]:
-            way = -np.array(f["normal"]) if q["dir"] == "n" else np.eye(3)[AXES[q["dir"]]]
+            way = way_of(q["dir"], q.get("way"), f["normal"])
             ways = [(spots[0][0], q["sign"] * way, np.array(f["normal"]), long)]
         else:  # on the line through the middle of a hole or a shaft, up to where it reaches the face
-            way, middle = q["sign"] * np.eye(3)[AXES[q["dir"]]], np.array(f["center"])
+            way, middle = q["sign"] * way_of(q["dir"], q.get("way"), None), np.array(f["center"])
             back = min(0.0, float(((own[q["face"]] - middle) @ way).min()))
             ways = [(middle + back * way, way, -way, long)]
         out += [(at if way @ normal > 1e-6 else at - way * size, way, size) for at, way, normal, size in ways]
@@ -426,6 +426,8 @@ def beyond_lines(b: dict, lang: str) -> tuple[list[str], str, str]:
 def _direction(q: dict, lang: str) -> str:
     if q["dir"] == "n":
         return i18n.t(lang, "Dik") if q["sign"] == 1 else i18n.t(lang, "Dik, dışarı doğru")
+    if q["dir"] == "v":
+        return "(" + "; ".join(local(f"{v + 0:.2f}", lang) for v in np.round(q["sign"] * way_of("v", q["way"], None), 2)) + ")"
     return ("+" if q["sign"] == 1 else "−") + q["dir"]
 
 

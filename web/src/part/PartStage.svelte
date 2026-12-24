@@ -6,8 +6,9 @@
   import { t } from '../lib/i18n.svelte';
   import type { Face, Load } from './api';
   import { PartStage, type Box, type StageMode } from './partStage';
-  import { arrows, weightArrow } from './shape';
+  import { arrows, turned, weightArrow } from './shape';
   import { keyOf, sizeText } from './sizes.svelte';
+  import { live } from './live.svelte';
   import { part } from './store.svelte';
   import { weightText } from './words';
 
@@ -31,7 +32,7 @@
     return () => { s.destroy(); current = stage = null; };
   });
 
-  const mode = $derived<StageMode>(part.screen === 'pick' || !part.shape ? 'pick' : part.screen === 'result' || part.screen === 'mesh' ? 'result' : 'setup');
+  const mode = $derived<StageMode>(part.screen === 'pick' || !part.shape ? 'pick' : part.screen === 'result' || part.screen === 'mesh' || part.screen === 'live' ? 'result' : 'setup');
   const face = (id: number): Face | undefined => part.face(id);
   const free = $derived(!!part.past && part.amount >= 199.5); // the load was taken away
   const marks = $derived.by(() => {
@@ -40,13 +41,15 @@
     return {
       weight: free ? null : part.weight && { text: [t('Ağırlık'), weightText(part.mass).split(', ')[1]].filter(Boolean).join(' '), arrow: weightArrow(shape, part.weight) },
       fixed: part.fixed.flatMap((id) => { const f = face(id); return f ? [{ face: f, text: t('Sabit') }] : []; }),
-      loads: (free ? [] : part.loads).flatMap((q) => {
+      loads: (free || part.screen === 'live' ? [] : part.loads).flatMap((q) => {
         const f = face(q.face), v = parseNum(q.text);
-        return f ? [{ face: f, text: v ? `${short(v)} ${q.unit}` : '?', arrows: arrows(shape, f, q as Pick<Load, 'unit' | 'dir' | 'sign'>) }] : [];
+        return f ? [{ face: f, text: v ? `${short(v)} ${q.unit}` : '?', arrows: arrows(shape, f, q as Pick<Load, 'unit' | 'dir' | 'sign' | 'way'>) }] : [];
       }),
     };
   });
   const words = (v: number, kind: string) => (kind === 'plastic' ? t('%{v}', { v: short(v) }) : `${short(v)} ${kind === 'deform' ? 'mm' : 'MPa'}`);
+
+  const trying = $derived(part.screen === 'live' && live.state === 'ready');
 
   const sizing = $derived.by(() => {
     const { key, item, value, edges, changes, made } = part.sizing;
@@ -75,7 +78,12 @@
     current?.setSizing(sizing);
     current?.setTones(part.screen === 'sizes' || part.screen === 'sweep' ? sized : part.screen === 'bodies' ? new Map(part.view?.faces.map((f) => { const g = part.groupOf(f.id); return [f.id, [part.groups[g].tone, part.group === null ? 0.62 : part.group === g ? 0.95 : 0.12]]; })) : null);
   });
-  $effect(() => current?.setResult(mode === 'result' ? part.shown : null, part.kind, words));
+  $effect(() => current?.setResult(trying ? live.scene : mode === 'result' ? part.shown : null, part.kind, words));
+  $effect(() => {
+    void live.tick;
+    current?.setLive(trying ? { at: live.at, dir: turned(live.dir), text: `${short(live.force)} N`, pin: words(part.kind === 'deform' ? live.shift() : live.stress, part.kind),
+      dots: live.dots, share: live.share, map: live.map, turnTo: ({ x, y, z }) => live.aim([x, -z, y]) } : null);
+  });
   $effect(() => { if (current) current.quiet = part.busy; });
   $effect(() => current?.setAmount(part.amount));
   $effect(() => current?.setHover(hover));

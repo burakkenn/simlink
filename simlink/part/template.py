@@ -1,6 +1,7 @@
 """A STEP part as an analysis template: runner.run_study drives its meshes and writes its run folder."""
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -94,6 +95,8 @@ class Setup:
                 return "Yük için sıfırdan büyük bir sayı yaz."
             if q.unit == "MPa" and q.dir != "n":
                 return "Basınç her zaman yüzeye diktir."
+            if q.dir == "v" and not (q.way and len(q.way) == 3 and all(map(math.isfinite, q.way)) and math.hypot(*q.way) > 1e-6):
+                return "Yükün yönü eksik; yönü yeniden seç."
             if q.unit == "N" and q.dir == "n" and part.face(q.face).normal is None:
                 return "Eğri bir yüzeye dik kuvvet verilemez; X, Y ya da Z yönünü seç."
         away = assembly.floating(part, self.fixed, self.loose) if part.many else []
@@ -231,6 +234,48 @@ class PartTemplate:
                 "s_max": float(s.max()), "u_max": float(np.linalg.norm(u, axis=1).max()), "all_near": rows[lead]["all_near"],
                 "load_size": size, "nodes": len(mesh.xyz), "n_elem": len(mesh.tets)}
 
+    def directions(self, m, mesh: mesher.Mesh, forces: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
+        """Several loads on one mesh of one body: stress components (k, n, 6: X, Y, Z, XY, YZ, XZ) and displacements (k, n, 3)."""
+        n, mat = len(mesh.xyz), self.setup.material
+        self.work.mkdir(parents=True, exist_ok=True)
+        model = self.work / "model.cdb"
+        model.write_text(model_text(mesh, mat.E, mat.nu, self.setup.fixed, forces[0]), encoding="ascii")
+        m.clear()
+        m.input(str(model))
+        m.prep7()
+        if (m.mesh.n_node, m.mesh.n_elem) != (n, len(mesh.tets)):
+            raise CaseError("Ağ ANSYS'e eksik aktarıldı; sonuç güvenilir olmazdı, hesap durduruldu.")
+        m.finish()
+        m.slashsolu()
+        m.antype("STATIC")
+        m.solve()
+        for force in forces[1:]:  # only the load changes: the matrix is not made again
+            self.stop()
+            model.write_text("\n".join(["FDELE,ALL,ALL", *force_lines(force)]) + "\n", encoding="ascii")
+            m.input(str(model))
+            m.solve()
+        m.finish()
+        m.post1()
+        stress, moved = [], []
+        try:
+            for k, force in enumerate(forces, 1):
+                m.set(k)
+                m.graphics("FULL")
+                m.allsel()
+                stress.append(np.stack([np.asarray(m.post_processing.nodal_component_stress(c), float) for c in ("X", "Y", "Z", "XY", "YZ", "XZ")], 1))
+                moved.append(np.asarray(m.post_processing.nodal_displacement("ALL"), float))
+                m.nsel("S", "D", "U", -1, 1)
+                reaction = np.array([float(np.sum(m.get_array("NODE", "", "RF", f"F{a}"))) for a in "XYZ"])
+                m.allsel()
+                off, size = float(np.linalg.norm(reaction + force.sum(axis=0))), float(np.linalg.norm(force.sum(axis=0)))
+                if not off <= BALANCE * size:
+                    raise CaseError(f"Tepki kuvvetleri yüke eşit çıkmadı (fark {off:.3g} N); sonuç güvenilir değil, gösterilmiyor.")
+        finally:
+            m.finish()
+        if any(s.shape != (n, 6) for s in stress) or any(u.shape != (n, 3) for u in moved):
+            raise CaseError("ANSYS bütün düğümlerin sonucunu vermedi; sonuç gösterilmiyor.")
+        return np.stack(stress), np.stack(moved)
+
     def _ansys(self, m, mesh: mesher.Mesh, force: np.ndarray):
         mat, n = self.setup.material, len(mesh.xyz)
         self.work.mkdir(parents=True, exist_ok=True)
@@ -297,9 +342,16 @@ class PartTemplate:
         own = mesh.own if many else assembly.own_of(mesh)
         if many:
             assembly.write(Path(folder), self._rows)
+        else:
+            (Path(folder) / balls_name(index)).write_text(json.dumps(self._balls), encoding="utf-8")
         scene3d.write(Path(folder) / name, mesh.xyz[own.node], {10: own.cells[:, :4]}, [(0, None)], lambda _: (u[own.node], {"vonmises": vm}),
                       kinds=("vonmises", "deform"), shape="solid", group=own.of if many else None)
         return name
+
+
+def balls_name(index: int) -> str:
+    """Where the mesh of case `index` was made finer: with it the same mesh can be made again."""
+    return f"ag_{index:03d}.json"
 
 
 class SweepTemplate:
@@ -342,6 +394,10 @@ class SweepTemplate:
         return self._of(p).save_scene(mapdl, p, folder, index)
 
 
+def force_lines(force: np.ndarray) -> list[str]:
+    return [f"F,{i + 1},F{a},{force[i, j]:.12g}" for j, a in enumerate("XYZ") for i in np.nonzero(force[:, j])[0].tolist()]
+
+
 def model_text(mesh: mesher.Mesh, E: float, nu: float, fixed: list[int], force: np.ndarray, materials=(), touching=()) -> str:
     """The whole model as MAPDL input: SOLID187, the mesh, zero displacement on the fixed faces, nodal forces.
     `materials`: (E, ν) of every body of an assembly; `touching`: the surfaces that may part (assembly.Joined)."""
@@ -369,5 +425,5 @@ def model_text(mesh: mesher.Mesh, E: float, nu: float, fixed: list[int], force: 
             out += [f"E,{p},{q},{r},{r},{pq},{qr},{r},{rp}" for p, q, r, pq, qr, rp in (b + 1).tolist()]
     held = np.unique(np.concatenate([mesh.faces[i].ravel() for i in fixed]))
     out += [f"D,{i + 1},ALL,0" for i in held.tolist()]
-    out += [f"F,{i + 1},F{a},{force[i, j]:.12g}" for j, a in enumerate("XYZ") for i in np.nonzero(force[:, j])[0].tolist()]
+    out += force_lines(force)
     return "\n".join([*out, "FINISH"]) + "\n"

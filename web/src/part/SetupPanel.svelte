@@ -34,8 +34,8 @@
   const range = part.range;
   const failed = $derived(partFailed(part.about));
   const otherBusy = $derived(app.busy || app.calibBusy);
-  const dirs = (id: number, unit: Unit): [Dir, string][] =>
-    [...(part.face(id)?.normal || unit === 'MPa' ? [['n', t('Dik')] as [Dir, string]] : []), ...(unit === 'N' ? (['X', 'Y', 'Z'] as const).map((d): [Dir, string] => [d, d]) : [])];
+  const dirs = (id: number, unit: Unit, now: Dir): [Dir, string][] => // the free one comes from Canlı dene
+    [...(now === 'v' ? [['v', t('Serbest')] as [Dir, string]] : []), ...(part.face(id)?.normal || unit === 'MPa' ? [['n', t('Dik')] as [Dir, string]] : []), ...(unit === 'N' ? (['X', 'Y', 'Z'] as const).map((d): [Dir, string] => [d, d]) : [])];
 </script>
 
 <section class="screen setup" aria-label={t('Kendi parçan')}>
@@ -92,7 +92,7 @@
                   </span>
                 </span>
                 <span class="dirs" role="group" aria-label={t('Yön')}>
-                  {#each dirs(q.face, q.unit) as [d, text] (d)}<button class="word" class:on={q.dir === d} aria-pressed={q.dir === d} onclick={() => part.setLoad(q.face, { dir: d })}>{text}</button>{/each}
+                  {#each dirs(q.face, q.unit, q.dir) as [d, text] (d)}<button class="word" class:on={q.dir === d} aria-pressed={q.dir === d} onclick={() => part.setLoad(q.face, { dir: d })}>{text}</button>{/each}
                   <button class="word" aria-pressed={q.sign !== (q.dir === 'Z' ? -1 : 1)} onclick={() => part.setLoad(q.face, { sign: -q.sign })}>{t('Ters çevir')}</button>
                 </span>
                 {#if q.unit === 'MPa' && (parseNum(q.text) ?? 0) > 0}<small class="total">{totalText(face, parseNum(q.text)!)}</small>{/if}

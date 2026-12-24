@@ -51,6 +51,22 @@ export function sayPart(row: PartRow): Said | null {
   return { main, bad: say.code === 'over', amber: say.code === 'edge' || say.code === 'sharp' || say.code === 'rough', warn };
 }
 
+/** The sentence of Canlı dene, for a load that was not solved itself. */
+export function sayLive(q: { stress: number; edge: number; sy: number | null; carries: number | null; settled: boolean; large: boolean; changed: boolean }): Said {
+  const warn: string[] = [], over = !!q.sy && q.stress > q.sy, edge = !!q.sy && !over && q.edge > q.sy, tight = !!q.sy && q.stress > q.sy / 1.5;
+  const main = !q.sy ? t('Akma gerilmesi girilmedi, dayanıp dayanmadığını söyleyemem.')
+    : over ? t('Bu yönde akıyor.')
+    : !q.settled ? t('Ağ yetersiz, kesin karar verme.')
+    : edge ? t('Kenardan uzakta dayanıyor.')
+    : tight ? t('Dayanıyor, ama pay az.') : t('Dayanıyor.');
+  if (over) warn.push(t('Akma başlayınca bu hızlı hesap yaklaşık olur. Kesin sonuç için ANSYS’te çöz.'));
+  else if (q.changed) warn.push(t('Hızlı hesap: başka yönde ve malzemede gerilme biraz oynayabilir. Kesin karar için ANSYS’te çöz.'));
+  if (edge) warn.push(t('Sabit kenarda hesaplanan gerilme ({e} MPa) akmanın üstünde. Orası için kesin karar verilemez.', { e: short(q.edge) }));
+  if (!q.settled && (over || !q.sy)) warn.push(t('Ağ yetersiz: gerilme yaklaşık.'));
+  if (q.large) warn.push(t('Şekil değişimi parçanın kalınlığına göre büyük; bu doğrusal hesap şaşabilir.'));
+  return { main, bad: over, amber: !over && (edge || tight || (!!q.sy && !q.settled)), warn };
+}
+
 /** One sentence for a range; `codes`: of the sizes that were solved, `n`: all of them */
 export function saySweep(codes: Code[], n: number): Said {
   const holds = codes.filter((c) => c === 'holds').length, over = codes.filter((c) => c === 'over').length, open = codes.length - holds - over;
@@ -85,7 +101,7 @@ export function sayBeyond(b: Beyond): Said & { limit: string; note: string } {
       : t('Bu malzemenin çekme eğrisi yok. Aktıktan sonra hiç sertleşmediği kabul edildi, gerçek parça biraz daha dayanıklıdır. Çözerken Malzeme ekranında çekme testi açıksa ve parçada o malzeme seçiliyse onun eğrisi kullanılır.') };
 }
 
-const STAGE = { load: 'Yük adım adım veriliyor…', release: 'Yük kaldırılıyor…', limit: 'Parçanın en çok ne taşıdığı aranıyor…' };
+const STAGE = { load: 'Yük adım adım veriliyor…', release: 'Yük kaldırılıyor…', limit: 'Parçanın en çok ne taşıdığı aranıyor…', ways: 'Parça üç yönde çözülüyor…' };
 /** The state of the solve in the bar and beside Durdur */
 export function partJobText(j: PartJob | null): string {
   if (!j || !ACTIVE.includes(j.state)) {
@@ -94,7 +110,7 @@ export function partJobText(j: PartJob | null): string {
   }
   if (j.stopping) return t('Durduruluyor…');
   if (j.state === 'ANSYS açılıyor') return t('Ağ örülüyor, ANSYS açılıyor…');
-  if (j.mode === 'beyond') return t(STAGE[j.stage ?? 'load']);
+  if (j.mode === 'beyond' || j.mode === 'live') return t(STAGE[j.stage ?? (j.mode === 'live' ? 'ways' : 'load')]);
   return j.mode === 'refine' ? t('Ağ sıklaştırılıyor…') : j.n > 1 ? t('Çözülüyor… {i}. ölçü, toplam {n}', { i: Math.min(j.i + 1, j.n), n: j.n }) : t('Çözülüyor…');
 }
 

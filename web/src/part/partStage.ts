@@ -7,7 +7,9 @@ import { dragOn, TURN } from '../stage/drag';
 import { clamp } from '../stage/motion';
 import { poseAt } from '../stage/result';
 import { light, metal, type Metal } from '../stage/shading';
+import { AimArrow } from './aim';
 import type { Edge, Face } from './api';
+import type { Dot } from './live';
 import { arrows, spots, type Arrow, type PartScene, type PartShape, turned } from './shape';
 import { SIGN, stepSign } from './sign';
 
@@ -29,6 +31,10 @@ interface Push { group: THREE.Group; home: THREE.Vector3; node: number }
 interface Tag { el: HTMLElement; line: HTMLElement | null; at: THREE.Vector3[]; now: THREE.Vector3 | null; push: Push | null }
 
 export interface Sizing { edges: Edge[]; old: PartShape | null; key: string | null; face: Face | null; text: string }
+
+/** A load that is turned by hand (Canlı dene). at: the loaded face, dir: the way it is pushed, both on the stage; share × the
+ *  value of a dot: 1 is the end of the colour scale; map: the dots stay; turnTo: the ball was dragged */
+export interface LiveLoad { at: THREE.Vector3; dir: THREE.Vector3; text: string; pin: string; dots: Dot[]; share: number; map: boolean; turnTo(dir: THREE.Vector3): void }
 
 export class PartStage {
   private renderer: THREE.WebGLRenderer | null = null;
@@ -71,6 +77,11 @@ export class PartStage {
   private amount = 1;
   private stale = false;
   private words: (value: number, kind: string) => string = String;
+  private live: LiveLoad | null = null;
+  private aimed: AimArrow | null = null;
+  private liveTag: Tag | null = null;
+  private aiming = false;
+  private lift = 0; // the ball needs room too: how far the part stands from the middle, mm
   private tags: Tag[] = [];
   private pin: Tag | null = null;
   private turnTag = 0;
@@ -224,8 +235,74 @@ export class PartStage {
       this.result = { scene, body, mesh, u: new Float32Array(scene.points.length), v: new Float32Array(scene.points.length / 3), top: 0 };
       this.repose();
       this.sync();
-      this.look();
+      if (!this.live) this.look();
     } else this.sync();
+  }
+
+  setLive(on: LiveLoad | null): void {
+    if (!on && !this.live) return;
+    const fresh = !this.live;
+    this.live = on;
+    this.stale = true;
+    if (!on) {
+      if (this.aimed) { this.turnable.remove(this.aimed.group); this.aimed.dispose(); }
+      this.aimed = this.liveTag = null;
+      this.aiming = false;
+      this.sync();
+      return;
+    }
+    if (!this.ok || !this.shape) return;
+    if (!this.aimed) this.turnable.add((this.aimed = new AimArrow(this.shape.diagonal, LOAD)).group);
+    this.aimed.place(on.at, on.dir);
+    this.aimed.paint(on.dots, on.share, on.map || this.aiming);
+    if (fresh || !this.liveTag) this.sync();
+    else if (this.liveTag.el.textContent !== on.text) this.liveTag.el.textContent = on.text;
+  }
+  /** On the canvas: the ball, the loaded face, and how far apart they are when the arrow lies square to the view; z: the ball stands before the face */
+  private ball(): { x: number; y: number; cx: number; cy: number; r: number; z: number } | null {
+    const { live, aimed } = this;
+    if (!live || !aimed) return null;
+    this.turnable.updateMatrixWorld();
+    const c = this.world(live.at), b = this.world(live.at.clone().addScaledVector(live.dir, -aimed.reach)), z = b.z - c.z;
+    const side = this.project(c.clone().add(new THREE.Vector3(aimed.reach * this.turnable.scale.x, 0, 0))), p = this.project(b), m = this.project(c);
+    return { x: p.x, y: p.y, cx: m.x, cy: m.y, r: side.x - m.x, z };
+  }
+  /** A finger or the mouse on the ball: the load turns, not the part. */
+  private dragBall(el: HTMLElement): () => void {
+    let finger: number | null = null, back = false, dx = 0, dy = 0;
+    const at = (e: PointerEvent) => { const r = this.canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const on = (e: PointerEvent) => { const b = this.ball(), [x, y] = at(e); return b && Math.hypot(x - b.x, y - b.y) < (e.pointerType === 'mouse' ? 26 : 38) ? b : null; };
+    const down = (e: PointerEvent) => {
+      const b = finger === null && e.button === 0 ? on(e) : null, [x, y] = at(e);
+      if (!b) return;
+      e.stopImmediatePropagation();
+      finger = e.pointerId; dx = b.x - x; dy = b.y - y; back = b.z < 0;
+      el.setPointerCapture(finger);
+      this.aiming = true; this.goal = null; this.speed = 0;
+      this.live!.turnTo(this.live!.dir.clone());
+    };
+    const move = (e: PointerEvent) => {
+      if (finger === null) { if (this.live && e.pointerType === 'mouse' && !this.held) el.style.cursor = on(e) ? 'move' : ''; return; }
+      if (e.pointerId !== finger) return;
+      e.stopImmediatePropagation();
+      const b = this.ball(), [x, y] = at(e);
+      if (!b) return;
+      let u = (x + dx - b.cx) / b.r, v = -(y + dy - b.cy) / b.r;
+      const l = Math.hypot(u, v);
+      if (l >= 1) { u /= l; v /= l; back = false; } // past the rim it comes to the front
+      const w = Math.sqrt(Math.max(0, 1 - u * u - v * v)) * (back ? -1 : 1);
+      this.live!.turnTo(new THREE.Vector3(-u, -v, -w).applyQuaternion(this.turnable.quaternion.clone().invert()).normalize());
+    };
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== finger) return;
+      e.stopImmediatePropagation();
+      finger = null;
+      this.aiming = false;
+      if (this.live) this.aimed?.paint(this.live.dots, this.live.share, this.live.map);
+    };
+    const all = { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up, lostpointercapture: up };
+    for (const [type, fn] of Object.entries(all)) el.addEventListener(type, fn as EventListener);
+    return () => { for (const [type, fn] of Object.entries(all)) el.removeEventListener(type, fn as EventListener); };
   }
 
   /** the share of the load, 0..1 */
@@ -250,6 +327,7 @@ export class PartStage {
   attach(el: HTMLElement, on: { tap(id: number): void; hover(id: number | null): void; edge?(key: string): void }): () => void {
     this.area = el;
     this.placed = false;
+    const freeBall = this.dragBall(el); // before the others: what takes the ball does not turn the part
     const free = dragOn(el, {
       hold: (down) => {
         this.held = down;
@@ -290,6 +368,7 @@ export class PartStage {
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerleave', leave);
     return () => {
+      freeBall();
       free();
       cancelAnimationFrame(over);
       el.removeEventListener('pointerdown', down);
@@ -321,6 +400,7 @@ export class PartStage {
 
   destroy(): void {
     this.stop();
+    this.setLive(null);
     this.setResult(null, this.kind);
     this.setShape(null);
     this.layer.replaceChildren();
@@ -405,9 +485,11 @@ export class PartStage {
         const { text, arrow: a } = this.marks.weight, push = this.arrow(a);
         this.tags.push(this.tag(text, 'load', [a.tip.clone().addScaledVector(a.dir, 0.2 * a.long)], false, push));
       }
-      for (const m of this.marks.fixed) this.tags.push(this.tag(m.text, 'fix', spots(this.shape, m.face, 8).map((s) => s.at), true));
+      if (!this.live || this.width >= 1000) for (const m of this.marks.fixed) this.tags.push(this.tag(m.text, 'fix', spots(this.shape, m.face, 8).map((s) => s.at), true));
       if (colours) this.pin = this.tag('', 'pin', [], true);
     }
+    this.liveTag = this.live && colours ? this.tag(this.live.text, 'load', [this.live.at], false) : null;
+    if (this.liveTag) this.tags.push(this.liveTag);
     this.paint();
   }
 
@@ -586,11 +668,13 @@ export class PartStage {
       } else if (!this.held) { this.yaw += this.speed * dt; this.speed *= Math.exp(-dt * 3); }
       const mm = ROUND / this.shape.diagonal, s = Math.max(this.size * mm, 1e-6);
       this.turnable.visible = this.partShadow.visible = this.size > 0.01;
-      this.turnable.position.set(this.x, this.y + (this.mode === 'setup' ? wave(1400, 0.03) : 0), 0);
+      const [under, over] = this.live ? this.span() : [0, 0];
+      this.lift = to(this.lift, -(under + over) / 2, 7);
+      this.turnable.position.set(this.x, this.y + s * this.lift * Math.cos(this.tilt) + (this.mode === 'setup' ? wave(1400, 0.03) : 0), 0);
       this.turnable.rotation.set(this.tilt, this.yaw, 0);
       this.turnable.scale.setScalar(s);
       const [a, b, c] = this.shape.half;
-      this.partShadow.position.set(this.x, this.y - s * (b + 0.12 * this.shape.diagonal), -1.5);
+      this.partShadow.position.set(this.x, this.y + s * (this.lift - b - 0.12 * this.shape.diagonal), -1.5);
       this.partShadow.scale.set(2.5 * s * Math.hypot(a, c), 0.55 * s * Math.hypot(a, c), 1);
       this.turnable.updateMatrixWorld();
     } else this.turnable.visible = this.partShadow.visible = false;
@@ -605,16 +689,26 @@ export class PartStage {
       if (this.result && node >= 0) group.position.add(this.moved.fromArray(this.result.u, node));
     }
     this.arrowGroup.visible = !picking;
+    this.aimed?.advance(this.aiming, ease(16));
     this.placed = true;
     this.label();
     if (picking) this.tellSign(unit);
     this.renderer.render(this.scene, this.camera);
   }
 
+  /** the lowest and the highest place of the part and of the ball, wherever that is turned */
+  private span(): [number, number] {
+    const b = this.shape!.half[1], y = this.live!.at.y, far = this.aimed!.reach + 0.05 * this.shape!.diagonal;
+    return [Math.min(-b, y - far), Math.max(b, y + far)];
+  }
   /** as large as the part can be and still turn freely about its upright axis */
   private fill(w: number, h: number): number {
     const [a, b, c] = this.shape!.half, r = Math.hypot(a, c), k = ROUND / this.shape!.diagonal, tilt = FRONT.tilt;
     const wide = 2 * r * k, high = 2 * (b * Math.cos(tilt) + r * Math.sin(tilt)) * k;
+    if (this.live && this.aimed) {
+      const [low, top] = this.span(), { at } = this.live, round = Math.max(r, Math.hypot(at.x, at.z) + this.aimed.reach + 0.05 * this.shape!.diagonal);
+      return Math.min((w * 0.9) / (2 * round * k), (h * 0.8) / ((top - low + 0.5 * r * Math.sin(tilt)) * k));
+    }
     return Math.min((w * 0.86) / wide, (h * 0.66) / high);
   }
 
@@ -634,6 +728,15 @@ export class PartStage {
     return this.ray.intersectObject(body, false).length > 0;
   }
 
+  /** The label of the live load stands outside of its ball, or beside it where there is no room. */
+  private besideBall(area: DOMRect): { x: number; y: number } {
+    const q = this.ball()!, l = Math.hypot(q.x - q.cx, q.y - q.cy), size = AimArrow.BALL * q.r, grow = Math.max(1, 13 / size), ball = 1.15 * size * grow + 6;
+    this.aimed!.grow(grow);
+    const [ux, uy] = l > 0.25 * q.r ? [(q.x - q.cx) / l, (q.y - q.cy) / l] : [0, -1];
+    const out = ball + Math.min(42 / Math.max(Math.abs(ux), 1e-3), 16 / Math.max(Math.abs(uy), 1e-3)), y = q.y + uy * out;
+    if (y > area.bottom - 58 || y < area.top + 18) return { x: q.x + (q.x + ball + 80 < area.right ? 1 : -1) * (ball + 42), y: q.y };
+    return { x: q.x + ux * out, y };
+  }
   private label(): void {
     const area = this.area?.getBoundingClientRect(), n = this.tags.length;
     if (n) { // one of them looks for a visible place per frame: rays through a large part take their time
@@ -644,14 +747,14 @@ export class PartStage {
     if (pin && this.result) {
       const at = this.peak()!;
       pin.now = this.hidden(at) ? null : at;
-      const text = this.words(this.result.v[this.result.top] * this.result.scene.max[this.kind], this.kind);
+      const text = this.live ? this.live.pin : this.words(this.result.v[this.result.top] * this.result.scene.max[this.kind], this.kind);
       if (pin.el.textContent !== text) pin.el.textContent = text;
     }
     const taken: [number, number][] = [];
     for (const tag of pin ? [...this.tags, pin] : this.tags) {
       const wanted = !!tag.now && !!area && (tag !== pin || this.amount > 0.02);
       const at = wanted && tag.push ? tag.now!.clone().add(tag.push.group.position).sub(tag.push.home) : tag.now;
-      const p = wanted ? this.project(this.world(at!)) : null, y0 = p ? p.y - (tag.line ? 42 : 0) : 0;
+      const p = !wanted ? null : tag === this.liveTag && this.aimed ? this.besideBall(area!) : this.project(this.world(at!)), y0 = p ? p.y - (tag.line ? 42 : 0) : 0;
       let y = y0;
       if (p && tag === pin) while (y > y0 - 120 && taken.some(([a, b]) => Math.abs(a - p.x) < 78 && Math.abs(b - y) < 28)) y -= 4; // over a label that is in its way
       const seen = !!p && y > area!.top + 4 && p.y < area!.bottom - 4 && p.x > area!.left && p.x < area!.right;
