@@ -429,7 +429,8 @@ current state, for example *Mesh: settled at mesh 2*.
 3. **Review the results.** *Test curve*, *True curve* and *Post-necking (estimate)* under the chart change the view. *All
    results* lists every value and *Specimens* the repeated tests. Enter Z under *File and specimen details* if it was
    measured.
-4. **Use the material.** *Go to Simulation with this material* opens the Simulation step. To use it in your own ANSYS
+4. **Use the material.** *Go to Simulation with this material* opens *Your own part* in the Simulation step;
+   your part and the ready specimens both get this material. To use it in your own ANSYS
    model instead, open *Workbench table*, download the CSV and paste it into *Engineering Data → Plasticity → Multilinear
    Isotropic Hardening*, or copy the APDL commands. The stress unit in Engineering Data must be **MPa**. The table goes up
    to a plastic strain of 1.0; rows beyond UTS are marked as estimates.

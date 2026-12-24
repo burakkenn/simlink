@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { PYTHON, slow } from './server';
-import { openHistory } from './steps';
+import { goButton, openHistory, openMat } from './steps';
 
 // Kendi parçan: a STEP file is opened, held, loaded and solved (Gmsh is real, ANSYS is not).
 let dir: string, step: string;
@@ -452,3 +452,19 @@ for (const [name, size, theme, lang] of [['wide', { width: 1400, height: 860 }, 
     await fits('sizes');
   });
 }
+
+test('Malzeme → Simülasyona geç: Kendi parçan opens, and the part has the tested material', async ({ page }) => {
+  await openMat(page);
+  await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
+  await expect(goButton(page)).toBeEnabled({ timeout: 5000 * slow });
+  await goButton(page).click();
+  await expect(own(page).getByRole('heading', { name: 'Kendi parçan' })).toBeVisible();
+  await expect(bay(page, 'Kendi parçan')).toHaveAttribute('aria-pressed', 'true');
+  await expect(own(page).getByRole('button', { name: 'STEP dosyası seç' })).toBeVisible();
+  await page.getByTestId('step-file').setInputFiles(step);
+  await expect(own(page).locator('.material').first()).toContainText('Çekme testim', { timeout: 10_000 * slow });
+  await bay(page, '‹ Dosya seç').click();
+  await bay(page, 'Hazır numuneler').click(); // the specimens have it too
+  await page.getByRole('button', { name: 'Bunu incele' }).click();
+  await expect(page.locator('.sim .summary .vals')).toContainText('GPa');
+});

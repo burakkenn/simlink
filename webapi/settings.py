@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from pathlib import Path
 
 THEMES = ("light", "dark")
@@ -14,6 +15,7 @@ STEPS = ("mat", "sim")  # which step the app opens on: Malzeme or Simülasyon
 DEFAULT = {"theme": "light", "lang": "tr", "step": "mat", "bay": "ready", "ai": "on", "ai_who": "chatgpt"}
 _CHOICES = (("theme", THEMES), ("lang", LANGS), ("step", STEPS), ("bay", BAYS), ("ai", AI), ("ai_who", AI_WHO))
 _FROM_MATERIALFIT = ("theme", "lang")
+_LOCK = threading.RLock()  # the page may save two settings at the same moment
 
 
 def _base() -> Path:
@@ -31,7 +33,8 @@ def materialfit_path() -> Path:
 
 def _read(path: Path) -> dict:
     try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        with _LOCK:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
@@ -59,4 +62,13 @@ def load(path: Path) -> dict:
 def save(path: Path, settings: dict) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(settings), encoding="utf-8")
+    with _LOCK:
+        path.write_text(json.dumps(settings), encoding="utf-8")
+
+
+def change(path: Path, what: dict) -> dict:
+    """Only these settings change; one that is saved at the same moment is kept."""
+    with _LOCK:
+        data = {**load(path), **what}
+        save(path, data)
+    return data

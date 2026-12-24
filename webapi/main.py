@@ -367,9 +367,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
 
     @app.put("/api/settings")
     def put_settings(body: SettingsBody):
-        data = {**settings_mod.load(spath), **body.model_dump(exclude_none=True)}
-        settings_mod.save(spath, data)
-        return data
+        return settings_mod.change(spath, body.model_dump(exclude_none=True))
 
     @app.get("/api/templates")
     def templates():

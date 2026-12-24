@@ -4,19 +4,22 @@
   import { tip } from '../../lib/tip';
   import { t, tr } from '../../lib/i18n.svelte';
   import { app as sim } from '../../lib/store.svelte';
+  import { TEST } from '../../part/material';
   import { part } from '../../part/store.svelte';
   import { material as app } from '../lib/store.svelte';
 
   const off = $derived(app.table ? app.tableE === null : !app.result || app.stale);
   const why = $derived(app.table ? t('E değerini gir.') : t('Önce bir test yükle ve sonucu gör.'));
   let going = $state(false);
-  /** the simulation takes what this step shows, then its analysis opens */
+  /** the simulation takes what this step shows, then the first screen of Kendi parçan opens; the ready specimens have the material too */
   async function goSimulate() {
     going = true;
     const ok = await sim.useFitMaterial();
     going = false;
     if (!ok) return; // the reason is shown on this step
-    part.setBay('ready');
+    if (!part.many) part.choose(TEST, sim.material); // the bodies of an assembly keep their own
+    part.go('pick');
+    part.setBay('own');
     sim.fromMalzeme();
   }
 

@@ -85,7 +85,7 @@ test.describe('hand-off', () => {
     // what Malzeme shows is what the summary repeats
     const shown = async (label: string) => (await page.locator('.step .results .row', { hasText: label }).first().locator('.val').innerText()).replace(/\s*(±.*)?(GPa|MPa)\s*$/s, '').trim();
     const E = await shown('E'), uts = await shown('UTS');
-    await go.click();
+    await goOn(page);
     await expect(onSim(page)).toBeVisible();
     await expect(analysis(page, 'Çekme numunesi')).toBeVisible();
     await expect(summary(page)).toContainText('T_020_A_1');

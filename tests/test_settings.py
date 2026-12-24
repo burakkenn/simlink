@@ -1,5 +1,7 @@
 """SimLink's settings file, including the one-time import from the old MaterialFit app."""
 import json
+import threading
+import time
 
 import pytest
 
@@ -53,3 +55,17 @@ def test_step_roundtrip_and_invalid_falls_back(local):
     assert settings.load(path)["step"] == "sim"
     settings.save(path, {"theme": "dark", "lang": "tr", "step": "zzz"})
     assert settings.load(path)["step"] == "mat"
+
+
+def test_two_settings_saved_at_the_same_moment_are_both_kept(local, monkeypatch):
+    path, load = settings.default_path(), settings.load
+
+    def slow(p):
+        got = load(p)
+        time.sleep(0.05)
+        return got
+    monkeypatch.setattr(settings, "load", slow)
+    both = [threading.Thread(target=settings.change, args=(path, w)) for w in ({"step": "sim"}, {"bay": "own"})]
+    [q.start() for q in both]
+    [q.join() for q in both]
+    assert (load(path)["step"], load(path)["bay"]) == ("sim", "own")

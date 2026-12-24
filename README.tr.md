@@ -434,7 +434,8 @@ Uygulama Türkçe açılır; İngilizce için sağ üstteki **EN** düğmesine t
 3. **Sonuçları inceleyin.** Grafiğin altındaki *Test eğrisi*, *Gerçek eğri* ve *Boyun sonrası (tahmin)* görünümü değiştirir.
    *Bütün sonuçlar* bütün değerleri, *Numuneler* tekrar testlerini listeler. Ölçüldüyse Z'yi *Dosya ve numune bilgisi*
    altında girin.
-4. **Malzemeyi kullanın.** *Bu malzemeyle simülasyona geç* Simülasyon adımını açar. Malzemeyi kendi ANSYS modelinizde
+4. **Malzemeyi kullanın.** *Bu malzemeyle simülasyona geç* Simülasyon adımında *Kendi parçan* ekranını açar;
+   parçanız da hazır numuneler de bu malzemeyi alır. Malzemeyi kendi ANSYS modelinizde
    kullanacaksanız *Workbench tablosu* satırını açıp CSV dosyasını indirin ve *Engineering Data → Plasticity → Multilinear
    Isotropic Hardening* içine yapıştırın ya da APDL komutlarını kopyalayın. Engineering Data'daki gerilme birimi **MPa**
    olmalıdır. Tablo 1,0 plastik gerinime kadar gider; UTS sonrasındaki satırlar tahmin olarak işaretlenir.

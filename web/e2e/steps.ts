@@ -171,10 +171,15 @@ export const FILE_ROW = 'Dosya ve numune bilgisi';
 export const specimenBox = (page: Page, label: string) => page.locator('.step .specimen .field', { hasText: label });
 
 export const goButton = (page: Page) => page.getByRole('button', { name: /^(Bu malzemeyle simülasyona geç|Go to Simulation with this material)$/ });
-/** From any screen of a loaded Malzeme on to Simülasyon. */
+/** From any screen of a loaded Malzeme on to Simülasyon, and there to the sizes of the ready specimen. It stays when Malzeme refuses. */
 export async function goOn(page: Page): Promise<void> {
   await closeMatRow(page);
   await goButton(page).click();
+  const ready = page.getByRole('button', { name: /^(Hazır numuneler|Ready specimens)$/ });
+  await expect(ready.or(page.locator('.step .go').getByRole('alert')).first()).toBeVisible();
+  if (!await ready.isVisible()) return;
+  await ready.click();
+  await examine(page).click();
 }
 
 /** From the empty Malzeme step (either language): the AP50 Workbench table with E = 200 GPa, then on to Simülasyon. */
