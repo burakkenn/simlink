@@ -8,9 +8,11 @@ from pathlib import Path
 THEMES = ("light", "dark")
 LANGS = ("tr", "en")
 BAYS = ("own", "ready")  # Simülasyon's first screen: Kendi parçan or Hazır numuneler
+AI = ("on", "off")  # Yardımcı; off: nothing is sent anywhere
+AI_WHO = ("chatgpt", "claude")  # which account answers
 STEPS = ("mat", "sim")  # which step the app opens on: Malzeme or Simülasyon
-DEFAULT = {"theme": "light", "lang": "tr", "step": "mat", "bay": "ready"}
-_CHOICES = (("theme", THEMES), ("lang", LANGS), ("step", STEPS), ("bay", BAYS))
+DEFAULT = {"theme": "light", "lang": "tr", "step": "mat", "bay": "ready", "ai": "on", "ai_who": "chatgpt"}
+_CHOICES = (("theme", THEMES), ("lang", LANGS), ("step", STEPS), ("bay", BAYS), ("ai", AI), ("ai_who", AI_WHO))
 _FROM_MATERIALFIT = ("theme", "lang")
 
 

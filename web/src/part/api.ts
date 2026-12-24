@@ -59,7 +59,7 @@ export interface Tried { changes: Change[]; sizes: Sizes; volume: number; s: num
 export interface DoctorFile {
   stamp: number; yield: number; weak: { face: Face; sharp: boolean; wall: number | null }; before: Tried; tries: Tried[];
   /** changes that did not fit or could not be solved; whole: it was not stopped */
-  left_out: number; whole: boolean; seconds: number;
+  left_out: number; whole: boolean; seconds: number; keep?: Change['what'][];
 }
 export type Dim = { kind: 'v' | 'h' | 'len' | 'wide'; at: number; a: number; b: number; size: number }
   | { kind: 'r'; x: number; y: number; dx: number; dy: number; size: number; round: boolean };
@@ -119,7 +119,8 @@ export const beyondPart = (folder: string) => post<PartStatus>('/api/part/beyond
 export const beyondScene = (folder: string) => call<SceneFile>(`/api/part/beyond/scene?run=${encodeURIComponent(folder)}`);
 export const livePart = (folder: string) => post<PartStatus>('/api/part/live', { folder });
 export const liveData = (folder: string, version: number) => call<LiveFile>(`/api/part/live/data?run=${encodeURIComponent(folder)}&v=${version}`);
-export const doctorPart = (folder: string) => post<PartStatus>('/api/part/doctor', { folder });
+/** keep: kinds of sizes that stay as they are */
+export const doctorPart = (folder: string, keep: Change['what'][] = []) => post<PartStatus>('/api/part/doctor', { folder, keep });
 const ofDoctor = <T>(what: string) => (folder: string, stamp: number, i = 0) => call<T>(`/api/part/doctor${what}?run=${encodeURIComponent(folder)}&v=${stamp}&i=${i}`);
 export const doctorList = ofDoctor<DoctorFile>('');
 export const doctorShape = ofDoctor<DoctorShape>('/shape');

@@ -22,6 +22,7 @@
   import PartScreen from './part/PartScreen.svelte';
   import Side from './part/Side.svelte';
   import { part } from './part/store.svelte';
+  import HelperPanel from './helper/HelperPanel.svelte';
   import Stage from './stage/Stage.svelte';
   import type { Place, Stage as StageApi, StageSpecimen } from './stage/stage';
   import type { TemplateKey } from './lib/api';
@@ -153,6 +154,7 @@
 <div style:display={simStep ? null : 'none'}><PartScreen on={simStep && part.bay === 'own'} /></div>
 <TopStrip bind:theme />
 {#if ready && app.historyOpen}<HistoryCard onclose={closeHistory} />{/if}
+{#if ready && !app.historyOpen}<HelperPanel />{/if}
 {#if ready}
   <div class="step" style:display={app.step === 'mat' ? null : 'none'}><MaterialStep /></div>
 {/if}
@@ -172,7 +174,7 @@
     {/if}
     {#if shown && solved([shown]).length}<div class="on-stage"><KindSwitch note={why} {gap} /></div>{/if}
     <div class="panel" bind:this={panel}>
-      <div class="inner">
+      <div class="inner" data-menu>
         {#if app.page && (app.view === 'result' || app.page === 'inverse')}{@render resultPage(app.page as ResultPage)}
         {:else if app.page}{@render sizesPage(app.page as SizesPage)}
         {:else if app.view === 'result'}<ResultPanel scale={!!scene && !instead} loading={solid && app.look.sceneState === 'loading'} />
@@ -196,7 +198,7 @@
   .drawn { padding: 5vh 8%; color: var(--muted); }
   .picture { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; padding: 12px 12px 108px var(--edge); }
   .on-stage { position: fixed; left: calc(var(--edge) - 14px); bottom: 20px; max-width: calc(100% - var(--panel) - var(--edge)); }
-  .panel { position: fixed; inset: var(--bar) 0 0 auto; width: var(--panel); display: flex; padding: 0 var(--edge) 0 24px; overflow-y: auto; background: var(--bg);
+  .panel { position: fixed; inset: var(--bar) 0 var(--dock, 0px) auto; width: var(--panel); display: flex; padding: 0 var(--edge) 0 24px; overflow-y: auto; background: var(--bg);
     transition: background-color 150ms; }
   /* it starts at the top, so its heading stands still from screen to screen; the screen fills the panel, so Çöz can stand at the bottom */
   .inner { display: flex; flex-direction: column; width: 100%; min-width: 0; min-height: 100%; padding: clamp(6px, 3vh, 32px) 0 0; }
@@ -210,7 +212,7 @@
     .drawn { padding: 12px 8%; }
     .picture { padding: 8px var(--edge) 88px; }
     .on-stage { bottom: 50%; max-width: calc(100% - var(--edge)); }
-    .panel { inset: 50% 0 0; width: auto; padding: 0 var(--edge); }
+    .panel { inset: 50% 0 var(--dock, 0px); width: auto; padding: 0 var(--edge); }
     .inner { max-width: 620px; margin: 0 auto; }
   }
 

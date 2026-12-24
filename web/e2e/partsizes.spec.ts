@@ -228,7 +228,7 @@ test('a size that is slow to come never stands for another one', async ({ page }
   const answer = page.waitForResponse('**/api/part/sizes');
   held.splice(0).forEach((go) => go());
   await answer;
-  await expect(own(page).getByText('Delik Ø12 mm').first()).toBeVisible();
+  await expect(own(page).getByText('Yük: Delik Ø12 mm')).toBeVisible();
   await expect(own(page).getByText('Delik Ø18 mm')).toHaveCount(0);
   // a size that cannot be had: the one before stays chosen
   await own(page).getByRole('button', { name: 'Sonuç ›' }).click();

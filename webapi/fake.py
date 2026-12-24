@@ -4,6 +4,7 @@ Templates are wrapped, never patched, so the real template code is untouched.
 """
 from __future__ import annotations
 
+import json
 import os
 import struct
 import tempfile
@@ -253,3 +254,40 @@ class FakePart(PartTemplate):
         _delay()
         self.stop()
         return Loading(states, left, carried if carried <= 4 else None, True, COLLAPSE if carried <= 4 else None)
+
+
+class FakeChatGPT:
+    """Signs in at once and answers by a word in the question, so that the page can be tried without an account."""
+
+    def __init__(self):
+        self.signed, self.said = False, None
+
+    def state(self) -> dict:
+        return {"signed": self.signed, "email": "test@example.com" if self.signed else "", "waiting": False, "link": None, "failed": None}
+
+    def begin(self) -> str:
+        self.signed = True
+        return "about:blank"
+
+    def cancel(self) -> None:
+        pass
+
+    def logout(self) -> None:
+        self.signed = False
+
+    def ask(self, rules: str, said: str, schema: dict, still=None) -> str:
+        _delay()
+        self.said = json.loads(said)
+        q, facts = self.said["question"].lower(), self.said["screen"].get("facts", [])
+        card = {}
+        if "hafif" in q:
+            text, card = "Tamam, parca hafiflesin.", {"kind": "plan", "goal": "light", "least": 1.5, "keep": ["hole"]}
+        elif "kilo" in q:
+            text, card = "200 kilo asagi ceker.", {"kind": "load", "value": 200, "unit": "kg", "dir": "Z", "sign": -1}
+        elif "malzeme" in q:
+            text, card = "Ti-6Al-4V dene.", {"kind": "material", "material": "Ti-6Al-4V"}
+        elif "bozuk" in q:
+            return "bu JSON degil"
+        else:
+            text = "Sonuc:\n\n" + " ve ".join("{{%s}}" % f["id"] for f in facts if f["ansys"]) + " {{yok}}"
+        return json.dumps({"text": text, "card": card, "asks": ["Peki ya sonra?"]})

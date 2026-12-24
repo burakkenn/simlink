@@ -6,7 +6,7 @@ import { parseNum } from '../lib/parse';
 import { saveBay, type Bay } from '../lib/theme';
 import type { MaterialInfo } from '../lib/api';
 import * as api from './api';
-import type { Dir, Face, PartMaterial, PartStatus, PartView, Setup, Sizes, Unit, Weight } from './api';
+import type { Change, Dir, Face, PartMaterial, PartStatus, PartView, Setup, Sizes, Unit, Weight } from './api';
 import { ACTIVE } from './job';
 import { BOXES, boxesOf, materialOf, NOTHING, READY, TEST, write, type Box, type MaterialBoxes } from './material';
 import { Range, type Box as RangeOf } from './range.svelte';
@@ -215,11 +215,11 @@ export class PartState {
   get doctorFits(): boolean { return !this.many && !this.range.box && !!this.row?.say?.yield; }
   /** changes when other data is wanted; '': it has not looked at the result on screen */
   get doctorKey(): string { const { job, row } = this; return row && this.doctorFits && job?.doctor && job.doctor.s === row.outputs.s_watch ? `${job.folder}|${job.doctor.stamp}` : ''; }
-  async askDoctor(again = false): Promise<void> {
+  async askDoctor(again = false, keep: Change['what'][] = []): Promise<void> {
     if (this.doctorKey && !again) { this.go('doctor'); return; }
     this.error = null;
     try {
-      this.job = await api.doctorPart(this.job!.folder!);
+      this.job = await api.doctorPart(this.job!.folder!, keep);
       if (again) this.go('result');
       this.#again();
     } catch (e) {

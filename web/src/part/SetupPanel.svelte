@@ -139,7 +139,7 @@
     .setup .choices ul { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
     .setup ul.more { mask-image: linear-gradient(to top, transparent, #000 40px); }
   }
-  @media (min-width: 1000px) and (max-height: 760px) {
+  @media (min-width: 1000px) and (max-height: 820px) {
     .setup { gap: 8px; }
     .setup .choices { gap: 6px; }
     .setup h2 { font-size: 28px; }
@@ -149,10 +149,18 @@
     .setup li { padding: 0; }
   }
   /* two rows one above the other: each on one line, so that the list keeps its place */
-  @media (min-width: 1000px) and (max-height: 680px) {
+  @media (min-width: 1000px) and (max-height: 740px) {
     .setup .material:has(+ .material), .setup .material + .material { min-height: 38px; padding: 0; }
     .setup .material:has(+ .material) > span:first-child, .setup .material + .material > span:first-child { display: flex; align-items: baseline; gap: 10px; }
     .setup .material:has(+ .material) b ~ small, .setup .material + .material b ~ small { display: none; }
+  }
+  @media (min-width: 1000px) and (max-height: 640px) {
+    .setup { gap: 4px; margin-top: -10px; }
+    .setup .choices { gap: 4px; }
+    .setup h2 { font-size: 24px; }
+    .setup .about { margin: 0; }
+    .setup .solve-foot { padding: 4px 0; gap: 2px; }
+    .setup .solve-foot .wide { min-height: 44px; }
   }
   .material + .material { margin-top: -13px; }
   .about { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }

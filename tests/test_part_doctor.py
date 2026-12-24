@@ -53,6 +53,9 @@ def test_ideas_for_a_bracket(shaped):
     assert ("wall", 1, 8.0, 10.0) in said and ("wall", 1, 8.0, 6.0) in said and ("hole", 2, 9.0, 7.0) in said and ("extent", 2, 50.0, 44.0) in said
     used = {k for c in got for k in c.keys}
     assert f"f{hole}" not in used and f"f{fixed}" not in used and not any(k.startswith("e") for k in used)  # its sharp edges all point outward
+    # what must stay is left out, and leaves its place to others
+    kept = [c.what for c in ideas(part, Setup(AL, [fixed], [Load(hole, 2000, "N", "Z", -1)]), edges, np.array([9, 25, 9]), keep=("hole", "round"))]
+    assert kept and not {"hole", "round"} & set(kept) and set(kept) == {c.what for c in got} - {"hole", "round"}
     # with other sizes on it, from there on
     wall = of(part, "plane", (0, 0, 1), z=8)
     again = ideas(part, Setup(AL, [fixed], [Load(hole, 2000, "N", "Z", -1)], sizes={f"f{wall}": 1.0}), edges, np.array([9, 25, 9]))
@@ -140,6 +143,17 @@ def test_doctor_kept_and_reopened(client, step):
     assert client.get("/api/part/doctor/shape", params={"run": folder, "i": 99}).status_code == 404
     said = st["doctor"]
     assert client.post("/api/part/runs/open", json={"folder": folder}).json()["doctor"] == said
+
+
+def test_doctor_leaves_alone_what_must_stay(client, step):
+    client.post("/api/part/run", json=body(opened(client, step)))
+    folder = finish(client)["folder"]
+    assert client.post("/api/part/doctor", json={"folder": folder, "keep": ["colour"]}).status_code == 422
+    assert client.post("/api/part/doctor", json={"folder": folder, "keep": ["hole", "wall"]}).status_code == 200
+    assert finish(client)["state"] == "bitti"
+    d = client.get("/api/part/doctor", params={"run": folder}).json()
+    assert d["keep"] == ["hole", "wall"] and d["tries"]
+    assert not {c["what"] for q in d["tries"] for c in q["changes"]} & {"hole", "wall"}
 
 
 def test_doctor_stopped_half_way_keeps_what_it_has(client, step, monkeypatch):

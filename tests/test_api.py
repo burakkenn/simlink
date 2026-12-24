@@ -22,10 +22,11 @@ def test_health(client):
 
 
 def test_settings_roundtrip(client):
-    assert client.get("/api/settings").json() == {"theme": "light", "lang": "tr", "step": "mat", "bay": "ready"}
-    assert client.put("/api/settings", json={"theme": "dark"}).json() == {"theme": "dark", "lang": "tr", "step": "mat", "bay": "ready"}
-    assert client.put("/api/settings", json={"lang": "en"}).json() == {"theme": "dark", "lang": "en", "step": "mat", "bay": "ready"}
-    assert client.get("/api/settings").json() == {"theme": "dark", "lang": "en", "step": "mat", "bay": "ready"}
+    ai = {"ai": "on", "ai_who": "chatgpt"}  # Yardımcı as it starts
+    assert client.get("/api/settings").json() == {"theme": "light", "lang": "tr", "step": "mat", "bay": "ready", **ai}
+    assert client.put("/api/settings", json={"theme": "dark"}).json() == {"theme": "dark", "lang": "tr", "step": "mat", "bay": "ready", **ai}
+    assert client.put("/api/settings", json={"lang": "en"}).json() == {"theme": "dark", "lang": "en", "step": "mat", "bay": "ready", **ai}
+    assert client.get("/api/settings").json() == {"theme": "dark", "lang": "en", "step": "mat", "bay": "ready", **ai}
 
 
 def test_templates_lists_both(client):

@@ -132,7 +132,12 @@ was written with AI assistance (Claude).
 - **Turkish and English interface:** switch with TR / EN at the top right, at any time, even while a solution is
   running. The open work stays as it is and the choice is remembered. The Excel summary, the reports and the contour
   plots use the same language.
-- Everything runs on the local machine. The app opens on the step you left, with the last material loaded.
+- **Helper:** an AI that opens from the button at the bottom right. It answers questions about the open screen, and turns
+  wishes such as "make it lighter but keep the holes" or "I will hang 200 kilos on this arm" into a plan, a load or a
+  material. It changes nothing before you press its button. It works with your ChatGPT plan or with the Claude Code on your
+  computer, and can be turned off.
+- All calculations run on the local machine. Something goes to the internet only when you ask the Helper. The app opens on
+  the step you left, with the last material loaded.
 
 ## Analysis templates
 
@@ -341,7 +346,8 @@ Turkish).
 
 The app installs and starts on a computer without ANSYS or a license. The whole Material step works there, including the
 Workbench CSV, the APDL commands and the Excel summary. In the Simulation step you can set up an analysis, open a STEP file,
-open earlier runs and save their reports. *Solve*, refining the mesh and the inverse calibration need ANSYS.
+open earlier runs and save their reports. *Solve*, refining the mesh and the inverse calibration need ANSYS. The Helper
+answers questions without ANSYS too.
 
 ### ANSYS license
 
@@ -493,6 +499,23 @@ curve of every test.
    this change* to put it on the part; your file does not change. It works for a file with a single part whose yield
    stress is known. It judges only this load, so check yourself that the changed part still fits in its place.
 
+### Using the Helper
+
+1. Press *Helper* at the bottom right. It opens under the menu, and you can use both together.
+2. Press *Sign in with ChatGPT* and allow it on the page that opens in your browser. This is done once. To use it with
+   Claude, Claude Code must be installed and signed in on your computer; choose it in the Helper's *Settings*.
+3. Write your question or your wish. Green numbers are ANSYS results: the AI only says which number goes where, and SimLink
+   writes the number. The rest of its text can be wrong.
+4. If a proposal card comes, check it and press its button. In a plan for a lighter or stronger part you choose the sizes that
+   stay (holes, walls, outer sizes…) and the lowest safety factor; *Part doctor* tries the changes in ANSYS.
+
+| Goes to the AI | Does not go |
+|---|---|
+| Your question and the talk; the sizes, faces, material, load and result numbers of the open screen | STEP and test files, file names, folders |
+
+When you turn it off in *Settings*, nothing is sent anywhere. The ChatGPT login is kept in
+`%LOCALAPPDATA%\SimLink\yardimci.bin`, encrypted by Windows for your account, and *Sign out* deletes it.
+
 ### Reading the simulation results
 
 | Status | Meaning |
@@ -580,6 +603,8 @@ SimLink runs on Windows only.
   away from the fixed faces. It is not available for a range: solve the chosen size on its own. Repeated loading and tearing are not calculated.
 - Only crack initiation is estimated. Crack growth and the force drop at fracture are not modelled.
 - One solve at a time.
+- The Helper needs the internet and a ChatGPT or Claude account, and its explanations can be wrong. It cannot draw a new
+  shape for the part; it only proposes changes that *Part doctor* can make.
 - The mesh is refined automatically for the main output only; local values may need manual refinement.
 - The inverse calibration has been tried on two real flat specimens of one alloy, and one of them did not reach the
   acceptance limit.
@@ -625,7 +650,8 @@ simlink/          calculations and ANSYS models of the Simulation step
   part/           your own part: STEP file and mesh (Gmsh), loads, ANSYS model, verdict
 webapi/           FastAPI server and background jobs (fake.py: ANSYS stand-in for tests)
   material/       server part of the Material step, under /api/mat
-web/              Svelte 5 interface (src/material: Material step; src/part: your own part); dist/ is the built version
+  helper.py       Helper: question and answer (its rules: helper_rules.md; accounts: chatgpt.py and claude_code.py)
+web/              Svelte 5 interface (src/material: Material step; src/part: your own part; src/helper: Helper); dist/ is the built version
 i18n/en.json      English for every Turkish text of the app
 samples/          synthetic steel curve behind "Try with sample data"
 validation/       data and scripts behind the validation section

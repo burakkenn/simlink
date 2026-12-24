@@ -31,6 +31,7 @@ from simlink.templates.flat import TENSILE_KEYS, FlatTensileTemplate, make_flat
 from simlink.templates.tensile import TensileTemplate, make_tensile
 
 from . import calib, fake, jobs
+from . import helper
 from . import part as part_mod
 from .errors import ApiError
 from .material import main as matfit
@@ -55,6 +56,8 @@ class SettingsBody(BaseModel):
     lang: Literal["tr", "en"] | None = None
     step: Literal["mat", "sim"] | None = None
     bay: Literal["own", "ready"] | None = None
+    ai: Literal["on", "off"] | None = None
+    ai_who: Literal["chatgpt", "claude"] | None = None
 
 
 class SpecimenIn(BaseModel):
@@ -659,6 +662,8 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
     part_mod.register(app, spath.parent / "parts", mapdl_factory,
                       lambda: app.state.job.busy or app.state.calib.busy or app.state.part_job.busy, run_folder, scene_answer, report_answer)
     matfit.register(app, spath)  # the Malzeme routes under /api/mat
+
+    helper.register(app, spath)  # Yardımcı, under /api/ai
 
     # ---- static front end: mounted last so the catch-all never shadows an API route
     if dist.exists():

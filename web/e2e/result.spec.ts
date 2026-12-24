@@ -655,7 +655,8 @@ test('nothing overlaps or runs out of the window: both themes and languages, 170
       const panel = document.querySelector('.sim .panel')!, p = r(panel);
       const out = [...panel.querySelectorAll('button, a, select, input, p, h2, svg, .scale')].filter((e) => !e.closest('.scroll, .plot') && r(e).width && (r(e).left < p.left - 1 || r(e).right > p.right + 1)).map((e) => e.textContent!.slice(0, 40));
       const kinds = document.querySelector('.sim .kinds'), k = kinds && r(kinds);
-      // the buttons do not cover each other
+      // the buttons do not cover each other; those that stay in sight while the menu scrolls are looked at in their own place, at its end
+      panel.scrollTop = panel.scrollHeight;
       const b = [...panel.querySelectorAll('.two button, .links > *, .under > *')].map(r);
       const hit = b.some((x, i) => b.some((y, j) => i < j && x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1));
       return { out, hit, wide: document.documentElement.scrollWidth, kinds: !k || k.right <= p.left + 1 || k.bottom <= p.top + 1 ? true : [k.left, k.right, k.top, k.bottom, p.left, p.top].map(Math.round), low: panel.scrollWidth <= panel.clientWidth + 1 };

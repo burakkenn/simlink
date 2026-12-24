@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { closeMatRow, FILE_ROW, openMat, openMatRow } from './steps';
-import { slow } from './server';
+import { PORT, slow } from './server';
 
 // MaterialFit's old e2e tests; they run against the merged app once the Malzeme step is shown.
-const ORIGIN = 'http://127.0.0.1:8659';
+const ORIGIN = `http://127.0.0.1:${PORT}`;
 
 test('smoke: sample → results → export → theme', async ({ page }) => {
   const requests: string[] = [];

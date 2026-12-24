@@ -8,15 +8,18 @@ def make_client(tmp_path):
     return TestClient(create_app(dist_dir=tmp_path, settings_path=tmp_path / "s.json"))
 
 
+AI = {"ai": "on", "ai_who": "chatgpt"}  # Yardımcı as it starts
+
+
 def test_health(tmp_path):
     assert make_client(tmp_path).get("/api/health").json() == {"ok": True}
 
 
 def test_settings_default_put_get(tmp_path):
     c = make_client(tmp_path)
-    assert c.get("/api/settings").json() == {"theme": "light", "lang": "tr", "step": "mat", "bay": "ready"}
-    assert c.put("/api/settings", json={"theme": "dark"}).json() == {"theme": "dark", "lang": "tr", "step": "mat", "bay": "ready"}
-    assert c.get("/api/settings").json() == {"theme": "dark", "lang": "tr", "step": "mat", "bay": "ready"}
+    assert c.get("/api/settings").json() == {"theme": "light", "lang": "tr", "step": "mat", "bay": "ready", **AI}
+    assert c.put("/api/settings", json={"theme": "dark"}).json() == {"theme": "dark", "lang": "tr", "step": "mat", "bay": "ready", **AI}
+    assert c.get("/api/settings").json() == {"theme": "dark", "lang": "tr", "step": "mat", "bay": "ready", **AI}
 
 
 def test_settings_invalid_theme(tmp_path):
@@ -25,21 +28,21 @@ def test_settings_invalid_theme(tmp_path):
 
 def test_settings_corrupt_file(tmp_path):
     (tmp_path / "s.json").write_text("{not json", encoding="utf-8")
-    assert make_client(tmp_path).get("/api/settings").json() == {"theme": "light", "lang": "tr", "step": "mat", "bay": "ready"}
+    assert make_client(tmp_path).get("/api/settings").json() == {"theme": "light", "lang": "tr", "step": "mat", "bay": "ready", **AI}
 
 
 def test_language_and_theme_do_not_overwrite_each_other(tmp_path):
     c = make_client(tmp_path)
     c.put("/api/settings", json={"theme": "dark"})
-    assert c.put("/api/settings", json={"lang": "en"}).json() == {"theme": "dark", "lang": "en", "step": "mat", "bay": "ready"}
+    assert c.put("/api/settings", json={"lang": "en"}).json() == {"theme": "dark", "lang": "en", "step": "mat", "bay": "ready", **AI}
     c.put("/api/settings", json={"theme": "light"})
-    assert make_client(tmp_path).get("/api/settings").json() == {"theme": "light", "lang": "en", "step": "mat", "bay": "ready"}  # after a restart
+    assert make_client(tmp_path).get("/api/settings").json() == {"theme": "light", "lang": "en", "step": "mat", "bay": "ready", **AI}  # after a restart
     assert c.put("/api/settings", json={"lang": "de"}).status_code == 422
 
 
 def test_settings_file_from_before_the_language_option(tmp_path):
     (tmp_path / "s.json").write_text('{"theme": "dark"}', encoding="utf-8")
-    assert make_client(tmp_path).get("/api/settings").json() == {"theme": "dark", "lang": "tr", "step": "mat", "bay": "ready"}
+    assert make_client(tmp_path).get("/api/settings").json() == {"theme": "dark", "lang": "tr", "step": "mat", "bay": "ready", **AI}
 
 
 def test_sample(tmp_path):

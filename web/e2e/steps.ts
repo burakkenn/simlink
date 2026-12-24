@@ -55,10 +55,13 @@ export async function toSizes(page: Page): Promise<void> {
 export async function toResult(page: Page): Promise<void> {
   await expect(onSim(page)).toBeVisible();
   await closePage(page);
-  if (await sizesLink(page).isVisible()) return;
-  await toSizes(page);
-  await page.getByRole('button', { name: /^(Sonuç|Results) ›$/ }).click();
-  await expect(sizesLink(page)).toBeVisible();
+  // after a reload the result opens by itself, maybe between two of these looks
+  await expect(async () => {
+    if (await sizesLink(page).isVisible()) return;
+    await toSizes(page);
+    await page.getByRole('button', { name: /^(Sonuç|Results) ›$/ }).click({ timeout: 2000 });
+    await expect(sizesLink(page)).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15000 });
 }
 /** From any screen of Simülasyon: the row `name` of the sizes is opened. Returns its page. */
 export async function openRow(page: Page, name: string): Promise<Locator> {

@@ -161,8 +161,8 @@ def _alike(part: mesher.Part, f: mesher.Face) -> list[mesher.Face]:
     return [g for g in part.faces if g.kind == f.kind and abs(g.dims[0] - f.dims[0]) < 1e-3 and abs(g.area - f.area) < 0.01 * f.area]
 
 
-def ideas(part: mesher.Part, setup: Setup, edges: list[dict], hot: np.ndarray) -> list[Change]:
-    """The changes worth a solve, those that add material first."""
+def ideas(part: mesher.Part, setup: Setup, edges: list[dict], hot: np.ndarray, keep=()) -> list[Change]:
+    """The changes worth a solve, those that add material first. `keep`: kinds (Change.what) that stay as they are."""
     shape, had = Shape(part), setup.sizes
     taken = set(setup.fixed) | {q.face for q in setup.loads}
     add: list[tuple[float, Change]] = []
@@ -228,6 +228,7 @@ def ideas(part: mesher.Part, setup: Setup, edges: list[dict], hot: np.ndarray) -
         r = nice(min([0.5 * walls[k] for k in (a.id, b.id) if k in walls] + [0.05 * part.diagonal]))
         far = float(np.linalg.norm(np.linspace(ends[0], ends[1], 21) - hot, axis=1).min())
         add.append((far, Change("edge", [e["key"]], a.id, 0.0, r, r, ((ends[1] - ends[0]) / np.linalg.norm(ends[1] - ends[0])).tolist(), None, 0.0)))
+    add, take = ([q for q in rows if q[1].what not in keep] for rows in (add, take))
     return [c for _, c in sorted(add, key=lambda q: q[0])[:MOST_ADD]] + [c for _, c in sorted(take, key=lambda q: q[0])[:MOST_TAKE]]
 
 
@@ -288,11 +289,12 @@ def _spots(c: Change, old: mesher.Part, new: mesher.Part, solids: list[np.ndarra
 
 
 class Doctor:
-    def __init__(self, folder: Path, work: Path, step: Path, part: mesher.Part, setup: Setup, row: dict, put, compare, make, as_json, tell, stop):
+    def __init__(self, folder: Path, work: Path, step: Path, part: mesher.Part, setup: Setup, row: dict, put, compare, make, as_json, tell, stop, keep=()):
         """`put(sizes, step)`: the part with other sizes (mesher.Bench.put); `compare`: mesher.Bench.compare;
         `make(step, part, setup, work, stop)`: its template; `row`: the result on screen."""
         self.folder, self.work, self.step, self.part, self.setup, self.row = Path(folder), Path(work), Path(step), part, setup, row
         self.put, self.compare, self.make, self.as_json, self.tell, self.stop = put, compare, make, as_json, tell, stop
+        self.kept = sorted(set(keep))
         self.tries: list[Try] = []
         self.left_out = 0
         self.start = time.monotonic()
@@ -315,7 +317,7 @@ class Doctor:
         hot = self.hot()
         more = self.put(dict(self.setup.sizes), self.work / "once.step")[1]
         self.weak = self._weak(hot, more["edges"])
-        first = ideas(self.part, self.setup, more["edges"], hot)
+        first = ideas(self.part, self.setup, more["edges"], hot, self.kept)
         if not first:
             raise CaseError("Bu parçada denenecek bir ölçü bulunamadı: serbest yüzeylerin hiçbiri buradan değiştirilemiyor.")
         for i, c in enumerate(first, 1):
@@ -396,7 +398,7 @@ class Doctor:
                     **{k: q.say.get(k) for k in ("code", "factor", "settled", "edge_higher")}}
 
         out = {"v": 1, "stamp": int(time.time()), "yield": self.setup.material.sy, "weak": self.weak, "before": row(self.before),
-               "tries": [row(q) for q in self.tries], "left_out": self.left_out, "whole": whole, "seconds": round(time.monotonic() - self.start)}
+               "tries": [row(q) for q in self.tries], "left_out": self.left_out, "whole": whole, "keep": self.kept, "seconds": round(time.monotonic() - self.start)}
         names = [name(i) for i in range(1, len(self.tries) + 1) for name in (shape_name, scene_name)]
         for name in names:  # all of it is in the folder before anything of the time before goes
             shutil.move(self.work / name, self.folder / (name + ".part"))

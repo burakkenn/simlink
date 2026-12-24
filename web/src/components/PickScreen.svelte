@@ -106,7 +106,7 @@
   .drawn .specimen[aria-pressed='true'], .drawn .specimen:hover { color: var(--ink); }
 
   .foot { position: fixed; z-index: 2; inset: auto 0 0; display: flex; align-items: flex-end; justify-content: space-between; gap: 20px;
-    padding: 0 var(--edge) clamp(16px, 4.8vh, 44px); pointer-events: none; }
+    padding: 0 var(--edge) 76px; pointer-events: none; }
   .foot button { pointer-events: auto; }
   h2 { margin: 0; font-size: clamp(30px, min(5vw, 9vh), 68px); font-weight: 800; letter-spacing: -0.035em; line-height: 1.05; }
   p { margin: 8px 0 0; max-width: 29em; font-size: 18px; line-height: 1.5; color: var(--muted); }

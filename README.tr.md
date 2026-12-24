@@ -135,7 +135,11 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
   adımı kendi eğrisini göstermeye devam eder.
 - **Türkçe ve İngilizce arayüz:** sağ üstteki TR / EN ile istenen anda, çözüm sürerken bile değiştirilir. Açık çalışma
   olduğu gibi kalır ve seçim hatırlanır. Excel özeti, raporlar ve kontur görüntüleri de aynı dili kullanır.
-- Her şey yerel bilgisayarda çalışır. Uygulama, son kaldığınız adımda ve son malzeme yüklü olarak açılır.
+- **Yardımcı:** sağ alttaki düğmeyle açılan bir yapay zekâ. Açık ekranla ilgili soruları yanıtlar; "delikleri değiştirmeden
+  hafiflet" ya da "bu kola 200 kilo asacağım" gibi isteklerden bir plan, yük ya da malzeme önerir. Siz düğmesine basmadan
+  hiçbir şeyi değiştirmez. ChatGPT aboneliğinizle ya da bilgisayarınızdaki Claude Code ile çalışır; kapatılabilir.
+- Hesapların hepsi yerel bilgisayarda yapılır. İnternete yalnızca Yardımcı'ya sorduğunuzda bir şey gönderilir. Uygulama, son
+  kaldığınız adımda ve son malzeme yüklü olarak açılır.
 
 ## Analiz şablonları
 
@@ -347,7 +351,7 @@ Plaka analizini Workbench'te elle tekrarlamak için [adım adım rehbere](docs/e
 Uygulama, ANSYS'i ya da lisansı olmayan bir bilgisayara da kurulur ve açılır. Malzeme adımının tamamı orada çalışır;
 Workbench CSV dosyası, APDL komutları ve Excel özeti de buna dahildir. Simülasyon adımında analizi hazırlayabilir, STEP dosyası
 açabilir, önceki çalışmaları açabilir ve raporlarını kaydedebilirsiniz. *Çöz*, ağı sıklaştırma ve ters çözümle kalibrasyon ANSYS
-gerektirir.
+gerektirir. Yardımcı soruları ANSYS olmadan da yanıtlar.
 
 ### ANSYS lisansı
 
@@ -500,6 +504,23 @@ eğrisi çizilir.
    değişikliği uygula* onu parçaya geçirir, dosyanız değişmez. Tek parçalı dosyada ve akma gerilmesi belliyken çalışır.
    Yalnız bu yüke göre karar verir; değişen parçanın yerine sığıp sığmadığına siz bakın.
 
+### Yardımcı'yı kullanmak
+
+1. Sağ alttaki *Yardımcı* düğmesine basın. Menünün altında açılır; ikisini birlikte kullanabilirsiniz.
+2. *ChatGPT ile giriş yap* düğmesine basın ve tarayıcınızda açılan sayfada izin verin. Bu bir kez yapılır. Claude ile
+   kullanmak için bilgisayarınızda Claude Code kurulu ve girişi yapılmış olmalıdır; Yardımcı'nın *Ayarlar*ından seçilir.
+3. Sorunuzu ya da isteğinizi yazın. Yeşil sayılar ANSYS sonuçlarıdır: yapay zekâ yalnızca hangi sayının nereye geleceğini
+   söyler, sayıyı SimLink yazar. Yazının geri kalanında yanılabilir.
+4. Bir öneri kartı gelirse kontrol edip düğmesine basın. Hafifletme ve güçlendirme planında değişmeyecek ölçüleri (delikler,
+   duvarlar, dış ölçüler…) ve en düşük güvenlik katsayısını seçersiniz; değişiklikleri *Parça doktoru* ANSYS'te dener.
+
+| Yapay zekâya gider | Gitmez |
+|---|---|
+| Sorunuz ve sohbet; açık ekrandaki ölçüler, yüzeyler, malzeme, yük ve sonuç sayıları | STEP ve test dosyaları, dosya adları, klasörler |
+
+*Ayarlar*dan kapattığınızda hiçbir yere bir şey gönderilmez. ChatGPT girişi, Windows'un hesabınıza bağlı şifrelemesiyle
+`%LOCALAPPDATA%\SimLink\yardimci.bin` dosyasında saklanır ve *Çıkış yap* ile silinir.
+
 ### Simülasyon sonuçlarını okumak
 
 | Durum | Anlamı |
@@ -587,6 +608,8 @@ SimLink yalnızca Windows'ta çalışır.
   %5'i geçtiği yerde biter. Aralıkta hesaplanmaz; istediğiniz ölçüyü tek başına çözün. Tekrarlı yük ve yırtılma hesaplanmaz.
 - Yalnızca çatlak başlangıcı tahmin edilir. Çatlak ilerlemesi ve kopmadaki kuvvet düşüşü modellenmez.
 - Aynı anda tek çözüm çalışır.
+- Yardımcı internet ve bir ChatGPT ya da Claude hesabı ister; açıklamaları yanlış olabilir. Parçanın yeni bir şeklini
+  çizemez, yalnızca *Parça doktoru*nun yapabildiği değişiklikleri önerir.
 - Ağ yalnızca ana çıktı için otomatik sıklaştırılır; yerel değerler elle ek sıklaştırma gerektirebilir.
 - Ters çözümle kalibrasyon, tek bir alaşımın iki gerçek yassı numunesinde denendi ve bunlardan biri kabul sınırına
   ulaşamadı.
@@ -632,7 +655,8 @@ simlink/          Simülasyon adımının hesapları ve ANSYS modelleri
   part/           kendi parçanız: STEP dosyası ve ağ (Gmsh), yükler, ANSYS modeli, karar
 webapi/           FastAPI sunucusu ve arka plan işleri (fake.py: testler için ANSYS taklidi)
   material/       Malzeme adımının sunucu tarafı, /api/mat altında
-web/              Svelte 5 arayüzü (src/material: Malzeme adımı; src/part: kendi parçanız); dist/ derlenmiş sürümdür
+  helper.py       Yardımcı: soru ve yanıt (kuralları helper_rules.md; hesaplar chatgpt.py ve claude_code.py)
+web/              Svelte 5 arayüzü (src/material: Malzeme adımı; src/part: kendi parçanız; src/helper: Yardımcı); dist/ derlenmiş sürümdür
 i18n/en.json      uygulamadaki her Türkçe metnin İngilizcesi
 samples/          "Örnek veriyle dene" düğmesinin yapay çelik eğrisi
 validation/       geçerleme bölümünün dayandığı veriler ve betikler

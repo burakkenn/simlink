@@ -73,7 +73,7 @@
       {#if app.table}<TableChart />{:else}<ChartPanel />{/if}
     </div>
     <div class="pane" class:waiting bind:this={pane}>
-      <div class="inner">
+      <div class="inner" data-menu>
         {#if shown}
           <PanelPage title={t(MAT_NAMES[shown])} back={t('Malzemeye dön')} onclose={close}>
             {#if shown === 'file'}<FilePage />
@@ -106,7 +106,7 @@
 <style>
   /* the places of Simülasyon's stage and panel (App.svelte), so nothing jumps between the two steps */
   .left { position: fixed; inset: var(--bar) var(--panel) 0 0; padding: 12px 12px 16px calc(var(--edge) - 14px); }
-  .pane { position: fixed; inset: var(--bar) 0 0 auto; width: var(--panel); display: flex; padding: 0 var(--edge) 0 24px; overflow-y: auto; background: var(--bg); transition: background-color 150ms; }
+  .pane { position: fixed; inset: var(--bar) 0 var(--dock, 0px) auto; width: var(--panel); display: flex; padding: 0 var(--edge) 0 24px; overflow-y: auto; background: var(--bg); transition: background-color 150ms; }
   .inner { width: 100%; min-width: 0; margin: auto 0; padding: 4px 0 16px; }
   .overview { display: flex; flex-direction: column; gap: 10px; }
   .rows { border-top: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); }
@@ -121,7 +121,7 @@
   .pane :global(:is(.page input:not([type='checkbox']), .page select):focus) { outline: 3px solid var(--ink); outline-offset: 0; border-color: var(--ink); box-shadow: none; }
   @media (max-width: 999px) {
     .left { inset: var(--bar) 0 50%; padding: 4px var(--edge) 0 calc(var(--edge) - 14px); }
-    .pane { inset: 50% 0 0; width: auto; padding: 0 var(--edge); }
+    .pane { inset: 50% 0 var(--dock, 0px); width: auto; padding: 0 var(--edge); }
     .inner { max-width: 620px; margin: 0 auto; }
   }
 </style>

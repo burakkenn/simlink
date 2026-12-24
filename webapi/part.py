@@ -91,6 +91,10 @@ class FolderIn(BaseModel):
     folder: str
 
 
+class DoctorIn(FolderIn):
+    keep: list[Literal["hole", "shaft", "round", "edge", "wall", "extent"]] = []  # kinds of sizes that stay as they are
+
+
 @dataclass
 class Opened:
     step: Path
@@ -401,7 +405,7 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
         return once_more("live", st, lambda t, m, folder, inputs, tell: live.solve(t, m, folder, row["mesh_level"] or 0, tell))
 
     @app.post("/api/part/doctor")
-    def part_doctor(body: FolderIn):
+    def part_doctor(body: DoctorIn):
         """Small changes of the part on screen, each solved."""
         st, row = on_screen(body.folder)
         if row["status"] != "tamam" or "say" not in row:
@@ -422,7 +426,7 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
         def work_on(t, m, folder, inputs, tell):
             make = type(t)
             d = doctor.Doctor(folder, t.work, folder / STEP_NAME, t.part, t.setup, row, lambda *a: at_the_bench(lambda b: b.put(*a)),
-                              lambda *a: at_the_bench(lambda b: b.compare(*a)), make, part_json, tell, t.stop)
+                              lambda *a: at_the_bench(lambda b: b.compare(*a)), make, part_json, tell, t.stop, body.keep)
             whole = True
             try:
                 d.run(m)

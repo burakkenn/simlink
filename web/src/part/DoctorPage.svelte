@@ -7,6 +7,7 @@
   import { app } from '../lib/store.svelte';
   import { doctor, type Row } from './doctor.svelte';
   import { careOf, changeText, howOf, nameOf, placeOf, sizeOf, weakOf, whyOf } from './doctorWords';
+  import { KEEPS } from '../helper/cards';
   import Sketch from './Sketch.svelte';
   import { part } from './store.svelte';
   import { massText } from './words';
@@ -66,6 +67,7 @@
   {#if file && now && weak}
     <p class="verdict">{t('Zayıf yer: {yer}.', { yer: weak.where })}</p>
     <p class="small why">{weak.why}</p>
+    {#if file.keep?.length}<p class="small why">{t('Yardımcıya söylediğin şart: {ne}.', { ne: file.keep.map((k) => t(KEEPS[k])).join(', ') })}</p>{/if}
     <div class="two" role="group" aria-label={t('Ne istiyorsun?')}>
       <button class="pill" class:on={doctor.goal === 'strong'} aria-pressed={doctor.goal === 'strong'} onclick={() => doctor.aim('strong')}>{t('Güçlendir')}</button>
       <button class="pill" class:on={doctor.goal === 'light'} aria-pressed={doctor.goal === 'light'} onclick={() => doctor.aim('light')}>{t('Hafiflet')}</button>
@@ -78,7 +80,7 @@
     {#if doctor.goal === 'light'}
       <div>
         <label class="load" for="least"><span>{t('Güvenlik en az')}</span><span>{short(doctor.least)}</span></label>
-        <input id="least" class="slide" type="range" min="1.1" max="3" step="0.1" value={doctor.least} style:--p={`${(100 * (doctor.least - 1.1)) / 1.9}%`} oninput={(e) => doctor.bound(Number(e.currentTarget.value))} />
+        <input id="least" class="slide" type="range" min="1" max="5" step="0.1" value={doctor.least} style:--p={`${(100 * (doctor.least - 1)) / 4}%`} oninput={(e) => doctor.bound(Number(e.currentTarget.value))} />
       </div>
     {/if}
     <div class="list">
@@ -96,7 +98,7 @@
     <p class="small">{t('Her satır ANSYS’te ayrı çözüldü ({n} çözüm, {m} dakika).', { n: file.tries.length, m: Math.max(1, Math.round(file.seconds / 60)) })}{file.left_out ? ` ${t('Parçaya uymayan ya da çözülemeyen {n} deneme listede yok.', { n: file.left_out })}` : ''}</p>
     {#if !file.whole}
       <p class="small">{t('Yarıda durduruldu; denenmeyen değişiklikler var.')}</p>
-      <button class="word again" disabled={part.busy || app.busy || app.calibBusy} onclick={() => part.askDoctor(true)}>{t('Baştan dene')}</button>
+      <button class="word again" disabled={part.busy || app.busy || app.calibBusy} onclick={() => part.askDoctor(true, file.keep)}>{t('Baştan dene')}</button>
     {/if}
   {:else if !doctor.failed}<p class="small" role="status">{t('Hazırlanıyor…')}</p>{/if}
   {#if doctor.failed}<p class="err" role="alert">{t('3D sonuç açılamadı.')}</p>{/if}

@@ -160,7 +160,7 @@
         </div>
       {/if}
       <div class="panel" bind:this={panel}>
-        <div class="inner">
+        <div class="inner" data-menu>
           {#if part.screen === 'setup'}<SetupPanel />
           {:else if part.screen === 'material'}<MaterialPage />
           {:else if part.screen === 'sizes'}<SizesPage />
@@ -185,7 +185,7 @@
   .hit:active:not(:disabled) { transform: none; }
 
   .foot { position: fixed; z-index: 2; inset: auto 0 0; display: flex; align-items: flex-end; justify-content: space-between; gap: 20px;
-    padding: 0 var(--edge) clamp(16px, 4.8vh, 44px); pointer-events: none; }
+    padding: 0 var(--edge) 76px; pointer-events: none; }
   .foot button { pointer-events: auto; }
   .foot h2 { margin: 0; font-size: clamp(30px, min(5vw, 9vh), 68px); font-weight: 800; letter-spacing: -0.035em; line-height: 1.05; }
   .foot p { margin: 8px 0 0; max-width: 29em; font-size: 18px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
@@ -200,7 +200,7 @@
   .flat { margin: 30vh auto 0; max-width: 24em; padding: 0 var(--edge); font-size: 16px; color: var(--muted); text-align: center; }
   .kinds { position: fixed; left: calc(var(--edge) - 14px); bottom: 20px; display: flex; flex-wrap: wrap; gap: 0 20px; padding: 2px 14px; border-radius: 12px; background: var(--bg); }
   .kinds button { font-size: 16px; }
-  .panel { position: fixed; inset: var(--bar) 0 0 auto; width: var(--panel); display: flex; padding: 0 var(--edge) 0 24px; overflow-y: auto; background: var(--bg);
+  .panel { position: fixed; inset: var(--bar) 0 var(--dock, 0px) auto; width: var(--panel); display: flex; padding: 0 var(--edge) 0 24px; overflow-y: auto; background: var(--bg);
     transition: background-color 150ms; }
   /* it starts at the top, so its heading stands still from screen to screen; the screen fills the panel, so Çöz can stand at the bottom */
   .inner { display: flex; flex-direction: column; width: 100%; min-width: 0; min-height: 100%; padding: clamp(6px, 3vh, 32px) 0 0; }
@@ -231,7 +231,7 @@
     .acts { flex-direction: column-reverse; align-items: stretch; gap: 4px; }
     .beside { inset: var(--bar) 0 50%; }
     .kinds { bottom: 50%; }
-    .panel { inset: 50% 0 0; width: auto; padding: 0 var(--edge); }
+    .panel { inset: 50% 0 var(--dock, 0px); width: auto; padding: 0 var(--edge); }
     .inner { max-width: 620px; margin: 0 auto; }
     .panel :global(h2) { font-size: 28px; }
   }
