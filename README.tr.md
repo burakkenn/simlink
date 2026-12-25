@@ -338,7 +338,7 @@ değildir.
 | Kendi parçanız, pimi boşluklu deliğe kuvvet: 24 rastgele yassı kulak, deliğe değen çelik bir pimle karşılaştırma | En yüksek gerilme %−4 ile %+13 arasında, 24'ün 22'si %10 içinde; sıkı geçiyor sayılsaydı %81'e kadar düşük çıkardı |
 | Aynısı uygulamada: pimi boşluklu 12 rastgele braket ve kulak; her biri çok daha ince bir ağla yeniden çözüldü | En yüksek gerilme: ortanca fark %0,4; hiçbirinde %2,5'ten fazla değil |
 | Kendi parçanız, aynı anda üç yüzeye basınç ve kendi ağırlığı; altı türün her birinden bir parça | Yer değiştirmeler ANSYS'in kendi basınç ve yerçekimi yüküyle aynı |
-@@YIELD@@
+| Kendi parçanız, akmadan sonrası: akmaya başladığı yükün iki katıyla yüklenen dört rastgele parça, her biri daha ince bir ağla yeniden çözüldü | Yük altındaki yer değiştirme en çok %0,6, parçanın hâlâ taşıdığı yük en çok %2,3 farklı |
 | Montaj, yapışık: üst üste iki farklı metalden dört rastgele çubuk, eğme | Uçta %0,8, iki metaldeki gerilmede %0,3 |
 | Kendi parçanız, bükülme: tek ve iki parçalı kolon, yassı çubuk ve yana dönen dar kiriş; kesin formüllerle | Kolonlar %0,2, yassı çubuk %0,8, dar kiriş %1,7 |
 | Kendi parçanız, akmadan sonrası: bütün kesiti akana kadar çekilen çubuk | Taşıma payı 1,25; teoride 1,25 |
@@ -513,7 +513,7 @@ eğrisi çizilir.
    renkler parçanın tamamını gösterir. *Yükü uygula* yükü %0'dan %100'e kadar bindirir. Montajda bütün
    parçalar bir tabloda listelenir; satıra basınca yalnız o parça görünür.
 6. *Ağ* satırını **kontrol edin**; çözülen bütün ağlar orada listelenir.
-7. **Akma aşıldıysa** *Akmadan sonrasını hesapla* düğmesine basın (birkaç dakika, ayrıntılı bir parçada 10 dakikaya kadar). Kaydırıcı artık parçayı yükler ve
+7. **Akma aşıldıysa** *Akmadan sonrasını hesapla* düğmesine basın (birkaç dakika, ayrıntılı bir parçada yarım saate kadar). Kaydırıcı artık parçayı yükler ve
    sonra bırakır. Parça, çözüm sırasında Malzeme adımında yüklü olan çekme testinin malzemesindense o testin sertleşme
    eğrisi kullanılır; değilse malzemenin hiç sertleşmediği kabul edilir, bu da güvenli taraftadır. Bu hesap tek parçalı
    dosyalar içindir.

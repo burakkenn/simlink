@@ -331,7 +331,7 @@ notches.
 | Your own part, a force on a hole whose pin has play: 24 random flat lugs against a steel pin in contact with them | Highest stress −4 to +13 %, 22 of 24 within 10 %; taken as closely fitting it would be up to 81 % too low |
 | The same in the app: 12 random brackets and lugs with play, each solved again on a much finer mesh | Highest stress: median 0.4 %, never more than 2.5 % off |
 | Your own part, pressure on three faces and own weight at once, one part of each of six kinds | Displacements equal to those of ANSYS's own pressure and gravity loads |
-@@YIELD@@
+| Your own part beyond yield: four random parts at twice the load at which they begin to yield, each solved again on a finer mesh | Move under the load at most 0.6 % off, the load that the part still carries at most 2.3 % |
 | Assembly, glued: four random pairs of metal bars on top of each other, bent | Tip 0.8 %, stress in both metals 0.3 % |
 | Your own part, buckling: a column in one and in two pieces, a flat strip and a narrow beam that turns over sideways, against the exact formulas | Columns 0.2 %, strip 0.8 %, narrow beam 1.7 % |
 | Your own part beyond yield: a bar pulled until its whole section yields | Load margin 1.25, theory 1.25 |
@@ -505,7 +505,7 @@ curve of every test.
    colours show the whole part. *Apply the load* puts the load on from 0 to 100 %.
    For an assembly a table lists every part; press a row to see only that part.
 6. **Check** the row *Mesh*, which lists every mesh that was solved.
-7. **If the yield stress is exceeded,** press *Calculate beyond yield* (a few minutes, up to 10 for a detailed part). The slider then loads the part and
+7. **If the yield stress is exceeded,** press *Calculate beyond yield* (a few minutes, up to half an hour for a detailed part). The slider then loads the part and
    lets it go again. When the part is made of the tensile test that is loaded in the Material step at the time of the
    solve, its hardening curve is used; otherwise the material is taken not to harden at all, which is on the safe side.
    This is for files with a single part.

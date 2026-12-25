@@ -191,7 +191,31 @@ In the app, twelve random brackets and lugs against a much finer mesh ([play_par
 
 For four of the lugs the reference is one mesh only: the second would have been too large.
 
-@@MORE@@
+**Loads, yielding and two metals** (`more.py`):
+
+| | Result | Limit | |
+|---|---|---|---|
+| L1 | six parts, less than 0.00001 % apart | 0.1 % | passed |
+| Y1 | −0.6 to +0.4 % on four parts | 3 % | passed on four, **two not checked** |
+| Y2 | 0.0 to +2.3 % on four parts | 5 % | **missed at first** (+5.9 %), now passed on four, **two not checked** |
+| M1 | −0.6 to −0.8 % | 2 % | passed |
+| M2 | at most 0.24 % | 2 % | passed |
+
+| Part beyond yield | Nodes, app and reference | Move under the load | Carries, times the load | Bend that stays | Yielded share of the part | App says settled |
+|---|---|---|---|---|---|---|
+| bracket | 19 415, 49 165 | +0.4 % | 1.05 (0.0 %) | 0.412 mm, 0.406 mm | 10.9 %, 10.1 % | no |
+| plate with holes | 20 428, 53 416 | −0.6 % | 1.43 (+2.3 %) | 0.049 mm, 0.075 mm | 4.3 %, 5.3 % | yes |
+| tee | 39 093, 111 005 | −0.5 % | 1.08 (0.0 %) | 0.375 mm, 0.380 mm | 31.3 %, 28.1 % | yes |
+| clamp | 33 329, 83 048 | +0.3 % | 1.00 (0.0 %) | 2.057 mm, 2.042 mm | 32.5 %, 30.2 % | no |
+
+Y2 was missed on the bracket: the app looked for the load that the part still carries on its first mesh only, and a coarse mesh
+is too stiff. Now it looks on both of its meshes and the lower one counts. The difference that remains on the plate with
+holes is on the unsafe side. The bend that stays is a small difference of two large moves; there it is 0.026 mm off,
+at a move of 6.1 mm. The reference is a mesh too, and it is solved by the same method: this shows that the mesh is fine enough, not that the method
+is right (that is what `hardens`, `net` and `burst` are for).
+
+The stepped shaft and the lug were **not checked**: their reference had not finished after five hours and was stopped, because it
+took nearly all the memory of the computer.
 
 **A slender part that is pressed.** The app now looks for the linear buckling load once.
 

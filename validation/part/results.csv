@@ -11,11 +11,11 @@ weight,passed,bending stress / theory 0.9973,2026-12-25,26.1,f4e2c5c
 weight,passed,"tip 2.208e-03, theory 2.222e-03 mm",2026-12-25,26.1,f4e2c5c
 weight,passed,"reaction 3.07929, weight 3.07929 N",2026-12-25,26.1,f4e2c5c
 weight,passed,displacement against ANSYS's own ACEL: apart by 6.9e-12,2026-12-25,26.1,f4e2c5c
-pull,passed,"carries 1.250 times the load, theory 1.25",2026-12-25,26.1,f4e2c5c
-pull,passed,called a collapse,2026-12-25,26.1,f4e2c5c
-bend,passed,"tip 2.2760, theory 2.3083 mm",2026-12-25,26.1,f4e2c5c
-bend,passed,"left 0.1757, theory 0.2194 mm",2026-12-25,26.1,f4e2c5c
-bend,passed,"gives way at 1.557 times first yield, theory 1.5 to 1.732",2026-12-25,26.1,f4e2c5c
+pull,passed,"carries 1.250 times the load, theory 1.25",2026-12-25,26.1,4bf0a65
+pull,passed,called a collapse,2026-12-25,26.1,4bf0a65
+bend,passed,"tip 2.2760, theory 2.3083 mm",2026-12-25,26.1,4bf0a65
+bend,passed,"left 0.1757, theory 0.2194 mm",2026-12-25,26.1,4bf0a65
+bend,passed,"gives way at 1.557 times first yield, theory 1.5 to 1.732",2026-12-25,26.1,4bf0a65
 glued,passed,bending stress / theory 1.0000,2026-12-25,26.1,f4e2c5c
 glued,passed,"tip 0.9552, theory 0.9598 mm",2026-12-25,26.1,f4e2c5c
 metals,passed,"tip 0.00950, theory 0.00952 mm",2026-12-25,26.1,f4e2c5c
@@ -56,10 +56,10 @@ turned,passed,"inch: displacement 0.090199, wanted 0.090167",2026-12-25,26.1,f4e
 cut,passed,"highest stress in two pieces 67.791, wanted 67.268",2026-12-25,26.1,f4e2c5c
 cut,passed,"displacement 0.045442, wanted 0.045441",2026-12-25,26.1,f4e2c5c
 leaves,passed,"deflection 1.887, wanted 1.9085",2026-12-25,26.1,f4e2c5c
-hardens,passed,"strain under load 0.015179, theory 0.015179",2026-12-25,26.1,f4e2c5c
-hardens,passed,"strain that stays 0.013846, theory 0.013846",2026-12-25,26.1,f4e2c5c
-net,passed,"gives way at 47250 N, theory 47000 N",2026-12-25,26.1,f4e2c5c
-burst,passed,"gives way at 177.2 MPa, theory 162.9 to 188.1 MPa",2026-12-25,26.1,f4e2c5c
+hardens,passed,"strain under load 0.015179, theory 0.015179",2026-12-25,26.1,4bf0a65
+hardens,passed,"strain that stays 0.013846, theory 0.013846",2026-12-25,26.1,4bf0a65
+net,passed,"gives way at 47250 N, theory 47000 N",2026-12-25,26.1,4bf0a65
+burst,passed,"gives way at 177.2 MPa, theory 162.9 to 188.1 MPa",2026-12-25,26.1,4bf0a65
 buckles,passed,"column: buckles at 10.82 times the load, wanted 10.79",2026-12-25,26.1,94253d6
 buckles,passed,"column in two pieces: buckles at 10.82 times the load, wanted 10.79",2026-12-25,26.1,94253d6
 buckles,passed,"flat strip: buckles at 1.393 times the load, wanted 1.382",2026-12-25,26.1,94253d6

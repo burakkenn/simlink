@@ -101,7 +101,7 @@
         <p class="small" role="status">{partJobText(part.job)}</p>
       {:else}
         <button class="primary wide" disabled={part.busy || otherBusy} onclick={() => part.solveBeyond()}>{t('Akmadan sonrasını hesapla')}</button>
-        <p class="small">{#if otherBusy}{t('Hazır numunelerde bir çözüm sürüyor; bitince çözebilirsin.')}{:else}{@html rich(t('Birkaç dakika sürer, ayrıntılı bir parçada 10 dakikayı bulabilir. ANSYS lisansı için **İTÜ VPN açık olmalı.**'))}{/if}</p>
+        <p class="small">{#if otherBusy}{t('Hazır numunelerde bir çözüm sürüyor; bitince çözebilirsin.')}{:else}{@html rich(t('Birkaç dakika sürer, ayrıntılı bir parçada yarım saati bulabilir. ANSYS lisansı için **İTÜ VPN açık olmalı.**'))}{/if}</p>
         {#if part.job?.mode === 'beyond' && part.job.state === 'durduruldu'}<p class="small" role="status">{t('Hesap durduruldu.')}</p>
         {:else if part.job?.mode === 'beyond' && partFailed(part.job)}<p class="err" role="alert">{partFailed(part.job)}</p>{/if}
       {/if}
