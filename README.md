@@ -116,8 +116,8 @@ was written with AI assistance (Claude).
   each joint is either glued or free to separate. The result shows the stress and safety factor of every part.
 - **Try it live:** once your own part is solved, turn the load by hand on the part and change its size and the material;
   colours, stress and safety factor follow at once. It also finds the worst and the strongest direction.
-- **Broken part detective:** if the part you have broke, tap the place; it shows which direction of the load stresses the part
-  most exactly there, at which load yielding starts and how the crack is expected to run.
+- **Broken part detective:** if the part you have broke, tap the place; it shows which direction of the load pulls the part
+  apart most exactly there, at which load yielding starts and how the crack is expected to run.
 - **Part doctor:** it tries small changes on your own part (a softer corner, a thicker or thinner wall, a shorter end, a
   smaller hole), solves each one in ANSYS and shows which makes the part stronger and which makes it lighter. The old and
   the new shape stand side by side with their sizes.
@@ -314,9 +314,14 @@ notches.
 | Inverse calibration on simulated "tests" with a known answer | Both known curves recovered; mean stress difference after necking below 0.1 % |
 | Your own part: plate with a hole, stress at the edge of the hole against the 2D plate template | 0.6 % |
 | Your own part: cantilever beam against beam theory | Bending stress 0.1 %, tip deflection 0.5 % |
+| Your own part: tube under inner pressure against Lamé's formula | Hoop stress inside 0.3 %, outside 0.9 % |
 | Your own part: the same beam under its own weight | Bending stress 0.3 %, tip deflection 0.6 %; displacements equal to those of ANSYS's own gravity load |
 | Your own part, *Try it live*: a bracket under a slanted force against the same load solved directly in ANSYS | Stress and displacement are the same (difference below 0.01 %) |
+| *Try it live*: 240 random directions on six parts, each solved again on another mesh | Highest stress: median 0.6 %, 95 of 100 within 3.4 % |
 | Your own part, *Part doctor*: cantilever beam, six changes of its width and height against beam theory | Change of the stress within 1 % |
+| *Part doctor*: 34 changes on three parts, each solved again on another mesh | Change of the stress: 95 of 100 within 2 %; better or worse always as said |
+| *1000 parts*: 90 random parts with all sizes changed, each solved on its own | Highest stress: median 0.4 %, 95 of 100 within 1.4 % |
+| *Broken part detective*: 240 hidden random loads, only the place of the largest pull is given | First answer within 45° in 65 of 100, one of the up to three answers in 95 of 100 (by chance about 15 and 40) |
 | Your own part beyond yield: a bar pulled until its whole section yields | Load margin 1.25, theory 1.25 |
 | Your own part beyond yield: cantilever beam at 1.4 times its first yield | Tip deflection 1.4 %, bend that stays 0.18 mm against 0.22 mm; gives way at 1.56 times its first yield (theory: 1.5 to 1.73, depending on how far the held face stiffens it) |
 | Assembly, glued: the same beam in two pieces against beam theory | Bending stress below 0.1 %, tip deflection 0.5 % |
@@ -500,9 +505,9 @@ curve of every test.
    slightly different; press *Solve it like this in ANSYS* to be sure. It works for a file with a single part, with one
    force and without its own weight.
 9. **To find out why a part broke,** press *Broken part detective* and tap the place where it broke. It uses the same three
-   directions as *Try it live*; if they are not there yet, ANSYS solves them once. *Fit to the break* is the stress of the
-   broken place as a share of the highest stress in the part for that direction: at 100% the part is stressed most right
-   there. Up to three suspected directions are listed; you can also search by dragging the orange ball. The black line with
+   directions as *Try it live*; if they are not there yet, ANSYS solves them once. *Fit to the break* is the pull at the
+   broken place as a share of the largest pull in the part for that direction: at 100% the part is pulled most right
+   there. Only pull counts, because a crack does not open where the material is pressed. Up to three suspected directions are listed; you can also search by dragging the orange ball. The black line with
    the white rim assumes that a crack opens square to the largest pull. The detective assumes that the load was on the face
    you chose and uses a linear calculation: a scratch, a bad weld or a blow on another face is not included. For a break at the
    edge of a held face the direction is not certain. It works for a file with a single part, with one force, without its own

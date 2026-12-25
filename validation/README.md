@@ -13,6 +13,8 @@ Data behind the validation section of the [main README](../README.md).
 | `plate/` | Plate with a hole, five hole diameters, against Heywood | 2026-12-03 |
 | `ap50/` | Notched AP50 steel, three notch radii: simulated curves and peak forces | 2026-12-13 |
 | `recovery/` | Inverse calibration on simulated tests with a known answer | 2026-12-07 |
+| `part/` | Your own part: 17 problems with a known answer (beam, tube under pressure, plate with a hole, assemblies, yield) | 2026-12-25 |
+| [`tools/`](tools/README.md) | *Try it live*, *Broken part detective*, *Part doctor* and *1000 parts* against separate solves | 2026-12-25 |
 
 **`al6061/`**
 
@@ -34,6 +36,9 @@ largest plastic strain in the model at the fracture elongation of that notch's o
 **`recovery/`**: a tensile test was simulated in ANSYS with a known parameter, and the search was run on that curve as if
 it were a measurement (round specimen). `tail_stress_diff_pct` is the mean stress difference between the known and the
 recovered hardening curve after necking.
+
+**`part/`**: `results.csv` has one row for every value that was compared, with the date, the ANSYS version and the commit.
+Solve them again with `.venv\Scripts\python validation\part_check.py` (all of them, or the names of some).
 
 Draw the figures of the Simulation step again (no ANSYS needed):
 

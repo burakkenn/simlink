@@ -1,0 +1,43 @@
+check,result,what,date,ansys,commit
+plate,passed,"hole edge, mean through the thickness 126.56, SimLink 2D 125.81 MPa",2026-12-25,26.1,4d8e7f1
+plate,passed,settled,2026-12-25,26.1,4d8e7f1
+beam,passed,bending stress / theory 0.9994,2026-12-25,26.1,4d8e7f1
+beam,passed,"tip 0.9549, theory 0.9598 mm",2026-12-25,26.1,4d8e7f1
+round,passed,the fillet settles,2026-12-25,26.1,4d8e7f1
+sharp,passed,the sharp corner is refused,2026-12-25,26.1,4d8e7f1
+pressure,passed,"reaction [ -0.   0. 500.], wanted [0, 0, 500.0] N",2026-12-25,26.1,4d8e7f1
+hole,passed,"reaction [0.     0.     0.0001], wanted [0, 0, 0] N",2026-12-25,26.1,4d8e7f1
+weight,passed,bending stress / theory 0.9973,2026-12-25,26.1,4d8e7f1
+weight,passed,"tip 2.208e-03, theory 2.222e-03 mm",2026-12-25,26.1,4d8e7f1
+weight,passed,"reaction 3.07929, weight 3.07929 N",2026-12-25,26.1,4d8e7f1
+weight,passed,displacement against ANSYS's own ACEL: apart by 9.1e-12,2026-12-25,26.1,4d8e7f1
+pull,passed,"carries 1.250 times the load, theory 1.25",2026-12-25,26.1,4d8e7f1
+pull,passed,called a collapse,2026-12-25,26.1,4d8e7f1
+bend,passed,"tip 2.2760, theory 2.3083 mm",2026-12-25,26.1,4d8e7f1
+bend,passed,"left 0.1757, theory 0.2194 mm",2026-12-25,26.1,4d8e7f1
+bend,passed,"gives way at 1.557 times first yield, theory 1.5 to 1.732",2026-12-25,26.1,4d8e7f1
+glued,passed,bending stress / theory 1.0000,2026-12-25,26.1,4d8e7f1
+glued,passed,"tip 0.9552, theory 0.9598 mm",2026-12-25,26.1,4d8e7f1
+metals,passed,"tip 0.00950, theory 0.00952 mm",2026-12-25,26.1,4d8e7f1
+opens,passed,"stress in the left half 4.903e-13, theory 0.000e+00 MPa",2026-12-25,26.1,4d8e7f1
+opens,passed,"reaction [-1.5396 -0.      0.    ], weight 1.5396 N",2026-12-25,26.1,4d8e7f1
+presses,passed,"stress in the left half 1.891e-03, theory 1.925e-03 MPa",2026-12-25,26.1,4d8e7f1
+presses,passed,"reaction [1.5396 0.     0.    ], weight 1.5396 N",2026-12-25,26.1,4d8e7f1
+live,passed,"watch: summed 80.6065, solved 80.6065",2026-12-25,26.1,4d8e7f1
+live,passed,"edge: summed 36.9741, solved 36.9741",2026-12-25,26.1,4d8e7f1
+live,passed,"move: summed 0.272124, solved 0.272124",2026-12-25,26.1,4d8e7f1
+doctor,passed,"6 changes solved, 0 left out",2026-12-25,26.1,4d8e7f1
+doctor,passed,"[(20.0, 22.0)]: stress × 0.8221, theory 0.8264",2026-12-25,26.1,4d8e7f1
+doctor,passed,"[(10.0, 12.5)]: stress × 0.8073, theory 0.8000",2026-12-25,26.1,4d8e7f1
+doctor,passed,"[(10.0, 7.5)]: stress × 1.3320, theory 1.3333",2026-12-25,26.1,4d8e7f1
+doctor,passed,"[(20.0, 18.0)]: stress × 1.2365, theory 1.2346",2026-12-25,26.1,4d8e7f1
+doctor,passed,"[(10.0, 12.5), (20.0, 22.0)]: stress × 0.6665, theory 0.6612",2026-12-25,26.1,4d8e7f1
+doctor,passed,"[(20.0, 22.0), (10.0, 7.5)]: stress × 1.0984, theory 1.1019",2026-12-25,26.1,4d8e7f1
+many,passed,"2 sizes in 7 s, 0 left out",2026-12-25,26.1,4d8e7f1
+many,passed,"20 -> 16 mm: stress x 1.5688, theory 1.5625",2026-12-25,26.1,4d8e7f1
+many,passed,"20 -> 24 mm: stress x 0.6911, theory 0.6944",2026-12-25,26.1,4d8e7f1
+many,passed,"10 -> 8 mm: stress x 1.2514, theory 1.2500",2026-12-25,26.1,4d8e7f1
+many,passed,"10 -> 12 mm: stress x 0.8407, theory 0.8333",2026-12-25,26.1,4d8e7f1
+tube,passed,"hoop stress at r = 10: 83.069, theory 83.333 MPa (12 places)",2026-12-25,26.1,948c2a8
+tube,passed,"hoop stress at r = 20: 33.023, theory 33.333 MPa (7 places)",2026-12-25,26.1,948c2a8
+tube,passed,"outside grows by 0.003173, theory 0.003175 mm",2026-12-25,26.1,948c2a8

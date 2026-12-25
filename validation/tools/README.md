@@ -62,6 +62,84 @@ as the app allows and half of them half as wide; every one solved on its own
 | P3 | Volume against the volume of the mesh | all within 0.5 % |
 | P4 | Fixed and loaded faces are where they were, and as large | all |
 
+## Results
+
+Solved on 25 December 2026 with ANSYS 2026 R1. Every check is in [results.csv](results.csv), every single case in
+[cases.csv](cases.csv).
+
+| | Result | Limit | |
+|---|---|---|---|
+| L1 | 0.00001 % | 0.1 % | passed |
+| L2 | 0.05 % of the highest stress | 0.5 % | passed |
+| L3 | median 0.59 %, 95 of 100 within 3.4 % | 2 %, 5 % | passed |
+| L4 | 95 of 100 within 0.14 % | 1 % | passed |
+| L5 | 0.0005 % | 0.1 % | passed |
+| L6 | stress 1.4 %, displacement 1.9 % | 2 % | passed |
+| D1 | 68 of 100 | 95 | **missed** |
+| D2 | 51 of 100 | 50 | passed |
+| D3 | 83 of 100 | 75 | passed |
+| D4 | 3 points | 10 points | passed |
+| M1 | median 0.44 %, 95 of 100 within 1.4 % | 1.5 %, 4 % | passed |
+| M2 | 2.5 points | 3 points | passed |
+| P1 | 95 of 100 within 2.0 % | 5 % | passed |
+| P2 | 25 of 25 | all | passed |
+| P3 | 0.00002 % | 0.5 % | passed |
+| P4 | centre moved by up to 4.2 mm, size changed by up to 56 % | none | **missed** |
+
+### D1: what was wrong, and the correction
+
+The detective ranked directions by von Mises stress, which is as high where the material is pressed as where it is
+pulled. When a load closes a rounded corner, the crack opens on the pulled face opposite of it, while the pressed corner has
+the higher von Mises stress. For such a place it named an unrelated direction and called it a perfect fit. It now
+compares the largest pull (first principal stress) away from the fixed faces.
+
+The corrected detective was committed first and then given 240 **new** random loads (`run.py fresh`, seed 20261226) that
+played no part in the correction. Old and corrected on the same new loads:
+
+| | Before | Corrected | Limit |
+|---|---|---|---|
+| D1 | 70 of 100 | 100 of 100 | 95 |
+| D2 | 60 of 100 | 65 of 100 | 50 |
+| D3 | 90 of 100 | 95 of 100 | 75 |
+
+D3 for every part (40 loads each), before and corrected: `corner` 62 and 98, `bracket` 92 and 100, `bolts` 100 and 100,
+`clamp` 100 and 100, `rod` 95 and 90, `plate` 88 and 80.
+
+How to read this:
+
+- The place is marked where the pull is largest, and the corrected detective looks for the same quantity. D1 is therefore
+  nearly given; it shows that the mesh does not matter, not that real cracks follow the rule.
+- The gain in D2 and D3 is moderate, and `rod` and `plate` got slightly worse. A 40-case count moves by a few cases by chance.
+- Marked at the place that yields first instead, old and corrected do alike: D3 is 98 and 97 of 100, a direction and its
+  opposite counted as one.
+- Answers far from each other hit by chance: 15 of 100 for the first and about 40 of 100 for any of them.
+- Many loads break a part at the same place. In most cases more than 15 % of all directions explain it, so the place alone does
+  not name one direction. In 48 of 100 cases the part is pulled hardest beside the fixed face.
+
+### P4: a badly chosen check
+
+When a wall gets thicker, a fixed face on it gets wider and its centre moves. That is the change that was asked for, not a mistake,
+so the check as written could not pass. What matters is that such a face stays in its plane and a hole on its axis with its
+diameter. That was measured afterwards as **P5** (`run.py faces`): 25 changes, at most 0.0001 mm.
+
+### Other changes to the plan
+
+- `rod` has no size that *1000 parts* can vary, so `clamp` took its place there: 90 random parts in all.
+
+## Run it again
+
+```powershell
+.venv\Scripts\python validation\tools\run.py live
+.venv\Scripts\python validation\tools\run.py many
+.venv\Scripts\python validation\tools\run.py doctor
+.venv\Scripts\python validation\tools\run.py fresh
+.venv\Scripts\python validation\tools\run.py faces
+.venv\Scripts\python validation\tools\report.py
+```
+
+The first four need ANSYS and Node. `live` has to be finished before `fresh`. `run.py again before 948c2a8~1` and
+`run.py again after` ask the old and the present detective about the saved solves.
+
 ## What this does not show
 
 These are checks of the calculation (verification). Nothing here was broken in a laboratory: a real fracture can start at a

@@ -1,10 +1,13 @@
 """Kendi parçan against theory, SimLink's own 2D plate and itself, in real ANSYS: python validation/part_check.py [NAME...]
 
-Values are read where the theory is, not where the page shows its highest. Needs a licence (İTÜ VPN)."""
+Values are read where the theory is, not where the page shows its highest. Needs a licence (İTÜ VPN).
+Every check goes into part/results.csv with its date, the ANSYS version and the commit."""
 from __future__ import annotations
 
 import base64
+import csv
 import json
+import subprocess
 import sys
 import tempfile
 import time
@@ -27,7 +30,7 @@ from simlink.session import start_mapdl  # noqa: E402
 from simlink.templates.plate import PLATE  # noqa: E402
 
 STEEL = PartMaterial(210000, 0.3, 1e5, 7.85)
-NAMES = ("plate", "beam", "round", "sharp", "pressure", "hole", "weight", "pull", "bend", "glued", "metals", "opens", "presses", "live", "doctor", "many")
+NAMES = ("plate", "beam", "round", "sharp", "pressure", "hole", "weight", "pull", "bend", "glued", "metals", "opens", "presses", "live", "doctor", "many", "tube")
 
 
 def flat(part, axis, at):
@@ -149,6 +152,8 @@ def check(name: str, m, work: Path) -> list[tuple[str, bool]]:
         fixed, loads = [flat(part, 0, 0)], [Load(flat(part, 2, 20), 0.25, "MPa", "n")]
     elif name == "weight":
         fixed, loads = [flat(part, 0, 0)], []
+    elif name == "tube":
+        fixed, loads = [flat(part, 2, 0)], [Load(next(f.id for f in part.faces if f.kind == "hole"), 50, "MPa", "n")]
     elif name == "hole":
         fixed, loads = [flat(part, 0, -100)], [Load(next(f.id for f in part.faces if f.kind == "hole"), 50, "MPa", "n")]
     else:
@@ -192,6 +197,17 @@ def check(name: str, m, work: Path) -> list[tuple[str, bool]]:
         flat2d = PLATE.solve(m, dict(W=50, L=200, t=5, d=10, F=10000, E=210000, nu=0.3), 1)["sigma_max"]
         return [(f"hole edge, mean through the thickness {mean:.2f}, SimLink 2D {flat2d:.2f} MPa", abs(mean / flat2d - 1) < 0.01),
                 ("settled", said["code"] == "holds")]
+    if name == "tube":  # Lamé, open ends, read halfway up where the fixed end is not felt
+        r, mid = np.hypot(x[:, 0], x[:, 1]), corner & (np.abs(x[:, 2] - 60) < 6)
+        out = []
+        for at, want in ((10, 50 * (400 + 100) / (400 - 100)), (20, 2 * 50 * 100 / (400 - 100))):
+            top = mid & np.isclose(r, at, atol=1e-3) & (np.abs(x[:, 0]) < 0.08 * at)  # there X runs around the tube
+            sin2 = (x[top, 0] / at) ** 2  # X is off the way around by this angle; across it is the pressure inside and nothing outside
+            hoop = float(((sx[top] + (50 if at == 10 else 0) * sin2) / (1 - sin2)).mean())
+            out.append((f"hoop stress at r = {at}: {hoop:.3f}, theory {want:.3f} MPa ({top.sum()} places)", abs(hoop / want - 1) < 0.01))
+        wall = mid & np.isclose(r, 20, atol=1e-3)
+        grows, want = float(((seen["u"][:, :2] * x[:, :2]).sum(axis=1)[wall] / 20).mean()), 2 * 50 * 100 * 20 / (210000 * 300)
+        return [*out, (f"outside grows by {grows:.6f}, theory {want:.6f} mm", abs(grows / want - 1) < 0.01)]
     if name == "metals":
         tip = float(seen["u"][np.isclose(x[:, 0], 200), 0].mean())
         theory = 1000 / 200 * (100 / 210000 + 100 / 70000)
@@ -255,17 +271,33 @@ def component(m) -> np.ndarray:
     return s
 
 
+def write(rows: list[dict]) -> None:
+    """The checks of this run take the place of the same ones from before."""
+    path = REPO / "validation" / "part" / "results.csv"
+    path.parent.mkdir(exist_ok=True)
+    old = list(csv.DictReader(path.open(encoding="utf-8"))) if path.exists() else []
+    rows = sorted([q for q in old if q["check"] not in {r["check"] for r in rows}] + rows, key=lambda q: NAMES.index(q["check"]))
+    with path.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, ("check", "result", "what", "date", "ansys", "commit"))
+        w.writeheader()
+        w.writerows(rows)
+
+
 def main(names) -> int:
-    m, bad = start_mapdl(), 0
+    m, bad, rows = start_mapdl(), 0, []
+    of = {"date": time.strftime("%Y-%m-%d"), "ansys": str(m.version), "commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO, capture_output=True, text=True).stdout.strip()}
     try:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             for name in names or NAMES:
                 print(name, flush=True)
                 for text, ok in check(name, m, Path(d)):
                     bad += not ok
+                    rows.append({"check": name, "result": "passed" if ok else "MISSED", "what": text, **of})
                     print("  ", "ok " if ok else "BAD", text, flush=True)
     finally:
         m.exit()
+        if rows:
+            write(rows)
     return bad
 
 

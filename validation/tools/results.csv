@@ -1,0 +1,35 @@
+check,what,detective,value,limit,unit,result,n
+L1,"highest stress, same mesh: largest difference",,3.838e-06,0.1,%,passed,240
+L1,"largest displacement, same mesh: largest difference",,1.001e-05,0.1,%,passed,240
+L2,stress of every surface point: largest difference,,0.05266,0.5,% of the highest,passed,240
+L3,"highest stress, another mesh: median",,0.5901,2,%,passed,240
+L3,"highest stress, another mesh: 95 of 100",,3.368,5,%,passed,240
+L4,"largest displacement, another mesh: 95 of 100",,0.1407,1,%,passed,240
+L5,worst direction: largest difference,,0.0005063,0.1,%,passed,6
+L6,"another material, stress: largest difference",,1.376,2,%,passed,60
+L6,"another material, displacement: largest difference",,1.884,2,%,passed,60
+D1,the hidden direction explains the place,,67.92,95,of 100,MISSED,240
+D2,first answer within 45°,,51.25,50,of 100,passed,240
+D3,one of the answers within 45°,,82.92,75,of 100,passed,240
+D4,D3 lost when the tap is off,,2.917,10,points,passed,240
+D1,"new directions, place of the largest pull: the hidden direction explains the place",before,70.42,95,of 100,MISSED,240
+D2,"new directions, place of the largest pull: first answer within 45°",before,59.58,50,of 100,passed,240
+D3,"new directions, place of the largest pull: one of the answers within 45°",before,89.58,75,of 100,passed,240
+D1,"new directions, place that yields first: the hidden direction explains the place",before,100,none set,of 100,-,240
+D2,"new directions, place that yields first: first answer within 45°",before,65.83,none set,of 100,-,240
+D3,"new directions, place that yields first: one of the answers within 45°",before,97.92,none set,of 100,-,240
+D1,"new directions, place of the largest pull: the hidden direction explains the place",after,100,95,of 100,passed,240
+D2,"new directions, place of the largest pull: first answer within 45°",after,65,50,of 100,passed,240
+D3,"new directions, place of the largest pull: one of the answers within 45°",after,94.58,75,of 100,passed,240
+D1,"new directions, place that yields first: the hidden direction explains the place",after,54.17,none set,of 100,-,240
+D2,"new directions, place that yields first: first answer within 45°",after,67.08,none set,of 100,-,240
+D3,"new directions, place that yields first: one of the answers within 45°",after,96.67,none set,of 100,-,240
+M1,stress of a part with all sizes changed: median,,0.4384,1.5,%,passed,90
+M1,stress of a part with all sizes changed: 95 of 100,,1.363,4,%,passed,90
+M2,share of parts that yield: largest difference,,2.548,3,points,passed,18
+P5,added later: planes and hole axes of those faces moved by at most,,0.0001222,0.001,mm,passed,25
+P1,"stress after / before, another mesh: 95 of 100",,2.042,5,%,passed,34
+P2,better or worse as said,,100,100,of 100,passed,25
+P3,volume: largest difference,,1.64e-05,0.5,%,passed,37
+P4,fixed and loaded faces moved by at most,,4.247,0.001,mm,MISSED,37
+P4,their size changed by at most,,56.25,0.1,%,MISSED,37

@@ -112,6 +112,12 @@ if __name__ == "__main__":
     elif name == "line":  # a roller that meets the block along a line only
         o.addBox(0, 0, 0, 20, 20, 10)
         o.addCylinder(0, 10, 15, 20, 0, 0, 5)
+    elif name == "tube":  # thick-walled, 20 inside and 40 outside
+        o.cut([(3, o.addCylinder(0, 0, 0, 0, 0, 120, 20))], [(3, o.addCylinder(0, 0, -1, 0, 0, 122, 10))])
+    elif name == "clamp":  # a C with rounded inner corners
+        o.cut([(3, o.addBox(0, 0, 0, 60, 20, 80))], [(3, o.addBox(12, -1, 14, 60, 22, 52))])
+        o.synchronize()
+        o.fillet([o.getEntities(3)[0][1]], edges(lambda c: near(c[[0, 3]], 12) and near(c[2], c[5]) and 1 < c[2] < 79), [5.0])
     elif name == "surface":
         o.addRectangle(0, 0, 0, 10, 10)
     o.synchronize()

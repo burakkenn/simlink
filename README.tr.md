@@ -120,7 +120,7 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
 - **Canlı dene:** kendi parçanız çözüldükten sonra yükün yönünü parçanın üstünde elinizle çevirin, yükü ve malzemeyi
   değiştirin; renkler, gerilme ve güvenlik katsayısı anında değişir. En kötü ve en dayanıklı yönü de bulur.
 - **Kırık dedektifi:** elinizdeki parça kırıldıysa kırılan yere dokunun; hangi yönden gelen yükün parçayı tam orada en çok
-  zorladığını, akmanın hangi yükte başladığını ve çatlağın nasıl ilerlemesinin beklendiğini gösterir.
+  çektiğini, akmanın hangi yükte başladığını ve çatlağın nasıl ilerlemesinin beklendiğini gösterir.
 - **Parça doktoru:** kendi parçanızda küçük değişiklikler dener (daha yumuşak bir köşe, daha kalın ya da ince bir duvar,
   daha kısa bir uç, daha küçük bir delik), her birini ANSYS'te çözer; hangisinin parçayı güçlendirdiğini, hangisinin
   hafiflettiğini gösterir. Eski ve yeni şekil, ölçüleriyle yan yana durur.
@@ -320,9 +320,14 @@ değildir.
 | Yanıtı bilinen simüle "testler" üzerinde ters çözümle kalibrasyon | Bilinen iki eğri de geri bulundu; boyun verme sonrası ortalama gerilme farkı %0,1'in altında |
 | Kendi parçanız: delikli plaka, delik kenarındaki gerilme ve 2B plaka şablonu | %0,6 |
 | Kendi parçanız: ankastre kiriş ve kiriş teorisi | Eğilme gerilmesi %0,1, uç sehimi %0,5 |
+| Kendi parçanız: iç basınç altındaki boru ve Lamé formülü | Çevresel gerilme içte %0,3, dışta %0,9 |
 | Kendi parçanız: aynı kiriş, kendi ağırlığı altında | Eğilme gerilmesi %0,3, uç sehimi %0,6; yer değiştirmeler ANSYS'in kendi yerçekimi yüküyle aynı |
 | Kendi parçanız, *Canlı dene*: eğik yüklenen braket ve aynı yükün ANSYS'te doğrudan çözümü | Gerilme ve yer değiştirme aynı (fark %0,01'in altında) |
+| *Canlı dene*: altı parçada 240 rastgele yön, her biri başka bir ağla yeniden çözüldü | En yüksek gerilme: ortanca fark %0,6; 100 denemenin 95'inde en çok %3,4 |
 | Kendi parçanız, *Parça doktoru*: ankastre kirişin eninde ve yüksekliğinde altı değişiklik ve kiriş teorisi | Gerilmedeki değişim %1'den az farklı |
+| *Parça doktoru*: üç parçada 34 değişiklik, her biri başka bir ağla yeniden çözüldü | Gerilmedeki değişim: 100 denemenin 95'inde en çok %2 farklı; iyi ya da kötü dediği hep doğru |
+| *1000 parça*: bütün ölçüleri değiştirilmiş 90 rastgele parça, her biri ayrı çözüldü | En yüksek gerilme: ortanca fark %0,4; 100 parçanın 95'inde en çok %1,4 |
+| *Kırık dedektifi*: 240 gizli rastgele yük, yalnızca en çok çekilen yer verildi | İlk cevap 100 denemenin 65'inde, en çok üç cevaptan biri 100 denemenin 95'inde 45° içinde (şansla yaklaşık 15 ve 40) |
 | Kendi parçanız, akmadan sonrası: bütün kesiti akana kadar çekilen çubuk | Taşıma payı 1,25; teoride 1,25 |
 | Kendi parçanız, akmadan sonrası: ilk akma yükünün 1,4 katıyla yüklenen ankastre kiriş | Uç sehimi %1,4, kalan eğilme 0,18 mm (teoride 0,22 mm); ilk akma yükünün 1,56 katında çöker (teoride, tutulan yüzeyin desteğine göre 1,5 ile 1,73 arası) |
 | Montaj, yapışık: aynı kirişin iki parçalı hâli ve kiriş teorisi | Eğilme gerilmesi %0,1'den az, uç sehimi %0,5 |
@@ -507,7 +512,8 @@ eğrisi çizilir.
    *Bu hâliyle ANSYS'te çöz* düğmesine basın. Tek parçalı dosyada, tek kuvvetle ve kendi ağırlığı kapalıyken çalışır.
 9. **Kırılmış bir parçada sebebi bulmak için** *Kırık dedektifi* düğmesine basın ve parçanın kırıldığı yere dokunun.
    *Canlı dene* ile aynı üç yönü kullanır; daha önce çözülmediyse ANSYS bir kez çözer. *Kırığa uyum*, o yöndeki yükte kırılan
-   yerin gerilmesinin parçadaki en yüksek gerilmeye oranıdır: %100 ise parça önce orada zorlanır. En çok üç şüpheli yön
+   yerdeki çekmenin parçadaki en büyük çekmeye oranıdır: %100 ise parça en çok orada çekilir. Yalnızca çekme sayılır,
+   çünkü malzemenin bastırıldığı yerde çatlak açılmaz. En çok üç şüpheli yön
    listelenir; turuncu topu sürükleyerek kendiniz de arayabilirsiniz. Beyaz kenarlı siyah çizgi, çatlağın en büyük çekmeye dik
    açılacağı varsayımıyla çizilir. Yükün seçtiğiniz yüzeyden bindiğini varsayar ve doğrusal hesap kullanır: çizik, kaynak
    hatası ya da başka yüzeye gelen darbe hesaba girmez. Sabitlenen yüzeyin kenarındaki kırıkta yön kesin çıkmaz. Tek
