@@ -126,6 +126,30 @@ diameter. That was measured afterwards as **P5** (`run.py faces`): 25 changes, a
 
 - `rod` has no size that *1000 parts* can vary, so `clamp` took its place there: 90 random parts in all.
 
+## Again, with a pin in the hole
+
+After these solves the load on a hole was changed: a sideways force now presses on the half that a pin leans on
+([../random/README.md](../random/README.md)). `bracket`, `bolts` and `rod` are loaded through a hole, so they were solved again with the same directions,
+into a folder of their own (`SL_RAW`): [results_pin.csv](results_pin.csv), [cases_pin.csv](cases_pin.csv).
+
+| | Result | Limit | |
+|---|---|---|---|
+| L1 | stress 0.33 %, displacement 0.001 % | 0.1 % | **missed** |
+| L2 | 2.1 % of the highest stress | 0.5 % | **missed** |
+| L3 | median 0.75 %, 95 of 100 within 3.2 % | 2 %, 5 % | passed |
+| L4 | 95 of 100 within 0.08 % | 1 % | passed |
+| L5 | 0.0007 % | 0.1 % | passed |
+| L6 | stress 1.4 %, displacement 1.0 % | 2 % | passed |
+| D1, D2, D3 on the new directions | 100, 68 and 97 of 100 | 95, 50, 75 | passed |
+| M1 (`bracket`) | median 0.44 %, 95 of 100 within 1.6 % | 1.5 %, 4 % | passed |
+| M2 (`bracket`) | 0.9 points | 3 points | passed |
+| P1, P2 (`bracket`, `bolts`) | 95 of 100 within 2.1 %; 16 of 16 | 5 %; all | passed |
+| P3 | 0.00002 % | 0.5 % | passed |
+| P4 | as before: badly chosen, see above | none | **missed** |
+
+L1 and L2 were set for a load that is an exact sum of three. The pressure of a pin is not; it is cut off after eight
+loads. What is lost is at the edge of the contact, on the wall of the hole, and hardly changes the highest stress.
+
 ## Run it again
 
 ```powershell

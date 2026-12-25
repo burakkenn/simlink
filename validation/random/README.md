@@ -59,5 +59,104 @@ and 60 to 1500 points. What was put in is known exactly.
 
 ## Assumptions, measured without a limit
 
-- A force on a hole is spread evenly over the whole hole; a pin presses on one half. How much does that change?
-- A slender part that is pressed can buckle. The app does not check that. At which share of the yield load does it happen?
+- (Before this round) a force on a hole is spread evenly over the whole hole; a pin presses on one half. How much does that change?
+- A slender part that is pressed can buckle. The app did not check that before this round. At which share of the yield load does it happen?
+
+## Results
+
+Solved on 25 December 2026 with ANSYS 2026 R1.
+
+### Exact solutions
+
+19 of 20 values are within their limits; every value is in [../part/results.csv](../part/results.csv).
+
+| Name | Found | Exact | |
+|---|---|---|---|
+| `cavity` | 207.4 MPa | 198.1 MPa (+4.7 %) | **missed**, on the safe side |
+| `twist` | 110.37 MPa | 110.27 MPa | passed |
+| `disc` | 149.8 MPa, 0.1605 mm | 152.3 MPa, 0.1633 mm | passed |
+| `arch` | 0.996 of the exact stress | 1 | passed |
+| `turned` | at most 0.25 % off | the same | passed |
+| `cut` | 67.79 MPa | 67.27 MPa in one piece | passed |
+| `leaves` | 1.887 mm | 1.909 mm | passed |
+| `net` | 47 250 N | 47 000 N | passed |
+| `burst` | 177.2 MPa | 162.9 to 188.1 MPa | passed |
+
+`hardens` follows the curve that was put in, under load and after it. The mesh of the plate template was made finer at the hole edge in this round; all five holes are
+within 0.11 % of the exact solution ([../plate/plate_kt.csv](../plate/plate_kt.csv)). `cavity` stays as it is: the highest value on the surface of a small
+hollow inside a thick block is read a little high.
+
+### Random parts
+
+36 parts, all of them settled ([random_parts.csv](random_parts.csv)).
+
+| | Result | Limit | |
+|---|---|---|---|
+| R1 | median 0.45 %, 95 of 100 within 1.33 % (−1.75 to +1.35 %) | 2 %, 5 % | passed |
+| R2 | 0 | never | passed |
+| R3 | at most 0.28 % | 1 % | passed |
+
+Brackets and lugs are loaded through a hole. They were solved a second time after the load on a hole was changed (see below);
+the numbers are those of the second time.
+
+### Sharp corner
+
+S1 was **missed**: 0 of 6. The app said nothing, while the stress in the corner grew from 32–89 MPa on its own mesh to
+131–199 MPa on finer ones. `corner2d.py` shows what the corner really reaches at a rounding of 0.2 mm: about three to four times the
+stress beside it. The app now looks for sharp inner corners in the shape and gives a warning when four times the
+stress beside one of them reaches the highest stress. Asked again (`corner_seen.py`): a warning for 6 of 6 sharp steps, and
+none for the same six with a rounding.
+
+### Material step
+
+| | Before | Now | Limit | |
+|---|---|---|---|---|
+| K1, median | not kept | 0.75 to 0.96 % | 1 % | passed |
+| K1, 95 of 100 within | 15.7 to 20.6 % | 5.2 to 7.2 % | 5 % | **missed** |
+
+Three sets of 300 tests, each with its own seed. K2, K3 and K4 pass. What is left of K1 comes from tests with few points and
+much noise in the elastic range; the ± that the app shows with E is large for them.
+
+### The two assumptions
+
+**A hole that is pushed.** With the even load the highest stress was 1.0 to 2.3 times too low against p = p<sub>0</sub> cos over one half
+(brackets and lugs, sideways). `pin_contact.py` compares both with a steel pin in contact with a flat lug:
+
+| Width × hole × hole to end, mm | Play | Pushed | Pin in contact | p<sub>0</sub> cos | Even |
+|---|---|---|---|---|---|
+| 40 × 20 × 20 | 0.01 mm | to the end | 145.6 MPa | +3 % | −49 % |
+| 60 × 20 × 30 | 0.01 mm | to the end | 97.2 MPa | −7 % | −54 % |
+| 40 × 12 × 30 | 0.01 mm | to the end | 130.8 MPa | −7 % | −52 % |
+| 40 × 20 × 20 | 0.01 mm | to the held side | 87.8 MPa | +14 % | −15 % |
+| 60 × 20 × 30 | 0.01 mm | sideways | 137.4 MPa | +2 % | −15 % |
+| 40 × 20 × 20 | 0.1 mm | to the end | 189.7 MPa | −21 % | −61 % |
+
+The app now uses p<sub>0</sub> cos. *Try it live* and *Broken part detective* sum eight loads for it, which is at most 0.5 % off the same load
+solved directly.
+
+**A slender part that is pressed.** The app now looks for the linear buckling load once.
+
+| Pressed bar, mm | Buckles at | Euler | Starts to yield at |
+|---|---|---|---|
+| 20 × 4 × 200 | 1391 N | 1382 N | 18 475 N |
+| 10 × 10 × 200 | 10 816 N | 10 795 N | 23 425 N |
+| 20 × 20 × 200 | 172.9 kN | 172.7 kN | 89.9 kN |
+| 30 × 15 × 150 | 195.3 kN | 194.3 kN | 103.5 kN |
+
+The four checks named `buckles` in `part_check.py` are within 2 % of exact formulas, a pulled strip has no buckling
+load. For the narrow beam the formula first left out warping and the height of the load (the app was 8 % off it); with both in
+it the difference is 1.7 %. That formula was completed after the first comparison.
+
+## Run it again
+
+```powershell
+.venv\Scripts\python validation\random\run.py random
+.venv\Scripts\python validation\random\run.py step
+.venv\Scripts\python validation\random\run.py pin
+.venv\Scripts\python validation\random\run.py buckle
+.venv\Scripts\python validation\random\corner_seen.py
+.venv\Scripts\python validation\random\pin_contact.py
+.venv\Scripts\python validation\random\report.py
+```
+
+All but the last need ANSYS. `known.py` needs none.

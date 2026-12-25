@@ -313,16 +313,18 @@ notches.
 | Elastic force against F = E·A·ΔL/L₀ (round and flat) | 0.3 % |
 | Mesh: main output between the last two meshes | Plate 0.1–0.5 %; tensile and notched below 0.1 % |
 | Inverse calibration on simulated "tests" with a known answer | Both known curves recovered; mean stress difference after necking below 0.1 % |
-| Your own part: plate with a hole, stress at the edge of the hole against the 2D plate template | 0.6 % |
+| Your own part: plate with a hole, stress at the edge of the hole against the 2D plate template | 0.5 % |
+| Your own part: 36 random parts of six kinds with a random load, each solved again on a much finer mesh | Highest stress: median 0.5 %, 95 of 100 within 1.4 %, never more than 1.8 % off; displacement within 0.3 % |
+| Your own part: twisted bar, disc under pressure, curved beam, ball-shaped hollow and others against exact solutions | Within 2 %, except the hollow: 4.7 % too high |
 | Your own part: cantilever beam against beam theory | Bending stress 0.1 %, tip deflection 0.5 % |
 | Your own part: tube under inner pressure against Lamé's formula | Hoop stress inside 0.3 %, outside 0.9 % |
 | Your own part: the same beam under its own weight | Bending stress 0.3 %, tip deflection 0.6 %; displacements equal to those of ANSYS's own gravity load |
-| Your own part, *Try it live*: a bracket under a slanted force against the same load solved directly in ANSYS | Stress and displacement are the same (difference below 0.01 %) |
+| Your own part, *Try it live*: a bracket under a slanted force against the same load solved directly in ANSYS | Stress and displacement are the same (difference below 0.01 %); in 120 other directions on three parts at most 0.4 % |
 | *Try it live*: 240 random directions on six parts, each solved again on another mesh | Highest stress: median 0.6 %, 95 of 100 within 3.4 % |
 | Your own part, *Part doctor*: cantilever beam, six changes of its width and height against beam theory | Change of the stress within 1 % |
 | *Part doctor*: 34 changes on three parts, each solved again on another mesh | Change of the stress: 95 of 100 within 2 %; better or worse always as said |
 | *1000 parts*: 90 random parts with all sizes changed, each solved on its own | Highest stress: median 0.4 %, 95 of 100 within 1.4 % |
-| *Broken part detective*: 240 hidden random loads, only the place of the largest pull is given | First answer within 45° in 65 of 100, one of the up to three answers in 95 of 100 (by chance about 15 and 40) |
+| *Broken part detective*: 240 hidden random loads, only the place of the largest pull is given | First answer within 45° in 64 of 100, one of the up to three answers in 95 of 100 (by chance about 15 and 40) |
 | Your own part, a force on a hole: against a steel pin in contact with it, five closely fitting cases | Highest stress −7 to +14 %; spread evenly round the hole it would be 15 to 54 % too low |
 | Your own part, buckling: a column in one and in two pieces, a flat strip and a narrow beam that turns over sideways, against the exact formulas | Columns 0.2 %, strip 0.8 %, narrow beam 1.7 % |
 | Your own part beyond yield: a bar pulled until its whole section yields | Load margin 1.25, theory 1.25 |

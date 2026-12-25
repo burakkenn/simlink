@@ -13,8 +13,9 @@ Data behind the validation section of the [main README](../README.md).
 | `plate/` | Plate with a hole, five hole diameters, against the exact series solution and Heywood | 2026-12-25 |
 | `ap50/` | Notched AP50 steel, three notch radii: simulated curves and peak forces | 2026-12-13 |
 | `recovery/` | Inverse calibration on simulated tests with a known answer | 2026-12-07 |
-| `part/` | Your own part: 17 problems with a known answer (beam, tube under pressure, plate with a hole, assemblies, yield) | 2026-12-25 |
+| `part/` | Your own part: 28 problems with a known answer (beam, tube under pressure, plate with a hole, twisted bar, disc, assemblies, yield, buckling) | 2026-12-25 |
 | [`tools/`](tools/README.md) | *Try it live*, *Broken part detective*, *Part doctor* and *1000 parts* against separate solves | 2026-12-25 |
+| [`random/`](random/README.md) | Your own part: 36 random parts against much finer meshes, exact solutions, sharp corners, a pin in a hole; the Material step on made-up tests with known answers | 2026-12-25 |
 
 **`al6061/`**
 

@@ -320,16 +320,18 @@ değildir.
 | Elastik kuvvet ve F = E·A·ΔL/L₀ (yuvarlak ve yassı) | %0,3 |
 | Ağ: son iki ağ arasında ana çıktı | Plaka %0,1–0,5; çekme ve çentikli %0,1'in altında |
 | Yanıtı bilinen simüle "testler" üzerinde ters çözümle kalibrasyon | Bilinen iki eğri de geri bulundu; boyun verme sonrası ortalama gerilme farkı %0,1'in altında |
-| Kendi parçanız: delikli plaka, delik kenarındaki gerilme ve 2B plaka şablonu | %0,6 |
+| Kendi parçanız: delikli plaka, delik kenarındaki gerilme ve 2B plaka şablonu | %0,5 |
+| Kendi parçanız: altı türden, rastgele yüklü 36 rastgele parça; her biri çok daha ince bir ağla yeniden çözüldü | En yüksek gerilme: ortanca fark %0,5; 100 parçanın 95'inde en çok %1,4, hiçbirinde %1,8'den fazla değil; yer değiştirme %0,3 içinde |
+| Kendi parçanız: burulan çubuk, basınç altında disk, eğri kiriş, küre biçimli boşluk ve başkaları; kesin çözümlerle | %2 içinde; yalnız boşlukta %4,7 fazla |
 | Kendi parçanız: ankastre kiriş ve kiriş teorisi | Eğilme gerilmesi %0,1, uç sehimi %0,5 |
 | Kendi parçanız: iç basınç altındaki boru ve Lamé formülü | Çevresel gerilme içte %0,3, dışta %0,9 |
 | Kendi parçanız: aynı kiriş, kendi ağırlığı altında | Eğilme gerilmesi %0,3, uç sehimi %0,6; yer değiştirmeler ANSYS'in kendi yerçekimi yüküyle aynı |
-| Kendi parçanız, *Canlı dene*: eğik yüklenen braket ve aynı yükün ANSYS'te doğrudan çözümü | Gerilme ve yer değiştirme aynı (fark %0,01'in altında) |
+| Kendi parçanız, *Canlı dene*: eğik yüklenen braket ve aynı yükün ANSYS'te doğrudan çözümü | Gerilme ve yer değiştirme aynı (fark %0,01'in altında); üç parçada 120 başka yönde en çok %0,4 |
 | *Canlı dene*: altı parçada 240 rastgele yön, her biri başka bir ağla yeniden çözüldü | En yüksek gerilme: ortanca fark %0,6; 100 denemenin 95'inde en çok %3,4 |
 | Kendi parçanız, *Parça doktoru*: ankastre kirişin eninde ve yüksekliğinde altı değişiklik ve kiriş teorisi | Gerilmedeki değişim %1'den az farklı |
 | *Parça doktoru*: üç parçada 34 değişiklik, her biri başka bir ağla yeniden çözüldü | Gerilmedeki değişim: 100 denemenin 95'inde en çok %2 farklı; iyi ya da kötü dediği hep doğru |
 | *1000 parça*: bütün ölçüleri değiştirilmiş 90 rastgele parça, her biri ayrı çözüldü | En yüksek gerilme: ortanca fark %0,4; 100 parçanın 95'inde en çok %1,4 |
-| *Kırık dedektifi*: 240 gizli rastgele yük, yalnızca en çok çekilen yer verildi | İlk cevap 100 denemenin 65'inde, en çok üç cevaptan biri 100 denemenin 95'inde 45° içinde (şansla yaklaşık 15 ve 40) |
+| *Kırık dedektifi*: 240 gizli rastgele yük, yalnızca en çok çekilen yer verildi | İlk cevap 100 denemenin 64'ünde, en çok üç cevaptan biri 100 denemenin 95'inde 45° içinde (şansla yaklaşık 15 ve 40) |
 | Kendi parçanız, deliğe kuvvet: deliğe değen çelik bir pimle karşılaştırma, sıkı geçen beş durum | En yüksek gerilme %−7 ile %+14 arasında; deliğin çevresine eşit yayılsaydı %15–54 düşük çıkardı |
 | Kendi parçanız, bükülme: tek ve iki parçalı kolon, yassı çubuk ve yana dönen dar kiriş; kesin formüllerle | Kolonlar %0,2, yassı çubuk %0,8, dar kiriş %1,7 |
 | Kendi parçanız, akmadan sonrası: bütün kesiti akana kadar çekilen çubuk | Taşıma payı 1,25; teoride 1,25 |

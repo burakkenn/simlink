@@ -1,0 +1,28 @@
+check,what,detective,value,limit,unit,result,n
+L1,"highest stress, same mesh: largest difference",,0.3345,0.1,%,MISSED,120
+L1,"largest displacement, same mesh: largest difference",,0.001102,0.1,%,passed,120
+L2,stress of every surface point: largest difference,,2.147,0.5,% of the highest,MISSED,120
+L3,"highest stress, another mesh: median",,0.7471,2,%,passed,120
+L3,"highest stress, another mesh: 95 of 100",,3.166,5,%,passed,120
+L4,"largest displacement, another mesh: 95 of 100",,0.08485,1,%,passed,120
+L5,worst direction: largest difference,,0.0007033,0.1,%,passed,3
+L6,"another material, stress: largest difference",,1.376,2,%,passed,30
+L6,"another material, displacement: largest difference",,1.035,2,%,passed,30
+D1,the hidden direction explains the place,,100,95,of 100,passed,120
+D2,first answer within 45°,,66.67,50,of 100,passed,120
+D3,one of the answers within 45°,,99.17,75,of 100,passed,120
+D4,D3 lost when the tap is off,,1.667,10,points,passed,120
+D1,"new directions, place of the largest pull: the hidden direction explains the place",after,100,95,of 100,passed,120
+D2,"new directions, place of the largest pull: first answer within 45°",after,67.5,50,of 100,passed,120
+D3,"new directions, place of the largest pull: one of the answers within 45°",after,96.67,75,of 100,passed,120
+D1,"new directions, place that yields first: the hidden direction explains the place",after,49.17,none set,of 100,-,120
+D2,"new directions, place that yields first: first answer within 45°",after,70.83,none set,of 100,-,120
+D3,"new directions, place that yields first: one of the answers within 45°",after,96.67,none set,of 100,-,120
+M1,stress of a part with all sizes changed: median,,0.4384,1.5,%,passed,30
+M1,stress of a part with all sizes changed: 95 of 100,,1.619,4,%,passed,30
+M2,share of parts that yield: largest difference,,0.8618,3,points,passed,6
+P1,"stress after / before, another mesh: 95 of 100",,2.146,5,%,passed,23
+P2,better or worse as said,,100,100,of 100,passed,16
+P3,volume: largest difference,,1.64e-05,0.5,%,passed,25
+P4,fixed and loaded faces moved by at most,,4.247,0.001,mm,MISSED,25
+P4,their size changed by at most,,25,0.1,%,MISSED,25

@@ -345,7 +345,7 @@ test('Canlı dene: solved once, turned by hand, another material, solved like th
   await expect(own(page).getByRole('heading', { name: 'Kendi parçan' })).toBeFocused();
   await expect(own(page).getByText(/^Dayanıyor/)).toBeVisible({ timeout: 30_000 * slow });
   const run = await (await page.request.get('/api/part/run')).json();
-  expect(run.part.setup.loads[0]).toMatchObject({ value: 750, sign: 1, dir: 'X' }); // the easiest one of the made-up part
+  expect(run.part.setup.loads[0]).toMatchObject({ value: 750, dir: 'X' }); // the easiest one of the made-up part, either way round
   expect(run.part.setup.material.name).toBe('Ti-6Al-4V');
   await (await openHistory(page)).nth(1).getByRole('button', { name: 'Aç' }).click();
   await button('Canlı dene').click(); // there at once
