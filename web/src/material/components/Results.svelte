@@ -114,7 +114,7 @@
       <div class="row" class:flash={flash.has(row.key)}>
         <span class="label" use:tip={row.tip}>{@html symHtml(row.label)}{#if row.tag}<span class="tag">{row.tag}</span>{/if}{#if row.key === 'E' && fit && !all}<span class="fit">{fit}</span>{/if}</span>
         {#if r}
-          <span class="val" use:tip={sd && row.key !== 'n' ? meaning : undefined}>{row.value}{#if row.pm}<span class="pm" use:tip={t('Duyarlılık: E hesap aralığı biraz kaydırılınca sonucun oynama payı; güven aralığı değildir.')}> ± {row.pm}</span>{/if}{#if row.unit}<small>{row.unit}</small>{/if}</span>
+          <span class="val" use:tip={sd && row.key !== 'n' ? meaning : undefined}>{row.value}{#if row.pm}<span class="pm" use:tip={t('Duyarlılık: E hesap aralığı biraz kaydırılınca sonucun oynama payı; E\'de en az, doğrunun %95 güven payı kadar.')}> ± {row.pm}</span>{/if}{#if row.unit}<small>{row.unit}</small>{/if}</span>
         {:else}
           <span class="skel" aria-hidden="true"></span>
         {/if}

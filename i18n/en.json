@@ -885,7 +885,7 @@
     "koptuğu yerdeki": "at the fracture",
     "boş": "empty",
     "E boşaltma eğimlerinden alındı": "E taken from the unloading slopes",
-    "Duyarlılık: E hesap aralığı biraz kaydırılınca sonucun oynama payı; güven aralığı değildir.": "Sensitivity: how much the result changes when the elastic fit range is shifted slightly; not a confidence interval.",
+    "Duyarlılık: E hesap aralığı biraz kaydırılınca sonucun oynama payı; E'de en az, doğrunun %95 güven payı kadar.": "Sensitivity: how much the result changes when the elastic fit range is shifted slightly; for E at least the 95% confidence margin of the fitted line.",
     "Numunelerin n değerlerinin ortalaması. Grafikteki model ortalama eğriye uydurulur; onun n değeri farklı olabilir.": "Mean of the n values of the specimens. The model in the chart is fitted to the mean curve, so its n may differ."
   },
   "Malzeme: Numune listesi": {
@@ -1004,7 +1004,7 @@
     "Rp0,2 (MPa)": "Rp0.2 (MPa)",
     "SimLink sonuç özeti": "SimLink results summary",
     "± duyarlılık": "± sensitivity",
-    "± duyarlılık: E hesap aralığı biraz kaydırılınca sonucun oynama payı; güven aralığı değildir.": "± sensitivity: how much the result changes when the elastic fit range is shifted slightly; not a confidence interval.",
+    "± duyarlılık: E hesap aralığı biraz kaydırılınca sonucun oynama payı; E'de en az, doğrunun %95 güven payı kadar.": "± sensitivity: how much the result changes when the elastic fit range is shifted slightly; for E at least the 95% confidence margin of the fitted line.",
     "E doğrusunun aralığı / R²": "Elastic line range / R²",
     "E doğrusunu konumlandırma aralığı": "Elastic line positioning range",
     "E doğrusunu konumlandırma aralığı (MPa)": "Elastic line positioning range (MPa)",

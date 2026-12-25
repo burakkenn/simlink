@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import numpy as np
+from scipy.special import stdtrit
 
 from materialfit.notes import InputError, Note, dec
 
@@ -55,22 +56,24 @@ def _rising_part(stress):
     return np.arange(end)
 
 
-def _window_search(s, t, ref):
-    """Best straight window lo..lo+0.2·ref for lo in 0.10..0.40·ref, or None."""
-    width = 0.2 * ref
+def _straightest(s, t, starts, width):
+    """The steepest of the straightest windows start..start+width with at least 8 points, or None."""
     cands = []
-    for lo in np.arange(0.10, 0.40 + 1e-9, 0.02) * ref:
+    for lo in starts:
         m = (t >= lo) & (t <= lo + width)
-        if m.sum() < 8:
-            continue
-        slope, _, r2 = _linfit(s[m], t[m])
-        cands.append((slope, r2, lo))
+        if m.sum() >= 8:
+            slope, _, r2 = _linfit(s[m], t[m])
+            cands.append((slope, r2, lo))
     if not cands:
         return None
-    best_r2 = max(c[1] for c in cands)
-    good = [c for c in cands if c[1] >= best_r2 - 0.005]
-    lo = max(good, key=lambda c: c[0])[2]
+    best = max(c[1] for c in cands)
+    lo = max((c for c in cands if c[1] >= best - 0.005), key=lambda c: c[0])[2]
     return (float(lo), float(lo + width))
+
+
+def _window_search(s, t, ref):
+    """Best straight window lo..lo+0.2·ref for lo in 0.10..0.40·ref, or None."""
+    return _straightest(s, t, np.arange(0.10, 0.40 + 1e-9, 0.02) * ref, 0.2 * ref)
 
 
 def _rp_estimate(s, t, rng):
@@ -102,7 +105,7 @@ def auto_elastic_range(strain, stress) -> tuple[float, float]:
     idx = _rising_part(stress)
     s, t = strain[idx], stress[idx]
     ref = smax
-    rng = _window_search(s, t, ref) or (0.1 * smax, 0.3 * smax)
+    rng = _window_search(s, t, ref) or _sparse_window(s, t, 0.7 * smax) or (0.1 * smax, 0.3 * smax)
     for _ in range(6):
         rp = _rp_estimate(strain, stress, rng)
         if rp is not None and rng[1] <= 0.75 * rp:
@@ -124,6 +127,7 @@ def auto_elastic_range(strain, stress) -> tuple[float, float]:
 
 RP_LO = (0.10, 0.40)  # window start, as a fraction of Rp0.2 (ISO 6892-1 Annex G: about 10–40 %)
 RP_WIDTH = 0.30
+SPARSE = (0.20, 0.70)
 
 
 def _rp_window(strain, stress, s, t, rng):
@@ -134,21 +138,19 @@ def _rp_window(strain, stress, s, t, rng):
         rp = _rp_estimate(strain, stress, rng)
         if rp is None:
             break
-        cands = []
-        for lo in np.arange(RP_LO[0], RP_LO[1] + 1e-9, 0.025) * rp:
-            m = (t >= lo) & (t <= lo + RP_WIDTH * rp)
-            if m.sum() >= 8:
-                slope, _, r2 = _linfit(s[m], t[m])
-                cands.append((slope, r2, lo))
-        if not cands:
-            break
-        best = max(c[1] for c in cands)
-        lo = max((c for c in cands if c[1] >= best - 0.005), key=lambda c: c[0])[2]
-        new = (float(lo), float(lo + RP_WIDTH * rp))
-        if new == rng:
+        new = _straightest(s, t, np.arange(RP_LO[0], RP_LO[1] + 1e-9, 0.025) * rp, RP_WIDTH * rp)
+        if new is None:  # a record with few points in its straight part
+            new = _sparse_window(s, t, rp)
+        if new is None or new == rng:
             break
         rng = new
     return rng
+
+
+def _sparse_window(s, t, rp):
+    """Few points before yield: all of them between SPARSE of Rp0.2, above the slack start and below the first yielding."""
+    lo, hi = SPARSE[0] * rp, SPARSE[1] * rp
+    return (float(lo), float(hi)) if ((t >= lo) & (t <= hi)).sum() >= 3 else None
 
 
 def _slope(s, t, rng):
@@ -178,7 +180,8 @@ SHIFT = 0.15  # the E window's ends are moved by this share of its width to test
 
 
 def sensitivity(strain, stress, el: ElasticResult) -> tuple[float, float | None] | None:
-    """(± E, ± Rp0.2): how much the results move when the E window is shifted a little.
+    """(± E, ± Rp0.2): how much the results move when the E window is shifted a little; for E at least the 95 %
+    confidence of the line itself, which counts when so few points lie in the window that shifting it changes nothing.
 
     Both ends of the window are moved by ±SHIFT of its width, one at a time and together; the
     answer is half the spread of E and Rp0.2 over those windows (the window itself included).
@@ -208,7 +211,19 @@ def sensitivity(strain, stress, el: ElasticResult) -> tuple[float, float | None]
     if len(Es) < 3:
         return None
     half = lambda xs: (max(xs) - min(xs)) / 2  # noqa: E731
-    return half(Es), (half(rps) if len(rps) >= 3 else None)
+    return max(half(Es), _confidence(np.asarray(strain, float), np.asarray(stress, float), el)), (half(rps) if len(rps) >= 3 else None)
+
+
+def _confidence(strain, stress, el: ElasticResult) -> float:
+    """Half the 95 % confidence interval of the slope, from the scatter of the points around the line."""
+    idx = _rising_part(stress)
+    s, t = strain[idx], stress[idx]
+    m = (t >= el.stress_range[0]) & (t <= el.stress_range[1])
+    n = int(m.sum())
+    if n < 3:
+        return 0.0
+    left = t[m] - (el.E * s[m] + el.intercept)
+    return float(stdtrit(n - 2, 0.975) * np.sqrt(left @ left / (n - 2) / np.sum((s[m] - s[m].mean()) ** 2)))
 
 
 def _steepest_window(s, t):
