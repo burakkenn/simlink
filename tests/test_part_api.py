@@ -165,6 +165,21 @@ def test_a_pressed_strip_buckles_before_it_yields(client, tmp_path):
     assert "pay az" in text and "Güvenlik katsayısı, bükülmeye göre" in text and "yorulma, burkulma" not in text
 
 
+@pytest.mark.parametrize("name, load, times", [("strip", 1, 1380), ("strut2", 100, 108)])
+def test_buckling_that_comes_first_is_told_of_under_a_light_load_and_of_an_assembly(client, tmp_path, name, load, times):
+    view = opened(client, make(name, tmp_path / f"{name}.step"))
+    left, right = (face(view, "plane", center=(0, x)) for x in (0, 200))
+    steel = {"E": 210000, "nu": 0.3, "sy": 2000, "rho": 7.85, "name": "S"}
+    r = client.post("/api/part/run", json={"id": view["id"], "material": steel, "materials": [steel, steel] if name == "strut2" else [], "fixed": [left],
+                                             "loads": [{"face": right, "value": load, "unit": "N", "dir": "X", "sign": -1}], "weight": None})
+    assert r.status_code == 200, r.text
+    st = finish(client)
+    say = st["rows"][0]["say"]
+    assert say["code"] == "holds" and say["by_buckle"] and say["factor"] == say["buckle"] == pytest.approx(times, rel=0.02)
+    rows = [q for b in part_report.build(Path(st["folder"]), "tr").blocks if isinstance(b, report.Table) for q in b.rows]
+    assert [float(q[1].replace(".", "").replace(",", ".")) for q in rows if q[0] == "Güvenlik katsayısı, bükülmeye göre"] == [pytest.approx(times, rel=0.02)]
+
+
 def test_refused(client, step):
     r = client.post("/api/part/open", files={"file": ("a.step", b"hello")})
     assert r.status_code == 422 and r.json()["error"]["field"] == "part" and "okunamadı" in r.json()["error"]["message"]

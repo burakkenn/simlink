@@ -135,7 +135,8 @@ def pack(xyz: np.ndarray, corners: np.ndarray, held: np.ndarray, s: np.ndarray, 
 
     def whole(v: np.ndarray) -> tuple[str, float]:
         step = float(np.abs(v).max()) / 32767 or 1.0
-        return _pack(np.round(v / step), "<i2"), step
+        n = np.round(v / step)
+        return _pack(np.where((n == 0) & (v != 0), np.sign(v), n), "<i2"), step  # 0 is only what is 0: the page knows a fixed point by it
 
     b = mises_rows(s)
     (stress, s_step), (move, u_step) = whole(s[:, skin].transpose(0, 2, 1)), whole(u[:, skin])

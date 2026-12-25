@@ -107,6 +107,16 @@ def test_the_highest_point_of_every_direction_is_kept_with_a_pin():
         assert np.sqrt((six @ (np.where(i == j, 1, 2) * c[i] * c[j])).max()) == pytest.approx(whole.max(), rel=1e-9) and whole.argmax() in ids
 
 
+def test_only_a_fixed_point_is_stored_as_not_moving():
+    xyz, tets = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1.0]]), np.array([[0, 1, 2, 3]])
+    u = np.zeros((3, 4, 3))
+    u[0, 1], u[1, 2], u[2, 3] = (1e-6, 0, -1e-7), (0, 1e-6, 0), (0, 0, 10)
+    d = live.pack(xyz, tets, np.array([0]), np.ones((3, 4, 6)), u, 1.7)
+    kept = np.frombuffer(base64.b64decode(d["u"]), "<i2").reshape(3, 4, 3)
+    assert (kept != 0).any(axis=(0, 2)).tolist() == [False, True, True, True]
+    assert np.abs(kept * d["u_step"] - u).max() <= d["u_step"]
+
+
 def test_a_run_from_before_the_pin_keeps_its_even_load():
     from simlink.part.template import PartMaterial, Setup
     kept = Setup(PartMaterial(1e5, 0.3), [1], [Load(2, 5, "N", "X")]).to_json()

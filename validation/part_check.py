@@ -256,8 +256,10 @@ def buckles(m, work: Path) -> list[tuple[str, bool]]:
     for name, long, load, want, by in (("strut", 200, Load(0, 1000, "N", "X", -1), euler(10 ** 4 / 12, 200) / 1000, 0.02),
                                        ("strut2", 200, Load(0, 1000, "N", "X", -1), euler(10 ** 4 / 12, 200) / 1000, 0.02),
                                        ("strip", 200, Load(0, 1000, "N", "X", -1), euler(20 * 4 ** 3 / 12, 200) / 1000, 0.02),
+                                       ("strip", 200, Load(0, 1, "N", "X", -1), euler(20 * 4 ** 3 / 12, 200), 0.02),  # a light load, far from both
                                        ("blade", 300, Load(0, 100, "N", "Z", -1), blade / 100, 0.05),
-                                       ("strip", 200, Load(0, 1000, "N", "X", 1), None, 0)):  # pulled: never
+                                       ("strip", 200, Load(0, 1000, "N", "X", 1), None, 0),  # pulled: never
+                                       ("strip", 200, Load(0, 1, "N", "X", 1), None, 0)):
         step = make(name, work / f"{name}.step")
         part = read_part(step, work)
         steel = PartMaterial(210000, 0.3, 1000 if name == "blade" else 235)  # the blade of mild steel would yield first, and then buckling is not looked for

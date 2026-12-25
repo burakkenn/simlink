@@ -526,7 +526,7 @@ def build(folder: Path, lang: str = "tr"):
             rows = []
         elif say["edge_higher"]:
             rows.append([t("Sabit kenarda"), f"{short(o['s_edge'], lang)} MPa"])
-        rows += [*([] if each else [[t("Güvenlik katsayısı, bükülmeye göre") if say["by_buckle"] else t("Güvenlik katsayısı, kenardan uzakta") if say["code"] == "edge" else t("Güvenlik katsayısı"), "–" if say["factor"] is None else short(say["factor"], lang)]]),
+        rows += [*([[t("Güvenlik katsayısı, bükülmeye göre"), short(say["buckle"], lang)]] if each and say["by_buckle"] else [] if each else [[t("Güvenlik katsayısı, bükülmeye göre") if say["by_buckle"] else t("Güvenlik katsayısı, kenardan uzakta") if say["code"] == "edge" else t("Güvenlik katsayısı"), "–" if say["factor"] is None else short(say["factor"], lang)]]),
                  [t("En çok yer değiştirme") + ("" if still else f" ({t('yaklaşık')})"), f"{short(o['u_max'], lang)} mm"],
                  [t("Ağ"), t("yakınsadı") if say["settled"] and still else t("yetersiz")]]
         add(Table([t("Sonuç"), t("Değer")], rows))

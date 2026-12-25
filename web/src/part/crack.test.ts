@@ -52,6 +52,11 @@ describe('Kırık dedektifi', () => {
     expect(b.match(dir.map((c) => -c) as Way)).toBeLessThan(0.3);
     expect(dot(b.opening(dir), b.opening(dir.map((c) => -c) as Way))).toBeCloseTo(1, 12);
   });
+  it('opens the way that pulls the hardest, not the way that strains the hardest', () => {
+    const s1 = new Float32Array(18 * n); // two neighbours: one 120 pressed under X, one 130 and 65 pulled, whose von Mises is lower
+    for (let i = 0; i < n; i++) if (points[3 * i] > 0) { const odd = i % 2 === 1; s1[i] = odd ? -120 : 130; s1[n + i] = odd ? 0 : 65; }
+    expect(new Broken({ ...d, s: s1 }, new Vector3(30, 0, 0), 141).opening([1, 0, 0])).toEqual([1, 0, 0]);
+  });
   it('says so when no load explains the place, and beside a held face', () => {
     const right = (by: number, from = 0) => d.s.map((v, i) => (points[3 * (i % n)] >= from ? v * by : v)), at = new Vector3(30, 0, 0);
     const weak = { ...d, s: right(0.06) }, found = new Broken(weak, at, 141).find(round);

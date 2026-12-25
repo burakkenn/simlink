@@ -19,7 +19,6 @@ export function tensor(d: LiveData, i: number, dir: Way): number[] {
   const w = shares(d.pin, dir);
   return [0, 1, 2, 3, 4, 5].map((q) => w.reduce((v, c, j) => v + c * d.s[(6 * j + q) * d.n + i], 0));
 }
-const mises = ([a, b, c, d, e, f]: number[]) => Math.sqrt(0.5 * ((a - b) ** 2 + (b - c) ** 2 + (c - a) ** 2) + 3 * (d * d + e * e + f * f));
 
 /** Principal stresses with their directions, the largest pull first (Jacobi). */
 export function principal([xx, yy, zz, xy, yz, xz]: number[]): { value: number; way: Way }[] {
@@ -133,11 +132,6 @@ export class Broken {
     this.side = this.near.filter((i) => far(i) < 0.4 * thickness);
     if (!this.side.length) this.side.push(tap);
   }
-  private top(ids: number[], dir: Way): { point: number; value: number } {
-    let point = ids[0], value = -1;
-    for (const i of ids) { const v = mises(tensor(this.d, i, dir)); if (v > value) { value = v; point = i; } }
-    return { point, value };
-  }
   /** not cut at 1: more than that is only found beside a held face */
   private share(dir: Way): number {
     let v = 0;
@@ -147,7 +141,7 @@ export class Broken {
   match(dir: Way): number { return Math.min(1, this.share(dir)); }
   /** A crack opens where the material is pulled: of a direction and its opposite, the one that does that here. */
   opening(dir: Way): Way {
-    const back: Way = [-dir[0], -dir[1], -dir[2]], pulled = (w: Way) => principal(tensor(this.d, this.top(this.side, w).point, w))[0].value;
+    const back: Way = [-dir[0], -dir[1], -dir[2]], pulled = (w: Way) => Math.max(...this.side.map((i) => this.pulls.at(i, w)));
     return pulled(dir) >= pulled(back) ? dir : back;
   }
   /** Up to a better direction near `dir`: a slender part can have a good one between two that were tried. */

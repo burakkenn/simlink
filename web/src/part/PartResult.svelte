@@ -75,7 +75,7 @@
         {@const r = rowOf(g, say)}
         <button class="tr" class:sel={part.group === i} aria-pressed={part.group === i} onclick={() => part.light(i)}><b>{groupText(g)}</b><span>{r.settled ? '' : '≈ '}{short(r.s)} MPa</span><span>{factorText(r.factor)}</span></button>
       {/each}
-      <p class="small after">{part.group === null ? t('Bir parçaya bas, yalnız o görünsün.') : t('Aynı satıra yeniden bas, hepsi geri gelsin.')} {t('En çok yer değiştirme')} {short(row.outputs.u_max)} mm{part.moving.shift ? ` (${t('yaklaşık')})` : ''}.</p>
+      <p class="small after">{part.group === null ? t('Bir parçaya bas, yalnız o görünsün.') : t('Aynı satıra yeniden bas, hepsi geri gelsin.')} {t('En çok yer değiştirme')} {short(row.outputs.u_max)} mm{part.moving.shift ? ` (${t('yaklaşık')})` : ''}.{say.by_buckle ? ` ${t('Güvenlik katsayısı, bükülmeye göre')} ${short(say.factor ?? 0)}.` : ''}</p>
     </div>
     {:else}
     <div class="nums">
