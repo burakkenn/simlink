@@ -68,7 +68,7 @@ NAMED = {"joint": ["Taban", "Braket", "C\\X2\\0131\\X0\\vata 1", "Somun", "C\\X2
 if __name__ == "__main__":
     import gmsh
     import numpy as np
-    name, path = sys.argv[1:]
+    (name, _, how), path = sys.argv[1].partition("@"), sys.argv[2]
     gmsh.initialize()
     o = gmsh.model.occ
     near = lambda p, q: np.allclose(p, q, atol=1e-3)  # noqa: E731
@@ -118,8 +118,34 @@ if __name__ == "__main__":
         o.cut([(3, o.addBox(0, 0, 0, 60, 20, 80))], [(3, o.addBox(12, -1, 14, 60, 22, 52))])
         o.synchronize()
         o.fillet([o.getEntities(3)[0][1]], edges(lambda c: near(c[[0, 3]], 12) and near(c[2], c[5]) and 1 < c[2] < 79), [5.0])
+    elif name == "cavity":  # a ball of air inside a block
+        o.cut([(3, o.addBox(0, 0, 0, 100, 100, 100))], [(3, o.addSphere(50, 50, 50, 5))])
+    elif name == "twist":  # a round bar with a cross arm at its end
+        o.fuse([(3, o.addCylinder(0, 0, 0, 0, 0, 120, 10))], [(3, o.addBox(-50, -10, 110, 100, 20, 20))])
+    elif name == "disc":
+        o.addCylinder(0, 0, 0, 0, 0, 4, 50)
+    elif name == "arch":  # a quarter of a ring, 30 inside and 50 outside
+        ring = o.cut([(3, o.addCylinder(0, 0, 0, 0, 0, 10, 50))], [(3, o.addCylinder(0, 0, -1, 0, 0, 12, 30))])[0]
+        o.intersect(ring, [(3, o.addBox(0, 0, 0, 60, 60, 10))])
+    elif name == "cut":  # "round" in two pieces
+        _corner(o, near, edges, 3.0)
+        o.synchronize()
+        whole = o.getEntities(3)
+        twin = o.copy(whole)
+        o.intersect(whole, [(3, o.addBox(-1, -1, -1, 80, 40, 36))])
+        o.intersect(twin, [(3, o.addBox(-1, -1, 35, 80, 40, 40))])
+    elif name == "leaves":
+        o.addBox(0, 0, 0, 200, 10, 10)
+        o.addBox(0, 0, 10, 200, 10, 10)
     elif name == "surface":
         o.addRectangle(0, 0, 0, 10, 10)
+    o.synchronize()
+    if how == "turned":
+        o.rotate(o.getEntities(3), 0, 0, 0, 1, 2, 3, 0.9)
+        o.translate(o.getEntities(3), 37, -21, 55)
+    elif how in ("big", "inch"):
+        k = 10 if how == "big" else 1 / 25.4
+        o.dilate(o.getEntities(3), 0, 0, 0, k, k, k)
     o.synchronize()
     gmsh.write(path)
     gmsh.finalize()
@@ -127,6 +153,14 @@ if __name__ == "__main__":
         import re
         names = iter(NAMED[name])
         Path(path).write_text(re.sub(r"PRODUCT\('Open CASCADE STEP translator [\d.]+ 1\.\d',\s*'[^']*'", lambda m: "PRODUCT('{0}','{0}'".format(next(names)), Path(path).read_text()))
+    if how == "inch":
+        import re
+        text = Path(path).read_text()
+        text, n = re.subn(r"\( LENGTH_UNIT\(\) NAMED_UNIT\(\*\) SI_UNIT\(\.MILLI\.,\.METRE\.\) \);", "( CONVERSION_BASED_UNIT('INCH',#900001) LENGTH_UNIT() NAMED_UNIT(#900003) );\n"
+                          "#900001 = LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#900002);\n#900002 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );\n"
+                          "#900003 = DIMENSIONAL_EXPONENTS(1.,0.,0.,0.,0.,0.,0.);", text)
+        assert n == 1
+        Path(path).write_text(text)
     if name == "cm":  # the same numbers, said to be centimetres
         text = Path(path).read_text()
         assert text.count("SI_UNIT(.MILLI.,.METRE.)") == 1

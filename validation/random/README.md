@@ -11,7 +11,7 @@ them are off by more than the app is.
 | Name | Problem | Limit |
 |---|---|---|
 | `cavity` | A ball-shaped hole of 10 mm inside a 100 mm block under tension (Goodier): the highest stress **as the page shows it** | 2 % |
-| `twist` | A round bar twisted by two opposite forces: stress halfway, turn of the cross arm | 1 %, 2 % |
+| `twist` | A round bar twisted by two opposite forces: stress halfway, twist per length | 1 %, 2 % |
 | `disc` | A thin disc held at its rim under pressure (Kirchhoff, with the shear part of the deflection): stress and deflection in the middle | 3 %, 3 % |
 | `arch` | A quarter of a thick ring bent by a force at its end (Timoshenko and Goodier): stress at the inner edge at 40° to 60° | 2 % |
 | `turned` | The bracket turned in space, ten times as large with a hundred times the load, and saved in inches: highest stress and displacement as before | 2 %, 0.2 % |

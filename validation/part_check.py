@@ -30,7 +30,8 @@ from simlink.session import start_mapdl  # noqa: E402
 from simlink.templates.plate import PLATE  # noqa: E402
 
 STEEL = PartMaterial(210000, 0.3, 1e5, 7.85)
-NAMES = ("plate", "beam", "round", "sharp", "pressure", "hole", "weight", "pull", "bend", "glued", "metals", "opens", "presses", "live", "doctor", "many", "tube")
+NAMES = ("plate", "beam", "round", "sharp", "pressure", "hole", "weight", "pull", "bend", "glued", "metals", "opens", "presses", "live", "doctor", "many", "tube",
+         "cavity", "twist", "disc", "arch", "turned", "cut", "leaves", "hardens", "net", "burst")
 
 
 def flat(part, axis, at):
@@ -128,7 +129,128 @@ def spread(m, work: Path) -> list[tuple[str, bool]]:
     return out
 
 
+def limits(name: str, m, work: Path) -> list[tuple[str, bool]]:
+    """Beyond yield where the answer is exact, or lies between two exact ones."""
+    step, sy = make({"hardens": "beam", "net": "plate", "burst": "tube"}[name], work / f"{name}.step"), 235.0
+    part, curve = read_part(step, work), None
+    if name == "hardens":
+        fixed, load, curve = [flat(part, 0, 0)], Load(flat(part, 0, 200), 280 * 200, "N", "X"), [[0, 235], [0.02, 300], [0.05, 340]]
+    elif name == "net":
+        fixed, load = [flat(part, 0, -100)], Load(flat(part, 0, 100), 40000, "N", "X")
+    else:
+        fixed, load = [flat(part, 2, 0)], Load(next(f.id for f in part.faces if f.kind == "hole"), 150, "MPa", "n")
+    seen = []
+
+    class Watched(PartTemplate):
+        def plastic(self, m, mesh, *a):
+            seen.append((mesh, super().plastic(m, mesh, *a)))
+            return seen[-1][1]
+
+    out = beyond.solve(Watched(step, part, Setup(PartMaterial(210000, 0.3, sy), fixed, [load]), work / name), m, work, curve)
+    print(f"   {out['code']} limit {out['limit']} by {out['limit_by']}  u {out['u_max']:.4f} left {out['u_left']}", flush=True)
+    if name == "net":
+        held, want = out["limit"] * 40000, sy * 40 * 5
+        return [(f"gives way at {held:.0f} N, theory {want:.0f} N", abs(held / want - 1) < 0.03)]
+    if name == "burst":
+        held, low = out["limit"] * 150, sy * np.log(2)
+        return [(f"gives way at {held:.1f} MPa, theory {low:.1f} to {low * 2 / 3 ** 0.5:.1f} MPa", 0.98 * low < held < 1.02 * low * 2 / 3 ** 0.5)]
+    mesh, path = seen[-1]
+
+    def strain(u):  # of a line through the middle part
+        look = (mesh.xyz[:, 0] > 60) & (mesh.xyz[:, 0] < 160)
+        return float(np.polyfit(mesh.xyz[look, 0], u[look, 0], 1)[0])
+    stays = 0.02 * (280 - 235) / (300 - 235)
+    return [(f"{what} {got:.6f}, theory {want:.6f}", abs(got / want - 1) < 0.01) for what, got, want in
+            (("strain under load", strain(path.states[-1].u), 280 / 210000 + stays), ("strain that stays", strain(path.left.u), stays))]
+
+
+def solved(m, work: Path, name: str, step: Path, setup, part):
+    """The app's own solve: its numbers, the mesh and the results at its nodes."""
+    seen = {}
+
+    class Watched(PartTemplate):
+        def _ansys(self, *a):
+            seen["vm"], seen["u"], seen["r"] = out = super()._ansys(*a)
+            seen["mesh"] = a[1]
+            return out
+
+    rows, folder = runner.run_study(Watched(step, part, setup, work / name), [{"E": 210000.0, "nu": 0.3}], mapdl_factory=lambda: Kept(m), out_root=work / "runs")
+    if rows[0].status != "tamam":
+        raise SystemExit(f"{name}: {rows[0].status} {rows[0].message}")
+    print(f"   {name}: meshes {[round(q['value'], 2) for q in rows[0].mesh]} nodes {rows[0].outputs['nodes']}  u {rows[0].outputs['u_max']:.5f}", flush=True)
+    return rows[0].outputs, seen
+
+
+def exact(name: str, m, work: Path) -> list[tuple[str, bool]]:
+    """Problems with an exact elastic solution, or the same problem posed in another way."""
+    near = lambda what, got, want, by: (f"{what} {got:.5g}, wanted {want:.5g}", abs(got / want - 1) < by)  # noqa: E731
+    if name == "turned":
+        out, base = [], None
+        for how in ("", "@turned", "@big", "@inch"):
+            step = make("bracket" + how, work / f"bracket{how[1:]}.step")
+            part = read_part(step, work)
+            way, k, turn = np.array([0.48, -0.6, 0.64]), 10 if how == "@big" else 1, np.eye(3)
+            if how == "@turned":
+                n = np.array([1, 2, 3]) / 14 ** 0.5
+                c = np.array([[0, -n[2], n[1]], [n[2], 0, -n[0]], [-n[1], n[0], 0]])
+                turn = np.eye(3) + np.sin(0.9) * c + (1 - np.cos(0.9)) * c @ c
+            if not how:
+                ids = [flat(part, 0, 0), next(f.id for f in part.faces if f.kind == "hole" and abs(f.dims[0] - 12) < 0.01)]
+                at = [np.array(part.face(i).center) for i in ids]
+            shift = np.array([37, -21, 55]) if how == "@turned" else 0
+            ids = [min(part.faces, key=lambda f: np.linalg.norm(np.array(f.center) - (k * turn @ c + shift))).id for c in at]
+            o, _ = solved(m, work, "turned" + how[1:], step, Setup(STEEL, ids[:1], [Load(ids[1], 1500 * k * k, "N", "v", 1, (turn @ way).tolist())]), part)
+            base = base or o
+            if how:
+                out += [near(f"{how[1:]}: highest stress", o["s_watch"], base["s_watch"], 0.02), near(f"{how[1:]}: displacement", o["u_max"] / k, base["u_max"], 0.002)]
+        return out
+    step = make(name, work / f"{name}.step")
+    part = read_part(step, work)
+    if name == "cut":
+        whole = make("round", work / "whole.step")
+        w = read_part(whole, work)
+        a, _ = solved(m, work, "whole", whole, Setup(STEEL, [flat(w, 0, 0)], [Load(flat(w, 0, 60), 300, "N", "Z", -1)]), w)
+        held = [f.id for f in part.faces if f.normal and abs(f.normal[0]) > 0.99 and abs(f.center[0]) < 1e-3]
+        b, _ = solved(m, work, "cut", step, Setup(STEEL, held, [Load(flat(part, 0, 60), 300, "N", "Z", -1)], materials=[STEEL, STEEL]), part)
+        return [near("highest stress in two pieces", b["s_watch"], a["s_watch"], 0.02), near("displacement", b["u_max"], a["u_max"], 0.002)]
+    if name == "cavity":
+        o, _ = solved(m, work, name, step, Setup(STEEL, [flat(part, 0, 0)], [Load(flat(part, 0, 100), 1e6, "N", "X")]), part)
+        a, b = (100 * v / (2 * (7 - 5 * 0.3)) for v in (27 - 15 * 0.3, 15 * 0.3 - 3))  # along the pull, and around, on the hole's equator
+        return [near("highest stress on the page", o["s_watch"], (a * a - a * b + b * b) ** 0.5, 0.02)]
+    if name == "twist":
+        ends = [flat(part, 0, 50), flat(part, 0, -50)]
+        o, q = solved(m, work, name, step, Setup(STEEL, [flat(part, 2, 0)], [Load(ends[0], 1000, "N", "Y"), Load(ends[1], 1000, "N", "Y", -1)]), part)
+        x, u = q["mesh"].xyz, q["u"]
+        rim = np.isclose(np.hypot(x[:, 0], x[:, 1]), 10, atol=1e-3) & (x[:, 2] > 25) & (x[:, 2] < 85)
+        corner = rim & np.isin(np.arange(len(x)), q["mesh"].tets[:, :4]) & (np.abs(x[:, 2] - 55) < 10)
+        turn = (x[rim, 0] * u[rim, 1] - x[rim, 1] * u[rim, 0]) / 100
+        return [near("stress halfway", float(q["vm"][corner].mean()), 3 ** 0.5 * 16 * 1e5 / (np.pi * 20 ** 3), 0.01),
+                near("twist per mm", float(np.polyfit(x[rim, 2], turn, 1)[0]), 1e5 / (210000 / 2.6 * np.pi * 20 ** 4 / 32), 0.02)]
+    if name == "disc":
+        rim = next(f.id for f in part.faces if f.kind == "cylinder")
+        o, q = solved(m, work, name, step, Setup(STEEL, [rim], [Load(flat(part, 2, 4), 2, "MPa", "n")]), part)
+        x, r = q["mesh"].xyz, np.hypot(q["mesh"].xyz[:, 0], q["mesh"].xyz[:, 1])
+        mid = np.isin(np.arange(len(x)), q["mesh"].tets[:, :4]) & np.isclose(x[:, 2], 0) & (r < 5)
+        flex, shear = 2 * 50 ** 4 / (64 * 210000 * 4 ** 3 / (12 * 0.91)), 2 * 50 ** 2 / (4 * 5 / 6 * 210000 / 2.6 * 4)
+        return [near("stress in the middle", float(q["vm"][mid].mean()), 3 * 1.3 / 8 * 2 * (50 / 4) ** 2, 0.03), near("deflection", o["u_max"], flex + shear, 0.03)]
+    if name == "arch":
+        o, q = solved(m, work, name, step, Setup(STEEL, [flat(part, 0, 0)], [Load(flat(part, 1, 0), 1000, "N", "X")]), part)
+        x, a, b = q["mesh"].xyz, 30.0, 50.0
+        r, th = np.hypot(x[:, 0], x[:, 1]), np.degrees(np.arctan2(x[:, 1], x[:, 0]))
+        look = np.isin(np.arange(len(x)), q["mesh"].tets[:, :4]) & np.isclose(r, a, atol=1e-3) & (th > 40) & (th < 60)
+        k = 1000 / 10 / (a * a - b * b + (a * a + b * b) * np.log(b / a)) * (2 * a - 2 * b * b / a)
+        return [near("inner edge, share of the exact stress", float(np.mean(q["vm"][look] / np.abs(k * np.sin(np.radians(th[look]))))), 1, 0.02)]
+    held = [f.id for f in part.faces if f.normal and abs(f.normal[0]) > 0.99 and abs(f.center[0]) < 1e-3]  # the two leaves
+    end = next(f.id for f in part.faces if f.normal and f.normal[0] > 0.99 and abs(f.center[2] - 15) < 1e-3)
+    o, _ = solved(m, work, name, step, Setup(STEEL, held, [Load(end, 250, "N", "Z", -1)], materials=[STEEL, STEEL], loose=[[1, 2]]), part)
+    return [near("deflection", o["u_max"], 125 * 200 ** 3 / (3 * 210000 * 10 * 10 ** 3 / 12) + 125 * 200 / (5 / 6 * 100 * 210000 / 2.6), 0.03)]
+
+
 def check(name: str, m, work: Path) -> list[tuple[str, bool]]:
+    if name in ("hardens", "net", "burst"):
+        return limits(name, m, work)
+    if name in ("cavity", "twist", "disc", "arch", "turned", "cut", "leaves"):
+        return exact(name, m, work)
     if name == "live":
         return summed(m, work)
     if name == "doctor":
