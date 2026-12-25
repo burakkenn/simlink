@@ -64,7 +64,7 @@ def test(k: int, seed: int = SEED) -> dict:
 
 def main() -> None:
     seed = int(sys.argv[1]) if len(sys.argv) > 1 else SEED
-    with ProcessPoolExecutor(6) as pool:
+    with ProcessPoolExecutor(4) as pool:
         rows = list(pool.map(test, range(N), [seed] * N, chunksize=10))
     ok = [r for r in rows if "refused" not in r]
     print(f"refused {len(rows) - len(ok)}", {r["refused"] for r in rows if "refused" in r})

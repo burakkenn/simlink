@@ -75,6 +75,16 @@ gives 5 to 60 MPa over diameter × length; `run.py play`), against a much finer 
 | B3 | Highest stress when the app says that it settled | median within 2 %, 95 of 100 within 5 % |
 | B4 | Too low by more than 10 % although it "settled" | never |
 
+What had not been tried on random parts yet (`more.py`), also written before the first solve:
+
+| | Check | Limit |
+|---|---|---|
+| L1 | Pressure on three random faces, flat or curved, and the part's own weight, all at once, on one part of each kind: every node's displacement against the same mesh with ANSYS's own pressure and gravity loads (SFE, ACEL) | within 0.1 % of the largest |
+| Y1 | *Beyond yield* on one part of each kind, loaded to twice the elastic stress at which it yields: move under the load, against a mesh with elements 1.6 times smaller | within 3 % |
+| Y2 | The same, the load that the part still carries | within 5 % |
+| M1 | Two bars of different metals on top of each other, glued, bent by a force at the end, four random pairs: tip against the theory of layered beams with shear | within 2 % |
+| M2 | The same, the bending stress halfway in both metals | within 2 % |
+
 ## Assumptions, measured without a limit
 
 - (Before this round) a force on a hole is spread evenly over the whole hole; a pin presses on one half. How much does that change?
