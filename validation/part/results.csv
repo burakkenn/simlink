@@ -41,3 +41,22 @@ many,passed,"10 -> 12 mm: stress x 0.8407, theory 0.8333",2026-12-25,26.1,4d8e7f
 tube,passed,"hoop stress at r = 10: 83.069, theory 83.333 MPa (12 places)",2026-12-25,26.1,948c2a8
 tube,passed,"hoop stress at r = 20: 33.023, theory 33.333 MPa (7 places)",2026-12-25,26.1,948c2a8
 tube,passed,"outside grows by 0.003173, theory 0.003175 mm",2026-12-25,26.1,948c2a8
+cavity,MISSED,"highest stress on the page 207.39, wanted 198.08",2026-12-25,26.1,c295603
+twist,passed,"stress halfway 110.37, wanted 110.27",2026-12-25,26.1,c295603
+twist,passed,"twist per mm 7.882e-05, wanted 7.882e-05",2026-12-25,26.1,c295603
+disc,passed,"stress in the middle 149.75, wanted 152.34",2026-12-25,26.1,c295603
+disc,passed,"deflection 0.16051, wanted 0.16333",2026-12-25,26.1,c295603
+arch,passed,"inner edge, share of the exact stress 0.99594, wanted 1",2026-12-25,26.1,c295603
+turned,passed,"turned: highest stress 81.09, wanted 81.294",2026-12-25,26.1,c295603
+turned,passed,"turned: displacement 0.09006, wanted 0.090139",2026-12-25,26.1,c295603
+turned,passed,"big: highest stress 81.426, wanted 81.294",2026-12-25,26.1,c295603
+turned,passed,"big: displacement 0.090137, wanted 0.090139",2026-12-25,26.1,c295603
+turned,passed,"inch: highest stress 81.141, wanted 81.294",2026-12-25,26.1,c295603
+turned,passed,"inch: displacement 0.090171, wanted 0.090139",2026-12-25,26.1,c295603
+cut,passed,"highest stress in two pieces 67.791, wanted 67.268",2026-12-25,26.1,c295603
+cut,passed,"displacement 0.045442, wanted 0.045441",2026-12-25,26.1,c295603
+leaves,passed,"deflection 1.887, wanted 1.9085",2026-12-25,26.1,c295603
+hardens,passed,"strain under load 0.015179, theory 0.015179",2026-12-25,26.1,c295603
+hardens,passed,"strain that stays 0.013846, theory 0.013846",2026-12-25,26.1,c295603
+net,passed,"gives way at 47250 N, theory 47000 N",2026-12-25,26.1,c295603
+burst,passed,"gives way at 177.2 MPa, theory 162.9 to 188.1 MPa",2026-12-25,26.1,c295603

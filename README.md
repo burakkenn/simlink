@@ -256,24 +256,25 @@ the simulated test matches the measured one. This was tried on two measured flat
   contain. This has not been confirmed.
 - **Round specimens:** the calibration has not been tried on a real round test yet.
 
-#### Plate with a hole against the Heywood formula
+#### Plate with a hole against the exact solution and the Heywood formula
 
 W = 50 mm, L = 200 mm, t = 5 mm:
 
-| d/W | K<sub>t,net</sub>, ANSYS | K<sub>t,net</sub>, Heywood | Difference |
-|---|---|---|---|
-| 0.1 | 2.716 | 2.729 | −0.5 % |
-| 0.2 | 2.516 | 2.512 | +0.2 % |
-| 0.3 | 2.357 | 2.343 | +0.6 % |
-| 0.4 | 2.245 | 2.216 | +1.3 % |
-| 0.5 | 2.172 | 2.125 | +2.2 % |
+| d/W | K<sub>t,net</sub>, ANSYS | Exact solution | Difference | Heywood | Difference |
+|---|---|---|---|---|---|
+| 0.1 | 2.731 | 2.733 | −0.05 % | 2.729 | +0.1 % |
+| 0.2 | 2.519 | 2.522 | −0.11 % | 2.512 | +0.3 % |
+| 0.3 | 2.361 | 2.362 | −0.06 % | 2.343 | +0.8 % |
+| 0.4 | 2.247 | 2.248 | −0.04 % | 2.216 | +1.4 % |
+| 0.5 | 2.173 | 2.173 | −0.03 % | 2.125 | +2.2 % |
 
 ![Plate with a hole: hole diameter sweep against the Heywood formula](docs/img/plate-sweep.png)
 
 *The same five cases in the app: five dots against the Heywood curve. The plate shows the von Mises stress of the
 first case, d = 5 mm.*
 
-The difference grows with d/W. Heywood's formula is itself an approximation that gets weaker for large holes.
+The exact solution is a series solution of the plane elasticity equations fitted to the plate's edges (`validation/random/howland.py`).
+The difference from Heywood grows with d/W, because the formula is an approximation that gets weaker for large holes.
 
 #### Notched AP50 steel against tests
 
@@ -310,7 +311,7 @@ notches.
 |---|---|
 | Flat Al 6061 specimen `T_020_A_1`, curve up to UTS | Largest difference from the test 0.14 %; UTS +0.9 %. The material comes from the same test, so this checks the model, not the material |
 | Elastic force against F = E·A·ΔL/L₀ (round and flat) | 0.3 % |
-| Mesh: main output between the last two meshes | Plate 0.4–1.3 %; tensile and notched below 0.1 % |
+| Mesh: main output between the last two meshes | Plate 0.1–0.5 %; tensile and notched below 0.1 % |
 | Inverse calibration on simulated "tests" with a known answer | Both known curves recovered; mean stress difference after necking below 0.1 % |
 | Your own part: plate with a hole, stress at the edge of the hole against the 2D plate template | 0.6 % |
 | Your own part: cantilever beam against beam theory | Bending stress 0.1 %, tip deflection 0.5 % |

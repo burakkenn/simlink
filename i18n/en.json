@@ -115,7 +115,7 @@
     "Plaka hem yatayda hem dikeyde simetrik olduğu için sadece dörtte biri çiziliyor (**çeyrek simetri**). Kesilen iki kenara simetri sınır koşulu uygulanıyor.": "The plate is symmetric both horizontally and vertically, so only one quarter is modeled (**quarter symmetry**). Symmetry boundary conditions are applied to the two cut edges.",
     "Eleman: **PLANE183** (2 boyutlu, ikinci dereceden; üçgen ağ), kalınlıklı **düzlem gerilme** seçeneğiyle.": "Element: **PLANE183** (2D, quadratic; triangular mesh) with the **plane stress with thickness** option.",
     "Uzak uca F/(W·t) büyüklüğünde, dışa doğru çekme yükü uygulanıyor (ANSYS'te PRES = −F/(W·t)).": "An outward tensile load of magnitude F/(W·t) is applied to the far end (in ANSYS, PRES = −F/(W·t)).",
-    "İlk ağda eleman boyutu delik kenarında d/32, uzakta W/40; her sıklaştırmada yarıya iner.": "In the first mesh the element size is d/32 at the hole edge and W/40 farther away; each refinement halves it.",
+    "İlk ağda eleman boyutu delik kenarında d/128, uzakta W/40; her sıklaştırmada yarıya iner.": "In the first mesh the element size is d/128 at the hole edge and W/40 farther away; each refinement halves it.",
     "**Kt_net nasıl hesaplanıyor?** σ_max (delik kenarındaki en büyük SX) ÷ σ_net, σ_net = F / ((W − d)·t). Referans: Heywood formülü Kt_net = 2 + (1 − d/W)³.": "**How is Kt_net calculated?** σ_max (the largest SX at the hole edge) ÷ σ_net, where σ_net = F / ((W − d)·t). Reference: the Heywood formula, Kt_net = 2 + (1 − d/W)³."
   },
   "Model açıklaması: yuvarlak çekme numunesi": {

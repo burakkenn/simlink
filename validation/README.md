@@ -10,7 +10,7 @@ Data behind the validation section of the [main README](../README.md).
 | Folder | Content | Solved |
 |---|---|---|
 | `al6061/` | Inverse calibration on two flat Al 6061-T651 specimens | 2026-12-09 and 2026-12-10; curves solved again 2026-12-13 |
-| `plate/` | Plate with a hole, five hole diameters, against Heywood | 2026-12-03 |
+| `plate/` | Plate with a hole, five hole diameters, against the exact series solution and Heywood | 2026-12-25 |
 | `ap50/` | Notched AP50 steel, three notch radii: simulated curves and peak forces | 2026-12-13 |
 | `recovery/` | Inverse calibration on simulated tests with a known answer | 2026-12-07 |
 | `part/` | Your own part: 17 problems with a known answer (beam, tube under pressure, plate with a hole, assemblies, yield) | 2026-12-25 |

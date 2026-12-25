@@ -14,7 +14,7 @@ gerilme yığılır; bu yığılmanın ne kadar büyük olduğunu **Kt** (gerilm
   (**çeyrek simetri**). Kesilen iki kenara simetri sınır koşulu uygulanıyor.
 - Eleman: **PLANE183** (2 boyutlu, ikinci dereceden; üçgen ağ), kalınlıklı **düzlem gerilme** seçeneğiyle.
 - Uzak uca F/(W·t) büyüklüğünde, dışa doğru çekme yükü uygulanıyor (ANSYS'te PRES = −F/(W·t)).
-- İlk ağda eleman boyutu delik kenarında d/32, uzakta W/40; her sıklaştırmada yarıya iner.
+- İlk ağda eleman boyutu delik kenarında d/128, uzakta W/40; her sıklaştırmada yarıya iner.
 
 **Kt_net nasıl hesaplanıyor?** σ_max (delik kenarındaki en büyük SX) ÷ σ_net,
 σ_net = F / ((W − d)·t). Referans: Heywood formülü Kt_net = 2 + (1 − d/W)³.
@@ -58,7 +58,7 @@ class PlateTemplate:
     def solve(self, mapdl, p: dict, mesh_level: int) -> dict:
         W, L, t, d, F, E, nu = (float(p[k]) for k in ("W", "L", "t", "d", "F", "E", "nu"))
         r, hx, hy = d / 2, L / 2, W / 2
-        h_hole, h_far = d / 32 / 2 ** mesh_level, W / 40 / 2 ** mesh_level
+        h_hole, h_far = d / 128 / 2 ** mesh_level, W / 40 / 2 ** mesh_level
         m = mapdl
         m.clear()
         m.prep7()

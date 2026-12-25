@@ -262,24 +262,25 @@ kuvvet ve uzamadan doğrudan hesaplanamaz. SimLink, Malzeme adımının tahminin
   açıklama doğrulanmadı.
 - **Yuvarlak numuneler:** kalibrasyon henüz gerçek bir yuvarlak numune testiyle denenmedi.
 
-#### Delikli plaka ve Heywood formülü
+#### Delikli plaka: kesin çözüm ve Heywood formülü
 
 W = 50 mm, L = 200 mm, t = 5 mm:
 
-| d/W | K<sub>t,net</sub>, ANSYS | K<sub>t,net</sub>, Heywood | Fark |
-|---|---|---|---|
-| 0,1 | 2,716 | 2,729 | −%0,5 |
-| 0,2 | 2,516 | 2,512 | +%0,2 |
-| 0,3 | 2,357 | 2,343 | +%0,6 |
-| 0,4 | 2,245 | 2,216 | +%1,3 |
-| 0,5 | 2,172 | 2,125 | +%2,2 |
+| d/W | K<sub>t,net</sub>, ANSYS | Kesin çözüm | Fark | Heywood | Fark |
+|---|---|---|---|---|---|
+| 0,1 | 2,731 | 2,733 | −%0,05 | 2,729 | +%0,1 |
+| 0,2 | 2,519 | 2,522 | −%0,11 | 2,512 | +%0,3 |
+| 0,3 | 2,361 | 2,362 | −%0,06 | 2,343 | +%0,8 |
+| 0,4 | 2,247 | 2,248 | −%0,04 | 2,216 | +%1,4 |
+| 0,5 | 2,173 | 2,173 | −%0,03 | 2,125 | +%2,2 |
 
 ![Delikli plaka: delik çapı taraması ve Heywood formülü](docs/img/plate-sweep.tr.png)
 
 *Aynı beş durumun uygulamadaki görünümü: Heywood eğrisi ve beş nokta. Plakanın üzerinde ilk durumun
 (d = 5 mm) von Mises gerilmesi görünür.*
 
-Fark d/W ile büyür. Heywood formülünün kendisi de büyük deliklerde zayıflayan bir yaklaşımdır.
+Kesin çözüm, düzlem elastisite denklemlerinin plakanın kenarlarına oturtulmuş seri çözümüdür (`validation/random/howland.py`).
+Heywood ile fark d/W ile büyür, çünkü formül büyük deliklerde zayıflayan bir yaklaşımdır.
 
 #### Çentikli AP50 çeliği ve testler
 
@@ -316,7 +317,7 @@ değildir.
 |---|---|
 | Yassı Al 6061 numunesi `T_020_A_1`, UTS'ye kadar olan eğri | Testten en büyük fark %0,14; UTS +%0,9. Malzeme aynı testten geldiği için bu, malzemeyi değil modeli sınar |
 | Elastik kuvvet ve F = E·A·ΔL/L₀ (yuvarlak ve yassı) | %0,3 |
-| Ağ: son iki ağ arasında ana çıktı | Plaka %0,4–1,3; çekme ve çentikli %0,1'in altında |
+| Ağ: son iki ağ arasında ana çıktı | Plaka %0,1–0,5; çekme ve çentikli %0,1'in altında |
 | Yanıtı bilinen simüle "testler" üzerinde ters çözümle kalibrasyon | Bilinen iki eğri de geri bulundu; boyun verme sonrası ortalama gerilme farkı %0,1'in altında |
 | Kendi parçanız: delikli plaka, delik kenarındaki gerilme ve 2B plaka şablonu | %0,6 |
 | Kendi parçanız: ankastre kiriş ve kiriş teorisi | Eğilme gerilmesi %0,1, uç sehimi %0,5 |
