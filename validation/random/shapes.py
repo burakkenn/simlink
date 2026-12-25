@@ -67,12 +67,12 @@ def _build(o, kind: str, rng, edges) -> dict:
 
 
 def _step(o, high: float, edges, soft: bool) -> dict:
-    """A plate with a hole that gets thicker at a sharp step; `soft`: with a rounding of 0.5 mm there."""
+    """A plate with a hole that gets thicker at a sharp step; `soft`: with a rounding of 1 mm there (0.5 mm is refused: more than 300 000 nodes)."""
     o.fuse([(3, o.addBox(0, 0, 0, 200, 50, 8))], [(3, o.addBox(120, 0, -high, 80, 50, 8 + 2 * high))])
     o.synchronize()
     if soft:
         inner = edges(lambda c: np.allclose(c[[0, 3]], 120, atol=1e-3) and abs(c[2] - c[5]) < 1e-3 and (abs(c[2]) < 1e-3 or abs(c[2] - 8) < 1e-3))
-        o.fillet([o.getEntities(3)[0][1]], inner, [0.5])
+        o.fillet([o.getEntities(3)[0][1]], inner, [min(1.0, 0.8 * high)])
         o.synchronize()
     o.cut(o.getEntities(3), [(3, o.addCylinder(60, 25, -1, 0, 0, 10, 6))])
     return {"held": ["flat", 0, 200], "loaded": ["flat", 0, 0]}
