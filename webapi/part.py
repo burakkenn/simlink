@@ -48,6 +48,7 @@ class LoadIn(BaseModel):
     dir: Literal["n", "X", "Y", "Z", "v"]
     sign: Literal[1, -1] = 1
     way: tuple[float, float, float] | None = None
+    play: float | None = None
 
 
 class WeightIn(BaseModel):

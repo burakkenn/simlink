@@ -149,7 +149,7 @@ def summary_xlsx(s: Summary, now: datetime | None = None) -> bytes:
         _put(ws, r, [t(w, "E doğrusunu konumlandırma aralığı" if s.placed else "E hesap aralığı"), _fmt_range(s.e_range)]); r += 1
         _put(ws, r, [t(w, "R² (sabit eğimli doğru)") if s.placed else "R² (E)", _num(s.r2) if s.r2 is not None else "—"], fmt="0.0000"); r += 1
     if unc:
-        ws.cell(row=r, column=1, value=t(w, "± duyarlılık: E hesap aralığı biraz kaydırılınca sonucun oynama payı; E'de en az, doğrunun %95 güven payı kadar.")); r += 1
+        ws.cell(row=r, column=1, value=t(w, "± duyarlılık: E hesap aralığı biraz kaydırılınca sonucun oynama payı; E'de en az, doğrunun %95 güven payı ve ekstensometrenin %1 payı kadar.")); r += 1
     r += 1
 
     _put(ws, r, [t(w, "Ayarlar")], font=BOLD, fill=SECTION_FILL)

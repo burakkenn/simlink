@@ -128,6 +128,7 @@ def contact(m, w, d, e, gap, way, e_pin=None, free=False) -> float:
     n = int(m.mesh.n_node)
     ids = m.mesh.nnum.copy()
     m.allsel()
+    ground = int(m.get_value("NODE", 0, "NUM", "MAX")) + 1  # of all nodes: with some selected it would be one that exists
     m.local(11, 0, 0, 0, 0, math.degrees(way))
     m.nsel("S", "NODE", "", int(ids[0]))
     for i in ids[1:]:
@@ -143,7 +144,6 @@ def contact(m, w, d, e, gap, way, e_pin=None, free=False) -> float:
         m.keyopt(5, 2, 2)
         m.r(6, 1e-4 * F / gap)
         m.real(6)
-        ground = int(m.get_value("NODE", 0, "NUM", "MAX")) + 1
         m.n(ground, 0, 0)
         m.nrotat(ground)
         m.d(ground, "ALL", 0)

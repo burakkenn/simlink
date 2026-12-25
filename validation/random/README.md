@@ -137,13 +137,21 @@ none for the same six with a rounding.
 
 ### Material step
 
-| | Before | Now | Limit | |
+| | At first | Now | Limit | |
 |---|---|---|---|---|
-| K1, median | not kept | 0.75 to 0.96 % | 1 % | passed |
-| K1, 95 of 100 within | 15.7 to 20.6 % | 5.2 to 7.2 % | 5 % | **missed** |
+| K1, median | not kept | 0.87 % | 1 % | passed |
+| K1, 95 of 100 within | 15.7 to 20.6 % | 4.8 % | 5 % | passed, only just |
+| The ± shown with E holds the true value | in 71 of 100 | in 97 of 100 | – | |
 
-Three sets of 300 tests, each with its own seed. K2, K3 and K4 pass. What is left of K1 comes from tests with few points and
-much noise in the elastic range; the ± that the app shows with E is large for them.
+2700 tests: nine sets of 300, each with its own seed (`known_*.csv`). Set by set the median is 0.79 to 1.03 % and 95 of
+100 are within 3.4 to 6.2 %; two of the nine miss the 5 %. The last three were first run with the finished code: 3.4, 6.2 and 4.9 %. 73 tests with too few
+points are refused. K2, K3 and K4 pass in every set. Of the 117 tests whose E is more than 5 % off, the app warns about 111.
+
+What changed: where the points of a record scatter a lot, the straight part is no longer the stretch that looks straightest.
+A description of the whole start of the curve (slack, straight, bend) says which stretch gives the least error. Records with
+little scatter, and those that this description does not fit, keep the window they had: the E of all real tests in
+`../material` is the same as before. The ± also has the 1 % by which an extensometer of class 1 may be off. It cannot show
+a strain signal that is wrong as a whole; in the real tests with optical strain E came out 5 to 20 % low.
 
 ### The two assumptions
 
@@ -153,14 +161,37 @@ much noise in the elastic range; the ± that the app shows with E is large for t
 | Width × hole × hole to end, mm | Play | Pushed | Pin in contact | p<sub>0</sub> cos | Even |
 |---|---|---|---|---|---|
 | 40 × 20 × 20 | 0.01 mm | to the end | 145.6 MPa | +3 % | −49 % |
-| 60 × 20 × 30 | 0.01 mm | to the end | 97.2 MPa | −7 % | −54 % |
-| 40 × 12 × 30 | 0.01 mm | to the end | 130.8 MPa | −7 % | −52 % |
+| 60 × 20 × 30 | 0.01 mm | to the end | 96.8 MPa | −7 % | −54 % |
+| 40 × 12 × 30 | 0.01 mm | to the end | 129.4 MPa | −6 % | −51 % |
 | 40 × 20 × 20 | 0.01 mm | to the held side | 87.8 MPa | +14 % | −15 % |
-| 60 × 20 × 30 | 0.01 mm | sideways | 137.4 MPa | +2 % | −15 % |
-| 40 × 20 × 20 | 0.1 mm | to the end | 189.7 MPa | −21 % | −61 % |
+| 60 × 20 × 30 | 0.01 mm | sideways | 145.1 MPa | −3 % | −19 % |
+| 40 × 20 × 20 | 0.1 mm | to the end | 189.6 MPa | −21 % | −61 % |
 
-The app now uses p<sub>0</sub> cos. *Try it live* and *Broken part detective* sum eight loads for it, which is at most 0.5 % off the same load
+This table was solved again: the reference used to hold its pin across the force, so in a lug that gives way sideways it
+pushed with more than the force asked for. Now the pin finds its own place. That was found while the next check was made,
+by a case (45°) in which theory and reference did not agree; all cases were then solved again with the corrected reference.
+
+For a closely fitting pin the app uses p<sub>0</sub> cos. *Try it live* and *Broken part detective* sum eight loads for it, which is at most 0.5 % off the same load
 solved directly.
+
+**A pin with play.** 24 random flat lugs ([pin_play.csv](pin_play.csv)):
+
+| | Persson's solution, now in the app | p<sub>0</sub> cos, as for a closely fitting pin |
+|---|---|---|
+| Against the pin in contact | -3.5 to +12.6 % | -81 to +5.5 % |
+| B1, within 10 % | 22 of 24 (limit: 90 of 100), passed | 8 of 24 |
+| B2, too low by more than 15 % | 0 (limit: never), passed | 13 of 24 |
+
+In the app, twelve random brackets and lugs against a much finer mesh ([play_parts.csv](play_parts.csv)); all of them settled:
+
+| | Result | Limit | |
+|---|---|---|---|
+| B3 | median 0.40 %, 95 of 100 within 1.49 % (−2.52 to +0.65 %) | 2 %, 5 % | passed |
+| B4 | 0 | never | passed |
+
+For four of the lugs the reference is one mesh only: the second would have been too large.
+
+@@MORE@@
 
 **A slender part that is pressed.** The app now looks for the linear buckling load once.
 
@@ -182,6 +213,11 @@ it the difference is 1.7 %. That formula was completed after the first compariso
 .venv\Scripts\python validation\random\run.py step
 .venv\Scripts\python validation\random\run.py pin
 .venv\Scripts\python validation\random\run.py buckle
+.venv\Scripts\python validation\random\run.py play
+.venv\Scripts\python validation\random\more.py loads
+.venv\Scripts\python validation\random\more.py yield
+.venv\Scripts\python validation\random\more.py metals
+.venv\Scripts\python validation\random\pin_play.py
 .venv\Scripts\python validation\random\corner_seen.py
 .venv\Scripts\python validation\random\pin_contact.py
 .venv\Scripts\python validation\random\report.py

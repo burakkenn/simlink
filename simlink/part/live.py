@@ -28,6 +28,8 @@ def problem(setup: Setup) -> str | None:
     """Why the part cannot be tried live; web/src/part/store.svelte.ts (liveFits) asks the same."""
     if setup.materials or setup.sweep or setup.weight or len(setup.loads) != 1 or setup.loads[0].unit != "N":
         return "Canlı dene tek parçalı dosyada, tek kuvvetle ve kendi ağırlığı kapalıyken çalışır."
+    if setup.loads[0].play:
+        return "Pim boşluğu varken Canlı dene çalışmaz: kuvvetle birlikte pimin yaslandığı yer de değişir."
     return None
 
 

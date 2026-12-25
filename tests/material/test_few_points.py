@@ -1,7 +1,8 @@
 """A record with only a handful of points before yield."""
 import numpy as np
 
-from materialfit.elastic import fit_modulus, sensitivity
+from materialfit import elastic
+from materialfit.elastic import auto_elastic_range, fit_modulus, sensitivity
 from materialfit.io import CurveData
 from materialfit.pipeline import analyze
 
@@ -29,6 +30,25 @@ def test_few_points_are_never_reported_as_certain():
     a = fit_modulus(e, s, (50, 150))
     half = sensitivity(e, s, a)[0]
     assert half / a.E > 0.05 and abs(a.E - 200e3) < half
+
+
+def test_points_that_scatter_get_a_wider_window():
+    """Soft and noisy: 0.3 × Rp0.2 of its straight part is only 15 times the scatter of the strain wide."""
+    off, wide = [], []
+    for k in range(20):
+        c = record(1500)
+        a = analyze(CurveData(c.strain + np.random.default_rng(k).normal(0, 2.5e-5, 1500), c.stress))
+        off.append(a.elastic.E / 200e3 - 1)
+        wide.append((a.elastic.stress_range[1] - a.elastic.stress_range[0]) / a.yld.rp02)
+    assert np.sqrt(np.mean(np.square(off))) < 0.06 and np.median(wide) > 0.35
+
+
+def test_a_strain_signal_that_wanders_keeps_the_usual_window(monkeypatch):
+    c = record(1500)
+    x = c.strain + np.random.default_rng(1).normal(0, 2.5e-5, 1500) + 2e-4 * np.sin(c.stress / 12)
+    a = auto_elastic_range(x, c.stress)
+    monkeypatch.setattr(elastic, "SCATTER", 1e9)
+    assert a == auto_elastic_range(x, c.stress)
 
 
 def test_many_points_keep_the_usual_window():

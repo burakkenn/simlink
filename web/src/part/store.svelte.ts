@@ -15,7 +15,7 @@ import { decodePart, onlyOf, onStage, type PartScene, type PartShape } from './s
 import { whyNot, type Tool, type Why } from './tools';
 
 export type Screen = 'pick' | 'setup' | 'sizes' | 'sweep' | 'bodies' | 'material' | 'result' | 'mesh' | 'live' | 'doctor' | 'crack' | 'many' | 'tool';
-export interface LoadBox { face: number; text: string; unit: Unit; dir: Dir; sign: number; way?: number[] | null }
+export interface LoadBox { face: number; text: string; unit: Unit; dir: Dir; sign: number; way?: number[] | null; /** of a pin in this hole; empty: a tight one */ play?: string }
 interface Kept { id: string; fixed: number[]; loads: LoadBox[]; mats: MaterialBoxes[]; loose: [number, number][]; weight?: Weight | null; sizes?: Sizes; range?: RangeOf | null }
 
 const POLL_MS = 500, KEEP = 'simlink-part';
@@ -23,7 +23,7 @@ const message = (e: unknown): string => (e instanceof Error ? e.message : String
 /** numbers that went through text and back are still the same */
 const canon = (s: Setup): string => JSON.stringify([
   [s.material.E, s.material.nu, s.material.sy, s.material.rho].map((v) => (v == null ? null : Number(v.toPrecision(9)))),
-  [...s.fixed].sort((a, b) => a - b), [...s.loads].sort((a, b) => a.face - b.face).map((q) => [q.face, Number(q.value.toPrecision(9)), q.unit, q.dir, q.sign, q.dir === 'v' ? q.way!.map((c) => Number(c.toFixed(6))) : null]),
+  [...s.fixed].sort((a, b) => a - b), [...s.loads].sort((a, b) => a.face - b.face).map((q) => [q.face, Number(q.value.toPrecision(9)), q.unit, q.dir, q.sign, q.dir === 'v' ? q.way!.map((c) => Number(c.toFixed(6))) : null, q.play || null]),
   s.weight ? [s.weight.dir, s.weight.sign] : null,
   (s.materials ?? []).map((m) => [m.E, m.nu, m.sy, m.rho].map((v) => (v == null ? null : Number(v.toPrecision(9))))), (s.loose ?? []).map(String).sort(),
   Object.entries(s.sizes ?? {}).map(([k, v]) => `${k} ${v}`).sort(),
@@ -131,20 +131,28 @@ export class PartState {
   }
 
   /** Why Çöz cannot be pressed */
-  get missing(): 'material' | 'fix' | 'load' | 'value' | 'density' | 'floating' | 'range' | null {
+  get missing(): 'material' | 'fix' | 'load' | 'value' | 'density' | 'floating' | 'range' | 'play' | null {
     if (this.mats.some((m) => !materialOf(m))) return 'material';
     if (this.range.bad) return 'range';
     if (!this.fixed.length) return 'fix';
     if (!this.loads.length && !this.weight) return 'load';
     if (this.loads.some((q) => !((parseNum(q.text) ?? 0) > 0))) return 'value';
+    if (this.loads.some((q) => this.playOf(q) === null)) return 'play';
     if (this.floating.length) return 'floating';
     return this.weight && this.mats.some((m) => !materialOf(m)!.rho) ? 'density' : null;
+  }
+  /** mm; 0: a tight pin or none; null: what is written cannot be one. As Setup.problem of simlink/part/template.py */
+  playOf(q: LoadBox): number | null {
+    const face = this.face(q.face);
+    if (q.unit !== 'N' || face?.kind !== 'hole' || !q.play?.trim()) return 0;
+    const v = parseNum(q.play);
+    return v !== undefined && v !== null && v >= 0 && v <= 0.15 * face.dims[0] ? v : null;
   }
   get setup(): Setup | null {
     if (this.missing) return null;
     const of = this.many ? this.view!.bodies!.map((b) => this.materialOf(this.groups.findIndex((g) => g.ids.includes(b.id)))!) : [];
     return { sizes: { ...this.sizing.put }, sweep: this.range.sweep, material: of[0] ?? materialOf(this.mats[0])!, materials: of, loose: this.loose.map((p) => [...p]), fixed: [...this.fixed], weight: this.weight && { ...this.weight },
-      loads: this.loads.map((q) => ({ face: q.face, value: parseNum(q.text)!, unit: q.unit, dir: q.dir, sign: q.sign, ...(q.dir === 'v' ? { way: [...q.way!] } : {}) })) };
+      loads: this.loads.map((q) => ({ face: q.face, value: parseNum(q.text)!, unit: q.unit, dir: q.dir, sign: q.sign, ...(q.dir === 'v' ? { way: [...q.way!] } : {}), ...(this.playOf(q) ? { play: this.playOf(q) } : {}) })) };
   }
 
   /** the solved case of the part on screen, also when something was changed since */
@@ -192,7 +200,7 @@ export class PartState {
   /** the one the three directions are solved for */
   #turning = $state<'live' | 'crack'>('live');
   whyNot(tool: Tool): Why | null {
-    return whyNot(tool, { bodies: this.many, range: !!this.range.box, loads: this.loads.map((q) => q.unit), weight: !!this.weight, yields: !!this.row?.say?.yield });
+    return whyNot(tool, { bodies: this.many, range: !!this.range.box, loads: this.loads.map((q) => q.unit), weight: !!this.weight, play: this.loads.some((q) => !!this.playOf(q)), yields: !!this.row?.say?.yield });
   }
   /** the one ANSYS is working for */
   get working(): Tool | null {
@@ -208,7 +216,7 @@ export class PartState {
 
   // ---------------------------------------------------------------- Canlı dene
   /** simlink/part/live.py, problem: one part, one force and nothing else */
-  get liveFits(): boolean { return !this.many && !this.range.box && !this.weight && this.loads.length === 1 && this.loads[0].unit === 'N'; }
+  get liveFits(): boolean { return !this.many && !this.range.box && !this.weight && this.loads.length === 1 && this.loads[0].unit === 'N' && this.playOf(this.loads[0]) === 0; }
   /** changes when other data is wanted; '': the mesh on screen was not solved in every direction */
   get liveKey(): string { const { job, row } = this; return row && this.liveFits && job?.live && job.live.level === (row.mesh_level ?? 0) ? `${job.folder}|${job.live.level}` : ''; }
   /** changes when other data is wanted; '': the detective needs the same three directions, and the yield stress */
@@ -252,7 +260,7 @@ export class PartState {
   }
   // ---------------------------------------------------------------- 1000 parça
   /** simlink/part/many.py, problem: one part with a yield stress, under loads that grow together */
-  get manyFits(): boolean { return this.doctorFits && !this.weight; }
+  get manyFits(): boolean { return this.doctorFits && !this.weight && !this.loads.some((q) => !!this.playOf(q)); }
   /** changes with the result it is about; '': it cannot be shown */
   get manyKey(): string { const { job, row } = this; return row && this.manyFits ? `${job!.folder}|${row.outputs.s_watch}` : ''; }
   /** '': ANSYS has not looked at the sizes of the result on screen */
@@ -348,7 +356,7 @@ export class PartState {
     this.range.from(s.sweep);
     this.fixed = [...s.fixed];
     this.weight = s.weight ? { ...s.weight } : null;
-    this.loads = s.loads.map((q) => ({ face: q.face, text: write(q.value, comma, 10), unit: q.unit, dir: q.dir, sign: q.sign, ...(q.dir === 'v' ? { way: q.way } : {}) }));
+    this.loads = s.loads.map((q) => ({ face: q.face, text: write(q.value, comma, 10), unit: q.unit, dir: q.dir, sign: q.sign, ...(q.dir === 'v' ? { way: q.way } : {}), ...(q.play ? { play: write(q.play, comma, 10) } : {}) }));
     this.mats = this.many && s.materials?.length ? this.groups.map((g) => boxesOf(s.materials![g.ids[0] - 1], comma)) : this.mats.length > 1 ? this.mats : [boxesOf(s.material, comma)];
     this.loose = (s.loose ?? []).map(([a, b]) => [a, b]);
   }

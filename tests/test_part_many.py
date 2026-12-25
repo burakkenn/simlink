@@ -39,7 +39,7 @@ def test_what_the_keys_get(shaped):  # noqa: F811
 def test_what_it_cannot_do():
     ok = Setup(AL, [1], [Load(2, 100, "N", "Z", -1)])
     assert many.problem(ok) is None
-    for bad in (replace(ok, material=PartMaterial(68900, 0.33)), replace(ok, weight=Weight("Z", -1)), replace(ok, materials=[AL, AL])):
+    for bad in (replace(ok, material=PartMaterial(68900, 0.33)), replace(ok, weight=Weight("Z", -1)), replace(ok, materials=[AL, AL]), replace(ok, loads=[Load(2, 100, "N", "Z", -1, play=0.1)])):
         assert many.problem(bad)
 
 

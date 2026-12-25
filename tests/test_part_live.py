@@ -7,7 +7,7 @@ import pytest
 from test_part_api import body, client, face, finish, opened, step  # noqa: F401
 
 from simlink.part import live
-from simlink.part.loads import Load, Pin, nodal_forces
+from simlink.part.loads import Lean, Load, Pin, nodal_forces
 from simlink.part.template import balls_name
 
 
@@ -74,6 +74,31 @@ def test_a_pin_presses_on_the_half_it_leans_on():
     assert along.sum(axis=0) == pytest.approx([0, 0, 500]) and np.abs(along[:, :2]).max() < 1e-9
 
 
+def test_a_pin_with_play_leans_on_less_of_the_hole():
+    assert Lean(1e-9, 5, 100, 70000).half == pytest.approx(np.radians(84.8), abs=0.02)  # no play at all
+    halves = [Lean(play, 5, f, 70000).half for play, f in ((0.02, 100), (0.2, 100), (0.2, 10))]
+    assert halves == sorted(halves, reverse=True) and halves[-1] > 0  # less with more play, and with less force
+    for play, f in ((3, 200), (1, 1)):  # a narrow contact is that of Hertz
+        r, e = 10 - play / 2, 2 / 210000
+        assert Lean(play, 10, f, 210000).half == pytest.approx((4 * f / np.pi * 10 * r / (10 - r) * e) ** 0.5 / 10, rel=0.003)
+    for half in (0.1, 0.6, 1.4):  # what it presses with adds up to the force
+        lean = object.__new__(Lean)
+        lean.half, lean._b = half, np.tan(half / 2)
+        a = np.linspace(-half, half, 20001)
+        assert np.trapezoid(lean(a) * np.cos(a), a) == pytest.approx(1, abs=1e-3)
+        assert not lean(np.array([half + 0.01, np.pi, -3.0])).any()
+    p, force = tube(), np.array([800.0, 0, 300.0])
+    pin, at = Pin.of(p), p.reshape(-1, 3)
+    each = pin.loose(p, force, 0.05, 70000).reshape(-1, 3)
+    half = pin.lean(p, force, 0.05, 70000)
+    assert half[1] == pytest.approx(5) and half[0].half == pytest.approx(Lean(0.05, 5, 100, 70000).half, rel=0.01)
+    assert each.sum(axis=0) == pytest.approx(force, abs=1e-6)
+    pushed = each[:, 0] > 1e-2 * each[:, 0].max()
+    assert np.abs(np.arctan2(at[pushed, 1], at[pushed, 0])).max() < half[0].half + 2 * np.pi / 48
+    along = np.array([0, 0, 500.0])  # the play does not matter then
+    assert np.allclose(pin.loose(p, along, 0.05, 70000), pin.forces(p, along))
+
+
 def test_a_pin_in_any_direction_is_the_sum_of_its_eight_loads():
     p, rng = tube(), np.random.default_rng(4)
     pin = Pin.of(p)
@@ -90,9 +115,9 @@ def test_only_a_force_on_a_hole_is_a_pin():
     p = tube()
     xyz, tri = p.reshape(-1, 3), {1: np.arange(6 * len(p)).reshape(-1, 6)}
     force = lambda holes, **k: nodal_forces(xyz, tri, [Load(1, 100, "N", "X", **k)], {1: None}, holes)[0]  # noqa: E731
-    even = force(frozenset())
-    assert np.abs(even[:, 1]).max() < 1e-9 and np.array_equal(force(frozenset({1}), pin=False), even)
-    assert np.abs(force(frozenset({1}))[:, 1]).max() > 0.01
+    even = force({})
+    assert np.abs(even[:, 1]).max() < 1e-9 and np.array_equal(force({1: 7e4}, pin=False), even)
+    assert np.abs(force({1: 7e4})[:, 1]).max() > 0.01
 
 
 def test_the_highest_point_of_every_direction_is_kept_with_a_pin():
@@ -121,6 +146,7 @@ def test_a_run_from_before_the_pin_keeps_its_even_load():
     from simlink.part.template import PartMaterial, Setup
     kept = Setup(PartMaterial(1e5, 0.3), [1], [Load(2, 5, "N", "X")]).to_json()
     assert Setup.from_json(kept).loads[0].pin
+    assert Setup.from_json(kept).loads[0].play is None
     del kept["loads"][0]["pin"]
     assert not Setup.from_json(kept).loads[0].pin
 
@@ -137,6 +163,17 @@ def test_live_with_a_pin(client, step):
     d = client.get("/api/part/live/data", params={"run": folder, "v": st["live"]["level"]}).json()
     assert d["v"] == 2 and np.array(d["pin"]).shape == (3, 3) and len(floats(d["s"], "<i2")) == 8 * 6 * d["n"]
     assert len(floats(d["watch"]["m"])) == 36 * len(floats(d["watch"]["at"], "<u4"))
+
+
+def test_a_pin_with_play_is_solved_but_not_tried_live(client, step):
+    view = opened(client, step)
+    b = body(view)
+    b["loads"] = [{"face": face(view, "hole", dims=(0, 12)), "value": 500, "unit": "N", "dir": "X", "sign": 1, "play": 0.1}]
+    client.post("/api/part/run", json=b)
+    st = finish(client)
+    assert st["state"] == "bitti", st["error"]
+    assert st["part"]["setup"]["loads"][0]["play"] == 0.1
+    assert "Pim boşluğu" in client.post("/api/part/live", json={"folder": st["folder"]}).json()["error"]["message"]
 
 
 def floats(text, kind="<f4"):

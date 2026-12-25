@@ -1,4 +1,4 @@
-"""What run.py leaves out, on random parts: python validation/random/more.py loads | yield | metals (needs ANSYS)."""
+"""What run.py leaves out, on random parts: python validation/random/more.py loads | yield [KIND...] | metals (needs ANSYS)."""
 from __future__ import annotations
 
 import sys
@@ -50,11 +50,11 @@ def loads(m, work: Path) -> None:
         print(f"loads {kind}: {[part.face(q.face).kind for q in put]} weight {w.dir}{w.sign:+d} nodes {len(u)} largest {np.abs(own).max():.3e} mm, apart by {100 * apart:.5f} %", flush=True)
 
 
-def plastic(m, work: Path) -> None:
+def plastic(m, work: Path, kinds=()) -> None:
     class Finer(PartTemplate):
         first_size, curvature, most = PartTemplate.first_size / 1.6, round(PartTemplate.curvature * 1.6), 10 ** 7
 
-    for kind in KINDS:
+    for kind in kinds or KINDS:
         t0 = time.time()
         step, part, s = opened(kind, 20, work)
         s = replace(s, material=STEEL)
@@ -67,7 +67,7 @@ def plastic(m, work: Path) -> None:
             out.append(beyond.solve(c(step, part, s, work / f"y_{kind}_{c.__name__}"), m, work / f"{kind}_{c.__name__}", None))
         a, b = out
         off = lambda key: None if a[key] is None or b[key] is None else round(100 * (a[key] / b[key] - 1), 2)  # noqa: E731
-        print(f"yield {kind}: {a['code']}/{b['code']} settled {a['settled']} u {a['u_max']:.4f} {off('u_max')} %, carries {a['limit']} ({a['limit_by']}) {off('limit')} %, stays {off('u_left')} %, yielded {a['yielded_pct']:.2f}/{b['yielded_pct']:.2f} %, nodes {a['nodes']}/{b['nodes']}, {time.time() - t0:.0f} s", flush=True)
+        print(f"yield {kind}: {a['code']}/{b['code']} settled {a['settled']} u {a['u_max']:.4f} {off('u_max')} %, carries {a['limit']} ({a['limit_by']}) {off('limit')} %, stays {a['u_left']}/{b['u_left']} mm, yielded {a['yielded_pct']:.2f}/{b['yielded_pct']:.2f} %, nodes {a['nodes']}/{b['nodes']}, {time.time() - t0:.0f} s", flush=True)
 
 
 def metals(m, work: Path) -> None:
@@ -113,9 +113,9 @@ def metals(m, work: Path) -> None:
 
 if __name__ == "__main__":
     what = sys.argv[1]
-    m = start_mapdl(launcher=lambda **k: launch_mapdl(port=PORTS[what], **k))
+    m = start_mapdl(launcher=lambda **k: launch_mapdl(port=PORTS[what] + 4 * len(sys.argv[2:]), **k))  # with kinds: beside the run of all
     try:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-            {"loads": loads, "yield": plastic, "metals": metals}[what](m, Path(d))
+            {"loads": loads, "yield": plastic, "metals": metals}[what](m, Path(d), *([sys.argv[2:]] if what == "yield" else []))
     finally:
         m.exit()

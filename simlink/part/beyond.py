@@ -18,15 +18,14 @@ from simlink.templates.base import CaseError
 
 NAME, SCENE = "akma_sonrasi.json", "akma_sonrasi_scene.json"
 STRAIN = 0.05  # plastic strain that counts as too much, as EN 1993-1-5 Annex C has it for the principal strain
-# Times the load; past it: "more than". Searched on the first mesh alone: a beam's limit came out 2 % lower on a mesh sixteen
-# times finer, and the page rounds it down.
-MOST = 4.0
+MOST = 4.0  # times the load; past it: "more than"
 STEPS = 40  # load steps of the search
 MAX_NODES = 120_000  # of the second mesh
 FAR = 15  # times the elastic move under the load: the part has given way
 LOOSE = 3  # times the elastic move under the same load: where the strain limit is passed on the way to collapse
 YIELDED = 1e-5  # plastic strain from which a place counts as yielded
-CLOSE_U, CLOSE_PART = 0.05, 0.20  # what the second mesh may change in the move, and in what stays of it and in the yielded volume
+# What the second mesh may change in the move and in the load that is carried, and in what stays of the move and in the yielded volume
+CLOSE_U, CLOSE_PART = 0.05, 0.20
 COLLAPSE, STRETCH = "collapse", "strain"
 BREAKS, YIELDS, ELASTIC = "breaks", "yields", "elastic"
 NOTHING = "Parça yükün en küçük adımında bile çözülemedi; akmadan sonrası hesaplanamadı."
@@ -202,7 +201,7 @@ def _size(u: np.ndarray) -> float:
 def numbers(mesh, path: Loading, watched: np.ndarray) -> dict:
     last = path.states[-1]
     return {"share": last.share, "u_max": _size(last.u), "u_left": None if path.left is None else _size(path.left.u),
-            "strain": float(last.ep.max()), "strain_away": float(last.ep[watched].max()), "yielded_pct": yielded(mesh, last.ep), "nodes": len(mesh.xyz)}
+            "strain": float(last.ep.max()), "strain_away": float(last.ep[watched].max()), "yielded_pct": yielded(mesh, last.ep), "nodes": len(mesh.xyz), "carried": path.limit}
 
 
 def judge(limit: float | None, strain: float) -> str:
@@ -214,13 +213,14 @@ def judge(limit: float | None, strain: float) -> str:
 def close(a: dict, b: dict) -> bool:
     """The second mesh says the same as the first."""
     def near(x, y, by, small=0.0):
-        return (x is None) == (y is None) and (x is None or abs(y - x) <= max(by * abs(y), small))
+        return (x is None) == (y is None) and (x is None or bool(abs(y - x) <= max(by * abs(y), small)))
     return near(a["u_max"], b["u_max"], CLOSE_U) and near(a["u_left"], b["u_left"], CLOSE_PART, 0.01 * b["u_max"]) \
-        and near(a["yielded_pct"], b["yielded_pct"], CLOSE_PART, 0.5)
+        and near(a["yielded_pct"], b["yielded_pct"], CLOSE_PART, 0.5) and near(a["carried"], b["carried"], CLOSE_U)
 
 
 def solve(template: PartTemplate, m, folder: Path, curve: list | None, tell=lambda stage: None) -> dict:
-    """Two meshes: the first also finds what the part carries at most, the second is finer around the highest stress."""
+    """Two meshes, the second finer around the highest stress. What the part carries at most is searched on both and the lower
+    one counts: on the first alone it came out 6 % too high in a bracket (validation/random)."""
     t, setup = template, template.setup
     p = {"E": setup.material.E, "nu": setup.material.nu}
     curve = [list(map(float, r)) for r in curve] if curve else None
@@ -230,7 +230,7 @@ def solve(template: PartTemplate, m, folder: Path, curve: list | None, tell=lamb
         raise CaseError(bad)
     tell("load")
     u0 = t.solve(m, p, 0)["u_max"]  # elastic: also where the second mesh has to be finer
-    end = int(np.argmax(np.linalg.norm(t._result[2], axis=1)))
+    end_at = t._result[0].xyz[np.argmax(np.linalg.norm(t._result[2], axis=1))]
     found, meshes = [], []
     for level in (0, 1):
         t.stop()
@@ -243,19 +243,17 @@ def solve(template: PartTemplate, m, folder: Path, curve: list | None, tell=lamb
         corners[np.unique(mesh.tets[:, :4])] = True
         away = cKDTree(mesh.xyz[held]).query(mesh.xyz)[0] > AWAY * t.part.diagonal
         watched = np.nonzero(corners & away if (corners & away).any() else corners)[0]
-        path = t.plastic(m, mesh, force, curve, strain, watched, u0, end if level == 0 else None, tell)
+        path = t.plastic(m, mesh, force, curve, strain, watched, u0, int(np.argmin(np.linalg.norm(mesh.xyz - end_at, axis=1))), tell)
         if path.limit is not None and path.limit < 1:
             path.left = None
         for s in (*path.states, *([path.left] if path.left else [])):
             s.ep = np.where(corners, s.ep, 0.0)  # as ANSYS does for the stress: midside nodes have none
         found.append((mesh, path, numbers(mesh, path, watched)))
         meshes.append(found[-1][2])
-        if path.left is None:  # it does not carry the load: a finer mesh would only take long to say so again
-            break
     mesh, path, said = found[-1]
     first = found[0][1]
     limit, by = first.limit, first.by
-    if path is not first and path.searched and path.limit is not None and (limit is None or path.limit < limit):  # not even the load itself on the finer mesh
+    if path is not first and path.by is not None and path.limit is not None and (limit is None or path.limit < limit):
         limit, by = path.limit, path.by
     out = {"code": judge(limit, said["strain"]), "limit": limit, "limit_by": by, "limit_tried": MOST, **said,
            "settled": len(meshes) > 1 and close(*meshes), "curve": bool(curve), "strain_limit": strain,

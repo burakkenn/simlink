@@ -30,7 +30,7 @@
   const matName = $derived(materialName(part.mat, app.material));
   const joints = $derived(part.joints.map((_, i) => part.parts(i)));
   const named = (face: Face) => [part.bodyOf(face) && bodyName(part.bodyOf(face)!), faceName(face)].filter(Boolean).join(', ');
-  const WHY = { material: 'Önce malzemeyi gir.', fix: 'Önce en az bir yüzeyi sabitle.', load: 'Şimdi bir yüzeye yük uygula.', value: 'Yük için sıfırdan büyük bir sayı yaz.', density: 'Kendi ağırlığı için malzemenin yoğunluğunu gir.', range: 'Ölçüler ekranında yazdığın aralığı düzelt.' };
+  const WHY = { material: 'Önce malzemeyi gir.', fix: 'Önce en az bir yüzeyi sabitle.', load: 'Şimdi bir yüzeye yük uygula.', value: 'Yük için sıfırdan büyük bir sayı yaz.', density: 'Kendi ağırlığı için malzemenin yoğunluğunu gir.', range: 'Ölçüler ekranında yazdığın aralığı düzelt.', play: 'Pim boşluğu 0 ile delik çapının %15\'i arasında olmalı.' };
   const range = part.range;
   const failed = $derived(partFailed(part.about));
   const otherBusy = $derived(app.busy || app.calibBusy);
@@ -95,6 +95,12 @@
                   {#each dirs(q.face, q.unit, q.dir) as [d, text] (d)}<button class="word" class:on={q.dir === d} aria-pressed={q.dir === d} onclick={() => part.setLoad(q.face, { dir: d })}>{text}</button>{/each}
                   <button class="word" aria-pressed={q.sign !== (q.dir === 'Z' ? -1 : 1)} onclick={() => part.setLoad(q.face, { sign: -q.sign })}>{t('Ters çevir')}</button>
                 </span>
+                {#if q.unit === 'N' && face.kind === 'hole'}
+                  <label class="play"><small>{t('Pim boşluğu')}</small>
+                    <input inputmode="decimal" autocomplete="off" placeholder="0" aria-label={`${name}, ${t('Pim boşluğu')}, mm`} aria-invalid={part.playOf(q) === null} value={q.play ?? ''} oninput={(e) => part.setLoad(q.face, { play: e.currentTarget.value })} />
+                    <small>mm</small></label>
+                  <small class="total">{t('Delik çapı eksi pim çapı. Boşsa pim sıkı geçiyor sayılır; bol pimde gerilme daha yüksektir.')}</small>
+                {/if}
                 {#if q.unit === 'MPa' && (parseNum(q.text) ?? 0) > 0}<small class="total">{totalText(face, parseNum(q.text)!)}</small>{/if}
               </div>
             </li>{/if}
@@ -190,6 +196,7 @@
   .x { min-height: 44px; padding: 0; background: none; font-size: 22px; color: var(--muted); }
   .edit { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding-bottom: 8px; }
   .edit input { width: 92px; }
+  .play { display: flex; align-items: center; gap: 10px; }
   .edit .word { min-width: 26px; font-size: 16px; }
   .value, .units { display: flex; align-items: center; gap: 12px; }
   .dirs { display: flex; gap: 18px; }

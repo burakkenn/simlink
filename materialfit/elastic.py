@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import numpy as np
+from scipy.optimize import nnls
 from scipy.special import stdtrit
 
 from materialfit.notes import InputError, Note, dec
@@ -122,7 +123,7 @@ def auto_elastic_range(strain, stress) -> tuple[float, float]:
         if new is None or new == rng:
             break
         rng, ref = new, nxt
-    return _rp_window(strain, stress, s, t, rng)
+    return _least_error(strain, stress, _rp_window(strain, stress, s, t, rng))
 
 
 RP_LO = (0.10, 0.40)  # window start, as a fraction of Rp0.2 (ISO 6892-1 Annex G: about 10–40 %)
@@ -153,6 +154,67 @@ def _sparse_window(s, t, rp):
     return (float(lo), float(hi)) if ((t >= lo) & (t <= hi)).sum() >= 3 else None
 
 
+SCATTER = 0.005  # share of E that the scatter of the points alone may cost before another window is looked for
+SLACK = (0.02, 0.04, 0.07, 0.11)  # stress over which the grips settle, as a share of Rp0.2
+BEND = (4, 6, 9, 14, 22, 40)  # how suddenly the curve bends at the yield
+WAVES = 2.0  # times the point-to-point scatter: a record further off that description moves in a way it does not know
+
+
+def _noise(v) -> float:
+    """Standard deviation of the point-to-point scatter, from third differences: a smooth curve has next to none."""
+    return float(np.median(np.abs(np.diff(v, 3))) / 0.6745 / np.sqrt(20)) if len(v) >= 8 else 0.0
+
+
+def _least_error(strain, stress, rng):
+    """A record whose points scatter: the window with the least error to be expected, or `rng`.
+
+    Which window looks straightest is chance then. The whole start of the curve is described instead by
+    strain = c + t/E − slack·exp(−t/s0) + p·(t/Rp)^n; it says for every window how much slack and yielding tilt its
+    line, and how much the scatter does. Records with little scatter, and those that wander off that
+    description, keep `rng`: slow waves in a real strain signal are nothing this can tell from a bend (validation/material).
+    """
+    k = _rising_part(stress)
+    s, t = strain[k], stress[k]
+    m = (t >= rng[0]) & (t <= rng[1])
+    e = _slope(s, t, rng)
+    rp = _rp_estimate(strain, stress, rng)
+    if m.sum() < 3 or e <= 0 or rp is None:
+        return rng
+    ns, nt = _noise(s), _noise(t)
+    if np.hypot(ns, nt / e) <= SCATTER * np.sqrt(np.sum((s[m] - s[m].mean()) ** 2)):
+        return rng
+    end = int(np.argmax(stress >= min(rp, 0.98 * stress.max()))) + 1
+    s, x = strain[:end], stress[:end] / rp
+    s, x = s[x <= 0.95], np.maximum(x[x <= 0.95], 0)
+    if len(x) < 8:
+        return rng
+    best = None
+    for s0 in SLACK:
+        for n in BEND:
+            A, sd = np.stack([np.ones_like(x), -np.ones_like(x), x, -np.exp(-x / s0), x ** n], 1), np.ones_like(x)
+            for _ in range(2):  # the scatter of the stress counts for more where the curve is flat
+                c = nnls(A / sd[:, None], s / sd)[0]
+                sd = np.sqrt(ns ** 2 + ((c[2] + c[3] / s0 * np.exp(-x / s0) + c[4] * n * x ** (n - 1)) * nt / rp) ** 2)
+            miss = float(np.sum(((A @ c - s) / sd) ** 2) + 2 * np.log(sd).sum())
+            if c[2] > 0 and (best is None or miss < best[0]):
+                best = miss, c[2], A[:, 3] * c[3] + A[:, 4] * c[4], sd, float(np.sqrt(np.mean(((A @ c - s) / sd) ** 2)))
+    if best is None or best[4] > WAVES:
+        return rng
+    _, slope, bent, sd, _ = best
+    least = None
+    for lo in np.arange(0.10, 0.60, 0.05):
+        for hi in np.arange(lo + 0.15, 0.91, 0.05):
+            m = (x >= lo) & (x <= hi)
+            if m.sum() < 4:
+                continue
+            d = x[m] - x[m].mean()
+            tilt, spread = d @ bent[m], np.sqrt(d ** 2 @ sd[m] ** 2)
+            error = np.hypot(2 * tilt, spread) / (d @ d) / slope  # twice: the description of the curve is itself not exact
+            if least is None or error < least[0]:
+                least = error, lo * rp, hi * rp
+    return rng if least is None else (float(least[1]), float(least[2]))
+
+
 def _slope(s, t, rng):
     m = (t >= rng[0]) & (t <= rng[1])
     return _linfit(s[m], t[m])[0] if m.sum() >= 2 else 0.0
@@ -176,6 +238,7 @@ def fit_modulus(strain, stress, stress_range) -> ElasticResult:
                          stress_range=(float(lo), float(hi)), warnings=warnings)
 
 
+CLASS = 0.01  # ISO 9513, class 1
 SHIFT = 0.15  # the E window's ends are moved by this share of its width to test the result
 
 
@@ -185,7 +248,8 @@ def sensitivity(strain, stress, el: ElasticResult) -> tuple[float, float | None]
 
     Both ends of the window are moved by ±SHIFT of its width, one at a time and together; the
     answer is half the spread of E and Rp0.2 over those windows (the window itself included).
-    None when no shifted window has enough points. ± Rp0.2 is None when no window reaches yield.
+    The share an extensometer of class 1 may be off by itself is added to ± E. What it measured wrong beyond that is in
+    no point of the record and not in the ± either. None when no shifted window has enough points. ± Rp0.2 is None when no window reaches yield.
     """
     lo, hi = el.stress_range
     d = SHIFT * (hi - lo)
@@ -211,7 +275,7 @@ def sensitivity(strain, stress, el: ElasticResult) -> tuple[float, float | None]
     if len(Es) < 3:
         return None
     half = lambda xs: (max(xs) - min(xs)) / 2  # noqa: E731
-    return max(half(Es), _confidence(np.asarray(strain, float), np.asarray(stress, float), el)), (half(rps) if len(rps) >= 3 else None)
+    return max(half(Es), _confidence(np.asarray(strain, float), np.asarray(stress, float), el)) + CLASS * el.E, (half(rps) if len(rps) >= 3 else None)
 
 
 def _confidence(strain, stress, el: ElasticResult) -> float:

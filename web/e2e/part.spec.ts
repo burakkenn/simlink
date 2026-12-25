@@ -214,6 +214,36 @@ test('a 3D file that cannot be read is asked for once each time, not without end
   expect(asked).toBeLessThanOrEqual(3);
 });
 
+test('a pin with play: what cannot be one is refused, it is solved, kept in Geçmiş, and the turning tools say no', async ({ page }) => {
+  await open(page);
+  await material(page, 'S235 çeliği');
+  await choose(page, 'Sabitle', 'Düz yüzey 70 × 50 mm');
+  await choose(page, 'Yük uygula', 'Düz yüzey 50 × 8 mm');
+  const play = own(page).getByRole('textbox', { name: /Pim boşluğu/ });
+  await expect(play).toHaveCount(0); // only a hole has a pin
+  await choose(page, 'Yük uygula', 'Düz yüzey 50 × 8 mm'); // off again
+  await choose(page, 'Yük uygula', 'Delik Ø12 mm');
+  await expect(play).toHaveValue('');
+  await play.fill('2');
+  await expect(solve(page)).toBeDisabled();
+  await expect(own(page).getByText("Pim boşluğu 0 ile delik çapının %15'i arasında olmalı.")).toBeVisible();
+  await play.fill('0,2');
+  await solve(page).click();
+  await expect(own(page).locator('.nums')).toBeVisible({ timeout: 30_000 * slow });
+  const tool = (name: string) => own(page).getByRole('button', { name, exact: true });
+  for (const name of ['Canlı dene', 'Kırık dedektifi', '1000 parça']) await expect(tool(name)).toHaveAccessibleDescription('Pim boşluğu varken çalışmaz');
+  await expect(tool('Parça doktoru')).toHaveAccessibleDescription('Neresini değiştirsem?');
+  await own(page).getByRole('button', { name: '‹ Yüzeyler' }).click();
+  await play.fill('0,3');
+  await expect(own(page).getByRole('button', { name: 'Sonuç ›' })).toHaveCount(0); // that result is of another pin
+  await page.keyboard.press('Tab');
+  await (await openHistory(page)).first().getByRole('button', { name: 'Aç' }).click();
+  await expect(page.getByRole('img', { name: /^Renk ölçeği/ })).toBeVisible({ timeout: 10_000 * slow });
+  await own(page).getByRole('button', { name: '‹ Yüzeyler' }).click();
+  await expect(play).toHaveValue('0,2');
+  await expect(own(page).getByRole('button', { name: 'Sonuç ›' })).toBeVisible(); // still the same setup
+});
+
 test('own weight as the only load, what a pressure comes to, and the report', async ({ page }) => {
   await open(page);
   await material(page, 'S235 çeliği');

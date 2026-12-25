@@ -143,6 +143,20 @@ def setup(plate, **change):
     return Setup(**{"material": AL, "fixed": [left], "loads": [Load(right, 1000, "N", "X")], **change})
 
 
+def test_a_pin_with_play_gets_smaller_elements_where_it_leans(plate, tmp_path):
+    step, part, _ = plate
+    hole = named(part)[2]
+    t = PartTemplate(step, part, setup(plate, loads=[Load(hole, 1000, "N", "X", -1, play=0.2)]), tmp_path)
+    assert t.setup.problem(part) is None
+    places = np.array(t._leaned_on(1))
+    d = part.face(hole).dims[0]
+    assert len(places) and (places[:, 4] < 2 * np.pi * d / 2 / 24 / 3).all()  # a third of what the hole has anyway
+    assert np.array(part.face(hole).center)[0] - places[:, 0] == pytest.approx(np.full(len(places), d / 2), abs=1e-2)
+    assert not PartTemplate(step, part, setup(plate, loads=[Load(hole, 1000, "N", "X")]), tmp_path)._leaned_on(1)
+    force, size = t.forces(t._mesh(0))
+    assert force.sum(axis=0) == pytest.approx([-1000, 0, 0], abs=1e-6) and size == 1000
+
+
 def test_what_is_refused(plate):
     left, right, hole, _ = named(plate[1])
     part = plate[1]
@@ -153,6 +167,8 @@ def test_what_is_refused(plate):
         ({"loads": [Load(right, float("nan"), "N", "X")]}, "sıfırdan büyük"), ({"loads": [Load(hole, 1, "N", "n")]}, "Eğri"),
         ({"loads": [Load(right, 1, "MPa", "X")]}, "dik"), ({"material": PartMaterial(68.9, 0.33)}, "GPa"),
         ({"material": PartMaterial(68900, 0.5)}, "ν"), ({"material": PartMaterial(68900, 0.3, 0)}, "Akma"),
+        ({"loads": [Load(right, 1, "N", "X", play=0.1)]}, "yalnızca bir deliğe"), ({"loads": [Load(hole, 1, "N", "X", play=9)]}, "çapının"),
+        ({"loads": [Load(hole, 1, "N", "X", play=-0.1)]}, "çapının"), ({"loads": [Load(hole, 1, "MPa", "n", play=0.1)]}, "yalnızca bir deliğe"),
     ]:
         assert words in setup(plate, **change).problem(part), change
     assert Setup.from_json(setup(plate).to_json()) == setup(plate)

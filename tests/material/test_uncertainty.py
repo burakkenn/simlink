@@ -16,7 +16,7 @@ def run(**kw):
 def test_clean_curve_has_a_small_band():
     a = run()
     dE, dRp = a.unc
-    assert 0 <= dE < 0.01 * a.elastic.E
+    assert 0.01 * a.elastic.E <= dE < 0.02 * a.elastic.E  # never below what an extensometer of class 1 may be off by itself
     assert dRp is not None and dRp < 0.01 * a.yld.rp02
 
 

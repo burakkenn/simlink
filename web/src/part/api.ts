@@ -23,7 +23,7 @@ export interface PartForm extends PartView { edges: Edge[]; made: Record<string,
 export type Unit = 'N' | 'MPa';
 /** n: square to the face, into the part; v: along `way`, in the file's axes */
 export type Dir = 'n' | 'X' | 'Y' | 'Z' | 'v';
-export interface Load { face: number; value: number; unit: Unit; dir: Dir; sign: number; way?: number[] | null }
+export interface Load { face: number; value: number; unit: Unit; dir: Dir; sign: number; way?: number[] | null; /** mm, by how much a pin in this hole is thinner than it */ play?: number | null }
 /** E, sy: MPa; rho: g/cm³ */
 export interface PartMaterial { E: number; nu: number; sy: number | null; rho: number | null; name: string }
 /** the part's own weight, along an axis of the file */

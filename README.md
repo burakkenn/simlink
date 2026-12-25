@@ -83,7 +83,9 @@ was written with AI assistance (Claude).
 | Optional: known E, reduction of area Z, specimen sizes | Multilinear isotropic hardening table for the Simulation step, also as Workbench CSV and APDL `TB,PLAS,,,,MISO` |
 
 - **Elastic modulus** found automatically; the fitting window can be moved by hand. E and R<sub>p0.2</sub> come with a ± range that
-  shows how much they change when the window is shifted slightly.
+  shows how much they change when the window is shifted slightly; for E it also has the 1 % of a class 1 extensometer. In
+  2700 made-up noisy tests with a known E, 95 of 100 are within 4.8 % and the ± holds the true E in 97 of 100. A strain signal
+  that is wrong as a whole does not show in it.
 - **Yield:** 0.2 % offset, plus upper and lower yield when there is a distinct yield point.
 - **Fixed E:** if E is known (handbook, extensometer test, modal test) it can be entered, and R<sub>p0.2</sub> and the ANSYS table
   use it.
@@ -326,6 +328,11 @@ notches.
 | *1000 parts*: 90 random parts with all sizes changed, each solved on its own | Highest stress: median 0.4 %, 95 of 100 within 1.4 % |
 | *Broken part detective*: 240 hidden random loads, only the place of the largest pull is given | First answer within 45° in 64 of 100, one of the up to three answers in 95 of 100 (by chance about 15 and 40) |
 | Your own part, a force on a hole: against a steel pin in contact with it, five closely fitting cases | Highest stress −7 to +14 %; spread evenly round the hole it would be 15 to 54 % too low |
+| Your own part, a force on a hole whose pin has play: 24 random flat lugs against a steel pin in contact with them | Highest stress −4 to +13 %, 22 of 24 within 10 %; taken as closely fitting it would be up to 81 % too low |
+| The same in the app: 12 random brackets and lugs with play, each solved again on a much finer mesh | Highest stress: median 0.4 %, never more than 2.5 % off |
+| Your own part, pressure on three faces and own weight at once, one part of each of six kinds | Displacements equal to those of ANSYS's own pressure and gravity loads |
+@@YIELD@@
+| Assembly, glued: four random pairs of metal bars on top of each other, bent | Tip 0.8 %, stress in both metals 0.3 % |
 | Your own part, buckling: a column in one and in two pieces, a flat strip and a narrow beam that turns over sideways, against the exact formulas | Columns 0.2 %, strip 0.8 %, narrow beam 1.7 % |
 | Your own part beyond yield: a bar pulled until its whole section yields | Load margin 1.25, theory 1.25 |
 | Your own part beyond yield: cantilever beam at 1.4 times its first yield | Tip deflection 1.4 %, bend that stays 0.18 mm against 0.22 mm; gives way at 1.56 times its first yield (theory: 1.5 to 1.73, depending on how far the held face stiffens it) |
@@ -633,8 +640,9 @@ SimLink runs on Windows only.
 - In an assembly, parts are joined only where their faces touch exactly; a gap in the CAD file leaves them apart. The
   tightening force of bolts is not included. With glued joints the bolts of a real assembly are stressed far more than
   shown. Separable joints start without a gap and use a friction coefficient of 0.15.
-- A sideways force on a round hole acts as a closely fitting pin does: it presses on the half that the pin leans on. A pin
-  with play touches a narrower strip, and the stress beside it is higher (about a quarter in the case that was checked).
+- A sideways force on a round hole acts as a closely fitting pin does: it presses on the half that the pin leans on. If the
+  pin is thinner than the hole, enter the difference as *Play of the pin* (up to 15 % of the hole): it then leans on a
+  narrow strip, and the stress there can be several times higher. *Try it live*, *Broken part detective* and *1000 parts* do not work with it.
   Runs saved before this was added keep the load they were solved with, spread evenly round the hole.
 - The faces that hold your own part cannot move at all, so the stress at their edges is usually higher than in reality.
 - Beyond yield, the load margin of your own part ends where the part gives way or where the plastic strain passes 5 %

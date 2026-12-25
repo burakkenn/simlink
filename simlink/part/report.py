@@ -595,7 +595,10 @@ def build(folder: Path, lang: str = "tr"):
     add(Table(["", t("Yüzey"), t("Büyüklük"), t("Toplam"), t("Yön")], rows))
     if around:
         add(Para(t("* Eğri yüzeye yayılan toplam. Basınç yüzeyi her yandan ittiği için bu kuvvetler birbirini kısmen ya da tamamen götürür."), muted=True))
-    if any(q["unit"] == "N" and q.get("pin") and faces[q["face"]]["kind"] == "hole" for q in setup["loads"]):
+    loose = [q["play"] for q in setup["loads"] if q.get("play")]
+    if loose:
+        add(Para(t("Pim boşluğu {mm} mm: pim deliğe kuvvetin yönünde, dar bir yerden yaslanır.", mm=" / ".join(short(v, lang) for v in loose)), muted=True))
+    if any(q["unit"] == "N" and q.get("pin") and not q.get("play") and faces[q["face"]]["kind"] == "hole" for q in setup["loads"]):
         add(Para(t("Deliğe yana doğru verilen kuvvet, sıkı geçen bir pimin yaslandığı yarıya biner."), muted=True))
     if "setup" in pics:
         add(Image(pics["setup"], t("Mavi: sabit yüzey, turuncu: yük"), 10))

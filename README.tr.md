@@ -85,7 +85,9 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
 | İsteğe bağlı: bilinen E, kesit daralması Z, numune ölçüleri | Simülasyon adımı için çok doğrulu izotropik pekleşme tablosu; Workbench CSV ve APDL `TB,PLAS,,,,MISO` olarak da |
 
 - **Elastisite modülü** otomatik bulunur; hesap aralığı elle kaydırılabilir. E ve R<sub>p0,2</sub>, aralık biraz kaydırıldığında ne
-  kadar değiştiklerini gösteren bir ± payıyla verilir.
+  kadar değiştiklerini gösteren bir ± payıyla verilir; E'nin payında 1. sınıf ekstensometrenin %1'i de vardır. E'si bilinen
+  2700 yapay, gürültülü testin 100'de 95'inde hata %4,8'in içinde, ± payı 100 testin 97'sinde gerçek E'yi içine alıyor.
+  Baştan sona yanlış ölçülmüş bir uzama bu paydan anlaşılmaz.
 - **Akma:** %0,2 ofset yöntemi; belirgin akma varsa ayrıca üst ve alt akma.
 - **Sabit E:** E biliniyorsa (el kitabı, ekstensometreli test, modal test) girilebilir; R<sub>p0,2</sub> ve ANSYS tablosu bu
   değeri kullanır.
@@ -333,6 +335,11 @@ değildir.
 | *1000 parça*: bütün ölçüleri değiştirilmiş 90 rastgele parça, her biri ayrı çözüldü | En yüksek gerilme: ortanca fark %0,4; 100 parçanın 95'inde en çok %1,4 |
 | *Kırık dedektifi*: 240 gizli rastgele yük, yalnızca en çok çekilen yer verildi | İlk cevap 100 denemenin 64'ünde, en çok üç cevaptan biri 100 denemenin 95'inde 45° içinde (şansla yaklaşık 15 ve 40) |
 | Kendi parçanız, deliğe kuvvet: deliğe değen çelik bir pimle karşılaştırma, sıkı geçen beş durum | En yüksek gerilme %−7 ile %+14 arasında; deliğin çevresine eşit yayılsaydı %15–54 düşük çıkardı |
+| Kendi parçanız, pimi boşluklu deliğe kuvvet: 24 rastgele yassı kulak, deliğe değen çelik bir pimle karşılaştırma | En yüksek gerilme %−4 ile %+13 arasında, 24'ün 22'si %10 içinde; sıkı geçiyor sayılsaydı %81'e kadar düşük çıkardı |
+| Aynısı uygulamada: pimi boşluklu 12 rastgele braket ve kulak; her biri çok daha ince bir ağla yeniden çözüldü | En yüksek gerilme: ortanca fark %0,4; hiçbirinde %2,5'ten fazla değil |
+| Kendi parçanız, aynı anda üç yüzeye basınç ve kendi ağırlığı; altı türün her birinden bir parça | Yer değiştirmeler ANSYS'in kendi basınç ve yerçekimi yüküyle aynı |
+@@YIELD@@
+| Montaj, yapışık: üst üste iki farklı metalden dört rastgele çubuk, eğme | Uçta %0,8, iki metaldeki gerilmede %0,3 |
 | Kendi parçanız, bükülme: tek ve iki parçalı kolon, yassı çubuk ve yana dönen dar kiriş; kesin formüllerle | Kolonlar %0,2, yassı çubuk %0,8, dar kiriş %1,7 |
 | Kendi parçanız, akmadan sonrası: bütün kesiti akana kadar çekilen çubuk | Taşıma payı 1,25; teoride 1,25 |
 | Kendi parçanız, akmadan sonrası: ilk akma yükünün 1,4 katıyla yüklenen ankastre kiriş | Uç sehimi %1,4, kalan eğilme 0,18 mm (teoride 0,22 mm); ilk akma yükünün 1,56 katında çöker (teoride, tutulan yüzeyin desteğine göre 1,5 ile 1,73 arası) |
@@ -640,7 +647,8 @@ SimLink yalnızca Windows'ta çalışır.
   Cıvataların sıkma kuvveti hesaba katılmaz. Yapışık bağlantıda gerçek bir montajın cıvataları burada görünenden çok
   daha fazla zorlanır. Ayrılabilir bağlantılar boşluksuz başlar ve sürtünme katsayısı 0,15'tir.
 - Yuvarlak bir deliğe yana doğru verilen kuvvet, deliğe sıkı geçen bir pim gibi etki eder: pimin yaslandığı yarıya biner.
-  Boşluklu bir pim daha dar bir şeride değer, yanındaki gerilme daha yüksek olur (denenen örnekte dörtte bir kadar). Bu
+  Pim delikten inceyse aradaki farkı *Pim boşluğu* olarak girin (deliğin en çok %15'i): pim o zaman dar bir şeride yaslanır,
+  oradaki gerilme birkaç kat yüksek olabilir. *Canlı dene*, *Kırık dedektifi* ve *1000 parça* pim boşluğuyla çalışmaz. Pim yükü
   eklenmeden önce kaydedilmiş çalışmalar çözüldükleri yükle kalır; orada kuvvet deliğin çevresine eşit yayılmıştır.
 - Kendi parçanızın sabit yüzeyleri hiç kımıldamaz; bu yüzden kenarlarındaki gerilme çoğunlukla gerçekte olandan yüksektir.
 - Akmadan sonrasında kendi parçanızın taşıma payı, parçanın çöktüğü ya da sabit yüzeylerden uzakta plastik gerinimin

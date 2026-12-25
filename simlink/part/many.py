@@ -26,6 +26,8 @@ def problem(setup: Setup) -> str | None:
     """Why it cannot be done; web/src/part/store.svelte.ts (manyFits) asks the same."""
     if setup.materials or setup.sweep or setup.weight or not setup.material.sy:
         return "1000 parça tek parçalı dosyada, akma gerilmesi girilmiş bir malzemeyle, kendi ağırlığı ve ölçü aralığı kapalıyken çalışır."
+    if any(q.play for q in setup.loads):
+        return "Pim boşluğu varken 1000 parça çalışmaz: gerilme kuvvetle doğru orantılı büyümez."
     return None
 
 

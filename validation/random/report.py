@@ -37,6 +37,20 @@ def random() -> None:
             print("  ", q["part"], q["says"], q["stress_diff_pct"], "%")
 
 
+def play() -> None:
+    rows = [{"part": f"{d['kind']} {d['i'] + 1}", "hole": d["hole"], "play": d["play"], "force": d["force"], "settled": d["settled"], "stress": round(d["s"], 2), "reference": round(d["ref"][-1]["s"], 2),
+             "stress_diff_pct": round(100 * (d["s"] / d["ref"][-1]["s"] - 1), 2), "nodes": d["nodes"], "reference_nodes": d["ref"][-1]["nodes"], "reference_meshes": len(d["ref"]), "date": d["date"], "ansys": d["ansys"], "commit": d["commit"]}
+            for d in raw("play")]
+    if not rows:
+        return
+    with (HERE / "play_parts.csv").open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, rows[0])
+        w.writeheader()
+        w.writerows(rows)
+    s = np.array([q["stress_diff_pct"] for q in rows if q["settled"]])
+    print(f"B3 pin with play in {len(rows)} parts, {len(s)} settled: median {np.median(abs(s)):.2f} %, 95 of 100 within {np.percentile(abs(s), 95):.2f} %, from {s.min():+.2f} to {s.max():+.2f} %")
+
+
 def rest() -> None:
     for d in raw("step"):
         print(f"step {d['high']:g} mm: page {d['s']:.0f} MPa, {d['code']}; the corner on finer and finer meshes " + " → ".join(f"{v:.0f}" for _, v in d["corner"]))
@@ -48,4 +62,5 @@ def rest() -> None:
 
 if __name__ == "__main__":
     random()
+    play()
     rest()

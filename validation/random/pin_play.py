@@ -94,7 +94,9 @@ def main() -> None:
         return
     parts = sorted(HERE.glob("_play*.csv"))
     rows = sorted((r for p in parts for r in csv.DictReader(p.open(encoding="utf-8"))), key=lambda r: int(r["case"]))
-    if len(rows) == N:
+    if parts and len(rows) != N:
+        raise SystemExit(f"{len(rows)} of {N} cases solved; solve the missing ones first")
+    if rows:
         write(HERE / "pin_play.csv", rows)
         for p in parts:
             p.unlink()

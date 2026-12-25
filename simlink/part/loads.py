@@ -9,6 +9,7 @@ from scipy.special import roots_jacobi, roots_legendre
 
 AXES = {"X": 0, "Y": 1, "Z": 2}
 G = 9.80665  # m/s²
+E_PIN = 210_000.0  # MPa, a steel pin
 # 7-point rule on a triangle (degree 5): area coordinates and weights
 _A, _B = (6 + 15 ** 0.5) / 21, (6 - 15 ** 0.5) / 21
 _GAUSS = [((1 / 3,) * 3, 9 / 40)] + [
@@ -25,6 +26,7 @@ class Load:
     sign: int = 1  # -1: the other way
     way: list[float] | None = None  # in the file's axes, of any length
     pin: bool = True  # a force across a hole is that of a pin; False: spread evenly, as in runs from before that
+    play: float | None = None  # mm, by how much the pin is thinner than the hole; None: a tight one
 
 
 def way_of(dir: str, way, normal) -> np.ndarray:
@@ -86,6 +88,45 @@ def _over(p: np.ndarray, vector: bool) -> np.ndarray:
     return out
 
 
+_X, _W = roots_legendre(200)
+
+
+class Lean:
+    """What a pin with play presses on its hole with: Persson's solution for a round pin in an endless plate, without friction.
+    It leans on ± `half` (rad) only: less, the more play and the smaller the force. validation/random/pin_play.py has it against
+    a pin in contact in flat lugs of all kinds."""
+
+    def __init__(self, play: float, radius: float, force: float, E: float):
+        """`play`: of the diameter, mm; `force`: across the hole, N per mm of its length; `E` of the part, MPa."""
+        gap = play / 2 / (1 - play / 2 / radius)  # as wide a contact as Hertz has it, also where the pin is much smaller than the hole
+        want = 2 / (1 / E + 1 / E_PIN) * gap / force
+        low, high = np.radians(0.05), np.radians(84.8)  # the second: no play at all
+        for _ in range(50):
+            half = (low + high) / 2
+            low, high = (half, high) if self._needs(half) > want else (low, half)
+        self.half, self._b = low, float(np.tan(low / 2))
+
+    @staticmethod
+    def _log(b: float, t: np.ndarray) -> np.ndarray:
+        r, q = np.sqrt(np.maximum(b * b - t * t, 0)), np.sqrt(b * b + 1)
+        return np.log((q + r) / (q - r))
+
+    @classmethod
+    def _needs(cls, half: float) -> float:
+        """E × (difference of the radii) / force per mm at which it leans on ± half."""
+        b = np.tan(half / 2)
+        t = b * np.sin(_X * np.pi / 2)
+        i = np.sum(_W * np.pi / 2 * b * np.cos(_X * np.pi / 2) * cls._log(b, t) / (1 + t * t))
+        return 2 / np.pi * (1 - b * b) / (b * b) - i / (np.pi ** 2 * b * b * (1 + b * b))
+
+    def __call__(self, angle: np.ndarray) -> np.ndarray:
+        """Pressure × radius / (force per mm), at these angles from the force's direction."""
+        b, on = self._b, np.abs(angle) < self.half
+        t = np.where(on, np.tan(np.where(on, angle, 0) / 2), 0)
+        root = np.sqrt(np.maximum(b * b - t * t, 0))
+        return np.where(on, 2 * root / (np.pi * np.sqrt(b * b + 1) * (1 + t * t)) + self._log(b, t) / (2 * np.pi * b * b * (1 + b * b)), 0)
+
+
 @dataclass(frozen=True)
 class Pin:
     """A pin in a round hole. Pushed across, it presses on the half it leans on with p0 cos(angle), p0 = 4 F / area; along the
@@ -116,6 +157,28 @@ class Pin:
         share = _over(p, False)
         return _level(share, _press(p, lambda n: np.maximum(n @ across, 0) * 4 / share.sum()), force)
 
+    def lean(self, p: np.ndarray, force: np.ndarray, play: float, E: float) -> tuple[Lean, float, np.ndarray] | None:
+        """How a pin with this play leans on the hole, the radius of the hole and a point of its axis. None: the force is along the hole."""
+        across = float(np.linalg.norm(force - (force @ self.axis) * self.axis))
+        if across < 1e-6 * np.linalg.norm(force):
+            return None
+        at = p.reshape(-1, 3) @ np.stack([self.e1, self.e2], 1)
+        x, y, c = np.linalg.lstsq(np.c_[2 * at, np.ones(len(at))], (at ** 2).sum(1), rcond=None)[0]
+        radius = float(np.sqrt(c + x * x + y * y))
+        return Lean(play, radius, across / (_over(p, False).sum() / (2 * np.pi * radius)), E), radius, x * self.e1 + y * self.e2
+
+    def loose(self, p: np.ndarray, force: np.ndarray, play: float, E: float) -> np.ndarray:
+        """(m, 6, 3) of `force` through a pin with play."""
+        got = self.lean(p, force, play, E)
+        if got is None:
+            return self.forces(p, force)
+        across = force - (force @ self.axis) * self.axis
+        size = np.linalg.norm(across)
+        side = np.cross(self.axis, across / size)
+        each = _press(p, lambda n: got[0](np.arctan2(n @ side, n @ across / size)), _FINE)
+        there = float(each.sum(axis=(0, 1)) @ across) / size
+        return _level(_over(p, False), each * (size / there) if there > 0 else each, force)
+
     def parts(self, p: np.ndarray, size: float) -> list[np.ndarray]:
         share, zero = _over(p, False), np.zeros(3)
         p0 = 4 * size / share.sum()
@@ -141,10 +204,24 @@ def _cross(p: np.ndarray, l) -> tuple[np.ndarray, np.ndarray]:
     return cross, np.linalg.norm(cross, axis=1)
 
 
-def _press(p: np.ndarray, pressure) -> np.ndarray:
+def _split(n: int) -> list[tuple]:
+    """_GAUSS on each of the n² small triangles a triangle can be cut into: for a pressure narrower than an element."""
+    out = []
+    for i in range(n):
+        for j in range(n - i):
+            for turn in ((1, -1) if i + j < n - 1 else (1,)):
+                a, b = (i, j) if turn > 0 else (i + 1, j + 1)
+                out += [((1 - (a + turn * l[1]) / n - (b + turn * l[2]) / n, (a + turn * l[1]) / n, (b + turn * l[2]) / n), w / n ** 2) for l, w in _GAUSS]
+    return out
+
+
+_FINE = _split(6)
+
+
+def _press(p: np.ndarray, pressure, rule=None) -> np.ndarray:
     """(m, 6, 3) of a pressure on the material; `pressure`: of its directions (m, 3) into the material."""
     out = 0.0
-    for l, w in _GAUSS:
+    for l, w in rule or _GAUSS:
         cross, size = _cross(p, l)
         into = -cross / size[:, None]
         out = out + np.einsum("m,i,mj->mij", w * size * pressure(into), _shape(*l)[0], into)
@@ -157,8 +234,9 @@ def _level(share: np.ndarray, each: np.ndarray, force: np.ndarray) -> np.ndarray
 
 
 def nodal_forces(xyz: np.ndarray, faces: dict[int, np.ndarray], loads: list[Load],
-                 normals: dict[int, list[float] | None], holes: frozenset[int] = frozenset()) -> tuple[np.ndarray, float]:
-    """(n, 3) forces, and the sum of the loads' sizes: |F| of a force, pressure × area of a pressure. `holes`: the round holes among the faces."""
+                 normals: dict[int, list[float] | None], holes=()) -> tuple[np.ndarray, float]:
+    """(n, 3) forces, and the sum of the loads' sizes: |F| of a force, pressure × area of a pressure. `holes`: the round holes
+    among the faces, with the E of what they are in."""
     f, size = np.zeros((len(xyz), 3)), 0.0
     for q in loads:
         t = faces[q.face]
@@ -167,7 +245,11 @@ def nodal_forces(xyz: np.ndarray, faces: dict[int, np.ndarray], loads: list[Load
             size += q.value * float(_over(xyz[t], False).sum())
         else:
             force = q.sign * q.value * way_of(q.dir, q.way, normals[q.face])
-            each = Pin.of(xyz[t]).forces(xyz[t], force) if q.pin and q.face in holes else _level(_over(xyz[t], False), np.zeros((*t.shape, 3)), force)
+            if q.pin and q.face in holes:
+                pin = Pin.of(xyz[t])
+                each = pin.loose(xyz[t], force, q.play, holes[q.face]) if q.play else pin.forces(xyz[t], force)
+            else:
+                each = _level(_over(xyz[t], False), np.zeros((*t.shape, 3)), force)
             size += q.value
         np.add.at(f, t.ravel(), each.reshape(-1, 3))
     return f, size

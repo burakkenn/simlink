@@ -12,7 +12,7 @@ from scipy.spatial import cKDTree
 
 from simlink import scene3d
 from simlink.part import assembly, corner, mesher
-from simlink.part.loads import Load, Weight, nodal_forces, weight_forces
+from simlink.part.loads import Load, Pin, Weight, nodal_forces, way_of, weight_forces
 from simlink.part.verdict import BUCKLES
 from simlink.templates.base import CaseError, ConvergenceError
 
@@ -30,6 +30,7 @@ MOST_TIMES = 1e6  # how far a buckling load is searched for; a light load is far
 PLAIN_NODES, PLAIN_TURN = 40_000, 6  # buckling is of the whole part: a larger first mesh is made again without its fine roundings
 BUCKLE_NODES = 120_000  # more takes many minutes
 FLOATING = "{ad} hiçbir sabit yüzeye bağlı değil. Ona değen bir parçayla bağlantısını yapışık yap ya da onu da sabitle."
+MOST_PLAY = 0.15  # of a pin, as a share of the hole
 TOO_FINE = "Parça bu hesap için çok ayrıntılı: ilk ağ {n} düğüm, sınır {limit}. Küçük ayrıntıları kaldırıp yeniden dene."
 
 
@@ -102,6 +103,12 @@ class Setup:
                 return "Basınç her zaman yüzeye diktir."
             if q.dir == "v" and not (q.way and len(q.way) == 3 and all(map(math.isfinite, q.way)) and math.hypot(*q.way) > 1e-6):
                 return "Yükün yönü eksik; yönü yeniden seç."
+            if q.play is not None:
+                face = part.face(q.face)
+                if q.unit != "N" or face.kind != "hole":
+                    return "Pim boşluğu yalnızca bir deliğe verilen kuvvette girilir."
+                if not (math.isfinite(q.play) and 0 <= q.play <= MOST_PLAY * face.dims[0]):
+                    return "Pim boşluğu 0 ile delik çapının %15'i arasında olmalı."
             if q.unit == "N" and q.dir == "n" and part.face(q.face).normal is None:
                 return "Eğri bir yüzeye dik kuvvet verilemez; X, Y ya da Z yönünü seç."
         away = assembly.floating(part, self.fixed, self.loose) if part.many else []
@@ -149,9 +156,34 @@ class PartTemplate:
     def _mesh(self, level: int) -> mesher.Mesh:
         if level not in self._meshes:
             d, k = self.part.diagonal, FINER ** level
-            balls = [b[1:] for b in self._balls if b[0] <= level]
+            balls = [b[1:] for b in self._balls if b[0] <= level] + self._leaned_on(k)
             self._meshes = {level: self._made(d * self.first_size / k, round(self.curvature * k), balls)}
         return self._meshes[level]
+
+    def _leaned_on(self, k: float) -> list[tuple]:
+        """Places with smaller elements along the lines on which pins with play lean: the mesh is not to miss how narrow they are."""
+        out = []
+        for q in self.setup.loads:
+            if not (q.play and q.pin and q.face in self.holes):
+                continue
+            face = self.part.face(q.face)
+            a, b, c = self.part.points[self.part.tris[self.part.tri_face == q.face]].transpose(1, 0, 2)
+            p = np.stack([a, b, c, (a + b) / 2, (b + c) / 2, (c + a) / 2], 1)
+            pin, force = Pin.of(p), q.sign * q.value * way_of(q.dir, q.way, face.normal)
+            got = pin.lean(p, force, q.play, self.holes[q.face])
+            if got is None:
+                continue
+            along = p.reshape(-1, 3) @ pin.axis
+            low, high = float(along.min()), float(along.max())
+            wide = max(got[1] * got[0].half, (high - low) / 160)  # half of it; the limit keeps the mesh payable
+            size, reach = wide / 3 / k, 1.5 * wide
+            if size >= 2 * math.pi * got[1] / (self.curvature * k):
+                continue
+            across = force - (force @ pin.axis) * pin.axis
+            middle = got[2] + got[1] * across / np.linalg.norm(across)
+            n = max(1, math.ceil((high - low) / reach))
+            out += [(*(middle + (low + (i + 0.5) * (high - low) / n - middle @ pin.axis) * pin.axis), reach, size) for i in range(n)]
+        return out
 
     def _made(self, size: float, turn: int, balls: list) -> mesher.Mesh:
         mesh = mesher.mesh_part(self.step, self.work, size, turn, balls, self.stop, [f.id for f in self.part.faces] if self.part.put else None)
@@ -248,8 +280,9 @@ class PartTemplate:
         return v
 
     @property
-    def holes(self) -> frozenset[int]:
-        return frozenset(f.id for f in self.part.faces if f.kind == "hole")
+    def holes(self) -> dict[int, float]:
+        """The round holes, with the E of what they are in."""
+        return {f.id: self.setup.of(f.body).E for f in self.part.faces if f.kind == "hole"}
 
     def forces(self, mesh: mesher.Mesh) -> tuple[np.ndarray, float]:
         force, size = nodal_forces(mesh.xyz, mesh.faces, self.setup.loads, {f.id: f.normal for f in self.part.faces}, self.holes)

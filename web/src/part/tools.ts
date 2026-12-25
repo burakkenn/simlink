@@ -9,8 +9,8 @@ export const TOOLS: { id: Tool; name: string; ask: string; what: string }[] = [
 ];
 
 /** What stands in the way. */
-export type Why = 'bodies' | 'range' | 'loads' | 'weight' | 'pressure' | 'yield';
-export interface Case { bodies: boolean; range: boolean; loads: string[]; weight: boolean; yields: boolean }
+export type Why = 'bodies' | 'range' | 'loads' | 'weight' | 'pressure' | 'play' | 'yield';
+export interface Case { bodies: boolean; range: boolean; loads: string[]; weight: boolean; play: boolean; yields: boolean }
 /** The same conditions as simlink/part/live.py, doctor.py and many.py; null: it can be used. */
 export function whyNot(tool: Tool, q: Case): Why | null {
   const turned = tool === 'live' || tool === 'crack';
@@ -19,6 +19,7 @@ export function whyNot(tool: Tool, q: Case): Why | null {
   if (turned && q.loads.length > 1) return 'loads';
   if (q.weight && tool !== 'doctor') return 'weight';
   if (turned && q.loads[0] !== 'N') return 'pressure';
+  if (tool !== 'doctor' && q.play) return 'play';
   if (!q.yields && tool !== 'live') return 'yield';
   return null;
 }
@@ -29,5 +30,6 @@ export const WHY: Record<Why, { short: string; long: string; fix: ['setup' | 'si
   loads: { short: '{n} yük var, tek yükle çalışır', long: 'Bu parçada {n} ayrı yük var. Bu araç tek bir yükün yönünü çevirerek hesap yapar, bu yüzden bir yük kalmalı.', fix: ['setup', 'Yükleri düzenle'] },
   weight: { short: 'Kendi ağırlığı açıkken çalışmaz', long: 'Parçanın kendi ağırlığı da hesaba katılmış. Bu araç yalnız uyguladığın yükle hesap yapar.', fix: ['setup', 'Yükleri düzenle'] },
   pressure: { short: 'Basınçla değil, kuvvetle çalışır', long: 'Yük basınç (MPa) olarak girilmiş. Bu araç yönü çevrilebilen bir kuvvetle (N) çalışır.', fix: ['setup', 'Yükleri düzenle'] },
+  play: { short: 'Pim boşluğu varken çalışmaz', long: 'Pimle delik arasında boşluk var. Kuvvet değişince pimin yaslandığı yer de değişir, bu araç ise gerilmenin kuvvetle doğru orantılı büyüdüğünü sayar.', fix: ['setup', 'Yükleri düzenle'] },
   yield: { short: 'Malzemenin akma gerilmesi gerekir', long: 'Malzemenin akma gerilmesi girilmemiş. Bu araç parçanın ne zaman eğildiğini ona bakarak bulur.', fix: ['material', 'Malzemeyi düzenle'] },
 };

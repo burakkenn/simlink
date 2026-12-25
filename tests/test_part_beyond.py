@@ -28,22 +28,23 @@ def template(beam, tmp_path, cls=FakePart, sy=235.0, load=500):
 
 class Carries(FakePart):
     """What ANSYS found is given, per mesh."""
-    limits = [(1.5, COLLAPSE), (1.0, None)]
-    shift = 1.0
+    limits = [(np.float64(1.5), COLLAPSE), (np.float64(1.48), COLLAPSE)]  # as ANSYS's numbers come
+    shift, calls = 1.0, 0
 
     def plastic(self, m, mesh, force, curve, strain, watched, u0, end, tell):
-        search = end is not None
         self.asked = curve, strain
-        limit, by = self.limits[0 if search else 1]
-        n, k = len(mesh.xyz), 1.0 if search else self.shift
+        limit, by = self.limits[self.calls]
+        n, k = len(mesh.xyz), self.shift if self.calls else 1.0
+        self.calls += 1
+        self.ends = [*getattr(self, "ends", []), mesh.xyz[end]]
         s = State(min(1.0, limit or 1), np.ones((n, 3)) * k, np.full(n, 200.0), np.full(n, 1e-3))
-        return Loading([s], State(0.0, np.ones((n, 3)) * 0.1 * k, s.vm, s.ep), limit, search or by is not None, by)
+        return Loading([s], State(0.0, np.ones((n, 3)) * 0.1 * k, s.vm, s.ep), limit, True, by)
 
 
 def test_carried_let_go_and_kept(beam, tmp_path):
     t = template(beam, tmp_path, Carries)
     out = beyond.solve(t, None, tmp_path, None)
-    assert (out["code"], out["limit"], out["limit_by"], out["top"], out["settled"], out["curve"]) == ("yields", 1.5, COLLAPSE, 100, True, False)
+    assert (out["code"], out["limit"], out["limit_by"], out["top"], out["settled"], out["curve"]) == ("yields", 1.48, COLLAPSE, 100, True, False)
     assert out["yielded_pct"] == pytest.approx(100) and out["u_left"] == pytest.approx(0.1 * 3 ** 0.5)
     assert beyond.read(tmp_path) == out and (tmp_path / beyond.SCENE).exists()
     assert t.asked == (None, beyond.STRAIN)
@@ -54,6 +55,20 @@ def test_the_finer_mesh_may_say_no(beam, tmp_path):
         limits = [(1.02, COLLAPSE), (0.97, STRETCH)]
     out = beyond.solve(template(beam, tmp_path, No), None, tmp_path, None)
     assert (out["code"], out["limit"], out["limit_by"], out["u_left"]) == ("breaks", 0.97, STRETCH, None)
+
+
+def test_the_lower_of_the_two_meshes_counts(beam, tmp_path):
+    def said(*limits):
+        t = template(beam, tmp_path, type("L", (Carries,), {"limits": list(limits)}))
+        out = beyond.solve(t, None, tmp_path, None)
+        assert np.linalg.norm(t.ends[0] - t.ends[1]) < 5  # both follow the same end of the beam
+        return out["limit"], out["limit_by"], out["settled"]
+    assert said((1.11, COLLAPSE), (1.05, COLLAPSE)) == (1.05, COLLAPSE, False)
+    assert said((1.40, COLLAPSE), (1.42, COLLAPSE)) == (1.40, COLLAPSE, True)
+    assert said((1.40, COLLAPSE), (1.2, None)) == (1.40, COLLAPSE, False)  # the search ended before it gave way
+    assert said((0.95, COLLAPSE), (0.80, COLLAPSE)) == (0.80, COLLAPSE, False)  # also when the first already says no
+    assert said((None, None), (3.9, STRETCH)) == (3.9, STRETCH, False)
+    assert said((None, None), (None, None)) == (None, None, True)
 
 
 def test_a_mesh_that_changes_the_answer_is_not_settled(beam, tmp_path):
