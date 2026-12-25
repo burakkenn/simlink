@@ -57,6 +57,16 @@ and 60 to 1500 points. What was put in is known exactly.
 | K3 | UTS | 95 of 100 within 1 % |
 | K4 | True stress of the ANSYS table, from 1 % strain to uniform elongation | 95 of 100 within 1.5 % |
 
+## A pin with play in its hole (`pin_play.py`)
+
+24 random flat lugs with a random play of 0.02 to 0.6 mm (seed 20261230): Persson's solution for a pin with play in an endless plate
+against a pin in contact. Written before the first solve, after the six cases of `pin_contact.py` were seen.
+
+| | Check | Limit |
+|---|---|---|
+| B1 | Highest stress | 90 of 100 within 10 % |
+| B2 | Highest stress too low by more than 15 % | never |
+
 ## Assumptions, measured without a limit
 
 - (Before this round) a force on a hole is spread evenly over the whole hole; a pin presses on one half. How much does that change?

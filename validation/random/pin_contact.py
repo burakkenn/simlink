@@ -53,7 +53,7 @@ def top(m) -> float:
     return v
 
 
-def spread(m, d, way, pin: bool) -> float:
+def spread(m, d, way, pin: bool, pressure=None) -> float:
     m.cmsel("S", "HOLE")
     m.nsll("S", 1)
     at = m.mesh.nodes[:, :2]
@@ -68,7 +68,7 @@ def spread(m, d, way, pin: bool) -> float:
     mids = midsides(m)
     for k in order:
         share[k] = 4 / 6 if int(ids[k]) in mids else 2 / 6
-    c = [max(0.0, math.cos(a[k] - way)) if pin else 1.0 for k in range(len(ids))]
+    c = [float(pressure(a[k] - way)) if pressure else max(0.0, math.cos(a[k] - way)) if pin else 1.0 for k in range(len(ids))]
     fx = [(share[k] * c[k] * (math.cos(a[k]) if pin else math.cos(way)), share[k] * c[k] * (math.sin(a[k]) if pin else math.sin(way))) for k in range(len(ids))]
     total = sum(x * math.cos(way) + y * math.sin(way) for x, y in fx)
     m.slashsolu()
@@ -85,8 +85,10 @@ def midsides(m) -> set[int]:
     return {int(n) for e in m.mesh.elem for n in e[-4:]}
 
 
-def contact(m, w, d, e, gap, way) -> float:
+def contact(m, w, d, e, gap, way, e_pin=None) -> float:
     lug(m, w, d, e)
+    m.mp("EX", 2, e_pin or E)
+    m.mp("PRXY", 2, NU)
     r = d / 2 - gap
     m.wpcsys(-1, 0)
     m.cyl4(-0 + 0, 0, r)
@@ -95,7 +97,9 @@ def contact(m, w, d, e, gap, way) -> float:
     m.lsla("S")
     m.lesize("ALL", d * math.pi / 160)
     m.allsel()
+    m.mat(2)
     m.amesh("PIN")
+    m.mat(1)
     m.et(2, "TARGE169")
     m.et(3, "CONTA172")
     m.keyopt(3, 5, 0)
