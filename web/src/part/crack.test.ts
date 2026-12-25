@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
-import { between, Broken, crackLine, principal, Surface, tensor, weakPlaces } from './crack';
+import { between, Broken, crackLine, principal, pull, Pulls, Surface, tensor, weakPlaces } from './crack';
 import { percent, sayCrack, wayName } from './crackWords';
 import { lookRound, unit, type LiveData, type Way } from './live';
 
@@ -25,6 +25,7 @@ describe('principal stresses', () => {
     expect(shear.map((q) => Number(q.value.toFixed(9)) + 0)).toEqual([3, 0, -3]);
     expect(Math.abs(dot(shear[0].way, unit([1, 1, 0])))).toBeCloseTo(1, 9);
     const c = [40, -10, 25, 12, -7, 30], all = principal(c);
+    for (const q of [c, [5, 0, 0, 0, 0, 0], [0, 0, 0, 3, 0, 0], [-4, -4, -4, 0, 0, 0], [-9, -2, -5, 1, 0, 2]] as [number, number, number, number, number, number][]) expect(pull(...q)).toBeCloseTo(principal(q)[0].value, 9);
     expect(all.reduce((a, q) => a + q.value, 0)).toBeCloseTo(55, 9);
     for (const { value, way: [x, y, z] } of all) {
       expect(c[0] * x + c[3] * y + c[5] * z).toBeCloseTo(value * x, 8);
@@ -38,32 +39,39 @@ describe('Kırık dedektifi', () => {
   it('finds the direction that makes the place the weakest, the way round that pulls it open', () => {
     const left = new Broken(d, new Vector3(-30, 0, 0), 141).find(round), right = new Broken(d, new Vector3(30, 0, 0), 141).find(round);
     expect(left.suspects[0].match).toBeGreaterThan(0.97);
-    expect(left.suspects[0].dir[0]).toBeGreaterThan(0.9);
+    expect(left.suspects[0].dir[0]).toBeGreaterThan(0.4); // every pull along X that does not pull down as well: the middle of them
+    expect(left.suspects.every((q) => q.dir[0] > 0)).toBe(true);
     expect(right.suspects[0].dir[2]).toBeLessThan(-0.9); // up would press it together
     expect(right.dots).toHaveLength(round.length / 2);
     expect(right.dots.every((q) => q.peak <= 1)).toBe(true);
     expect([left.edge, right.edge]).toEqual([false, false]);
   });
-  it('a direction and its opposite fit alike', () => {
+  it('a load that presses the place together does not explain it', () => {
     const b = new Broken(d, new Vector3(30, 0, 0), 141), dir = unit([0.3, 0.2, -0.8]);
-    expect(b.match(dir)).toBeCloseTo(b.match(dir.map((c) => -c) as Way), 12);
+    expect(b.match(dir)).toBeGreaterThan(0.97);
+    expect(b.match(dir.map((c) => -c) as Way)).toBeLessThan(0.3);
     expect(dot(b.opening(dir), b.opening(dir.map((c) => -c) as Way))).toBeCloseTo(1, 12);
   });
   it('says so when no load explains the place, and beside a held face', () => {
-    const weak = { ...d, s: d.s.map((v) => v * 0.3) }, at = new Vector3(30, 0, 0), found = new Broken(weak, at, 141).find(round);
-    expect(found.suspects[0].match).toBeCloseTo(0.3, 1);
+    const right = (by: number, from = 0) => d.s.map((v, i) => (points[3 * (i % n)] >= from ? v * by : v)), at = new Vector3(30, 0, 0);
+    const weak = { ...d, s: right(0.06) }, found = new Broken(weak, at, 141).find(round);
+    expect(found.suspects[0].match).toBeCloseTo(0.4, 1); // 12 of 30
     expect(sayCrack(found, true)).toMatchObject({ tone: 'bad', warn: [] });
-    const high = { ...d, s: d.s.map((v) => v * 1.5), edge: d.watch }, near = new Broken(high, at, 141).find(round);
+    const u = d.u.map((_, i) => (points[3 * (Math.floor(i / 3) % n)] >= 45 ? 0 : 1)); // held from there on
+    const high = { ...d, s: right(1.5, 40), u, edge: d.watch }, near = new Broken(high, new Vector3(45, 0, 0), 141).find(round);
+    expect(points[3 * new Pulls(high, 141).highest([0, 0, -1]).point]).toBeLessThan(40);
     expect(near.edge).toBe(true);
     expect(near.suspects.every((q) => q.match <= 1)).toBe(true);
     expect(sayCrack(near, true).tone).toBe('amber');
     expect(sayCrack(near, false).warn).toHaveLength(2);
   });
   it('finds a direction that lies between those that were tried', () => {
-    const at = { at: new Uint32Array([10 * N + 4, 10 * N + 16]), m: new Float32Array([1e6, 1e6, 100, 0, 0, 0, ...m(0, 0)]) };
     const s1 = new Float32Array(18 * n);
-    for (let i = 0; i < n; i++) if (points[3 * i] > 0) s1[14 * n + i] = 10; // zz under Z, only on the right
-    const slim: LiveData = { ...d, s: s1, watch: at }, [best] = new Broken(slim, new Vector3(30, 0, 0), 141).find(round).suspects;
+    for (let i = 0; i < n; i++) { // zz under Z on the right; X and Y pull far harder on the left, whichever way round
+      const x = points[3 * i], way = points[3 * i + 2] < 0 ? 1000 : -1000;
+      if (x > 0) s1[14 * n + i] = 10; else s1[(x < -25 ? 0 : 6) * n + i] = way;
+    }
+    const slim: LiveData = { ...d, s: s1, watch: { ...d.watch, m: new Float32Array(12) } }, [best] = new Broken(slim, new Vector3(30, 0, 0), 141).find(round).suspects;
     expect(best.match).toBeGreaterThan(0.95);
     expect(best.dir[2]).toBeGreaterThan(0.999); // a pull, not a push
   });
@@ -73,7 +81,7 @@ describe('Kırık dedektifi', () => {
   });
   it('knows where this part can break', () => {
     const places = weakPlaces(d, round, 141);
-    expect(places.map((p) => p.x).sort((a, b) => a - b)).toEqual([-30, 30]);
+    expect(places.map((p) => p.x < 0).sort()).toEqual([false, true]);
     expect(new Surface(points, d.tris).at(places[0]).p.distanceTo(places[0])).toBeLessThan(1e-6);
   });
   it('draws the crack square to the pull and stays on the part', () => {
