@@ -65,7 +65,7 @@ def one(m, case) -> dict:
     k, w, d, e, play, deg, E, Ep, F = case
     way, half = math.radians(deg), half_of(2 / (1 / E + 1 / Ep) * play / 2 / F)
     pc.E, pc.F = E, F
-    real = pc.contact(m, w, d, e, play / 2, way, Ep)
+    real = pc.contact(m, w, d, e, play / 2, way, Ep, free=True)
     pc.lug(m, w, d, e)
     persson = pc.spread(m, d, way, True, lambda a: pressure(half, (a + math.pi) % (2 * math.pi) - math.pi))
     pc.lug(m, w, d, e)
@@ -81,7 +81,12 @@ def main() -> None:
         try:
             rows = []
             for c in cases()[part::of]:
-                rows.append(one(m, c))
+                try:
+                    rows.append(one(m, c))
+                except Exception as exc:  # noqa: BLE001: said at the end, the others go on
+                    print("NOT SOLVED", c, str(exc)[-400:], flush=True)
+                    m.finish()
+                    continue
                 print(rows[-1], flush=True)
         finally:
             m.exit()

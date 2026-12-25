@@ -67,6 +67,14 @@ against a pin in contact. Written before the first solve, after the six cases of
 | B1 | Highest stress | 90 of 100 within 10 % |
 | B2 | Highest stress too low by more than 15 % | never |
 
+The same load in the app, on the random brackets and lugs (twelve parts, a random direction, a random play of 0.02 to 1.5 mm, a force that
+gives 5 to 60 MPa over diameter × length; `run.py play`), against a much finer mesh as in R1. Also written before the first solve.
+
+| | Check | Limit |
+|---|---|---|
+| B3 | Highest stress when the app says that it settled | median within 2 %, 95 of 100 within 5 % |
+| B4 | Too low by more than 10 % although it "settled" | never |
+
 ## Assumptions, measured without a limit
 
 - (Before this round) a force on a hole is spread evenly over the whole hole; a pin presses on one half. How much does that change?

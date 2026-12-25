@@ -1,4 +1,4 @@
-"""Second round in real ANSYS: python validation/random/run.py random KIND... | step | pin | buckle
+"""Second round in real ANSYS: python validation/random/run.py random KIND... | step | pin | buckle | play KIND...
 
 One JSON per solve in validation/random/raw (not in git); what is there is skipped. report.py makes the tables.
 Needs a licence (İTÜ VPN)."""
@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -83,6 +84,24 @@ def do_random(kind: str, i: int, m, work: Path) -> dict:
         q = ref.solve(m, P, level)
         each.append({"s": q["s_watch"], "u": q["u_max"], "nodes": q["nodes"], "at": list(ref._balls[-1][1:4])})
     return out | {"ref": each, "size": part.size, "way": setup.loads[0].way, "ref_seconds": round(time.time() - t0)}
+
+
+def do_play(kind: str, i: int, m, work: Path) -> dict:
+    """A pin with play in the hole of a random part: the app against a much finer mesh."""
+    rng = np.random.default_rng([20261230, KINDS.index(kind), i])
+    step, part, setup = opened(kind, i, work, rng.normal(size=3))
+    load = setup.loads[0]
+    face = part.face(load.face)
+    play, force = round(float(np.exp(rng.uniform(np.log(0.02), np.log(1.5)))), 3), round(face.area / np.pi * float(rng.uniform(5, 60)))
+    setup = replace(setup, loads=[replace(load, play=play, value=force)])
+    _, out = app(m, step, part, setup, work / f"play_{kind}{i}_app")
+    ref, t0, each = Fine(step, part, setup, work / f"play_{kind}{i}_ref"), time.time(), []
+    for level in (0, 1):
+        if level and not ref.can_mesh(1):
+            break
+        q = ref.solve(m, P, level)
+        each.append({"s": q["s_watch"], "u": q["u_max"], "nodes": q["nodes"], "at": list(ref._balls[-1][1:4])})
+    return out | {"ref": each, "size": part.size, "way": load.way, "play": play, "force": force, "hole": face.dims[0], "ref_seconds": round(time.time() - t0)}
 
 
 def do_step(kind: str, i: int, m, work: Path) -> dict:
@@ -162,16 +181,17 @@ def do_buckle(kind: str, i: int, m, work: Path) -> dict:
 def main(what: str, kinds) -> None:
     RAW.mkdir(exist_ok=True)
     jobs = {"random": [(k, i) for k in kinds or KINDS for i in range(6)], "step": [("step", i) for i in range(6)],
-            "pin": [(k, i) for k in ("bracket", "lug") for i in range(3)], "buckle": [("strip", i) for i in range(4)]}[what]
+            "pin": [(k, i) for k in ("bracket", "lug") for i in range(3)], "buckle": [("strip", i) for i in range(4)],
+            "play": [(k, i) for k in kinds or ("bracket", "lug") for i in range(6)]}[what]
     jobs = [j for j in jobs if not (RAW / f"{what}_{j[0]}{j[1]}.json").exists()]
     if not jobs:
         return
-    port = PORTS[kinds[0] if what == "random" and kinds else what if what != "random" else KINDS[0]]
+    port = PORTS[kinds[0] if what in ("random", "play") and kinds else what if what in PORTS else KINDS[0]]
     m = start_mapdl(launcher=lambda **k: launch_mapdl(port=port, **k))
     try:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             for kind, i in jobs:
-                out = {"random": do_random, "step": do_step, "pin": do_pin, "buckle": do_buckle}[what](kind, i, m, Path(d))
+                out = {"random": do_random, "step": do_step, "pin": do_pin, "buckle": do_buckle, "play": do_play}[what](kind, i, m, Path(d))
                 out |= {"kind": kind, "i": i, "ansys": str(m.version), "date": time.strftime("%Y-%m-%d"),
                         "commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO, capture_output=True, text=True).stdout.strip()}
                 (RAW / f"{what}_{kind}{i}.json").write_text(json.dumps(out), encoding="utf-8")

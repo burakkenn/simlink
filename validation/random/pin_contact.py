@@ -85,7 +85,7 @@ def midsides(m) -> set[int]:
     return {int(n) for e in m.mesh.elem for n in e[-4:]}
 
 
-def contact(m, w, d, e, gap, way, e_pin=None) -> float:
+def contact(m, w, d, e, gap, way, e_pin=None, free=False) -> float:
     lug(m, w, d, e)
     m.mp("EX", 2, e_pin or E)
     m.mp("PRXY", 2, NU)
@@ -104,7 +104,7 @@ def contact(m, w, d, e, gap, way, e_pin=None) -> float:
     m.et(3, "CONTA172")
     m.keyopt(3, 5, 0)
     m.keyopt(3, 10, 2)
-    m.r(5)
+    m.r(5, "", "", "", "", "", -(2 * gap + d / 40))  # how far off the two are still looked at
     m.mp("MU", 1, 0)
     m.real(5)
     m.cmsel("S", "HOLE")
@@ -135,16 +135,36 @@ def contact(m, w, d, e, gap, way, e_pin=None) -> float:
     m.nrotat("ALL")
     m.d("ALL", "UY", 0)
     m.cp(1, "UX", "ALL")
+    if free:
+        m.cp(2, "UY", "ALL")
+        m.et(4, "COMBIN14")  # hardly there: they only keep the pin from flying off before it touches
+        m.et(5, "COMBIN14")
+        m.keyopt(4, 2, 1)
+        m.keyopt(5, 2, 2)
+        m.r(6, 1e-4 * F / gap)
+        m.real(6)
+        ground = int(m.get_value("NODE", 0, "NUM", "MAX")) + 1
+        m.n(ground, 0, 0)
+        m.nrotat(ground)
+        m.d(ground, "ALL", 0)
+        for kind in (4, 5):
+            m.type(kind)
+            m.e(int(ids[0]), ground)
     m.csys(0)
     m.allsel()
     m.slashsolu()
     m.nlgeom("OFF")
+    m.nsubst(10, 100, 5)
     m.d(int(ids[0]), "UX", 1.05 * gap)  # first it is brought into touch
     m.solve()
-    m.ddele(int(ids[0]), "UX")
+    m.ddele(int(ids[0]), "UX", rkey="FORCE")  # from the force that took on to the one asked for
     m.f(int(ids[0]), "FX", F)
     m.nsubst(10, 100, 2)
     m.solve()
+    if free:  # the pin finds its place: held across, it would push with more than the force asked for
+        for i in ids:
+            m.ddele(int(i), "UY", rkey="FORCE")
+        m.solve()
     m.finish()
     return top(m)
 
@@ -155,7 +175,7 @@ def main() -> None:
     try:
         for w, d, e, gap, deg in CASES:
             way = math.radians(deg)
-            real = contact(m, w, d, e, gap, way)
+            real = contact(m, w, d, e, gap, way, free=True)
             lug(m, w, d, e)
             pin = spread(m, d, way, True)
             lug(m, w, d, e)
