@@ -137,6 +137,15 @@ if __name__ == "__main__":
     elif name == "leaves":
         o.addBox(0, 0, 0, 200, 10, 10)
         o.addBox(0, 0, 10, 200, 10, 10)
+    elif name == "strut":
+        o.addBox(0, 0, 0, 200, 10, 10)
+    elif name == "strut2":  # the same in two pieces
+        o.addBox(0, 0, 0, 90, 10, 10)
+        o.addBox(90, 0, 0, 110, 10, 10)
+    elif name == "strip":
+        o.addBox(0, 0, 0, 200, 20, 4)
+    elif name == "blade":  # high and thin: under a load at its end it turns over sideways
+        o.addBox(0, 0, 0, 300, 3, 30)
     elif name == "surface":
         o.addRectangle(0, 0, 0, 10, 10)
     o.synchronize()

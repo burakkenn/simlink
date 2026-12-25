@@ -7,7 +7,7 @@ import pytest
 from test_part_api import body, client, face, finish, opened, step  # noqa: F401
 
 from simlink.part import live
-from simlink.part.loads import Load, nodal_forces
+from simlink.part.loads import Load, Pin, nodal_forces
 from simlink.part.template import balls_name
 
 
@@ -45,6 +45,88 @@ def test_a_free_direction():
     xyz, tri = np.array([[0, 0, 0], [2, 0, 0], [0, 2, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], float), {1: np.arange(6)[None]}
     f, size = nodal_forces(xyz, tri, [Load(1, 100, "N", "v", 1, [3, 0, -4])], {1: [0, 0, 1]})
     assert f.sum(axis=0) == pytest.approx([60, 0, -80]) and size == 100
+
+
+def tube(n=48, r=5.0, long=8.0):
+    """The wall of a hole along Z in curved 6-node triangles, facing into the hole."""
+    def p(a, z):
+        a = 2 * np.pi * a / n
+        return [r * np.cos(a), r * np.sin(a), z]
+    out = []
+    for i in range(n):
+        a, b, c, d = (i, 0), (i + 1, 0), (i + 1, long), (i, long)
+        for q in ((a, c, b), (a, d, c)):
+            mid = [((q[k][0] + q[(k + 1) % 3][0]) / 2, (q[k][1] + q[(k + 1) % 3][1]) / 2) for k in range(3)]
+            out.append([p(*v) for v in (*q, *mid)])
+    return np.array(out)
+
+
+def test_a_pin_presses_on_the_half_it_leans_on():
+    p = tube()
+    pin = Pin.of(p)
+    assert np.abs(pin.axis) == pytest.approx([0, 0, 1], abs=1e-9)
+    each = pin.forces(p, np.array([1000.0, 0, 0]))
+    at, f = p.reshape(-1, 3), each.reshape(-1, 3)
+    assert f.sum(axis=0) == pytest.approx([1000, 0, 0], abs=1e-6)
+    assert np.linalg.norm(f[at[:, 0] < -0.5], axis=1).max() < 1e-3 * np.linalg.norm(f, axis=1).max()
+    assert np.abs(f[:, 1]).sum() == pytest.approx(1000 * 2 / np.pi, rel=0.03)  # it also presses the hole apart
+    along = pin.forces(p, np.array([0, 0, 500.0])).reshape(-1, 3)
+    assert along.sum(axis=0) == pytest.approx([0, 0, 500]) and np.abs(along[:, :2]).max() < 1e-9
+
+
+def test_a_pin_in_any_direction_is_the_sum_of_its_eight_loads():
+    p, rng = tube(), np.random.default_rng(4)
+    pin = Pin.of(p)
+    parts = np.array(pin.parts(p, 1000.0))
+    assert parts.sum(axis=(1, 2)) == pytest.approx(1000 * np.array([pin.e1, pin.e2, pin.axis, *np.zeros((5, 3))]), abs=1e-6)
+    ways = rng.normal(size=(20, 3))
+    ways /= np.linalg.norm(ways, axis=1)[:, None]
+    for d, c in zip(ways, pin.shares(ways)):
+        whole = pin.forces(p, 1000 * d)
+        assert np.abs(np.tensordot(c, parts, 1) - whole).max() < 0.065 * np.abs(whole).max()  # 1/π − 2/π (1/3 + 1/15): where the pin leaves the wall
+
+
+def test_only_a_force_on_a_hole_is_a_pin():
+    p = tube()
+    xyz, tri = p.reshape(-1, 3), {1: np.arange(6 * len(p)).reshape(-1, 6)}
+    force = lambda holes, **k: nodal_forces(xyz, tri, [Load(1, 100, "N", "X", **k)], {1: None}, holes)[0]  # noqa: E731
+    even = force(frozenset())
+    assert np.abs(even[:, 1]).max() < 1e-9 and np.array_equal(force(frozenset({1}), pin=False), even)
+    assert np.abs(force(frozenset({1}))[:, 1]).max() > 0.01
+
+
+def test_the_highest_point_of_every_direction_is_kept_with_a_pin():
+    rng, pin = np.random.default_rng(2), Pin(*np.eye(3))
+    s = rng.normal(size=(8, 3000, 6)) * rng.lognormal(size=(1, 3000, 1))
+    ids, six = live.highest(live.mises_rows(s), pin)
+    i, j = live.pairs(8)
+    assert 3 < len(ids) < 1500
+    d = rng.normal(size=(300, 3))
+    for c in pin.shares(d / np.linalg.norm(d, axis=1)[:, None]):
+        whole = vm(np.tensordot(c, s, 1))
+        assert np.sqrt((six @ (np.where(i == j, 1, 2) * c[i] * c[j])).max()) == pytest.approx(whole.max(), rel=1e-9) and whole.argmax() in ids
+
+
+def test_a_run_from_before_the_pin_keeps_its_even_load():
+    from simlink.part.template import PartMaterial, Setup
+    kept = Setup(PartMaterial(1e5, 0.3), [1], [Load(2, 5, "N", "X")]).to_json()
+    assert Setup.from_json(kept).loads[0].pin
+    del kept["loads"][0]["pin"]
+    assert not Setup.from_json(kept).loads[0].pin
+
+
+def test_live_with_a_pin(client, step):
+    view = opened(client, step)
+    b = body(view)
+    b["loads"] = [{"face": face(view, "hole", dims=(0, 12)), "value": 500, "unit": "N", "dir": "X", "sign": 1}]
+    client.post("/api/part/run", json=b)
+    folder = finish(client)["folder"]
+    client.post("/api/part/live", json={"folder": folder})
+    st = finish(client)
+    assert st["state"] == "bitti", st["error"]
+    d = client.get("/api/part/live/data", params={"run": folder, "v": st["live"]["level"]}).json()
+    assert d["v"] == 2 and np.array(d["pin"]).shape == (3, 3) and len(floats(d["s"], "<i2")) == 8 * 6 * d["n"]
+    assert len(floats(d["watch"]["m"])) == 36 * len(floats(d["watch"]["at"], "<u4"))
 
 
 def floats(text, kind="<f4"):

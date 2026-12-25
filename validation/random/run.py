@@ -52,13 +52,13 @@ def pick(part, say) -> int:
     return sorted(ids, key=lambda f: f.center[2])[say[3] if len(say) > 3 else 0].id
 
 
-def opened(kind: str, i: int, work: Path, way=None, force=1000.0):
+def opened(kind: str, i: int, work: Path, way=None, force=1000.0, pin=True):
     step = work / f"{kind}{i}.step"
     say = make(kind, i, step)
     part = read_part(step, work / f"{kind}{i}")
     if way is None:
         way = np.random.default_rng([20261227, 99, KINDS.index(kind), i]).normal(size=3)
-    return step, part, Setup(STEEL, [pick(part, say["held"])], [Load(pick(part, say["loaded"]), force, "N", "v", 1, list(map(float, way)))])
+    return step, part, Setup(STEEL, [pick(part, say["held"])], [Load(pick(part, say["loaded"]), force, "N", "v", 1, list(map(float, way)), pin)])
 
 
 def app(m, step, part, setup, work: Path):
@@ -110,7 +110,7 @@ def do_pin(kind: str, i: int, m, work: Path) -> dict:
     for k, way in enumerate(([0, 0, -1], [1, 0, 0], [0, 0, 1], [0, 1, 0])):
         if abs(way[{"bracket": 2, "lug": 0}[kind]]) == 1:
             continue  # along the hole
-        step, part, setup = opened(kind, i, work, way)
+        step, part, setup = opened(kind, i, work, way, pin=False)
         t, said = app(m, step, part, setup, work / f"{kind}{i}_{k}")
         mesh, n = t._result[0], np.array(way, float)
         tris = mesh.faces[setup.loads[0].face]

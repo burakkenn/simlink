@@ -66,8 +66,8 @@ export function putMaterial(card: Extract<Card, { kind: 'material' }>): void {
 export function found(card: Plan): Row[] | null {
   const { now, tried, file } = doctor;
   if (!part.doctorKey || !file || !now || missed(card)) return null;
-  const fits = tried.filter((q) => !q.changes.some((c) => card.keep.includes(c.what)) && doctor.factor(q) >= card.least - 1e-9 && (card.goal === 'light' ? q.volume < LIGHTER * now.volume : q.s < HELPS * now.s));
-  return fits.sort((a, b) => (card.goal === 'light' ? a.volume - b.volume : a.s - b.s)).slice(0, 3);
+  const fits = tried.filter((q) => !q.changes.some((c) => card.keep.includes(c.what)) && doctor.factor(q) >= card.least - 1e-9 && (card.goal === 'light' ? q.volume < LIGHTER * now.volume : doctor.factor(q) * HELPS > doctor.factor(now)));
+  return fits.sort((a, b) => (card.goal === 'light' ? a.volume - b.volume : doctor.factor(b) - doctor.factor(a))).slice(0, 3);
 }
 /** The doctor was told to leave something as it is that may change now. */
 const missed = (card: Plan): boolean => (doctor.file?.keep ?? []).some((k) => !card.keep.includes(k));

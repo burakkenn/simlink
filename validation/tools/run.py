@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -26,14 +27,14 @@ from parts import make  # noqa: E402
 
 from simlink import runner, scene3d  # noqa: E402
 from simlink.part import doctor, live, many  # noqa: E402
-from simlink.part.loads import G, Load, Weight, nodal_forces, weight_forces  # noqa: E402
+from simlink.part.loads import G, Load, Pin, Weight, nodal_forces, weight_forces  # noqa: E402
 from simlink.part.mesher import Bench, PartError, read_part  # noqa: E402
 from simlink.part.template import AWAY, PartMaterial, PartTemplate, Setup  # noqa: E402
 from simlink.session import start_mapdl  # noqa: E402
 from simlink.templates.base import CaseError, ConvergenceError  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-RAW = HERE / "raw"
+RAW = Path(os.environ.get("SL_RAW", HERE / "raw"))  # another folder keeps an earlier round as it was
 SEED, WAYS, PARTS = 20261225, 40, 30
 NEW = 20261226  # directions for the corrected detective, which nobody looked at while it was corrected
 STEEL, ALU = PartMaterial(210000, 0.30, 250, 7.85), PartMaterial(70000, 0.33, 250, 2.7)
@@ -112,7 +113,7 @@ def places(mesh, part, setup):
 
 def pushes(mesh, part, setup, ways, size=1000.0):
     normals = {f.id: f.normal for f in part.faces}
-    return [nodal_forces(mesh.xyz, mesh.faces, [replace(setup.loads[0], value=size, dir="v", sign=1, way=w.tolist())], normals)[0] for w in ways]
+    return [nodal_forces(mesh.xyz, mesh.faces, [replace(setup.loads[0], value=size, dir="v", sign=1, way=w.tolist())], normals, frozenset(f.id for f in part.faces if f.kind == "hole"))[0] for w in ways]
 
 
 def do_live(name: str, m, work: Path) -> dict:
@@ -168,10 +169,13 @@ def do_live(name: str, m, work: Path) -> dict:
     out["app"] = {k: [q[k] for q in said["live"]] for k in ("s", "u", "edge")}
     out["marks"], out["crack"], out["worst"] = marks, said["crack"], said["worst"]
 
-    d = json.loads((folder / live.NAME).read_text(encoding="utf-8"))["watch"]["m"]  # the worst direction, tried one by one
-    six, best = np.frombuffer(base64.b64decode(d), "<f4").reshape(-1, 6).astype(float), 0.0
-    top = lambda q: np.sqrt((six @ np.stack([q[:, 0] ** 2, q[:, 1] ** 2, q[:, 2] ** 2, 2 * q[:, 0] * q[:, 1], 2 * q[:, 1] * q[:, 2], 2 * q[:, 0] * q[:, 2]])).max(axis=0))  # noqa: E731
-    for q in np.array_split(live.ball(200_000), 400):
+    d = json.loads((folder / live.NAME).read_text(encoding="utf-8"))  # the worst direction, tried one by one
+    pin = Pin(*np.array(d["pin"])) if "pin" in d else None
+    i, j = live.pairs(3 if pin is None else 8)
+    six, best = np.frombuffer(base64.b64decode(d["watch"]["m"]), "<f4").reshape(-1, len(i)).astype(float), 0.0
+    of = lambda q: q if pin is None else pin.shares(q)  # noqa: E731
+    top = lambda q: np.sqrt((six @ (np.where(i == j, 1, 2) * of(q)[:, i] * of(q)[:, j]).T).max(axis=0))  # noqa: E731
+    for q in np.array_split(np.vstack([live.ball(100_000), -live.ball(100_000)]), 400):
         best = max(best, float(top(q).max()))
     out["worst_by_trying"], out["worst_said"] = best, float(top(np.array([said["worst"]]))[0])
     return out

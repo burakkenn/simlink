@@ -225,16 +225,33 @@ class FakePart(PartTemplate):
         u = np.outer(far ** 2, total / (np.linalg.norm(total) or 1)) * push * d / (self.setup.material.E * self.part.area) * 300
         return (vm[mesh.own.node] if self.part.many else vm), u, -total
 
+    def _buckle_load(self, m, mesh, top):
+        """Euler's, of the box around a long thin part that is pressed along its length; the others never buckle."""
+        size = np.array(self.part.size)
+        thin, wide, long = np.sort(size)
+        q, axis = next(iter(self.setup.loads), None), "XYZ"[int(size.argmax())]
+        if long < 15 * thin or q is None or q.dir != axis or q.unit != "N":
+            return None
+        held = mesh.xyz[np.unique(mesh.faces[self.setup.fixed[0]])].mean(axis=0)
+        if (held - mesh.xyz.mean(axis=0))["XYZ".index(axis)] * q.sign < 0:  # pulled
+            return None
+        v = float(np.pi ** 2 * self.setup.material.E * wide * thin ** 3 / 12 / (2 * long) ** 2 / q.value)
+        return v if v <= top else None
+
     def directions(self, m, mesh, forces):
         """Z as _ansys has it; X and Y are easier on the part, each in a component of its own."""
         _delay()
         self.stop()
-        stress, moved = np.zeros((3, len(mesh.xyz), 6)), []
-        for k, (force, share) in enumerate(zip(forces, (0.3, 0.6, 1.0))):
-            vm, u, _ = FakePart._ansys(self, m, mesh, force)
-            stress[k, :, 3 + k] = share * vm / 3 ** 0.5
-            moved.append(share * u)
-        return stress, np.stack(moved)
+        stress, moved = np.zeros((len(forces), len(mesh.xyz), 6)), np.zeros((len(forces), len(mesh.xyz), 3))
+        for k, force in enumerate(forces):
+            for i, share in enumerate((0.3, 0.6, 1.0)):
+                part = np.outer(force[:, i], np.eye(3)[i])
+                if abs(part.sum()) > 1e-6 * np.abs(force).sum():  # those of a pin that only press the hole apart do nothing here
+                    vm, u, _ = FakePart._ansys(self, m, mesh, part)
+                    way = np.sign(part.sum())
+                    stress[k, :, 3 + i] = way * share * vm / 3 ** 0.5
+                    moved[k] += share * u
+        return stress, moved
 
     def plastic(self, m, mesh, force, curve, strain, watched, u0, end, tell):
         vm, u, _ = self._ansys(m, mesh, force)

@@ -1,7 +1,7 @@
 /** Kırık dedektifi: which directions of the load pull hardest at the place where the part broke, and how a crack would run
- *  there. A crack opens where the material is pulled, not where it is pressed, however high the stress there is. Everything comes from the three solved directions of live.ts. Directions are the file's, points the stage's. */
+ *  there. A crack opens where the material is pulled, not where it is pressed, however high the stress there is. Everything comes from the solved loads of live.ts. Directions are the file's, points the stage's. */
 import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Triangle, Vector3 } from 'three';
-import { highest, unit, type Dot, type LiveData, type Way } from './live';
+import { highest, shares, unit, type Dot, type LiveData, type Way } from './live';
 import { turned } from './shape';
 
 /** as a share of the diagonal: what counts as the tapped place, and how far apart two places are */
@@ -15,8 +15,9 @@ export const FITS = 0.9, NEAR = 0.6;
 const dot = (a: Way, b: Way) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** Stress of `N` newtons along `dir` at point i: xx, yy, zz, xy, yz, xz */
-export function tensor(d: LiveData, i: number, [x, y, z]: Way): number[] {
-  return [0, 1, 2, 3, 4, 5].map((q) => x * d.s[q * d.n + i] + y * d.s[(6 + q) * d.n + i] + z * d.s[(12 + q) * d.n + i]);
+export function tensor(d: LiveData, i: number, dir: Way): number[] {
+  const w = shares(d.pin, dir);
+  return [0, 1, 2, 3, 4, 5].map((q) => w.reduce((v, c, j) => v + c * d.s[(6 * j + q) * d.n + i], 0));
 }
 const mises = ([a, b, c, d, e, f]: number[]) => Math.sqrt(0.5 * ((a - b) ** 2 + (b - c) ** 2 + (c - a) ** 2) + 3 * (d * d + e * e + f * f));
 
@@ -56,14 +57,16 @@ export class Pulls {
     g.computeVertexNormals();
     this.normals = g.getAttribute('normal').array as Float32Array;
     this.most = new Float32Array(n);
+    // no sum of the loads is larger than the root of this many times the squares of all of them
+    const loads = s.length / (6 * n), times = d.pin ? 4 : 1;
     for (let i = 0; i < n; i++) {
       let sum = 0, still = true;
-      for (let k = 0; k < 3; k++) {
+      for (let k = 0; k < loads; k++) {
         for (let q = 0; q < 6; q++) sum += (q < 3 ? 1 : 2) * s[(6 * k + q) * n + i] ** 2;
         for (let q = 0; q < 3; q++) if (u[3 * (k * n + i) + q]) still = false;
       }
-      this.most[i] = Math.sqrt(sum);
-      if (still) held.push(i); // a fixed face does not move in any of the three
+      this.most[i] = Math.sqrt(times * sum);
+      if (still) held.push(i); // a fixed face does not move under any of them
     }
     const far = this.away(held, AWAY * diagonal);
     this.order = Uint32Array.from(far.length ? far : Array.from({ length: n }, (_, i) => i)).sort((a, b) => this.most[b] - this.most[a]);
@@ -78,15 +81,17 @@ export class Pulls {
     for (let i = 0; i < n; i++) if (!near(i)) out.push(i);
     return out;
   }
-  at(i: number, [x, y, z]: Way): number {
-    const { s, n } = this.d, c = (q: number) => x * s[q * n + i] + y * s[(6 + q) * n + i] + z * s[(12 + q) * n + i];
+  at(i: number, dir: Way): number { return this.under(i, shares(this.d.pin, dir)); }
+  private under(i: number, w: number[]): number {
+    const { s, n } = this.d, c = (q: number) => { let v = 0; for (let j = 0; j < w.length; j++) v += w[j] * s[(6 * j + q) * n + i]; return v; };
     return pull(c(0), c(1), c(2), c(3), c(4), c(5));
   }
   highest(dir: Way): { value: number; point: number } {
-    let point = this.last, value = this.at(point, dir);
+    const w = shares(this.d.pin, dir);
+    let point = this.last, value = this.under(point, w);
     for (const i of this.order) {
       if (this.most[i] <= value) break;
-      const v = this.at(i, dir);
+      const v = this.under(i, w);
       if (v > value) { value = v; point = i; }
     }
     this.last = point;
@@ -142,8 +147,8 @@ export class Broken {
   match(dir: Way): number { return Math.min(1, this.share(dir)); }
   /** A crack opens where the material is pulled: of a direction and its opposite, the one that does that here. */
   opening(dir: Way): Way {
-    const all = principal(tensor(this.d, this.top(this.side, dir).point, dir));
-    return all[0].value >= -all[2].value ? dir : [-dir[0], -dir[1], -dir[2]];
+    const back: Way = [-dir[0], -dir[1], -dir[2]], pulled = (w: Way) => principal(tensor(this.d, this.top(this.side, w).point, w))[0].value;
+    return pulled(dir) >= pulled(back) ? dir : back;
   }
   /** Up to a better direction near `dir`: a slender part can have a good one between two that were tried. */
   private climb(dir: Way): Way {

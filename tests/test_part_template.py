@@ -1,3 +1,5 @@
+import subprocess
+import sys
 import numpy as np
 import pytest
 from parts import make
@@ -77,6 +79,63 @@ def test_summary_says_what_the_numbers_do_not():
     s = summary(out, [137.0, 138.0], 276, 5.0)
     assert (s["code"], s["factor"], s["edge_higher"], s["large"], s["settled"]) == ("holds", 2.0, True, True, True)
     assert summary({**out, "u_max": 1.0}, [100.0, 138.0], 276, 5.0)["factor"] is None
+
+
+@pytest.mark.parametrize("said, code, factor", [
+    ({"buckle": 1.4}, "close", 1.4), ({"buckle": 0.8}, "bent", 0.8), ({"buckle": 1.0}, "bent", 1.0),
+    ({"buckle": 5.0}, "holds", 5.0), ({"buckle": 12.0}, "holds", 10.0), ({"buckle": None, "buckle_ok": 1}, "holds", 10.0), ({}, "holds", 10.0),
+])
+def test_buckling_counts_when_it_comes_before_yield(said, code, factor):
+    s = summary({"s_watch": 10.0, "s_edge": None, "u_max": 0.1, "all_near": 0, **said}, [10.0, 10.0], 100, 5.0)
+    assert (s["code"], s["factor"], s["by_buckle"]) == (code, factor, factor != 10.0)
+
+
+def test_buckling_beside_the_other_verdicts():
+    def s(values, sy, b, edge=None):
+        return summary({"s_watch": values[-1], "s_edge": edge, "u_max": 0.1, "all_near": 0, "buckle": b, "buckle_ok": 1}, values, sy, 5.0)
+    assert s([300, 300], 235, 0.5)["code"] == "over"  # yields too, and says so first
+    assert (s([10, 10], None, 0.5)["code"], s([10, 10], None, 0.5)["factor"]) == ("bent", 0.5)  # no yield stress is needed for that
+    assert (s([10, 10], None, 2)["code"], s([10, 10], None, 2)["factor"]) == ("no_yield", None)
+    assert s([10, 20], 235, 2)["code"] == "rough" and s([10, 20], 235, 0.9)["code"] == "bent"
+    assert (s([100, 100], 235, 2, 300)["code"], s([100, 100], 235, 2, 300)["factor"]) == ("edge", 2)
+    assert (s([200, 200], 235, 2)["code"], s([200, 200], 235, 2)["by_buckle"]) == ("holds", False)  # yield comes first
+
+
+def test_an_inner_corner_is_told_when_it_carries_something():
+    def s(corner, flat=1):
+        return summary({"s_watch": 100.0, "s_edge": None, "u_max": 0.1, "all_near": 0, "s_corner": corner, "corner_flat": flat}, [100, 100], 235, 5.0)["corner"]
+    assert [s(None), s(10), s(30), s(30, 0)] == [None, None, "flat", "round"]
+
+
+SHAPES = {  # what Gmsh draws -> its inner corners, and how many have two flat sides
+    "box": ("o.addBox(0,0,0,40,20,10)", 0, 0),
+    "ell": ("o.fuse([(3,o.addBox(0,0,0,40,20,5))],[(3,o.addBox(0,0,0,5,20,30))])", 1, 1),
+    "through hole": ("o.cut([(3,o.addBox(0,0,0,40,20,10))],[(3,o.addCylinder(20,10,-1,0,0,12,4))])", 0, 0),
+    "blind hole": ("o.cut([(3,o.addBox(0,0,0,40,20,10))],[(3,o.addCylinder(20,10,4,0,0,12,4))])", 1, 0),
+    "stepped shaft": ("o.fuse([(3,o.addCylinder(0,0,0,20,0,0,10))],[(3,o.addCylinder(0,0,0,50,0,0,6))])", 1, 0),
+}
+
+
+@pytest.mark.parametrize("name", SHAPES)
+def test_inner_corners(name, tmp_path):
+    from simlink.part import corner, mesher
+    draw, n, flat = SHAPES[name]
+    step = tmp_path / "a.step"
+    subprocess.run([sys.executable, "-c", f"import gmsh; gmsh.initialize(); o=gmsh.model.occ; {draw}; o.synchronize(); gmsh.write({str(step)!r})"], check=True, capture_output=True)
+    part = mesher.read_part(step, tmp_path / "w")
+    got = corner.inner(part)
+    assert (len(got), sum(got.values())) == (n, flat)
+    mesh = mesher.mesh_part(step, tmp_path / "m", 6, 12, [])
+    assert all(len(corner.nodes(mesh, pair)) for pair in got)
+
+
+def test_a_rounded_corner_is_none(tmp_path):
+    from simlink.part import corner, mesher
+    step = tmp_path / "a.step"
+    draw = "import gmsh; gmsh.initialize(); o=gmsh.model.occ; o.fuse([(3,o.addBox(0,0,0,40,20,5))],[(3,o.addBox(0,0,0,5,20,30))]); o.synchronize(); " \
+           "e=[t for _,t in gmsh.model.getEntities(1) if max(abs(gmsh.model.occ.getCenterOfMass(1,t)[k]-(5,10,5)[k]) for k in range(3))<1e-6]; assert len(e)==1; o.fillet([1],e,[2]); o.synchronize(); "
+    subprocess.run([sys.executable, "-c", draw + f"gmsh.write({str(step)!r})"], check=True, capture_output=True)
+    assert corner.inner(mesher.read_part(step, tmp_path / "w")) == {}
 
 
 def setup(plate, **change):

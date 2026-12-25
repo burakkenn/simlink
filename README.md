@@ -47,8 +47,8 @@ of the other one, solved in ANSYS. The deformation is enlarged so that it can be
 - **Learns from a test:** when a metal sample starts to thin before breaking, its behaviour can no longer be calculated
   directly. SimLink finds it by repeating the simulation until it matches the test. On two aluminium samples the error
   fell from 4.8 % to 0.9 % and from 6.2 % to 3.9 %; the second is [reported as not good enough](#inverse-material-calibration-al-6061-t651).
-- **Opens your own part:** a STEP file from any CAD program. It answers whether the part holds, and says so when the
-  stress at a sharp corner or a fixed edge cannot be relied on.
+- **Opens your own part:** a STEP file from any CAD program. It answers whether the part holds, warns when a thin part
+  would buckle before it yields, and says so when the stress at a sharp corner or a fixed edge cannot be relied on.
 - **Estimates when a crack starts:** a limit taken from one notch shape predicted two others within 10 %.
 - **Handles real machine files:** different units, languages and column layouts, and up to 30 repeated tests at once.
 - **Warns instead of guessing silently:** it shows how uncertain a result is and marks estimated values as estimates.
@@ -151,7 +151,7 @@ was written with AI assistance (Claude).
 | Tensile specimen, round | Axisymmetric PLANE183, multilinear isotropic hardening (MISO), large strain | F<sub>max</sub>, force–elongation curve | Elastic range: F = E·A₀·ΔL/L₀; measured curve | 2 % |
 | Tensile specimen, flat (ASTM E8 type) | 3D one-eighth, SOLID185 enhanced strain, same plasticity and loading | F<sub>max</sub>, force–elongation curve | Elastic range: F = E·W·t·ΔL/L₀; measured curve | 2 % |
 | Notched round tensile specimen | Axisymmetric PLANE183, same plasticity | Force–elongation curve, peak force | Mean peak force of the loaded notched tests | 5 % |
-| Your own part (STEP file) | 3D, SOLID187 (quadratic tetrahedra), linear elastic, meshed with Gmsh; beyond yield, on request, elastic–plastic with small displacements | Largest von Mises stress away from the fixed faces, displacement; beyond yield also the plastic strain, the bend that stays and the load margin | None; the reaction forces must equal the load | 0.1 % |
+| Your own part (STEP file) | 3D, SOLID187 (quadratic tetrahedra), linear elastic, meshed with Gmsh; beyond yield, on request, elastic–plastic with small displacements | Largest von Mises stress away from the fixed faces, displacement, the load at which it buckles; beyond yield also the plastic strain, the bend that stays and the load margin | None; the reaction forces must equal the load | 0.1 % |
 
 *How is the model built?* under *Other dimensions* explains the model of each template step by step.
 
@@ -323,6 +323,8 @@ notches.
 | *Part doctor*: 34 changes on three parts, each solved again on another mesh | Change of the stress: 95 of 100 within 2 %; better or worse always as said |
 | *1000 parts*: 90 random parts with all sizes changed, each solved on its own | Highest stress: median 0.4 %, 95 of 100 within 1.4 % |
 | *Broken part detective*: 240 hidden random loads, only the place of the largest pull is given | First answer within 45° in 65 of 100, one of the up to three answers in 95 of 100 (by chance about 15 and 40) |
+| Your own part, a force on a hole: against a steel pin in contact with it, five closely fitting cases | Highest stress −7 to +14 %; spread evenly round the hole it would be 15 to 54 % too low |
+| Your own part, buckling: a column in one and in two pieces, a flat strip and a narrow beam that turns over sideways, against the exact formulas | Columns 0.2 %, strip 0.8 %, narrow beam 1.7 % |
 | Your own part beyond yield: a bar pulled until its whole section yields | Load margin 1.25, theory 1.25 |
 | Your own part beyond yield: cantilever beam at 1.4 times its first yield | Tip deflection 1.4 %, bend that stays 0.18 mm against 0.22 mm; gives way at 1.56 times its first yield (theory: 1.5 to 1.73, depending on how far the held face stiffens it) |
 | Assembly, glued: the same beam in two pieces against beam theory | Bending stress below 0.1 %, tip deflection 0.5 % |
@@ -500,12 +502,12 @@ curve of every test.
    This is for files with a single part.
    The four tools below stand above the part. One that cannot be used for this part is faded and says why; press it to read
    more.
-8. **To see other directions,** press *Try it live*, then *Start*. ANSYS solves the part once in three directions (a minute or two); after
+8. **To see other directions,** press *Try it live*, then *Start*. ANSYS solves the part once in a few directions (a minute or two); after
    that everything is immediate. Drag the orange ball or press a direction, change the load and the material. This quick
    calculation uses the mesh that was refined for the first load, so in another direction or material the stress can be
    slightly different; press *Solve it like this in ANSYS* to be sure. It works for a file with a single part, with one
    force and without its own weight.
-9. **To find out why a part broke,** press *Broken part detective* and tap the place where it broke. It uses the same three
+9. **To find out why a part broke,** press *Broken part detective* and tap the place where it broke. It uses the same
    directions as *Try it live*; if they are not there yet, ANSYS solves them once. *Fit to the break* is the pull at the
    broken place as a share of the largest pull in the part for that direction: at 100% the part is pulled most right
    there. Only pull counts, because a crack does not open where the material is pressed. Up to three suspected directions are listed; you can also search by dragging the orange ball. The black line with
@@ -571,7 +573,7 @@ Each run is saved in `Documents\SimLink\runs\<date-time>_<template>`:
 | `olcu_001.step`, `olcu_001.json`, … | Your own part solved over a range: the part at every size |
 | `parcalar.json` | An assembly: the results of every part on every mesh |
 | `akma_sonrasi.json`, `akma_sonrasi_scene.json` | Your own part beyond yield: the numbers and the 3D result |
-| `ag_001.json`, `canli.json` | Your own part: how the mesh was set, and the results of the three directions for *Try it live* and the *Broken part detective* |
+| `ag_001.json`, `canli.json` | Your own part: how the mesh was set, and the results of these directions for *Try it live* and the *Broken part detective* |
 | `doktor.json`, `doktor_NNN*.json` | Your own part: the changes *Part doctor* tried, with the shape, the drawing and the colours of each |
 | `bin_parca.json` | Your own part: the sizes solved a bit smaller and larger for *1000 parts* |
 | `ag_gecmisi.csv` | Mesh history: elements, main value and local values of every mesh |
@@ -623,10 +625,15 @@ SimLink runs on Windows only.
 - Of a STEP part, the diameter of round holes and shafts, the radius of roundings between two flat faces, the place of a
   flat face whose neighbours are square to it, and straight sharp edges can be changed. Free-form faces, conical holes,
   chamfers and assemblies cannot; the app says so when such a face is tapped.
-- Your own part is solved with small displacements: no moments, buckling or vibration.
+- Your own part is solved with small displacements: no moments or vibration. Buckling is a linear estimate for a perfect
+  part; a real one buckles somewhat earlier. It is not looked for in assemblies with separable joints, beyond yield, in *Try
+  it live* or in *1000 parts*.
 - In an assembly, parts are joined only where their faces touch exactly; a gap in the CAD file leaves them apart. The
   tightening force of bolts is not included. With glued joints the bolts of a real assembly are stressed far more than
   shown. Separable joints start without a gap and use a friction coefficient of 0.15.
+- A sideways force on a round hole acts as a closely fitting pin does: it presses on the half that the pin leans on. A pin
+  with play touches a narrower strip, and the stress beside it is higher (about a quarter in the case that was checked).
+  Runs saved before this was added keep the load they were solved with, spread evenly round the hole.
 - The faces that hold your own part cannot move at all, so the stress at their edges is usually higher than in reality.
 - Beyond yield, the load margin of your own part ends where the part gives way or where the plastic strain passes 5 %
   away from the fixed faces. It is not available for a range: solve the chosen size on its own. Repeated loading and tearing are not calculated.

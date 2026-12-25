@@ -48,7 +48,8 @@ bir braket ANSYS'te çözüldü. Şekil değişimi görünsün diye büyütülm�
   %0,9'a ve %6,2'den %3,9'a düştü; ikincisi
   [yeterli değil olarak raporlandı](#ters-çözümle-malzeme-kalibrasyonu-al-6061-t651).
 - **Kendi parçanızı açar:** herhangi bir CAD programından gelen STEP dosyası. Parçanın dayanıp dayanmadığını söyler;
-  keskin köşede ya da sabit kenardaki gerilmeye güvenilemiyorsa bunu da belirtir.
+  ince bir parça akmadan önce bükülecekse uyarır, keskin köşede ya da sabit kenardaki gerilmeye güvenilemiyorsa bunu da
+  belirtir.
 - **Çatlağın ne zaman başladığını tahmin eder:** bir çentik şeklinden alınan sınır, diğer ikisini %10'dan az hatayla
   öngördü.
 - **Gerçek makine dosyalarını okur:** farklı birimler, diller ve sütun düzenleri; aynı anda en fazla 30 tekrar testi.
@@ -154,7 +155,7 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
 | Çekme numunesi, yuvarlak | Eksenel simetrik PLANE183, çok doğrulu izotropik pekleşme (MISO), büyük şekil değiştirme | F<sub>max</sub>, kuvvet–uzama eğrisi | Elastik bölge: F = E·A₀·ΔL/L₀; ölçülen eğri | %2 |
 | Çekme numunesi, yassı (ASTM E8 tipi) | 3B sekizde bir model, artırılmış gerinimli SOLID185, aynı plastisite ve yükleme | F<sub>max</sub>, kuvvet–uzama eğrisi | Elastik bölge: F = E·W·t·ΔL/L₀; ölçülen eğri | %2 |
 | Çentikli yuvarlak çekme numunesi | Eksenel simetrik PLANE183, aynı plastisite | Kuvvet–uzama eğrisi, tepe kuvveti | Yüklenen çentikli testlerin ortalama tepe kuvveti | %5 |
-| Kendi parçanız (STEP dosyası) | 3B, SOLID187 (ikinci dereceden dört yüzlü), doğrusal elastik, ağı Gmsh örer; istenirse akmadan sonrası, küçük yer değiştirmeli elastik–plastik | Sabit yüzeylerden uzaktaki en büyük von Mises gerilmesi, yer değiştirme; akmadan sonrasında ayrıca plastik gerinim, kalan eğilme ve taşıma payı | Yok; tepki kuvvetleri yüke eşit olmalıdır | %0,1 |
+| Kendi parçanız (STEP dosyası) | 3B, SOLID187 (ikinci dereceden dört yüzlü), doğrusal elastik, ağı Gmsh örer; istenirse akmadan sonrası, küçük yer değiştirmeli elastik–plastik | Sabit yüzeylerden uzaktaki en büyük von Mises gerilmesi, yer değiştirme, büküldüğü yük; akmadan sonrasında ayrıca plastik gerinim, kalan eğilme ve taşıma payı | Yok; tepki kuvvetleri yüke eşit olmalıdır | %0,1 |
 
 *Diğer ölçüler* altındaki *Model nasıl kuruldu?* bölümü her şablonun modelini adım adım açıklar.
 
@@ -329,6 +330,8 @@ değildir.
 | *Parça doktoru*: üç parçada 34 değişiklik, her biri başka bir ağla yeniden çözüldü | Gerilmedeki değişim: 100 denemenin 95'inde en çok %2 farklı; iyi ya da kötü dediği hep doğru |
 | *1000 parça*: bütün ölçüleri değiştirilmiş 90 rastgele parça, her biri ayrı çözüldü | En yüksek gerilme: ortanca fark %0,4; 100 parçanın 95'inde en çok %1,4 |
 | *Kırık dedektifi*: 240 gizli rastgele yük, yalnızca en çok çekilen yer verildi | İlk cevap 100 denemenin 65'inde, en çok üç cevaptan biri 100 denemenin 95'inde 45° içinde (şansla yaklaşık 15 ve 40) |
+| Kendi parçanız, deliğe kuvvet: deliğe değen çelik bir pimle karşılaştırma, sıkı geçen beş durum | En yüksek gerilme %−7 ile %+14 arasında; deliğin çevresine eşit yayılsaydı %15–54 düşük çıkardı |
+| Kendi parçanız, bükülme: tek ve iki parçalı kolon, yassı çubuk ve yana dönen dar kiriş; kesin formüllerle | Kolonlar %0,2, yassı çubuk %0,8, dar kiriş %1,7 |
 | Kendi parçanız, akmadan sonrası: bütün kesiti akana kadar çekilen çubuk | Taşıma payı 1,25; teoride 1,25 |
 | Kendi parçanız, akmadan sonrası: ilk akma yükünün 1,4 katıyla yüklenen ankastre kiriş | Uç sehimi %1,4, kalan eğilme 0,18 mm (teoride 0,22 mm); ilk akma yükünün 1,56 katında çöker (teoride, tutulan yüzeyin desteğine göre 1,5 ile 1,73 arası) |
 | Montaj, yapışık: aynı kirişin iki parçalı hâli ve kiriş teorisi | Eğilme gerilmesi %0,1'den az, uç sehimi %0,5 |
@@ -507,12 +510,12 @@ eğrisi çizilir.
    dosyalar içindir.
    Aşağıdaki dört araç parçanın üstünde durur. Bu parçada kullanılamayan araç soluk görünür ve nedenini yazar; ayrıntısı
    için üstüne basın.
-8. **Başka yönleri görmek için** *Canlı dene* düğmesine, sonra *Başlat*'a basın. ANSYS parçayı bir kez üç yönde çözer (bir iki dakika); sonrası
+8. **Başka yönleri görmek için** *Canlı dene* düğmesine, sonra *Başlat*'a basın. ANSYS parçayı bir kez birkaç yönde çözer (bir iki dakika); sonrası
    anında olur. Turuncu topu sürükleyin ya da bir yöne basın, yükü ve malzemeyi değiştirin. Bu hızlı hesap ilk yük için
    sıklaştırılmış ağı kullanır, bu yüzden başka bir yönde ya da malzemede gerilme biraz oynayabilir; kesin karar için
    *Bu hâliyle ANSYS'te çöz* düğmesine basın. Tek parçalı dosyada, tek kuvvetle ve kendi ağırlığı kapalıyken çalışır.
 9. **Kırılmış bir parçada sebebi bulmak için** *Kırık dedektifi* düğmesine basın ve parçanın kırıldığı yere dokunun.
-   *Canlı dene* ile aynı üç yönü kullanır; daha önce çözülmediyse ANSYS bir kez çözer. *Kırığa uyum*, o yöndeki yükte kırılan
+   *Canlı dene* ile aynı yönleri kullanır; daha önce çözülmediyse ANSYS bir kez çözer. *Kırığa uyum*, o yöndeki yükte kırılan
    yerdeki çekmenin parçadaki en büyük çekmeye oranıdır: %100 ise parça en çok orada çekilir. Yalnızca çekme sayılır,
    çünkü malzemenin bastırıldığı yerde çatlak açılmaz. En çok üç şüpheli yön
    listelenir; turuncu topu sürükleyerek kendiniz de arayabilirsiniz. Beyaz kenarlı siyah çizgi, çatlağın en büyük çekmeye dik
@@ -576,7 +579,7 @@ Her çalışma `Documents\SimLink\runs\<date-time>_<template>` klasörüne kayde
 | `olcu_001.step`, `olcu_001.json`, … | Bir aralıkta çözülen kendi parçanız: her ölçüdeki hâli |
 | `parcalar.json` | Montaj: her parçanın her ağdaki sonuçları |
 | `akma_sonrasi.json`, `akma_sonrasi_scene.json` | Kendi parçanız, akmadan sonrası: sayılar ve 3B sonuç |
-| `ag_001.json`, `canli.json` | Kendi parçanız: ağın ayarı ve *Canlı dene* ile *Kırık dedektifi* için üç yönün sonuçları |
+| `ag_001.json`, `canli.json` | Kendi parçanız: ağın ayarı ve *Canlı dene* ile *Kırık dedektifi* için bu yönlerin sonuçları |
 | `doktor.json`, `doktor_NNN*.json` | Kendi parçanız: *Parça doktoru*nun denediği değişiklikler; her birinin şekli, çizimi ve renkleri |
 | `bin_parca.json` | Kendi parçanız: *1000 parça* için biraz küçük ve biraz büyük çözülen ölçüler |
 | `ag_gecmisi.csv` | Ağ geçmişi: her ağın eleman sayısı, ana değeri ve yerel değerleri |
@@ -628,10 +631,15 @@ SimLink yalnızca Windows'ta çalışır.
 - STEP parçasında yuvarlak deliklerin ve millerin çapı, iki düz yüzey arasındaki yuvarlatmaların yarıçapı, komşuları
   kendisine dik olan düz yüzeylerin yeri ve düz keskin kenarlar değiştirilebilir. Serbest biçimli yüzeyler, konik
   delikler, pahlar ve montajlar değiştirilemez; böyle bir yüzeye dokununca uygulama bunu söyler.
-- Kendi parçanız küçük yer değiştirme kabulüyle çözülür: moment, burkulma ve titreşim yoktur.
+- Kendi parçanız küçük yer değiştirme kabulüyle çözülür: moment ve titreşim yoktur. Bükülme (burkulma), kusursuz bir parça
+  için doğrusal bir tahmindir; gerçek parça biraz daha erken bükülür. Ayrılabilir bağlantılı montajlarda, akmadan
+  sonrasında, *Canlı dene*de ve *1000 parça*da bükülmeye bakılmaz.
 - Montajda parçalar yalnız yüzeyleri birbirine tam değiyorsa bağlanır; CAD dosyasındaki boşluk onları ayrı bırakır.
   Cıvataların sıkma kuvveti hesaba katılmaz. Yapışık bağlantıda gerçek bir montajın cıvataları burada görünenden çok
   daha fazla zorlanır. Ayrılabilir bağlantılar boşluksuz başlar ve sürtünme katsayısı 0,15'tir.
+- Yuvarlak bir deliğe yana doğru verilen kuvvet, deliğe sıkı geçen bir pim gibi etki eder: pimin yaslandığı yarıya biner.
+  Boşluklu bir pim daha dar bir şeride değer, yanındaki gerilme daha yüksek olur (denenen örnekte dörtte bir kadar). Bu
+  eklenmeden önce kaydedilmiş çalışmalar çözüldükleri yükle kalır; orada kuvvet deliğin çevresine eşit yayılmıştır.
 - Kendi parçanızın sabit yüzeyleri hiç kımıldamaz; bu yüzden kenarlarındaki gerilme çoğunlukla gerçekte olandan yüksektir.
 - Akmadan sonrasında kendi parçanızın taşıma payı, parçanın çöktüğü ya da sabit yüzeylerden uzakta plastik gerinimin
   %5'i geçtiği yerde biter. Aralıkta hesaplanmaz; istediğiniz ölçüyü tek başına çözün. Tekrarlı yük ve yırtılma hesaplanmaz.

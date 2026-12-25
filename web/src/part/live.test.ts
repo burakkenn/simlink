@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestWay, decodeLive, highest, liveScene, lookRound, nice, paint, unit, worstWay, type LiveFile } from './live';
+import { bestWay, decodeLive, highest, liveScene, lookRound, nice, paint, shares, unit, worstWay, type LiveFile, type Pin, type Way } from './live';
 import type { PartShape } from './shape';
 import { sayLive } from './words';
 
@@ -39,6 +39,25 @@ describe('Canlı dene', () => {
     expect(dots).toHaveLength(560);
     expect(low).toBeLessThanOrEqual(Math.min(...dots.map((q) => q.peak)));
     expect(low).toBeCloseTo(1 / Math.sqrt(1 / 1e4 + 1 / 4e4 + 1 / 27e4), 0); // where all three are alike
+  });
+  it('a pin in a hole: another load the other way round, and not the same stress', () => {
+    const pin: Pin = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], half = Math.SQRT1_2, dir: Way = [half, half, 0];
+    expect(shares(undefined, dir)).toEqual(dir);
+    expect(shares(pin, dir).map((v) => Number(v.toFixed(9)) + 0)).toEqual([half, half, 0, 1, 0, 1, -1, 0].map((v) => Number(v.toFixed(9))));
+    expect(shares(pin, [0, 0, -1]).map((v) => v + 0)).toEqual([0, 0, -1, 0, 0, 0, 0, 0]);
+    // one point: 100 MPa of sxx from X, and 100 from the load that presses the hole apart
+    const one = new Int16Array(48), m = new Float32Array(36);
+    one[0] = one[18] = 100; m[0] = 1e4; m[3] = 1e4; m[21] = 1e4; // (0,0), (0,3), (3,3) of the 8 × 8
+    const spot = { at: b64(new Uint32Array(1)), m: b64(m) };
+    const p = decodeLive({ ...file, v: 2, pin, n: 1, points: b64(new Float32Array(3)), tris: b64(new Uint32Array(3)), s: b64(one), u: b64(new Int16Array(24)), watch: spot, move: spot }, shape);
+    expect(highest(p.watch, [1, 0, 0]).value).toBeCloseTo(200, 6);
+    expect(highest(p.watch, [-1, 0, 0]).value).toBeCloseTo(0, 6);
+    const scene = liveScene(p);
+    paint(p, scene, [1, 0, 0], 500, 1);
+    expect(scene.frames[0].values.vonmises[0]).toBeCloseTo(100, 4);
+    expect(worstWay(p.watch)[0]).toBeGreaterThan(0.999);
+    expect(lookRound(p.watch).some((q, i, all) => i % 2 === 0 && Math.abs(q.peak - all[i + 1].peak) > 50)).toBe(true);
+    expect(() => decodeLive({ ...file, pin }, shape)).toThrow();
   });
   it('ends the slider at a round number', () => expect([1500, 6000, 0.3, 1000, 2100].map(nice).map((v) => Number(v.toPrecision(6)))).toEqual([2000, 10000, 0.5, 1000, 5000]));
   it('never says more than is known', () => {

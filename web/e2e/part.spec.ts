@@ -294,7 +294,7 @@ test('Canlı dene: solved once, turned by hand, another material, solved like th
   const button = (name: string | RegExp) => own(page).getByRole('button', { name, exact: true }), nums = own(page).locator('.nums b');
   const [, stress, shift] = await nums.allTextContents();
   await button('Canlı dene').click();
-  await expect(own(page).getByText(/bir kez üç yönde çözer/)).toBeVisible();
+  await expect(own(page).getByText(/bir kez birkaç yönde çözer/)).toBeVisible();
   await button('Başlat').click();
   await expect(own(page).getByRole('button', { name: 'Canlı dene' })).toHaveAccessibleDescription('ANSYS çalışıyor…');
   await expect(own(page).getByRole('heading', { name: 'Canlı dene' })).toBeFocused({ timeout: 30_000 * slow });

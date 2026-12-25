@@ -34,10 +34,16 @@ export interface Setup { material: PartMaterial; fixed: number[]; loads: Load[];
   /** other than in the file */
   sizes?: Sizes; sweep?: SweepOf | null }
 
-export type Code = 'no_yield' | 'over' | 'sharp' | 'rough' | 'edge' | 'holds';
+export type Code = 'no_yield' | 'over' | 'sharp' | 'rough' | 'edge' | 'holds' | 'bent' | 'close';
 /** simlink/part/verdict.py */
 export interface Say {
   code: Code; factor: number | null; yield: number | null; settled: boolean; edge_higher: boolean; all_near: boolean; large: boolean;
+  /** times the load at which it buckles, null: not before it yields; buckle_ok: false where that could not be found out, null in an old run */
+  buckle?: number | null; buckle_ok?: boolean | null;
+  /** the factor is the one against buckling */
+  by_buckle?: boolean;
+  /** an inner corner without a rounding that carries enough to matter */
+  corner?: 'flat' | 'round' | null;
   /** an assembly: the number of the part the sentence is about, and every part */
   body?: number; edge?: number | null;
   bodies?: { code: Code; s: number; edge: number | null; yield: number | null; settled: boolean; factor: number | null }[];
@@ -55,7 +61,7 @@ export interface Beyond {
 export interface Change {
   what: 'round' | 'edge' | 'wall' | 'extent' | 'hole' | 'shaft'; keys: string[]; face: number; old: number; new: number; axis: number[] | null;
 }
-export interface Tried { changes: Change[]; sizes: Sizes; volume: number; s: number; u: number; code: Code | null; factor: number | null; settled: boolean | null; edge_higher: boolean | null }
+export interface Tried { changes: Change[]; sizes: Sizes; volume: number; s: number; u: number; code: Code | null; factor: number | null; settled: boolean | null; edge_higher: boolean | null; buckle?: number | null }
 export interface DoctorFile {
   stamp: number; yield: number; weak: { face: Face; sharp: boolean; wall: number | null }; before: Tried; tries: Tried[];
   /** changes that did not fit or could not be solved; whole: it was not stopped */

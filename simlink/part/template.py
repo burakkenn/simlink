@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -10,8 +11,9 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from simlink import scene3d
-from simlink.part import assembly, mesher
+from simlink.part import assembly, corner, mesher
 from simlink.part.loads import Load, Weight, nodal_forces, weight_forces
+from simlink.part.verdict import BUCKLES
 from simlink.templates.base import CaseError, ConvergenceError
 
 MAX_NODES = 300_000
@@ -24,6 +26,9 @@ AWAY = 0.04  # what counts as beside a fixed face, as a share of the diagonal
 REACH = 4  # how far around the highest stress the elements are halved, in elements of the mesh before
 FINER = 1.25  # everywhere, per mesh; around the highest stress the elements are halved
 BALANCE = 1e-3
+MOST_TIMES = 1000.0  # how far a buckling load is searched for
+PLAIN_NODES, PLAIN_TURN = 40_000, 6  # buckling is of the whole part: a larger first mesh is made again without its fine roundings
+BUCKLE_NODES = 120_000  # more takes many minutes
 FLOATING = "{ad} hiçbir sabit yüzeye bağlı değil. Ona değen bir parçayla bağlantısını yapışık yap ya da onu da sabitle."
 TOO_FINE = "Parça bu hesap için çok ayrıntılı: ilk ağ {n} düğüm, sınır {limit}. Küçük ayrıntıları kaldırıp yeniden dene."
 
@@ -109,7 +114,7 @@ class Setup:
 
     @classmethod
     def from_json(cls, d: dict) -> Setup:
-        return cls(PartMaterial(**d["material"]), list(d["fixed"]), [Load(**q) for q in d["loads"]],
+        return cls(PartMaterial(**d["material"]), list(d["fixed"]), [Load(**{"pin": False, **q}) for q in d["loads"]],
                    Weight(**d["weight"]) if d.get("weight") else None,
                    [PartMaterial(**m) for m in d.get("materials", [])], [list(p) for p in d.get("loose", [])], dict(d.get("sizes", {})), Sweep(**d["sweep"]) if d.get("sweep") else None)
 
@@ -125,6 +130,8 @@ class PartTemplate:
     tolerance = 1.0
     reference_label = ""
     first_size, curvature = FIRST_SIZE, CURVATURE
+    buckling = True  # False: only the stress is asked for
+    kept_outputs = ("buckle", "buckle_ok")  # found once, on the first mesh: up to about 2 % high for a thin blade, 0.2 % for a column
 
     def __init__(self, step: Path, part: mesher.Part, setup: Setup, work: Path, stop=None):
         """`stop`: asked while Gmsh runs and between the steps; it says True or raises to end the run."""
@@ -134,6 +141,8 @@ class PartTemplate:
         self._balls: list[tuple] = []  # (level it is for, x, y, z, radius, size)
         self._result: tuple | None = None
         self._rows: dict[int, list[dict]] = {}  # level -> the results of every body
+        self._buckle: dict | None = None
+        self._corners: dict[tuple[int, int], bool] | None = None
         self.most = LOOSE_NODES if setup.loose else MAX_NODES
 
     # ------------------------------------------------------------ meshes
@@ -141,10 +150,12 @@ class PartTemplate:
         if level not in self._meshes:
             d, k = self.part.diagonal, FINER ** level
             balls = [b[1:] for b in self._balls if b[0] <= level]
-            mesh = mesher.mesh_part(self.step, self.work, d * self.first_size / k, round(self.curvature * k), balls, self.stop,
-                                    [f.id for f in self.part.faces] if self.part.put else None)
-            self._meshes = {level: assembly.separate(mesh, self.part, self.setup.loose) if self.part.many else mesh}
+            self._meshes = {level: self._made(d * self.first_size / k, round(self.curvature * k), balls)}
         return self._meshes[level]
+
+    def _made(self, size: float, turn: int, balls: list) -> mesher.Mesh:
+        mesh = mesher.mesh_part(self.step, self.work, size, turn, balls, self.stop, [f.id for f in self.part.faces] if self.part.put else None)
+        return assembly.separate(mesh, self.part, self.setup.loose) if self.part.many else mesh
 
     def can_mesh(self, level: int) -> bool:
         """The next finer mesh can be made and is not too big; the runner stops at the last one otherwise."""
@@ -185,10 +196,63 @@ class PartTemplate:
         force, size = self.forces(mesh)
         self.stop()
         vm, u, reaction = self._ansys(mapdl, mesh, force)
-        return self.outputs(mesh, mesh_level, vm, u, reaction, force.sum(axis=0), size)
+        out = self.outputs(mesh, mesh_level, vm, u, reaction, force.sum(axis=0), size)
+        if self.buckling and not mesh_level:
+            self._buckle = self._buckles(mapdl, mesh, self._yields_at(out))
+        return out | (self._buckle or {})
+
+    def _yields_at(self, out: dict) -> float | None:
+        """Times the load, on this mesh; None: a yield stress is missing or there is no stress."""
+        rows = self._rows[0] if self.part.many else [{"s": out["s_watch"]}]
+        each = [(self.setup.of(i).sy, r["s"]) for i, r in enumerate(rows, 1)]
+        return min((sy / s for sy, s in each if s > 0), default=None) if all(sy for sy, _ in each) else None
+
+    def _buckles(self, m, mesh: mesher.Mesh, yields: float | None) -> dict:
+        """"buckle": times the load at which the part gives way sideways (linear), None: not before it yields;
+        "buckle_ok": 0 where that could not be found out, and the page says so."""
+        if self.part.many and mesh.touching:
+            return {"buckle": None, "buckle_ok": 0}
+        self.stop()
+        try:
+            if len(mesh.xyz) > PLAIN_NODES:
+                mesh = self._made(self.part.diagonal * self.first_size, PLAIN_TURN, [])
+                if len(mesh.xyz) > BUCKLE_NODES:
+                    return {"buckle": None, "buckle_ok": 0}
+                self._ansys(m, mesh, self.forces(mesh)[0])
+                self.stop()
+            v = self._buckle_load(m, mesh, min(max(BUCKLES, 2 * (yields or 0)), MOST_TIMES))  # 2: a finer mesh may show less stress
+        except Exception as exc:  # noqa: BLE001 - the stresses stand without it
+            if "MapdlExitedError" in type(exc).__name__:
+                raise
+            logging.exception("buckling")
+            return {"buckle": None, "buckle_ok": 0}
+        return {"buckle": v, "buckle_ok": 1}
+
+    def _buckle_load(self, m, mesh: mesher.Mesh, top: float) -> float | None:
+        """The lowest one between 0 and `top`, for the model that _ansys has just solved. A negative one would be the load turned round."""
+        try:
+            m.slashsolu()
+            m.antype("BUCKLE")
+            m.run(f"BUCOPT,LANB,1,0,{top:.6g},RANGE")
+            m.solve()
+            m.finish()
+            m.post1()
+            if not int(m.get_value("ACTIVE", 0, "SET", "NSET")):
+                return None
+            m.set(1, 1)
+            v = float(m.get_value("ACTIVE", 0, "SET", "FREQ"))
+        finally:
+            m.finish()
+        if not (math.isfinite(v) and v > 0):
+            raise CaseError(f"buckling load {v}")
+        return v
+
+    @property
+    def holes(self) -> frozenset[int]:
+        return frozenset(f.id for f in self.part.faces if f.kind == "hole")
 
     def forces(self, mesh: mesher.Mesh) -> tuple[np.ndarray, float]:
-        force, size = nodal_forces(mesh.xyz, mesh.faces, self.setup.loads, {f.id: f.normal for f in self.part.faces})
+        force, size = nodal_forces(mesh.xyz, mesh.faces, self.setup.loads, {f.id: f.normal for f in self.part.faces}, self.holes)
         if self.setup.weight:
             for body in ([b.id for b in self.part.bodies] if self.part.many else [1]):
                 own, heavy = weight_forces(mesh.xyz, mesh.tets if mesh.of is None else mesh.tets[mesh.of == body], self.setup.of(body).rho, self.setup.weight)
@@ -230,9 +294,27 @@ class PartTemplate:
         self._balls = [b for b in self._balls if b[0] <= level]
         long = float(np.linalg.norm(here, axis=1).mean())
         self._balls.append((level + 1, *at[top], REACH * long, long / 2))
-        return {"s_watch": rows[lead]["s"], "s_edge": max(edges, default=None),
+        return {**self._beside_corners(mesh, own, corners, at, s, held), "s_watch": rows[lead]["s"], "s_edge": max(edges, default=None),
                 "s_max": float(s.max()), "u_max": float(np.linalg.norm(u, axis=1).max()), "all_near": rows[lead]["all_near"],
                 "load_size": size, "nodes": len(mesh.xyz), "n_elem": len(mesh.tets)}
+
+    def _beside_corners(self, mesh, own, corners, at, s, held) -> dict:
+        """"s_corner": the highest stress around an inner corner without a rounding, away from the fixed faces; None: there is none.
+        "corner_flat": both of its sides are flat, so that Parça doktoru can round it."""
+        if self._corners is None:
+            self._corners = corner.inner(self.part)
+        reach, best = AWAY * self.part.diagonal, (None, None)
+        fixed = cKDTree(mesh.xyz[held])
+        for pair, flat in self._corners.items():
+            on = corner.nodes(mesh, pair)
+            on = on[fixed.query(mesh.xyz[on])[0] > reach] if len(on) else on
+            if len(on):
+                mine = own.of[corners] == self.part.face(pair[0]).body if self.part.many else np.ones(len(corners), bool)
+                near = mine & (cKDTree(mesh.xyz[on]).query(at[corners], distance_upper_bound=reach)[0] <= reach)
+                v = float(s[near].max()) if near.any() else 0.0
+                if best[0] is None or v > best[0]:
+                    best = v, int(flat)
+        return {"s_corner": best[0], "corner_flat": best[1]}
 
     def directions(self, m, mesh: mesher.Mesh, forces: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
         """Several loads on one mesh of one body: stress components (k, n, 6: X, Y, Z, XY, YZ, XZ) and displacements (k, n, 3)."""
@@ -267,7 +349,7 @@ class PartTemplate:
                 m.nsel("S", "D", "U", -1, 1)
                 reaction = np.array([float(np.sum(m.get_array("NODE", "", "RF", f"F{a}"))) for a in "XYZ"])
                 m.allsel()
-                off, size = float(np.linalg.norm(reaction + force.sum(axis=0))), float(np.linalg.norm(force.sum(axis=0)))
+                off, size = float(np.linalg.norm(reaction + force.sum(axis=0))), float(np.linalg.norm(force, axis=1).sum())  # some of a pin only press the hole apart
                 if not off <= BALANCE * size:
                     raise CaseError(f"Tepki kuvvetleri yüke eşit çıkmadı (fark {off:.3g} N); sonuç güvenilir değil, gösterilmiyor.")
         finally:
@@ -291,6 +373,8 @@ class PartTemplate:
         m.finish()
         m.slashsolu()
         m.antype("STATIC")
+        if self.buckling and self._buckle is None and not touching:
+            m.pstres("ON")  # for _buckle_load; the results stay the same
         if touching:
             m.autots("ON")
             m.nsubst(5, 50, 2)
@@ -357,6 +441,7 @@ def balls_name(index: int) -> str:
 class SweepTemplate:
     """The same part at several sizes: every case has a PartTemplate of its own, found by p["size"]."""
     main_output, local_outputs, mesh_dim, tolerance = PartTemplate.main_output, PartTemplate.local_outputs, PartTemplate.mesh_dim, PartTemplate.tolerance
+    kept_outputs = PartTemplate.kept_outputs
     key, room_for_more = PartTemplate.key, staticmethod(PartTemplate.room_for_more)
 
     def __init__(self, setup: Setup, each: dict[float, PartTemplate]):

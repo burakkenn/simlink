@@ -34,10 +34,11 @@ class Doctor {
   readonly all = $derived<Change[]>(this.tried.flatMap((q) => q.changes));
   readonly pick = $derived(this.tried.find((q) => q.i === this.id) ?? null);
   readonly shown = $derived(this.look === 'before' ? this.now : this.pick ?? this.now);
-  factor(q: Tried): number { return this.file!.yield / q.s; }
+  /** against yield or buckling, whichever comes first */
+  factor(q: Tried): number { return Math.min(this.file!.yield / q.s, q.buckle ?? Infinity); }
 
-  readonly strong = $derived(this.now ? this.tried.filter((q) => q.s < HELPS * this.now!.s).sort((a, b) => a.s - b.s) : []);
-  readonly idle = $derived(this.now ? this.tried.filter((q) => q.s >= HELPS * this.now!.s).sort((a, b) => a.s - b.s) : []);
+  readonly strong = $derived(this.now ? this.tried.filter((q) => this.factor(q) * HELPS > this.factor(this.now!)).sort((a, b) => this.factor(b) - this.factor(a)) : []);
+  readonly idle = $derived(this.now ? this.tried.filter((q) => this.factor(q) * HELPS <= this.factor(this.now!)).sort((a, b) => this.factor(b) - this.factor(a)) : []);
   readonly lighter = $derived(this.now ? this.tried.filter((q) => q.volume < LIGHTER * this.now!.volume).sort((a, b) => a.volume - b.volume) : []);
   readonly fit = $derived(this.lighter.filter((q) => this.factor(q) >= this.least - 1e-9));
   readonly unfit = $derived(this.lighter.filter((q) => this.factor(q) < this.least - 1e-9));

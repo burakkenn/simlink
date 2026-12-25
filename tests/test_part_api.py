@@ -139,11 +139,30 @@ def test_what_the_report_says(client, step, lang):
 
 def test_the_report_says_what_the_page_says():
     o = {"s_watch": 138.0, "s_edge": 60.0, "u_max": 0.1}
-    say = {"code": "holds", "yield": 276.0, "settled": True, "edge_higher": False, "all_near": False, "large": False, "factor": 2.0}
+    say = {"code": "holds", "yield": 276.0, "settled": True, "edge_higher": False, "all_near": False, "large": False, "factor": 2.0,
+           "buckle": None, "buckle_ok": True, "by_buckle": False, "corner": None}
     assert part_report.verdict_lines(say, o, "tr") == ["Dayanıyor: en yüksek gerilme, akmanın %50 kadarı."]
     for code in ("no_yield", "over", "sharp", "rough"):
         assert "Dayanıyor" not in part_report.verdict_lines({**say, "code": code, "factor": None}, o, "tr")[0]
     assert len(part_report.verdict_lines({**say, "edge_higher": True, "large": True, "all_near": True}, o, "tr")) == 4
+    close = part_report.verdict_lines({**say, "code": "close", "factor": 1.39, "buckle": 1.39, "by_buckle": True}, o, "tr")
+    assert close[0] == "Dayanıyor, ama pay az: yük 1,39 katına çıkarsa parça yana bükülüp çöker." and len(close) == 2
+    assert part_report.verdict_lines({**say, "code": "bent", "factor": 0.5, "buckle": 0.5}, o, "tr")[0].startswith("Dayanmıyor")
+    assert "iç köşe" in part_report.verdict_lines({**say, "corner": "flat"}, o, "tr")[1]
+    assert "hesaplanamadı" in part_report.verdict_lines({**say, "buckle_ok": False}, o, "tr")[1]
+
+
+def test_a_pressed_strip_buckles_before_it_yields(client, tmp_path):
+    view = opened(client, make("strip", tmp_path / "strip.step"))
+    left, right = (face(view, "plane", center=(0, x)) for x in (0, 200))
+    r = client.post("/api/part/run", json={"id": view["id"], "material": {"E": 210000, "nu": 0.3, "sy": 235, "rho": 7.85, "name": "S235"}, "fixed": [left],
+                                             "loads": [{"face": right, "value": 1000, "unit": "N", "dir": "X", "sign": -1}], "weight": None})
+    assert r.status_code == 200, r.text
+    st = finish(client)
+    say = st["rows"][0]["say"]
+    assert say["code"] == "close" and say["factor"] == say["buckle"] == pytest.approx(1.38, abs=0.02) and say["by_buckle"] and say["buckle_ok"]
+    text = report.to_html(part_report.build(Path(st["folder"]), "tr"))
+    assert "pay az" in text and "Güvenlik katsayısı, bükülmeye göre" in text and "yorulma, burkulma" not in text
 
 
 def test_refused(client, step):

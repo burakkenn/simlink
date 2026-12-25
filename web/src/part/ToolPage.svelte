@@ -25,7 +25,7 @@
     <button class="stop" disabled={part.job?.stopping} onclick={() => part.stop()}><Icon name="stop" size={16} /> {t('Durdur')}</button>
     <p class="small" role="status">{partJobText(part.job)} {doctor ? t('Durdurursan o ana kadar çözülenler kalır.') : ''}</p>
   {:else}
-    <p class="small">{@html rich(doctor ? t('ANSYS’te 10 dakikayı bulur, ayrıntılı parçada daha uzun sürer; **İTÜ VPN açık olmalı.**') : t('ANSYS önce parçayı bir kez üç yönde çözer, bir iki dakika sürer; **İTÜ VPN açık olmalı.**'))}</p>
+    <p class="small">{@html rich(doctor ? t('ANSYS’te 10 dakikayı bulur, ayrıntılı parçada daha uzun sürer; **İTÜ VPN açık olmalı.**') : t('ANSYS önce parçayı bir kez birkaç yönde çözer, bir iki dakika sürer; **İTÜ VPN açık olmalı.**'))}</p>
     <button class="primary wide" disabled={part.busy || otherBusy} onclick={() => (doctor ? part.askDoctor() : part.tryLive())}>{t('Başlat')}</button>
     {#if otherBusy}<p class="small">{t('Hazır numunelerde bir çözüm sürüyor; bitince çözebilirsin.')}</p>
     {:else if part.busy}<p class="small">{t('Bu parçada başka bir hesap sürüyor; bitince başlatabilirsin.')}</p>

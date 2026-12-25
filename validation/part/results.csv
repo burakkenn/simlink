@@ -60,3 +60,8 @@ hardens,passed,"strain under load 0.015179, theory 0.015179",2026-12-25,26.1,c29
 hardens,passed,"strain that stays 0.013846, theory 0.013846",2026-12-25,26.1,c295603
 net,passed,"gives way at 47250 N, theory 47000 N",2026-12-25,26.1,c295603
 burst,passed,"gives way at 177.2 MPa, theory 162.9 to 188.1 MPa",2026-12-25,26.1,c295603
+buckles,passed,"column: buckles at 10.82 times the load, wanted 10.79",2026-12-25,26.1,9aad5e0
+buckles,passed,"column in two pieces: buckles at 10.82 times the load, wanted 10.79",2026-12-25,26.1,9aad5e0
+buckles,passed,"flat strip: buckles at 1.393 times the load, wanted 1.382",2026-12-25,26.1,9aad5e0
+buckles,passed,"narrow beam turning over: buckles at 8.206 times the load, wanted 8.066",2026-12-25,26.1,9aad5e0
+buckles,passed,"flat strip pulled: None, wanted none",2026-12-25,26.1,9aad5e0

@@ -2,7 +2,7 @@
 import { dec, short } from '../lib/format';
 import { t, tr } from '../lib/i18n.svelte';
 import { ACTIVE, type PartJob } from './job';
-import type { Beyond, Code, Face, FaceKind, PartRow } from './api';
+import type { Beyond, Code, Face, FaceKind, PartRow, Say } from './api';
 
 const FACE: Record<FaceKind, string> = {
   plane: 'Düz yüzey {a} × {b} mm', hole: 'Delik Ø{a} mm', cylinder: 'Silindir Ø{a} mm',
@@ -24,10 +24,28 @@ export function totalText(face: Face, pressure: number): string {
 /** its mass and weight; '' without a density */
 export const weightText = (grams: number | null): string => (grams ? `${massText(grams)}, ${short((grams / 1000) * G)} N` : '');
 
+/** it does not carry this load; it does, or may, but look twice */
+export const fails = (c: Code): boolean => c === 'over' || c === 'bent';
+export const unsure = (c: Code): boolean => c === 'edge' || c === 'sharp' || c === 'rough' || c === 'close';
+
 export interface Said { main: string; bad: boolean; amber: boolean; warn: string[] }
 
+/** Buckling below this many times the load is always told about; BUCKLES in simlink/part/verdict.py */
+const BUCKLES = 3;
+/** What must be known of buckling and of sharp inner corners; `doctor`: Parça doktoru can round a corner of this part. */
+export function sayShape(say: Say, doctor: boolean): string[] {
+  const out: string[] = [], b = say.buckle;
+  if (say.code === 'bent') out.push(t('İnce ve uzun parçalar basılınca akmadan önce bükülür. Parçayı kalınlaştır, kısalt ya da yükü azalt.'));
+  else if (say.code === 'close') out.push(t('Gerilme düşük, ama ince ve uzun parçalar basılınca akmadan önce bükülür. Gerçek parça kusursuz olmadığından biraz daha erken de bükülebilir.'));
+  else if (b != null && b <= 1) out.push(t('Parça bu yükte yana bükülüp çöker de.'));
+  else if (b != null && b < BUCKLES) out.push(t('Yük {n} katına çıkarsa parça yana bükülüp çöker.', { n: short(b) }));
+  if (say.buckle_ok === false) out.push(t('Bükülme hesaplanamadı. İnce bir parçaya basılıyorsa yana bükülüp çökmeyeceğini ayrıca kontrol et.'));
+  if (say.corner) out.push(t('Yuvarlatılmamış bir iç köşe var. Oradaki gerilme bu hesapta görünenden yüksek olabilir.') + (doctor && say.corner === 'flat' ? ` ${t('Köşeyi yuvarlatınca ne olduğunu Parça doktoru dener.')}` : ''));
+  return out;
+}
+
 /** The sentence of simlink/part/verdict.py and what else must be known. */
-export function sayPart(row: PartRow): Said | null {
+export function sayPart(row: PartRow, doctor = false): Said | null {
   const say = row.say, o = row.outputs;
   if (!say) return null;
   const s = short(o.s_watch), edge = o.s_edge == null ? '' : short(o.s_edge), y = say.yield == null ? '' : dec(say.yield);
@@ -40,19 +58,23 @@ export function sayPart(row: PartRow): Said | null {
     edge: () => t('Kenardan uzakta dayanıyor, ama sabit kenarda hesaplanan gerilme ({e} MPa) akmanın üstünde. Orası için kesin karar verilemez.', { e: edge }),
     holds: () => (say.edge_higher ? t('Dayanıyor: kenardan uzakta en yüksek gerilme, akmanın %{p} kadarı.', { p })
       : t('Dayanıyor: en yüksek gerilme, akmanın %{p} kadarı.', { p })),
+    bent: () => t('Dayanmıyor: parça bu yükte yana bükülüp çöker.'),
+    close: () => t('Dayanıyor, ama pay az: yük {n} katına çıkarsa parça yana bükülüp çöker.', { n: short(say.buckle ?? 0) }),
   }[say.code]();
-  const warn: string[] = [];
+  const warn = sayShape(say, doctor);
   if (say.edge_higher && say.code !== 'edge') {
     warn.push(t('En yüksek değer ({e} MPa) sabitlediğin yüzeyin kenarında. Orada ağ sıklaştıkça gerilme artabilir, gerçek değer olarak alma.', { e: edge }));
   }
-  if (!say.settled && (say.code === 'no_yield' || say.code === 'over')) warn.push(t('Ağ yetersiz: gerilme yaklaşık.'));
+  if (!say.settled && (say.code === 'no_yield' || say.code === 'over' || say.code === 'bent')) warn.push(t('Ağ yetersiz: gerilme yaklaşık.'));
   if (say.all_near) warn.push(t('Parçanın tamamı sabit yüzeye çok yakın; gerilme sabit kenarın etkisini de içeriyor.'));
   if (say.large) warn.push(t('Şekil değişimi parçanın kalınlığına göre büyük; bu doğrusal hesap şaşabilir.'));
-  return { main, bad: say.code === 'over', amber: say.code === 'edge' || say.code === 'sharp' || say.code === 'rough', warn };
+  return { main, bad: fails(say.code), amber: unsure(say.code), warn };
 }
 
+/** on the screens that look at yield alone, for a part that buckles first */
+export const ONLY_YIELD = 'Bu ince parça akmadan önce yana bükülebilir; bu ekran yalnız akmaya bakıyor.';
 /** The sentence of Canlı dene, for a load that was not solved itself. */
-export function sayLive(q: { stress: number; edge: number; sy: number | null; carries: number | null; settled: boolean; large: boolean; changed: boolean }): Said {
+export function sayLive(q: { stress: number; edge: number; sy: number | null; carries: number | null; settled: boolean; large: boolean; changed: boolean; slender?: boolean }): Said {
   const warn: string[] = [], over = !!q.sy && q.stress > q.sy, edge = !!q.sy && !over && q.edge > q.sy, tight = !!q.sy && q.stress > q.sy / 1.5;
   const main = !q.sy ? t('Akma gerilmesi girilmedi, dayanıp dayanmadığını söyleyemem.')
     : over ? t('Bu yönde akıyor.')
@@ -64,12 +86,13 @@ export function sayLive(q: { stress: number; edge: number; sy: number | null; ca
   if (edge) warn.push(t('Sabit kenarda hesaplanan gerilme ({e} MPa) akmanın üstünde. Orası için kesin karar verilemez.', { e: short(q.edge) }));
   if (!q.settled && (over || !q.sy)) warn.push(t('Ağ yetersiz: gerilme yaklaşık.'));
   if (q.large) warn.push(t('Şekil değişimi parçanın kalınlığına göre büyük; bu doğrusal hesap şaşabilir.'));
+  if (q.slender) warn.push(t(ONLY_YIELD));
   return { main, bad: over, amber: !over && (edge || tight || (!!q.sy && !q.settled)), warn };
 }
 
 /** One sentence for a range; `codes`: of the sizes that were solved, `n`: all of them */
 export function saySweep(codes: Code[], n: number): Said {
-  const holds = codes.filter((c) => c === 'holds').length, over = codes.filter((c) => c === 'over').length, open = codes.length - holds - over;
+  const holds = codes.filter((c) => c === 'holds' || c === 'close').length, over = codes.filter(fails).length, open = codes.length - holds - over;
   const warn: string[] = [];
   if (codes.length < n) warn.push(t('{n} ölçü çözülemedi.', { n: n - codes.length }));
   if (codes[0] === 'no_yield') return { main: t('Akma gerilmesi girilmedi, dayanıp dayanmadığını söyleyemem.'), bad: false, amber: false, warn };
@@ -101,7 +124,7 @@ export function sayBeyond(b: Beyond): Said & { limit: string; note: string } {
       : t('Bu malzemenin çekme eğrisi yok. Aktıktan sonra hiç sertleşmediği kabul edildi, gerçek parça biraz daha dayanıklıdır. Çözerken Malzeme ekranında çekme testi açıksa ve parçada o malzeme seçiliyse onun eğrisi kullanılır.') };
 }
 
-const STAGE = { load: 'Yük adım adım veriliyor…', release: 'Yük kaldırılıyor…', limit: 'Parçanın en çok ne taşıdığı aranıyor…', ways: 'Parça üç yönde çözülüyor…' };
+const STAGE = { load: 'Yük adım adım veriliyor…', release: 'Yük kaldırılıyor…', limit: 'Parçanın en çok ne taşıdığı aranıyor…', ways: 'Parça birkaç yönde çözülüyor…' };
 /** The state of the solve in the bar and beside Durdur */
 export function partJobText(j: PartJob | null): string {
   if (!j || !ACTIVE.includes(j.state)) {

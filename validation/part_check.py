@@ -22,7 +22,7 @@ from parts import make  # noqa: E402
 
 from simlink import runner  # noqa: E402
 from simlink.part import assembly, beyond, doctor, live, many  # noqa: E402
-from simlink.part.loads import Load, Weight  # noqa: E402
+from simlink.part.loads import Pin, Load, Weight  # noqa: E402
 from simlink.part.mesher import Bench, read_part  # noqa: E402
 from simlink.part.template import PartMaterial, PartTemplate, Setup  # noqa: E402
 from simlink.part.verdict import assembly_summary, summary  # noqa: E402
@@ -31,7 +31,7 @@ from simlink.templates.plate import PLATE  # noqa: E402
 
 STEEL = PartMaterial(210000, 0.3, 1e5, 7.85)
 NAMES = ("plate", "beam", "round", "sharp", "pressure", "hole", "weight", "pull", "bend", "glued", "metals", "opens", "presses", "live", "doctor", "many", "tube",
-         "cavity", "twist", "disc", "arch", "turned", "cut", "leaves", "hardens", "net", "burst")
+         "cavity", "twist", "disc", "arch", "turned", "cut", "leaves", "hardens", "net", "burst", "buckles")
 
 
 def flat(part, axis, at):
@@ -69,7 +69,7 @@ def past_yield(name: str, m, work: Path) -> list[tuple[str, bool]]:
 
 
 def summed(m, work: Path) -> list[tuple[str, bool]]:
-    """Canlı dene: a bracket under a slanted force, solved as it is and as the sum of X, Y and Z."""
+    """Canlı dene: a bracket under a slanted force on its hole, solved as it is and as the sum of the eight loads of a pin."""
     step = make("bracket", work / "live.step")
     part, way, force = read_part(step, work), np.array([0.48, -0.6, 0.64]), 1500.0
     hole = next(f.id for f in part.faces if f.kind == "hole" and abs(f.dims[0] - 12) < 0.01)
@@ -78,13 +78,12 @@ def summed(m, work: Path) -> list[tuple[str, bool]]:
     o, t0 = rows[0].outputs, time.time()
     live.solve(PartTemplate(step, part, setup, work / "live2"), m, folder, rows[0].mesh_level)
     took, d = time.time() - t0, json.loads((Path(folder) / live.NAME).read_text(encoding="utf-8"))
-    x, y, z = way
-    top = {}
+    c, (i, j), top = Pin(*np.array(d["pin"])).shares(way[None])[0], live.pairs(8), {}
     for k in ("watch", "edge", "move"):
-        six = np.frombuffer(base64.b64decode(d[k]["m"]), "<f4").reshape(-1, 6)
-        top[k] = float(np.sqrt((six @ [x * x, y * y, z * z, 2 * x * y, 2 * y * z, 2 * x * z]).max())) * force / d["N"]
-    print(f"   mesh {rows[0].mesh_level}, {o['nodes']} nodes, three ways in {took:.0f} s, points kept {[len(d[k]['m']) // 32 for k in top]} of {d['n']}, file {(Path(folder) / live.NAME).stat().st_size / 1e6:.1f} MB", flush=True)
-    return [(f"{k}: summed {top[k]:.6g}, solved {o[of]:.6g}", abs(top[k] / o[of] - 1) < 1e-4) for k, of in (("watch", "s_watch"), ("edge", "s_edge"), ("move", "u_max"))]
+        six = np.frombuffer(base64.b64decode(d[k]["m"]), "<f4").reshape(-1, 36)
+        top[k] = float(np.sqrt((six @ (np.where(i == j, 1, 2) * c[i] * c[j])).max())) * force / d["N"]
+    print(f"   mesh {rows[0].mesh_level}, {o['nodes']} nodes, eight loads in {took:.0f} s, points kept {[len(d[k]['at']) * 3 // 16 for k in top]} of {d['n']}, file {(Path(folder) / live.NAME).stat().st_size / 1e6:.1f} MB", flush=True)
+    return [(f"{k}: summed {top[k]:.6g}, solved {o[of]:.6g}", abs(top[k] / o[of] - 1) < 0.01) for k, of in (("watch", "s_watch"), ("edge", "s_edge"), ("move", "u_max"))]
 
 
 def cured(m, work: Path) -> list[tuple[str, bool]]:
@@ -246,7 +245,35 @@ def exact(name: str, m, work: Path) -> list[tuple[str, bool]]:
     return [near("deflection", o["u_max"], 125 * 200 ** 3 / (3 * 210000 * 10 * 10 ** 3 / 12) + 125 * 200 / (5 / 6 * 100 * 210000 / 2.6), 0.03)]
 
 
+def buckles(m, work: Path) -> list[tuple[str, bool]]:
+    """Held at one end: Euler's column, in one piece and in two, and the narrow beam that turns over sideways (Prandtl and Michell, 1899)."""
+    out = []
+    euler = lambda i, long: np.pi ** 2 * 210000 * i / (4 * long ** 2)  # noqa: E731
+    # the blade, 30 high, 3 thick: Timoshenko and Gere's column for a cantilever, with what its height bends (first bracket) and with its root
+    # held against warping (second). Without these two the plain formula is 5.7 % lower
+    weak, strong, twist, warp = 210000 * 30 * 3 ** 3 / 12, 210000 * 3 * 30 ** 3 / 12, 210000 / 2.6 * 30 * 3 ** 3 / 3 * (1 - 0.63 * 3 / 30), 210000 * (30 * 3) ** 3 / 144
+    blade = 4.013 * (weak * twist) ** 0.5 / 300 ** 2 / ((1 - weak / strong) * (1 - twist / strong)) ** 0.5 / (1 - (warp / twist) ** 0.5 / 300) ** 2
+    for name, long, load, want, by in (("strut", 200, Load(0, 1000, "N", "X", -1), euler(10 ** 4 / 12, 200) / 1000, 0.02),
+                                       ("strut2", 200, Load(0, 1000, "N", "X", -1), euler(10 ** 4 / 12, 200) / 1000, 0.02),
+                                       ("strip", 200, Load(0, 1000, "N", "X", -1), euler(20 * 4 ** 3 / 12, 200) / 1000, 0.02),
+                                       ("blade", 300, Load(0, 100, "N", "Z", -1), blade / 100, 0.05),
+                                       ("strip", 200, Load(0, 1000, "N", "X", 1), None, 0)):  # pulled: never
+        step = make(name, work / f"{name}.step")
+        part = read_part(step, work)
+        steel = PartMaterial(210000, 0.3, 1000 if name == "blade" else 235)  # the blade of mild steel would yield first, and then buckling is not looked for
+        setup = Setup(steel, [flat(part, 0, 0)], [Load(flat(part, 0, long), load.value, load.unit, load.dir, load.sign)], materials=[steel, steel] if part.many else [])
+        o, _ = solved(m, work, name, step, setup, part)
+        got, what = o["buckle"], {"strut": "column", "strut2": "column in two pieces", "strip": "flat strip", "blade": "narrow beam turning over"}[name]
+        if want is None:
+            out.append((f"{what} pulled: {got}, wanted none", got is None and o["buckle_ok"] == 1))
+        else:
+            out.append((f"{what}: buckles at {got:.4g} times the load, wanted {want:.4g}" if got else f"{what}: none found, wanted {want:.4g}", got is not None and abs(got / want - 1) < by))
+    return out
+
+
 def check(name: str, m, work: Path) -> list[tuple[str, bool]]:
+    if name == "buckles":
+        return buckles(m, work)
     if name in ("hardens", "net", "burst"):
         return limits(name, m, work)
     if name in ("cavity", "twist", "disc", "arch", "turned", "cut", "leaves"):

@@ -13,7 +13,7 @@
 
   $effect(() => { void live.open(); return () => live.rest(); });
   const say = $derived(live.state === 'ready' && part.row?.say ? sayLive({ stress: live.stress, edge: live.edge, sy: live.material.sy, carries: live.carries,
-    settled: part.row.say.settled, large: live.shift() > 0.5 * (part.job?.part?.thickness ?? Infinity), changed: live.changed }) : null);
+    settled: part.row.say.settled, large: live.shift() > 0.5 * (part.job?.part?.thickness ?? Infinity), changed: live.changed, slender: !!part.row.say.by_buckle }) : null);
   /** for a screen reader: once, when the hand has come to rest */
   let spoken = $state('');
   $effect(() => {
@@ -21,6 +21,8 @@
     return () => clearTimeout(id);
   });
   const like = (d: Way) => d[0] * live.dir[0] + d[1] * live.dir[1] + d[2] * live.dir[2];
+  /** with a pin in a hole the opposite direction is another load */
+  const at = (d: Way) => (live.oneWay ? like(d) : Math.abs(like(d))) > 0.9995;
   const WAYS: [string, Way][] = [['Aşağı', [0, 0, -1]], ['Yukarı', [0, 0, 1]], ['+X', [1, 0, 0]], ['−X', [-1, 0, 0]], ['+Y', [0, 1, 0]], ['−Y', [0, -1, 0]]];
   /** three digits, never above what it is */
   const floor3 = (v: number) => { const p = 10 ** (Math.floor(Math.log10(v)) - 2); return Number((Math.floor(v / p + 1e-9) * p).toPrecision(3)); };
@@ -47,8 +49,8 @@
       <h3>{t('Yükün yönü')}</h3>
       <p class="small">{t('Parçanın üstündeki turuncu topu sürükle.')}</p>
       <div class="two">
-        <button class="pill" class:on={Math.abs(like(live.worst)) > 0.9995} aria-pressed={Math.abs(like(live.worst)) > 0.9995} onclick={() => live.turn(live.worst, true)}>{t('En kötü yön')}<small>{short(live.stressAt(live.worst))} MPa</small></button>
-        <button class="pill" class:on={Math.abs(like(live.best)) > 0.9995} aria-pressed={Math.abs(like(live.best)) > 0.9995} onclick={() => live.turn(live.best, true)}>{t('En dayanıklı yön')}<small>{short(live.stressAt(live.best))} MPa</small></button>
+        <button class="pill" class:on={at(live.worst)} aria-pressed={at(live.worst)} onclick={() => live.turn(live.worst, !live.oneWay)}>{t('En kötü yön')}<small>{short(live.stressAt(live.worst))} MPa</small></button>
+        <button class="pill" class:on={at(live.best)} aria-pressed={at(live.best)} onclick={() => live.turn(live.best, !live.oneWay)}>{t('En dayanıklı yön')}<small>{short(live.stressAt(live.best))} MPa</small></button>
       </div>
       <div class="ways" role="group" aria-label={t('Yön')}>
         {#each WAYS as [name, d] (name)}<button class="word" class:on={like(d) > 0.9995} aria-pressed={like(d) > 0.9995} onclick={() => live.turn(d)}>{t(name)}</button>{/each}

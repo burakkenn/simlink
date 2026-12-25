@@ -6,7 +6,7 @@
   import { t, tr } from '../lib/i18n.svelte';
   import { size } from './sizes.svelte';
   import { part } from './store.svelte';
-  import { massText, partFailed, saySweep } from './words';
+  import { fails, massText, partFailed, saySweep } from './words';
 
   let what = $state<'s' | 'u'>('s');
   let wide = $state(380);
@@ -64,7 +64,7 @@
       {#each rows as r (r.i)}
         <button class="tr" class:on={r.i === part.case} aria-pressed={r.i === part.case} disabled={!r.ok} onclick={() => part.showCase(r.i)}>
           <b>{part.range.text(r.v)}</b>
-          {#if r.ok}<span>{(what === 's' ? r.near.stress : r.near.shift) ? '≈ ' : ''}{what === 's' ? `${short(r.s!)} MPa` : `${short(r.u!)} mm`}</span><span class:low={r.say!.code === 'over'}>{r.say!.factor == null ? '–' : short(r.say!.factor)}</span>
+          {#if r.ok}<span>{(what === 's' ? r.near.stress : r.near.shift) ? '≈ ' : ''}{what === 's' ? `${short(r.s!)} MPa` : `${short(r.u!)} mm`}</span><span class:low={fails(r.say!.code)}>{r.say!.factor == null ? '–' : short(r.say!.factor)}</span>
           {:else}<span>{t('çözülemedi')}</span><span>–</span>{/if}
           <span>{r.mass ? massText(r.mass) : '–'}</span></button>
       {/each}

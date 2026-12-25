@@ -1,5 +1,6 @@
 """Canlı dene: the solved part under 1000 N along X, Y and Z once; every other direction, size and stiffness is their
-sum, made on the page (web/src/part/live.svelte.ts). canli.json in the run folder.
+sum, made on the page (web/src/part/live.svelte.ts). canli.json in the run folder. A pin in a hole needs eight loads
+instead of three (loads.py, Pin).
 
 A sum of the averaged components is what ANSYS itself would average, so von Mises comes from the summed components."""
 from __future__ import annotations
@@ -14,7 +15,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from simlink import scene3d
-from simlink.part.loads import nodal_forces
+from simlink.part.loads import Pin, nodal_forces
 from simlink.part.template import AWAY, PartTemplate, Setup, balls_name
 from simlink.templates.base import CaseError
 
@@ -38,22 +39,41 @@ def ball(n: int) -> np.ndarray:
 
 
 def mises_rows(s: np.ndarray) -> np.ndarray:
-    """(n, 6, 3) B of stress components (3, n, 6): von Mises under the direction d is |B d|."""
+    """(n, 6, k) B of stress components (k, n, 6): von Mises under the loads times c is |B c|."""
     x, y, z, xy, yz, xz = np.moveaxis(s, 2, 0)
     half, three = 0.5 ** 0.5, 3 ** 0.5
     return np.stack([half * (x - y), half * (y - z), half * (z - x), three * xy, three * yz, three * xz], 0).transpose(2, 0, 1)
 
 
-def highest(b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Of values |B d|, `b` (n, k, 3): the points that are the highest one in some direction (and some that nearly are),
-    and their BᵀB as xx, yy, zz, xy, yz, xz. |B d| changes by no more than its largest singular value per step of d."""
+def looks(pin: Pin | None) -> list[np.ndarray]:
+    """What the loads are multiplied by in directions all over the ball, a hundred at a time. Without a pin the opposite direction has the same values."""
+    d = ball(WAYS)
+    d = d if pin is None else pin.shares(np.vstack([d, -d]))
+    return np.array_split(d, max(1, len(d) // 100))
+
+
+def pairs(k: int) -> tuple[np.ndarray, np.ndarray]:
+    """Which numbers of a symmetric k × k matrix are kept, in order; web/src/part/live.ts has the same."""
+    return (np.array([0, 1, 2, 0, 1, 0]), np.array([0, 1, 2, 1, 2, 2])) if k == 3 else np.triu_indices(k)
+
+
+def highest(b: np.ndarray, pin: Pin | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Of values |B c(d)|, `b` (n, r, k): the points that are the highest one in some direction d (and some that nearly are),
+    and their BᵀB. |B d| changes by no more than its largest singular value per step of d; the numbers of a pin that
+    turn twice and four times as fast as the direction, by twice and four times that."""
     m = np.einsum("nki,nkj->nij", b, b)
-    steep = np.sqrt(np.maximum(np.linalg.eigvalsh(m)[:, 2], 0))
-    six = np.stack([m[:, 0, 0], m[:, 1, 1], m[:, 2, 2], m[:, 0, 1], m[:, 1, 2], m[:, 0, 2]], 1)
+
+    def size(q: slice) -> np.ndarray:
+        return np.sqrt(np.maximum(np.linalg.eigvalsh(m[:, q, q])[:, -1], 0))
+
+    steep = size(slice(0, 3))
+    if pin is not None:
+        steep = steep + size(slice(3, 4)) + 2 * size(slice(4, 6)) + 4 * size(slice(6, 8))
+    i, j = pairs(b.shape[2])
+    six = m[:, i, j]
     keep = np.zeros(len(b), bool)
-    for d in np.array_split(ball(WAYS), max(1, WAYS // 100)):
-        x, y, z = d.T
-        v = np.sqrt(np.maximum(six @ np.stack([x * x, y * y, z * z, 2 * x * y, 2 * y * z, 2 * x * z]), 0))
+    for d in looks(pin):
+        v = np.sqrt(np.maximum(six @ (np.where(i == j, 1, 2) * d[:, i] * d[:, j]).T, 0))
         top = v.argmax(axis=0)
         need = v[top, np.arange(len(d))] - GAP * steep[top]
         keep |= (v + GAP * steep[:, None] >= need).any(axis=1)
@@ -76,18 +96,27 @@ def solve(t: PartTemplate, m, folder: Path, level: int, tell=lambda stage: None)
         if not any(b[0] == k + 1 for b in t._balls):
             t.solve(m, {}, k)
     mesh, normals = t._mesh(level), {f.id: f.normal for f in part.faces}
-    forces = [nodal_forces(mesh.xyz, mesh.faces, [replace(setup.loads[0], value=N, dir=a, sign=1, way=None)], normals)[0] for a in "XYZ"]
+    load = setup.loads[0]
+    pin = None
+    if load.pin and load.face in t.holes:
+        tri = mesh.faces[load.face]
+        pin = Pin.of(mesh.xyz[tri])
+        forces = [np.zeros_like(mesh.xyz) for _ in range(8)]
+        for f, each in zip(forces, pin.parts(mesh.xyz[tri], N), strict=True):
+            np.add.at(f, tri.ravel(), each.reshape(-1, 3))
+    else:
+        forces = [nodal_forces(mesh.xyz, mesh.faces, [replace(load, value=N, dir=a, sign=1, way=None)], normals)[0] for a in "XYZ"]
     s, u = t.directions(m, mesh, forces)
     if not (np.isfinite(s).all() and np.isfinite(u).all()):
         raise CaseError("ANSYS sayı olmayan bir sonuç döndürdü; sonuç gösterilmiyor.")
-    data = pack(mesh.xyz, mesh.tets[:, :4], np.unique(np.concatenate([mesh.faces[i].ravel() for i in setup.fixed])), s, u, part.diagonal)
+    data = pack(mesh.xyz, mesh.tets[:, :4], np.unique(np.concatenate([mesh.faces[i].ravel() for i in setup.fixed])), s, u, part.diagonal, pin)
     half = folder / (NAME + ".part")
-    half.write_text(json.dumps({"v": 1, "level": level, "N": N, "E": setup.material.E, **data}, allow_nan=False), encoding="utf-8")
+    half.write_text(json.dumps({"v": 1 if pin is None else 2, "level": level, "N": N, "E": setup.material.E, **data}, allow_nan=False), encoding="utf-8")
     os.replace(half, folder / NAME)
     return {"level": level}
 
 
-def pack(xyz: np.ndarray, corners: np.ndarray, held: np.ndarray, s: np.ndarray, u: np.ndarray, diagonal: float) -> dict:
+def pack(xyz: np.ndarray, corners: np.ndarray, held: np.ndarray, s: np.ndarray, u: np.ndarray, diagonal: float, pin: Pin | None = None) -> dict:
     """The surface with its values as whole numbers of `s_step` and `u_step`, and the points where the highest ones are."""
     tris = scene3d._skin(xyz, {10: corners})
     skin, all_ = np.unique(tris), np.unique(corners)
@@ -101,7 +130,7 @@ def pack(xyz: np.ndarray, corners: np.ndarray, held: np.ndarray, s: np.ndarray, 
     def of(rows: np.ndarray, ids: np.ndarray) -> dict | None:
         if not len(ids):
             return None
-        at, six = highest(rows[ids])
+        at, six = highest(rows[ids], pin)
         return {"at": _pack(show.query(xyz[ids[at]])[1], "<u4"), "m": _pack(six, "<f4")}
 
     def whole(v: np.ndarray) -> tuple[str, float]:
@@ -110,13 +139,13 @@ def pack(xyz: np.ndarray, corners: np.ndarray, held: np.ndarray, s: np.ndarray, 
 
     b = mises_rows(s)
     (stress, s_step), (move, u_step) = whole(s[:, skin].transpose(0, 2, 1)), whole(u[:, skin])
-    return {"n": len(skin), "points": _pack(xyz[skin], "<f4"), "tris": _pack(new[tris], "<u4"), "s": stress, "s_step": s_step, "u": move, "u_step": u_step,
-            "watch": of(b, all_[~near]), "edge": of(b, all_[near]), "move": of(u.transpose(1, 2, 0), np.union1d(skin, farthest(u)))}
+    return {**({} if pin is None else {"pin": [pin.e1.tolist(), pin.e2.tolist(), pin.axis.tolist()]}), "n": len(skin), "points": _pack(xyz[skin], "<f4"), "tris": _pack(new[tris], "<u4"), "s": stress, "s_step": s_step, "u": move, "u_step": u_step,
+            "watch": of(b, all_[~near]), "edge": of(b, all_[near]), "move": of(u.transpose(1, 2, 0), np.union1d(skin, farthest(u, pin)))}
 
 
-def farthest(u: np.ndarray) -> np.ndarray:
+def farthest(u: np.ndarray, pin: Pin | None = None) -> np.ndarray:
     """The nodes that move the most in some direction, also those between the corners of an element and inside the part."""
-    return np.unique(np.concatenate([(np.tensordot(d, u, 1) ** 2).sum(-1).argmax(axis=1) for d in np.array_split(ball(WAYS), WAYS // 50)]))
+    return np.unique(np.concatenate([(np.tensordot(d, u, 1) ** 2).sum(-1).argmax(axis=1) for d in looks(pin)]))
 
 
 def _pack(v: np.ndarray, kind: str) -> str:

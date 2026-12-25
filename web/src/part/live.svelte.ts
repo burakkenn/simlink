@@ -50,6 +50,8 @@ class Live extends Aimed {
     if (!this.#d) return 0;
     return this.material.sy ? this.force / this.#d.N / this.material.sy : 1 / highest(this.#d.watch, this.worst).value;
   }
+  /** the opposite direction does not have the same stresses */
+  get oneWay(): boolean { return !!this.#d?.pin; }
   /** something is not as it was solved */
   get changed(): boolean { return this.mat !== 0 || !same(this.dir, this.solved); }
 

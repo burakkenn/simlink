@@ -2,7 +2,7 @@
 import { dec, short } from '../lib/format';
 import { t } from '../lib/i18n.svelte';
 import type { Body, PartView, Say } from './api';
-import type { Said } from './words';
+import { fails, sayShape, unsure, type Said } from './words';
 
 export const bodyName = (b: Body): string => b.name || t('{n}. parça', { n: b.id });
 
@@ -62,12 +62,14 @@ export function sayBodies(say: Say, bodies: Body[], glued: boolean): Said {
     rough: () => t('Ağ yetersiz: {ad} parçasındaki gerilme yaklaşık, kesin karar verme.', { ad }),
     edge: () => t('Kenarlardan uzakta dayanıyor, ama {ad} parçasının tutulduğu ya da birleştiği kenarda gerilme ({e} MPa) akmanın üstünde. Orası için kesin karar verilemez.', { ad, e: short(mine.edge ?? 0) }),
     holds: () => t('Dayanıyor. En çok zorlanan parça {ad}: gerilmesi akmasının %{p} kadarı.', { ad, p }),
+    bent: () => t('Dayanmıyor: montaj bu yükte yana bükülüp çöker.'),
+    close: () => t('Dayanıyor, ama pay az: yük {n} katına çıkarsa montaj yana bükülüp çöker.', { n: short(say.buckle ?? 0) }),
   }[say.code]();
-  const warn = [glued ? t('Bütün parçalar yapışık sayıldı. Cıvatalı bir montaj gerçekte daha çok esner ve cıvatalar burada görünenden çok daha fazla zorlanır.')
+  const warn = [...sayShape(say, false), glued ? t('Bütün parçalar yapışık sayıldı. Cıvatalı bir montaj gerçekte daha çok esner ve cıvatalar burada görünenden çok daha fazla zorlanır.')
     : t('Ayrılabilir yüzeyleri birbirine bastıran kuvvet (cıvatanın sıkılması) hesapta yok.')];
   if (say.edge_higher && say.code !== 'edge') {
     warn.push(t('En yüksek değer ({e} MPa) tutulan ya da birleşen bir yüzeyin kenarında, tabloya alınmadı. Orada ağ sıklaştıkça gerilme artabilir, gerçek değer olarak alma.', { e: short(say.edge ?? 0) }));
   }
   if (say.large) warn.push(t('Şekil değişimi parçanın kalınlığına göre büyük; bu doğrusal hesap şaşabilir.'));
-  return { main, warn, bad: say.code === 'over', amber: say.code === 'edge' || say.code === 'sharp' || say.code === 'rough' };
+  return { main, warn, bad: fails(say.code), amber: unsure(say.code) };
 }

@@ -99,7 +99,8 @@ export function screenNow(): Screen {
     say('s', 'highest stress away from the held edge', `${short(o.s_watch)} MPa`, true);
     if (o.s_edge != null) say('se', 'stress at the edge of the held face', `${short(o.s_edge)} MPa`, true);
     say('u', 'largest movement', `${short(o.u_max)} mm`, true);
-    if (row.say?.factor) say('g', 'safety factor (yield / highest stress)', short(row.say.factor), true);
+    if (row.say?.factor) say('g', row.say.by_buckle ? 'safety factor (against buckling, which comes before yield here)' : 'safety factor (yield / highest stress)', short(row.say.factor), true);
+    if (row.say?.buckle_ok) say('bk', 'buckling (linear, for this load)', row.say.buckle == null ? 'not before it yields' : `at ${short(row.say.buckle)} times the load`);
     if (said) say('said', 'what SimLink says of the result', [said.main, ...said.warn].join(' '));
     say('mesh', 'highest stress on every finer mesh', `${(row.mesh ?? []).filter((q) => q.value != null).map((q) => short(q.value!)).join(' → ')} MPa`, true);
     say('settled', 'the result stands still when the mesh gets finer', row.say?.settled ? 'yes' : 'no');

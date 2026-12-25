@@ -395,7 +395,7 @@ class Doctor:
         """`whole`: False when it was stopped half way."""
         def row(q: Try) -> dict:
             return {"changes": [asdict(c) for c in q.changes], "sizes": q.sizes, "volume": q.volume, "s": q.s, "u": q.u,
-                    **{k: q.say.get(k) for k in ("code", "factor", "settled", "edge_higher")}}
+                    **{k: q.say.get(k) for k in ("code", "factor", "settled", "edge_higher", "buckle")}}
 
         out = {"v": 1, "stamp": int(time.time()), "yield": self.setup.material.sy, "weak": self.weak, "before": row(self.before),
                "tries": [row(q) for q in self.tries], "left_out": self.left_out, "whole": whole, "keep": self.kept, "seconds": round(time.monotonic() - self.start)}

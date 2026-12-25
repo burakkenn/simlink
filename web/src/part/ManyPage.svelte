@@ -6,7 +6,7 @@
   import { app } from '../lib/store.svelte';
   import { many, whole } from './many.svelte';
   import { part } from './store.svelte';
-  import { partFailed, partJobText } from './words';
+  import { ONLY_YIELD, partFailed, partJobText } from './words';
 
   $effect(() => many.open());
   const W = 320, H = 92;
@@ -33,6 +33,7 @@
   <div class="big" role="status"><b class:bad={many.bent > 0} class:good={!many.bent}>{whole(many.bent)}</b><p>{many.bent ? t('tanesi 1000 parçadan kalıcı eğilir') : t('1000 parçanın hepsi dayanır')}</p></div>
   <p>{t('Çizimdeki parçada güvenlik {g}.', { g: short(many.factor) })} {many.factor >= 1 && many.bent ? t('Tek parçaya bakınca sorun yok, ama parçalar birbirinin aynısı değil.') : ''} {more}</p>
   {#if !part.row?.say?.settled}<p class="warn"><span aria-hidden="true">⚠</span> {t('Ağ yetersiz: bu sayılar yaklaşık.')}</p>{/if}
+  {#if part.row?.say?.by_buckle}<p class="warn"><span aria-hidden="true">⚠</span> {t(ONLY_YIELD)}</p>{/if}
   {#if part.row?.say?.edge_higher}<p class="warn"><span aria-hidden="true">⚠</span> {t('Sabit yüzeyin kenarındaki daha yüksek gerilme burada sayılmıyor.')}</p>{/if}
 
   {@render slide('many-load', many.unit === '%' ? t('Yük (girdiğinin yüzdesi)') : t('Yük'), many.text(many.load), many.load, many.end, step, (v) => (many.load = v))}

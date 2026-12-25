@@ -24,6 +24,7 @@ class Load:
     dir: Literal["n", "X", "Y", "Z", "v"]  # n: square to the face, into the part; a pressure is always n; v: along `way`
     sign: int = 1  # -1: the other way
     way: list[float] | None = None  # in the file's axes, of any length
+    pin: bool = True  # a force across a hole is that of a pin; False: spread evenly, as in runs from before that
 
 
 def way_of(dir: str, way, normal) -> np.ndarray:
@@ -85,9 +86,79 @@ def _over(p: np.ndarray, vector: bool) -> np.ndarray:
     return out
 
 
+@dataclass(frozen=True)
+class Pin:
+    """A pin in a round hole. Pushed across, it presses on the half it leans on with p0 cos(angle), p0 = 4 F / area; along the
+    hole its force is spread evenly. validation/random/pin_contact.py has it against a real pin in contact.
+
+    That pressure is no sum of three directions, but it is one of a few that do not depend on the direction (`parts`), each
+    times a number that does (`shares`): cos⁺ = cos/2 + 1/π + 2/π (cos 2ψ / 3 − cos 4ψ / 15 + …), cut after 4ψ."""
+    e1: np.ndarray
+    e2: np.ndarray
+    axis: np.ndarray
+
+    @classmethod
+    def of(cls, p: np.ndarray) -> Pin:
+        """`p`: (m, 6, 3), the triangles of the hole."""
+        square = 0.0
+        for l, w in _GAUSS:
+            cross, size = _cross(p, l)
+            square = square + np.einsum("mi,mj->ij", cross / size[:, None], cross) * w
+        axis = np.linalg.eigh(square)[1][:, 0]
+        axis = axis * np.sign(axis[np.abs(axis).argmax()])
+        e1 = np.cross(axis, np.eye(3)[np.abs(axis).argmin()])
+        e1 /= np.linalg.norm(e1)
+        return cls(e1, np.cross(axis, e1), axis)
+
+    def forces(self, p: np.ndarray, force: np.ndarray) -> np.ndarray:
+        """(m, 6, 3) of `force`, N."""
+        across = force - (force @ self.axis) * self.axis
+        share = _over(p, False)
+        return _level(share, _press(p, lambda n: np.maximum(n @ across, 0) * 4 / share.sum()), force)
+
+    def parts(self, p: np.ndarray, size: float) -> list[np.ndarray]:
+        share, zero = _over(p, False), np.zeros(3)
+        p0 = 4 * size / share.sum()
+
+        def turned(k: int, part: str, times: float) -> np.ndarray:
+            return _level(share, _press(p, lambda n: p0 * times * getattr((n @ self.e1 + 1j * (n @ self.e2)) ** k, part)), zero)
+
+        pushed = [_level(share, _press(p, lambda n, e=e: p0 / 2 * (n @ e)), size * e) for e in (self.e1, self.e2)]
+        return [*pushed, _level(share, 0.0 * _over(p, True), size * self.axis), turned(0, "real", 1 / np.pi),
+                turned(2, "real", 2 / (3 * np.pi)), turned(2, "imag", 2 / (3 * np.pi)), turned(4, "real", -2 / (15 * np.pi)), turned(4, "imag", -2 / (15 * np.pi))]
+
+    def shares(self, d: np.ndarray) -> np.ndarray:
+        """(k, 8) of the directions (k, 3); web/src/part/live.ts has the same."""
+        x, y = d @ self.e1, d @ self.e2
+        s = np.hypot(x, y)
+        turn = (x + 1j * y) / np.where(s > 0, s, 1)
+        return np.stack([x, y, d @ self.axis, s, s * (turn ** 2).real, s * (turn ** 2).imag, s * (turn ** 4).real, s * (turn ** 4).imag], 1)
+
+
+def _cross(p: np.ndarray, l) -> tuple[np.ndarray, np.ndarray]:
+    _, du, dv = _shape(*l)
+    cross = np.cross(np.einsum("i,mij->mj", du, p), np.einsum("i,mij->mj", dv, p)) / 2
+    return cross, np.linalg.norm(cross, axis=1)
+
+
+def _press(p: np.ndarray, pressure) -> np.ndarray:
+    """(m, 6, 3) of a pressure on the material; `pressure`: of its directions (m, 3) into the material."""
+    out = 0.0
+    for l, w in _GAUSS:
+        cross, size = _cross(p, l)
+        into = -cross / size[:, None]
+        out = out + np.einsum("m,i,mj->mij", w * size * pressure(into), _shape(*l)[0], into)
+    return out
+
+
+def _level(share: np.ndarray, each: np.ndarray, force: np.ndarray) -> np.ndarray:
+    """`each` with what it lacks of `force` spread evenly: next to nothing, unless something cuts into the hole."""
+    return each + (share / share.sum())[:, :, None] * (force - each.sum(axis=(0, 1)))
+
+
 def nodal_forces(xyz: np.ndarray, faces: dict[int, np.ndarray], loads: list[Load],
-                 normals: dict[int, list[float] | None]) -> tuple[np.ndarray, float]:
-    """(n, 3) forces, and the sum of the loads' sizes: |F| of a force, pressure × area of a pressure."""
+                 normals: dict[int, list[float] | None], holes: frozenset[int] = frozenset()) -> tuple[np.ndarray, float]:
+    """(n, 3) forces, and the sum of the loads' sizes: |F| of a force, pressure × area of a pressure. `holes`: the round holes among the faces."""
     f, size = np.zeros((len(xyz), 3)), 0.0
     for q in loads:
         t = faces[q.face]
@@ -95,9 +166,8 @@ def nodal_forces(xyz: np.ndarray, faces: dict[int, np.ndarray], loads: list[Load
             each = -q.sign * q.value * _over(xyz[t], True)
             size += q.value * float(_over(xyz[t], False).sum())
         else:
-            way = way_of(q.dir, q.way, normals[q.face])
-            share = _over(xyz[t], False)
-            each = (share / share.sum())[:, :, None] * (q.sign * q.value * way)
+            force = q.sign * q.value * way_of(q.dir, q.way, normals[q.face])
+            each = Pin.of(xyz[t]).forces(xyz[t], force) if q.pin and q.face in holes else _level(_over(xyz[t], False), np.zeros((*t.shape, 3)), force)
             size += q.value
         np.add.at(f, t.ravel(), each.reshape(-1, 3))
     return f, size

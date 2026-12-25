@@ -14,7 +14,7 @@
 
   const row = $derived(part.row);
   const each = $derived(!!row?.say?.bodies && part.many);
-  const said = $derived(!row ? null : each ? sayBodies(row.say!, part.view!.bodies!, !part.loose.length) : sayPart(row));
+  const said = $derived(!row ? null : each ? sayBodies(row.say!, part.view!.bodies!, !part.loose.length) : sayPart(row, part.doctorFits));
   const say = $derived(row?.say);
   const settled = $derived(!part.moving.stress && !part.moving.shift);
   const warp = $derived(part.scene?.exaggeration ?? 1);
@@ -79,7 +79,7 @@
     </div>
     {:else}
     <div class="nums">
-      <div><b>{say.factor == null ? '–' : short(say.factor)}</b><span>{say.code === 'edge' ? t('Güvenlik katsayısı, kenardan uzakta') : t('Güvenlik katsayısı')}</span></div>
+      <div><b>{say.factor == null ? '–' : short(say.factor)}</b><span>{say.by_buckle ? t('Güvenlik katsayısı, bükülmeye göre') : say.code === 'edge' ? t('Güvenlik katsayısı, kenardan uzakta') : t('Güvenlik katsayısı')}</span></div>
       <div><b>{short(row.outputs.s_watch)} MPa</b><span>{say.edge_higher ? t('Kenardan uzakta') : t('En yüksek gerilme')}{say.settled ? '' : ` (${t('yaklaşık')})`}</span></div>
       <div><b>{short(row.outputs.u_max)} mm</b><span>{t('En çok yer değiştirme')}{part.moving.shift ? ` (${t('yaklaşık')})` : ''}</span></div>
     </div>

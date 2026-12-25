@@ -96,6 +96,7 @@ class Many:
                 continue
             setup = replace(self.setup, sizes=sizes)
             t = self.make(step, part, setup, self.work, self.stop)
+            t.buckling = False
             try:
                 bad = t.validate({})
                 if bad:
