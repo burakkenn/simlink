@@ -215,15 +215,19 @@ class FakePart(PartTemplate):
 
     def _ansys(self, m, mesh, force):
         _delay()
-        held = mesh.xyz[np.unique(np.concatenate([mesh.faces[i].ravel() for i in self.setup.fixed]))].mean(axis=0)
-        pushed = [mesh.faces[q.face].ravel() for q in self.setup.loads] or [np.arange(len(mesh.xyz))]  # none: only its own weight
-        loaded = mesh.xyz[np.unique(np.concatenate(pushed))].mean(axis=0)
+        held = self._middle(self.setup.fixed)
+        loaded = self._middle([q.face for q in self.setup.loads] or [f.id for f in self.part.faces])  # none: only its own weight
         d, total = self.part.diagonal, force.sum(axis=0)
         push = float(np.abs(force).sum())
         vm = push * 0.2 / (0.2 + np.linalg.norm(mesh.xyz - (held + loaded) / 2, axis=1) / d) / self.part.area * 40
         far = np.linalg.norm(mesh.xyz - held, axis=1) / d
         u = np.outer(far ** 2, total / (np.linalg.norm(total) or 1)) * push * d / (self.setup.material.E * self.part.area) * 300
         return (vm[mesh.own.node] if self.part.many else vm), u, -total
+
+    def _middle(self, faces) -> np.ndarray:
+        """Of the faces themselves: the mean of their nodes would move with every mesh that is finer at one side, and the stresses with it."""
+        of = [self.part.face(i) for i in faces]
+        return np.average([f.center for f in of], axis=0, weights=[f.area for f in of])
 
     def _buckle_load(self, m, mesh, top):
         """Euler's, of the box around a long thin part that is pressed along its length; the others never buckle."""

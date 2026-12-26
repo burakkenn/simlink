@@ -303,7 +303,7 @@ Solved on 26 December 2026, several times: the misses of each run were corrected
 | H1 | 49 parts: median 0.47 %, 95 of 100 within 1.34 % (−1.26 to +1.98 %) | 2 %, 5 % | passed |
 | H2 | 0 | never | passed |
 | H3 | at most 0.56 % | 1 % | passed |
-| A1 | 22 assemblies: median 0.14 %, 95 of 100 within 0.38 % (−0.38 to +1.07 %) | 2 %, 5 % | passed |
+| A1 | 22 assemblies: median 0.09 %, 95 of 100 within 0.38 % (−0.38 to +1.07 %) | 2 %, 5 % | passed |
 | A2 | 0 | never | passed |
 | A3 | at most 0.83 % | 2 % | passed |
 | N1 | mean −1.3 to −0.8 %; worst place −3.7 to −5.5 % | 2 %, 5 % | **missed** at the worst place, for Poisson's ratio 0.49 only |
@@ -314,7 +314,7 @@ What was wrong before, found by these parts:
 | Found on | Before | Cause, and what the app does now |
 |---|---|---|
 | `thin 6` | 8.4 % too low, then 5.7 % too low, now 0.5 % too high | A second place was nearly as highly stressed and had a coarse mesh; then the stress right at the border beside the fixed face was not read. Both are now looked at |
-| `boss 4` | 12.7 % too high, now −0.2 % | At that border the mesh was too coarse for a stress that falls along a curve. It is now fine enough there from the start |
+| `boss 4` | 12.7 % too high, now −0.1 % | At that border the mesh was too coarse for a stress that falls along a curve. It is now fine enough there from the start |
 | `skew`, a force on the slanted hole ([slanted.csv](slanted.csv)) | 41 to 86 % too low | A slanted hole was not recognised as one, so the force was spread evenly all round. Now it presses on one half, as a pin does |
 
 `thin 13` to `18`, `rivals 7` to `12`, `boss 5` to `10` and `bush 5` to `8` are parts that nobody had seen when the correction before them was made. They are within 1.98 %.
@@ -327,7 +327,7 @@ settled. The sixth is within 0.1 %. For `leaves 2` to `4` the reference has fewe
 
 ### Fourth round: turned loads, changed sizes, round parts
 
-Solved on 26 December 2026 ([other_turned.csv](other_turned.csv), [other_sizes.csv](other_sizes.csv), [other_axis.csv](other_axis.csv)).
+Solved on 26 December 2026, before the last correction above; that one changed none of the 54 parts of one body in the third round, so these were not solved again ([other_turned.csv](other_turned.csv), [other_sizes.csv](other_sizes.csv), [other_axis.csv](other_axis.csv)).
 
 | | Result | Limit | |
 |---|---|---|---|

@@ -320,12 +320,17 @@ notches.
 | Inverse calibration on simulated "tests" with a known answer | Both known curves recovered; mean stress difference after necking below 0.1 % |
 | Your own part: plate with a hole, stress at the edge of the hole against the 2D plate template | 0.5 % |
 | Your own part: 36 random parts of six kinds with a random load, each solved again on a much finer mesh | Highest stress: median 0.5 %, 95 of 100 within 1.4 %, never more than 1.8 % off; displacement within 0.3 % |
+| Your own part: 49 parts made to mislead it (thin sheets, tiny holes, slanted and elliptical holes, two places stressed nearly alike), each solved again on a finer mesh | Highest stress: median 0.5 %, 95 of 100 within 1.4 %, never more than 2 % off; displacement within 0.6 % |
+| Assemblies made to mislead it: 22 of two metals, glued or separable, each solved again on a finer mesh | Highest stress: median 0.1 %, never more than 1.1 % off; displacement within 0.9 % |
+| Your own part: eight shafts that are pulled and eight pots under inner pressure against ANSYS's flat axisymmetric elements | Highest stress 0.4 to 2.4 % too high; displacement within 0.7 % |
+| Your own part: 16 parts with sizes changed in SimLink against the same parts drawn with those sizes | Same volume and area; highest stress within 2.1 %, displacement within 0.1 % |
 | Your own part: twisted bar, disc under pressure, curved beam, ball-shaped hollow and others against exact solutions | Within 2 %, except the hollow: 4.7 % too high |
 | Your own part: cantilever beam against beam theory | Bending stress 0.1 %, tip deflection 0.5 % |
 | Your own part: tube under inner pressure against Lamé's formula | Hoop stress inside 0.3 %, outside 0.9 % |
 | Your own part: the same beam under its own weight | Bending stress 0.3 %, tip deflection 0.6 %; displacements equal to those of ANSYS's own gravity load |
 | Your own part, *Try it live*: a bracket under a slanted force against the same load solved directly in ANSYS | Stress and displacement are the same (difference below 0.01 %); in 120 other directions on three parts at most 0.4 % |
 | *Try it live*: 240 random directions on six parts, each solved again on another mesh | Highest stress: median 0.6 %, 95 of 100 within 3.4 % |
+| *Try it live*: 90 random directions on 15 misleading parts, each direction solved by the app on its own | Highest stress: median 0.8 %, never more than 3.7 % off |
 | Your own part, *Part doctor*: cantilever beam, six changes of its width and height against beam theory | Change of the stress within 1 % |
 | *Part doctor*: 34 changes on three parts, each solved again on another mesh | Change of the stress: 95 of 100 within 2 %; better or worse always as said |
 | *1000 parts*: 90 random parts with all sizes changed, each solved on its own | Highest stress: median 0.4 %, 95 of 100 within 1.4 % |
