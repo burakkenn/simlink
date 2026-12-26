@@ -249,15 +249,19 @@ def test_the_stress_right_at_the_border_beside_a_fixed_face_counts():
 
 def test_the_stress_at_the_border_is_not_read_too_low(plate, tmp_path):
     t = PartTemplate(plate[0], plate[1], setup(plate), tmp_path / "w")
-    said, reach = [], tpl.AWAY * t.part.diagonal
+    said, next_, reach = [], [], tpl.AWAY * t.part.diagonal
     for size in (reach, reach / 2.5):
         mesh = mesh_part(plate[0], tmp_path / f"m{size:.2f}", size, 24)
         held = np.unique(np.concatenate([mesh.faces[i].ravel() for i in t.setup.fixed]))
         off = np.linalg.norm(mesh.xyz[:, None] - mesh.xyz[held][None], axis=2).min(axis=1)
         vm = 100 * np.exp(-off / reach)  # falls steeply from the fixed face on
         said.append(t.outputs(mesh, 0, vm, np.zeros((len(mesh.xyz), 3)), [0, 0, -10], np.array([0, 0, 10.0]), 10)["s_watch"])
+        next_.append([b[1:] for b in t._balls])
     coarse, fine = (v / (100 / np.e) for v in said)  # a straight line over a curve that falls: a little high on a coarse mesh
     assert 1 <= coarse < 1.12 and 0.99 < fine < 1.03 and fine < coarse
+    tight = [[b for b in q if b[3:] == pytest.approx((2 * reach, reach / 4))] for q in next_]
+    assert [len(q) for q in tight] == [1, 0]  # elements too long for the way there become small enough at once, not half as long
+    assert tight[0][0][:3] == next_[0][-1][:3] and next_[0][-1] is not tight[0][0]  # around the highest place, which still comes last
 
 
 def test_stops_before_a_mesh_that_is_too_big(plate, tmp_path, monkeypatch):

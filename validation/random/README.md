@@ -114,6 +114,12 @@ as beside the fixed face (4 % of the diagonal), and rises steeply towards that f
 app looked at the nodes outside the border only, and the nearest one was a little further away. Now it also reads the stress where the edges of the
 elements cross the border. All parts are solved once more, with six more of `thin` that nobody had seen when this change was made. The limits stay as they are.
 
+Written after the third run and before the fourth. `boss 4`, a post glued on a plate, was 12.7 % too high although it "settled": the app said 43.4 MPa, ever finer meshes 42.5,
+38.5 and 36.1. Its highest stress too lies right at such a border, here beside the glued edge. The stress falls along a curve there, and a straight line between two nodes that
+are as far apart as the border is from the edge lies above that curve. Two meshes can be wrong by the same amount and so agree. Now the elements there are at once at most a
+quarter as long as the way from the edge to the border. All parts that fit in the memory are solved again with one version of the app, with six new ones of `boss` and four of `bush` that nobody had seen when this
+change was made. The limits stay as they are. For `cross` a reference of up to 900 000 nodes needs more memory than the computer has; its six parts keep what the app found and have no reference.
+
 ## Assumptions, measured without a limit
 
 - (Before this round) a force on a hole is spread evenly over the whole hole; a pin presses on one half. How much does that change?
