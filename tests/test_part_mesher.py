@@ -56,6 +56,24 @@ def test_split_hole_is_one_face(files, tmp_path):
     assert area(mesh, holes[0].id) == pytest.approx(holes[0].area, rel=0.02)
 
 
+@pytest.mark.parametrize("name, wide", [("slanted", 10), ("crossed", 14)])
+def test_a_hole_that_is_not_equally_long_all_round_is_a_hole(files, tmp_path, name, wide):
+    got = kinds(read_part(files(name), tmp_path))
+    assert ("hole", wide) in got and not [k for k in got if k[0] in ("inner", "outer")]
+
+
+def test_the_angle_a_round_face_covers(files, tmp_path):
+    def arc(a, b, n=24):
+        t = np.linspace(a, b, n + 1)
+        p = np.c_[5 * np.cos(t), 5 * np.sin(t), 0 * t]
+        up = [0, 0, 3]
+        return np.concatenate([np.stack([p[:-1], p[1:], p[1:] + up], 1), np.stack([p[:-1], p[1:] + up, p[:-1] + up], 1)])
+    z = np.array([0.0, 0, 1])
+    for a, b in ((0, 1), (-1, 2.5), (3, 9.2), (0.3, 0.3 + 2 * np.pi)):
+        assert mesher._around(arc(a, b), z) == pytest.approx(b - a, abs=1e-6)
+    assert mesher._around(np.concatenate([arc(0, 1), arc(2, 3), arc(0.5, 1.2)]), z) == pytest.approx(2.2, abs=1e-6)
+
+
 @pytest.mark.parametrize("name, words", [("surface", "katı gövde yok")])
 def test_refused_files(files, tmp_path, name, words):
     with pytest.raises(PartError, match=words):

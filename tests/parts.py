@@ -146,6 +146,10 @@ if __name__ == "__main__":
         o.addBox(0, 0, 0, 200, 20, 4)
     elif name == "blade":  # high and thin: under a load at its end it turns over sideways
         o.addBox(0, 0, 0, 300, 3, 30)
+    elif name == "slanted":  # a plate with a hole drilled at 45°
+        o.cut([(3, o.addBox(0, 0, 0, 80, 40, 12))], [(3, o.addCylinder(0, 20, -34, 80, 0, 80, 5))])
+    elif name == "crossed":  # a shaft with a narrow hole into its bore
+        o.cut([(3, o.addCylinder(0, 0, 0, 60, 0, 0, 15))], [(3, o.addCylinder(-1, 0, 0, 62, 0, 0, 10)), (3, o.addCylinder(30, 0, 0, 0, 0, 20, 7))])
     elif name == "surface":
         o.addRectangle(0, 0, 0, 10, 10)
     o.synchronize()

@@ -568,13 +568,27 @@ def _describe(gmsh, i: int, tags: list[int], p: np.ndarray) -> Face:
         out = p.mean(axis=1) - at
         out -= np.outer(out @ axis, axis)
         convex = np.einsum("ij,ij->", cross, out) > 0
-        around = area / (radius * float(np.ptp(p.reshape(-1, 3) @ axis)))  # angle it covers, a little less where it is cut
-        if around > 1.6 * np.pi:
+        if _around(p - at, axis) > 1.6 * np.pi:
             kind, dims = ("cylinder" if convex else "hole"), [2 * radius]
         else:
             kind, dims = ("outer" if convex else "inner"), [radius]
     return Face(i, [int(k) for k in tags], kind, [round(float(d), 4) for d in dims], area,
                 None if normal is None else normal.tolist(), center.tolist())
+
+
+def _around(p: np.ndarray, axis: np.ndarray) -> float:
+    """The angle around `axis`, which goes through 0, that these triangles cover together. Their area would not do: a hole
+    drilled at an angle, or one that ends in a round face, is not equally long on all sides."""
+    e1 = np.cross(axis, np.eye(3)[np.abs(axis).argmin()])
+    turn = np.arctan2(p @ np.cross(axis, e1 / np.linalg.norm(e1)), p @ (e1 / np.linalg.norm(e1)))
+    off = (turn - turn[:, :1] + np.pi) % (2 * np.pi) - np.pi  # from its first corner, the short way
+    low, wide = turn[:, 0] + off.min(axis=1), np.ptp(off, axis=1)
+    order, sum_ = np.argsort(low % (2 * np.pi)), 0.0
+    end = float((low % (2 * np.pi) + wide).max()) - 2 * np.pi  # what goes on past the start
+    for a, w in zip((low % (2 * np.pi))[order], wide[order]):
+        if a + w > end:
+            sum_, end = sum_ + a + w - max(a, end), a + w
+    return min(sum_, 2 * np.pi)
 
 
 def _straight(gmsh, tags: list[int]) -> list[np.ndarray]:
