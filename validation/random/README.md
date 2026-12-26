@@ -125,6 +125,25 @@ than twice the nodes of the app, for some of `boss` even fewer than the app itse
 has twice the nodes of the app. The 23 parts for which it had fewer are solved again, whatever they showed. `cross` gets a reference too, one that starts less fine than the others (elements of 1/30 of the
 diagonal instead of 1/40) and has at most 650 000 nodes, but is still finer than the mesh of the app. Nothing in the app was changed, and the limits stay as they are.
 
+## Fourth round: what the third left out (`other.py`)
+
+Written before the first solve (26 December 2026, seed 20270201).
+
+- `turned`: *Try it live* keeps the mesh that was made for the load of the solve. When the load is turned, another place may be stressed most, and the mesh may be coarse there. Fifteen new parts of the misleading
+  kinds of the third round (`rivals`, `thin`, `tiny`, `ellipse`, `skew`), six random directions each: what the page says against the app's own solve of that direction, with its own meshes.
+- `sizes`: a part of which four or five sizes were changed in the app (hole, rounding, flat faces moved) against the same part drawn with those sizes from the start. Eight strips with a step and a hole, eight brackets.
+- `axis`: eight stepped shafts that are pulled and eight pots under inner pressure against ANSYS's flat axisymmetric elements (PLANE183) with a mesh of their own. The reference shares neither elements nor mesh with the app.
+
+| | Check | Limit |
+|---|---|---|
+| T1 | `turned`: highest stress | median within 2 %, 95 of 100 within 5 % |
+| T2 | The same, too low by more than 10 % | never |
+| T3 | `turned`: largest displacement | all within 1 % |
+| Z1 | `sizes`: volume and area | all within 0.01 % |
+| Z2 | `sizes`: highest stress, largest displacement | all within 2 %, 0.2 % |
+| X1 | `axis`: highest stress | median within 2 %, 95 of 100 within 5 % |
+| X2 | `axis`: largest displacement | all within 0.5 % |
+
 ## Assumptions, measured without a limit
 
 - (Before this round) a force on a hole is spread evenly over the whole hole; a pin presses on one half. How much does that change?
