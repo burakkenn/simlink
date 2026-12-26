@@ -240,8 +240,8 @@ def test_the_stress_right_at_the_border_beside_a_fixed_face_counts():
     off = np.array([1.0, 3.0, 5.0, 8.0, 0.0])  # from the fixed face; up to 4 counts as beside it
     at = np.column_stack([off, off * 0, off * 0])
     a, b, w = tpl.at_border(np.array([[0, 1, 2, 3], [4, 1, 2, 3]]), at, off, 4.0, lambda p: p[:, 0])
-    assert sorted(zip(a.tolist(), b.tolist())) == [(0, 2), (0, 3), (1, 2), (1, 3)]  # none from the face itself
-    assert sorted(w.tolist()) == pytest.approx([0.2, 3 / 7, 0.5, 0.75], abs=1e-3)
+    assert sorted(zip(a.tolist(), b.tolist())) == [(0, 2), (0, 3), (1, 2), (1, 3), (4, 2), (4, 3)]
+    assert sorted(w.tolist()) == pytest.approx([0.2, 3 / 7, 0.5, 0.5, 0.75, 0.8], abs=1e-3)
     at = np.array([[0.6, 0, 0], [0.6, 1.6, 0], [9, 0, 0], [0, 9, 0]], float)  # an edge that runs beside the fixed point (0, 0, 0)
     a, b, w = tpl.at_border(np.array([[0, 1, 2, 3]]), at, np.linalg.norm(at, axis=1), 1.0, lambda p: np.linalg.norm(p, axis=1))
     assert w[(a == 0) & (b == 1)] == pytest.approx(0.5, abs=1e-3)
@@ -260,8 +260,22 @@ def test_the_stress_at_the_border_is_not_read_too_low(plate, tmp_path):
     coarse, fine = (v / (100 / np.e) for v in said)  # a straight line over a curve that falls: a little high on a coarse mesh
     assert 1 <= coarse < 1.12 and 0.99 < fine < 1.03 and fine < coarse
     tight = [[b for b in q if b[3:] == pytest.approx((2 * reach, reach / 4))] for q in next_]
-    assert [len(q) for q in tight] == [1, 0]  # elements too long for the way there become small enough at once, not half as long
-    assert tight[0][0][:3] == next_[0][-1][:3] and next_[0][-1] is not tight[0][0]  # around the highest place, which still comes last
+    assert [len(q) for q in tight] == [1, 1]  # elements too long for the way there become small enough at once, not half as long
+    x = np.array(tight[0][0][:3])
+    assert np.linalg.norm(mesh.xyz[held] - x, axis=1).min() == pytest.approx(reach, rel=0.1) and next_[0][-1] is not tight[0][0]  # right at the border; the highest place still comes last
+
+
+@pytest.mark.parametrize("on, long, body, sy, more", [
+    (95, 4, 0, (0, 0), 1), (70, 4, 0, (0, 0), 0),  # near the highest stress of 100, or not
+    (95, 1.4, 0, (0, 0), 0),  # the elements are small enough for the 4 mm to the face
+    (300, 4, 1, (0, 0), 0), (48, 4, 1, (200, 100), 1), (30, 4, 1, (200, 100), 0)])  # another body: as near to its own yield, or not
+def test_the_mesh_is_fine_enough_at_once_where_the_border_is_stressed_most(plate, tmp_path, on, long, body, sy, more):
+    t = PartTemplate(plate[0], plate[1], setup(plate), tmp_path / "w")
+    t.setup = SimpleNamespace(of=lambda b: SimpleNamespace(sy=sy[b - 1]))
+    at = np.array([[0, 0, 0], [4, 0, 0], [0, 4, 0], [0, 0, 4], [50, 0, 0], [54, 0, 0], [50, 4, 0], [50, 0, 4]], float)
+    own = SimpleNamespace(cells=np.array([[0, 1, 2, 3], [4, 5, 6, 7]]), of=np.repeat([1, 2], 4))
+    got = t._finer_at(own, np.arange(8), at, np.array([100.0, 1, 1, 1, 1, 1, 1, 1]), np.ones(8, bool), 0, 0, 100.0, [(on, np.array([9.0, 0, 0]), 4.0, long, body)])
+    assert got[-1] == (0, 0, 0, 16, 2) and got[:-1] == [(9, 0, 0, 8, 1)] * more
 
 
 def test_stops_before_a_mesh_that_is_too_big(plate, tmp_path, monkeypatch):
