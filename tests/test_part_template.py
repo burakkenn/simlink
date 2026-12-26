@@ -202,9 +202,23 @@ def run(plate, tmp_path, cls=Made, **kw):
 def test_runs_until_the_watched_stress_settles(plate, tmp_path):
     t, r, folder = run(plate, tmp_path)
     assert r.status == "tamam" and r.outputs["s_watch"] == 131.0 and [m["value"] for m in r.mesh] == [100.0, 130.0, 131.0]
-    assert t.sizes == sorted(t.sizes) and t.sizes[-1] < 6 * t.sizes[0]  # finer mostly where it matters
+    assert t.sizes == sorted(t.sizes) and t.sizes[-1] < 8 * t.sizes[0]  # finer mostly where it matters: at three places round this hole
     assert r.scene == "case_001_scene.json" and (folder / r.scene).exists() and folder.name.endswith("_part")
     assert not r.can_refine and r.outputs["s_edge"] < 20
+
+
+@pytest.mark.parametrize("second, places", [(90, 2), (70, 1)])
+def test_the_next_mesh_is_finer_at_every_place_near_the_highest_stress(plate, tmp_path, second, places):
+    t, mesh = PartTemplate(plate[0], plate[1], setup(plate), tmp_path / "w"), plate[2]
+    corners, held = np.unique(mesh.tets[:, :4]), np.unique(np.concatenate([mesh.faces[i].ravel() for i in t.setup.fixed]))
+    away = np.linalg.norm(mesh.xyz[corners][:, None] - mesh.xyz[held][None], axis=2).min(axis=1)
+    a = corners[away > 0.1 * t.part.diagonal][0]
+    b = corners[np.argmax(np.where(away > 0.1 * t.part.diagonal, np.linalg.norm(mesh.xyz[corners] - mesh.xyz[a], axis=1), 0))]
+    bump = lambda at: np.exp(-(np.linalg.norm(mesh.xyz - mesh.xyz[at], axis=1) / 8) ** 2)  # noqa: E731
+    out = t.outputs(mesh, 0, 100 * bump(a) + second * bump(b), np.zeros((len(mesh.xyz), 3)), [0, 0, -10], np.array([0, 0, 10.0]), 10)
+    assert out["s_watch"] == pytest.approx(100, rel=0.01) and [q[0] for q in t._balls] == [1] * places
+    assert t._balls[-1][1:4] == tuple(mesh.xyz[a])  # the highest one comes last
+    assert places == 1 or t._balls[0][1:4] == tuple(mesh.xyz[b])
 
 
 def test_stops_before_a_mesh_that_is_too_big(plate, tmp_path, monkeypatch):

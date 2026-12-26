@@ -1,4 +1,4 @@
-"""Third round, parts made to mislead the app: python validation/random/hard.py KIND... | nu | report (all but the last need ANSYS).
+"""Third round, parts made to mislead the app: python validation/random/hard.py KIND... | nu | slanted | report (all but the last need ANSYS).
 
 One JSON per solve in validation/random/raw (not in git); what is there is skipped. `hard.py --make KIND I FILE` writes one STEP file.
 Models of more than PCG_NODES are solved with ANSYS's iterative solver: the same equations with much less memory."""
@@ -7,6 +7,7 @@ from __future__ import annotations
 import csv
 import ctypes
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -19,7 +20,8 @@ HERE = Path(__file__).resolve().parent
 RAW, SEED, PCG_NODES = HERE / "raw", 20270115, 60_000
 ONE = ("rivals", "thin", "tiny", "ellipse", "skew", "cross")  # one body
 TWO = ("boss", "bush", "leaves")  # assemblies; the last with surfaces that may part
-EACH = {**dict.fromkeys(ONE, 6), **dict.fromkeys(TWO, 4)}
+EACH = {**dict.fromkeys(ONE, 6), **dict.fromkeys(TWO, 4), "thin": 12, "rivals": 12}  # 7 to 12: new ones after the first run
+MOST = 900_000  # nodes of a reference
 KINDS = tuple(EACH)
 
 
@@ -160,6 +162,7 @@ def one(kind: str, i: int, m, work: Path) -> dict:
     out = base | {"s": r.outputs["s_watch"], "u": r.outputs["u_max"], "edge": r.outputs["s_edge"], "nodes": r.outputs["nodes"], "meshes": values, "code": said["code"],
                   "settled": said["settled"], "corner": said["corner"], "at": list(t._balls[-1][1:4]), "bodies": said.get("bodies")}
     ref, t0, each = Fine(step, part, s, work / f"{kind}{i}_ref"), time.time(), []
+    ref.most = MOST
     for level in (0, 1):
         if not ref.can_mesh(level):
             break
@@ -169,7 +172,7 @@ def one(kind: str, i: int, m, work: Path) -> dict:
 
 
 def nu(m, work: Path) -> list[dict]:
-    """A thick tube under inner pressure, both ends held, of a material that hardly changes its volume: halfway up nothing gets longer (Lamé)."""
+    """A thick tube under inner pressure, both ends held, of a material that hardly changes its volume, against Lamé halfway up, with the force along the tube that ANSYS has at its end."""
     sys.path.insert(0, str(HERE.parents[1] / "tests"))
     from parts import make as known
     from run import pick
@@ -180,9 +183,21 @@ def nu(m, work: Path) -> list[dict]:
     step, E, p, a, b = known("tube", work / "tube.step"), 210000.0, 50.0, 10.0, 20.0
     part, out = read_part(step, work / "tube"), []
     top = max(f.center[2] for f in part.faces if f.normal and abs(f.normal[2]) > 0.99)
+
+    class Watched(PartTemplate):
+        def _ansys(self, m, mesh, force):
+            got = super()._ansys(m, mesh, force)
+            m.post1()
+            m.set("LAST")
+            low = np.abs(m.get_array("NODE", "", "LOC", "Z")) < 1e-3  # *VGET gives every node, whatever is selected
+            self.along = -float(np.sum(m.get_array("NODE", "", "RF", "FZ")[low])) / np.pi / (b * b - a * a)
+            m.finish()
+            assert self.along or not self.setup.material.nu, "no force at the end of the tube"
+            return got
+
     for v in (0.0, 0.3, 0.45, 0.49, 0.499):
         s = Setup(PartMaterial(E, v, 1e6), [pick(part, ["flat", 2, 0]), pick(part, ["flat", 2, top])], [Load(next(f.id for f in part.faces if f.kind == "hole"), p, "MPa", "n")])
-        t = PartTemplate(step, part, s, work / f"nu{v}")
+        t = Watched(step, part, s, work / f"nu{v}")
         r = runner.run_study(t, [{"E": E, "nu": v}], mapdl_factory=lambda: Light(m), out_root=work / "runs")[0][0]
         assert r.status == "tamam", r.message
         mesh, vm, u = t._result
@@ -190,12 +205,36 @@ def nu(m, work: Path) -> list[dict]:
         rad = np.hypot(x[:, 0], x[:, 1])
         mid = np.isin(np.arange(len(x)), mesh.tets[:, :4]) & (abs(x[:, 2] - top / 2) < 6)
         sr, st = k * (1 - b * b / a / a), k * (1 + b * b / a / a)
-        sz = v * (sr + st)
-        want, grows = float(np.sqrt(((sr - st) ** 2 + (st - sz) ** 2 + (sz - sr) ** 2) / 2)), (1 + v) / E * k * ((1 - 2 * v) * b + b)
+        sz = t.along  # v (sr + st) in an endless tube; near its ends this one cannot get thinner and pulls less
+        want, grows = float(np.sqrt(((sr - st) ** 2 + (st - sz) ** 2 + (sz - sr) ** 2) / 2)), b / E * (2 * k - v * sz)
         inside, wall = vm[mid & np.isclose(rad, a, atol=1e-3)] / want - 1, mid & np.isclose(rad, b, atol=1e-3)
         out.append({"nu": v, "stress_mean_pct": round(100 * float(inside.mean()), 2), "stress_worst_pct": round(100 * float(inside[np.argmax(abs(inside))]), 2),
-                    "grows_pct": round(100 * (float((u[wall, :2] * x[wall, :2]).sum(axis=1).mean()) / b / grows - 1), 2), "nodes": len(x)})
+                    "endless_pct": round(100 * (sz / (v * (sr + st)) - 1), 2) if v else 0.0, "grows_pct": round(100 * (float((u[wall, :2] * x[wall, :2]).sum(axis=1).mean()) / b / grows - 1), 2), "nodes": len(x)})
         print("nu", out[-1], flush=True)
+    return out
+
+
+def slanted(m, work: Path) -> list[dict]:
+    """A force on the hole of the `skew` plates, across it: spread evenly all round, as it was while such a hole was not recognised, and as a pin presses."""
+    from dataclasses import replace
+
+    from simlink import runner
+    from simlink.part.loads import Load
+    from simlink.part.template import PartTemplate
+    out = []
+    for i in range(EACH["skew"]):
+        step, part, s, _ = opened("skew", i, work)
+        hole = next(f for f in part.faces if f.kind == "hole")
+        for way in ([1, 0, 0], [0, 1, 0]):
+            row = {"plate": i + 1, "way": "XY"[way[1]], "hole": hole.dims[0], "size": " x ".join(f"{v:g}" for v in np.round(part.size, 2))}
+            for name, pin in (("even", False), ("pin", True)):
+                t = PartTemplate(step, part, replace(s, loads=[Load(hole.id, 3000.0, "N", "v", 1, way, pin)]), work / f"slant{i}{row['way']}{name}")
+                r = runner.run_study(t, [{"E": 210000.0, "nu": 0.3}], mapdl_factory=lambda: Light(m), out_root=work / "runs")[0][0]
+                assert r.status == "tamam", r.message
+                row[name] = round(r.outputs["s_watch"], 2)
+            row["even_diff_pct"] = round(100 * (row["even"] / row["pin"] - 1), 1)
+            out.append(row)
+            print("slanted", row, flush=True)
     return out
 
 
@@ -236,13 +275,15 @@ def main(what: list[str]) -> None:
     k.SetPriorityClass(k.GetCurrentProcess(), 0x4000)
     RAW.mkdir(exist_ok=True)
     of = lambda m: {"ansys": str(m.version), "date": time.strftime("%Y-%m-%d"), "commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO, capture_output=True, text=True).stdout.strip()}  # noqa: E731
-    jobs = [(q, i) for q in what if q != "nu" for i in range(EACH[q]) if not (RAW / f"hard_{q}{i}.json").exists()]
-    m = start_mapdl(launcher=lambda **k: launch_mapdl(port=50150, **k))
+    jobs = [(q, i) for q in what if q in EACH for i in range(EACH[q]) if not (RAW / f"hard_{q}{i}.json").exists()]
+    m = start_mapdl(launcher=lambda **k: launch_mapdl(port=int(os.environ.get("HARD_PORT", 50150)), **k))
     try:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-            if "nu" in what:
-                rows = [{**q, **of(m)} for q in nu(m, Path(d))]
-                with (HERE / "nu.csv").open("w", newline="", encoding="utf-8") as f:
+            for name, solve in (("nu", nu), ("slanted", slanted)):
+                if name not in what:
+                    continue
+                rows = [{**q, **of(m)} for q in solve(m, Path(d))]
+                with (HERE / f"{name}.csv").open("w", newline="", encoding="utf-8") as f:
                     w = csv.DictWriter(f, rows[0])
                     w.writeheader()
                     w.writerows(rows)

@@ -25,6 +25,7 @@ CURVATURE = 24  # its elements around a full turn
 AWAY = 0.04  # what counts as beside a fixed face, as a share of the diagonal
 REACH = 4  # how far around the highest stress the elements are halved, in elements of the mesh before
 FINER = 1.25  # everywhere, per mesh; around the highest stress the elements are halved
+RIVAL, RIVALS = 0.8, 2  # so are they around up to 2 other peaks of at least this share of it: on a coarse mesh the wrong one may look highest
 BALANCE = 1e-3
 MOST_TIMES = 1e6  # how far a buckling load is searched for; a light load is far from yield, and buckling may still come first
 PLAIN_NODES, PLAIN_TURN = 40_000, 6  # buckling is of the whole part: a larger first mesh is made again without its fine roundings
@@ -303,7 +304,7 @@ class PartTemplate:
         s = np.asarray(vm, float)[corners]
         if not np.isfinite(s).all() or not np.isfinite(u).all():
             raise CaseError("ANSYS sayı olmayan bir sonuç döndürdü; sonuç gösterilmiyor.")
-        rows, tops = [], []
+        rows, tops, seen = [], [], np.zeros(len(corners), bool)
         for body in ([b.id for b in self.part.bodies] if self.part.many else [1]):
             mine, reach = own.of[corners] == body, AWAY * self.part.diagonal
             if self.part.many:
@@ -315,6 +316,7 @@ class PartTemplate:
             if self.part.many and body in mesh.rims:
                 near |= cKDTree(mesh.rims[body]).query(at[corners[mine]])[0] <= reach
             far, s_ = ~near if (~near).any() else np.ones(len(near), bool), s[mine]
+            seen[mine] = far
             tops.append(corners[mine][far][np.argmax(s_[far])])
             rows.append({"s": float(s_[far].max()), "edge": float(s_[near].max()) if near.any() else None, "all_near": int(near.all())})
         lead = assembly.weakest(rows, [self.setup.of(b + 1).sy for b in range(len(rows))])
@@ -322,14 +324,37 @@ class PartTemplate:
         if self.part.many:
             self._rows[level] = rows
         self._result = mesh, np.asarray(vm, float), np.asarray(u, float)
-        mine = own.cells[(own.cells[:, :4] == top).any(axis=1), :4]
-        here = at[mine[mine != top]] - at[top]
         self._balls = [b for b in self._balls if b[0] <= level]
-        long = float(np.linalg.norm(here, axis=1).mean())
-        self._balls.append((level + 1, *at[top], REACH * long, long / 2))
+        self._balls += [(level + 1, *ball) for ball in self._finer_at(own, corners, at, s, seen, lead, top)]
         return {**self._beside_corners(mesh, own, corners, at, s, held), "s_watch": rows[lead]["s"], "s_edge": max(edges, default=None),
                 "s_max": float(s.max()), "u_max": float(np.linalg.norm(u, axis=1).max()), "all_near": rows[lead]["all_near"],
                 "load_size": size, "nodes": len(mesh.xyz), "n_elem": len(mesh.tets)}
+
+    def _finer_at(self, own, corners, at, s, seen, lead: int, top: int) -> list[tuple]:
+        """Where the next mesh gets halved elements, (x, y, z, radius, size): the other peaks among `seen` that come near the highest stress, then `top` itself."""
+        def ball(node: int) -> tuple:
+            mine = own.cells[(own.cells[:, :4] == node).any(axis=1), :4]
+            long = float(np.linalg.norm(at[mine[mine != node]] - at[node], axis=1).mean())
+            return (*at[node], REACH * long, long / 2)
+
+        yields = np.array([self.setup.of(b).sy or 0 for b in range(1, int(own.of.max()) + 1)], float)
+        body = own.of[corners]
+        if (yields > 0).all():
+            s = s / yields[body - 1]  # how near to its yield, as `weakest` compares them
+        else:
+            seen = seen & (body == lead + 1)
+        value = np.where(seen, s, -np.inf)
+        cells = np.searchsorted(corners, own.cells[:, :4])
+        around = np.full(len(value), -np.inf)
+        np.maximum.at(around, cells, value[cells].max(axis=1)[:, None])
+        peaks = np.flatnonzero(seen & (value >= around) & (value >= RIVAL * value[np.searchsorted(corners, top)]))
+        balls = [ball(top)]
+        for i in peaks[np.argsort(-value[peaks], kind="stable")]:
+            if len(balls) > RIVALS:
+                break
+            if all(np.linalg.norm(at[corners[i]] - b[:3]) > b[3] for b in balls):
+                balls.append(ball(corners[i]))
+        return balls[1:] + balls[:1]
 
     def _beside_corners(self, mesh, own, corners, at, s, held) -> dict:
         """"s_corner": the highest stress around an inner corner without a rounding, away from the fixed faces; None: there is none.

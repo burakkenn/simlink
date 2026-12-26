@@ -104,6 +104,11 @@ meet; six of each. Assemblies: `boss`, a post glued on a plate; `bush`, a tube g
 | N1 | A thick tube under inner pressure, both ends held, Poisson's ratio 0, 0.3, 0.45, 0.49 and 0.499, against Lamé: stress inside, mean and worst place | within 2 %, 5 % |
 | N2 | The same, how much it grows outside | within 1 % |
 
+Written after the first run and before the second. One part, `thin 6`, was 8.4 % too low although it "settled": the app made its mesh finer
+only around the one place that looked highest, and another place was nearly as high. Now it also does so around up to two
+other peaks of at least 80 % of the highest stress. All parts are solved again with it, and six new ones each of `thin` and `rivals`, which nobody had seen when
+the change was made. The limits stay as they are. The reference may have 900 000 nodes instead of 300 000, for `cross`.
+
 ## Assumptions, measured without a limit
 
 - (Before this round) a force on a hole is spread evenly over the whole hole; a pin presses on one half. How much does that change?
