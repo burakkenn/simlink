@@ -125,6 +125,10 @@ than twice the nodes of the app, for some of `boss` even fewer than the app itse
 has twice the nodes of the app. The 23 parts for which it had fewer are solved again, whatever they showed. `cross` gets a reference too, one that starts less fine than the others (elements of 1/30 of the
 diagonal instead of 1/40) and has at most 650 000 nodes, but is still finer than the mesh of the app. Nothing in the app was changed, and the limits stay as they are.
 
+Written after the fifth run and before the last. A review of the code found two gaps that none of these parts had shown. A false peak on the fixed face itself could hide a second place at the border that really
+is stressed most, so that only the wrong one got small elements; and in an assembly without yield stresses the other bodies were not looked at. Both are corrected. The app solves all parts once more; the
+references are kept, since they are finer everywhere anyway. The limits stay as they are.
+
 ## Fourth round: what the third left out (`other.py`)
 
 Written before the first solve (26 December 2026, seed 20270201).
@@ -289,6 +293,58 @@ The four checks named `buckles` in `part_check.py` are within 2 % of exact formu
 load. For the narrow beam the formula first left out warping and the height of the load (the app was 8 % off it); with both in
 it the difference is 1.7 %. That formula was completed after the first comparison.
 
+### Third round: parts made to mislead the app
+
+Solved on 26 December 2026, several times: the misses of each run were corrected in the app and everything was solved again ([hard_parts.csv](hard_parts.csv), the first run in
+[hard_parts_first.csv](hard_parts_first.csv)).
+
+| | Result, last run | Limit | |
+|---|---|---|---|
+| H1 | 49 parts: median 0.47 %, 95 of 100 within 1.34 % (−1.26 to +1.98 %) | 2 %, 5 % | passed |
+| H2 | 0 | never | passed |
+| H3 | at most 0.56 % | 1 % | passed |
+| A1 | 22 assemblies: median 0.14 %, 95 of 100 within 0.38 % (−0.38 to +1.07 %) | 2 %, 5 % | passed |
+| A2 | 0 | never | passed |
+| A3 | at most 0.83 % | 2 % | passed |
+| N1 | mean −1.3 to −0.8 %; worst place −3.7 to −5.5 % | 2 %, 5 % | **missed** at the worst place, for Poisson's ratio 0.49 only |
+| N2 | within 0.11 % | 1 % | passed |
+
+What was wrong before, found by these parts:
+
+| Found on | Before | Cause, and what the app does now |
+|---|---|---|
+| `thin 6` | 8.4 % too low, then 5.7 % too low, now 0.5 % too high | A second place was nearly as highly stressed and had a coarse mesh; then the stress right at the border beside the fixed face was not read. Both are now looked at |
+| `boss 4` | 12.7 % too high, now −0.2 % | At that border the mesh was too coarse for a stress that falls along a curve. It is now fine enough there from the start |
+| `skew`, a force on the slanted hole ([slanted.csv](slanted.csv)) | 41 to 86 % too low | A slanted hole was not recognised as one, so the force was spread evenly all round. Now it presses on one half, as a pin does |
+
+`thin 13` to `18`, `rivals 7` to `12`, `boss 5` to `10` and `bush 5` to `8` are parts that nobody had seen when the correction before them was made. They are within 1.98 %.
+
+For the thick tube of N1 the stress along the tube is taken from the force that ANSYS has at its end. The formula for an endless tube, which was used at first, does not hold for a tube of this length; that was seen
+after the first results.
+
+**Not checked or checked less well.** Of `cross`, five of six parts have no reference: solving it needed more memory than the 85 % of the computer that these runs may use. The app says for two of them that the value has not
+settled. The sixth is within 0.1 %. For `leaves 2` to `4` the reference has fewer than twice the nodes of the app; the finer one did not fit in the memory either.
+
+### Fourth round: turned loads, changed sizes, round parts
+
+Solved on 26 December 2026 ([other_turned.csv](other_turned.csv), [other_sizes.csv](other_sizes.csv), [other_axis.csv](other_axis.csv)).
+
+| | Result | Limit | |
+|---|---|---|---|
+| T1 | 90 directions: median 0.76 %, 95 of 100 within 2.65 % (−3.64 to +3.67 %) | 2 %, 5 % | passed |
+| T2 | 0 | never | passed |
+| T3 | at most 0.28 % | 1 % | passed |
+| Z1 | the same to 0.0001 % | 0.01 % | passed |
+| Z2 | stress at most 2.09 %, displacement 0.010 % | 2 %, 0.2 % | **missed** by one part of 16 |
+| X1 | median 1.17 %, 95 of 100 within 1.92 % (+0.49 to +2.33 %) | 2 %, 5 % | passed |
+| X2 | at most 0.61 % | 0.5 % | **missed** by one pot of 16 |
+
+- **Z2:** `elbow 16`. On ever finer meshes both parts come to the same stress, 124.2 and 124.3 MPa. The app had 125.0 MPa for the part with changed sizes and 122.4 MPa for the drawn one: the
+  difference is that of two meshes, not of two shapes.
+- **X2:** `pot 7`, a thin wall. On a mesh with more nodes the difference falls from 0.61 to 0.3 %.
+- **X1:** at first the flat reference had two meshes, which still differed by up to 4 %. It is now made finer until twice as fine changes the stress by less than 0.3 %, and all sixteen were solved
+  again; before that the differences were +0.8 to +2.9 %. The app is a little high on all sixteen, which is the safe side.
+
 ## Run it again
 
 ```powershell
@@ -303,7 +359,12 @@ it the difference is 1.7 %. That formula was completed after the first compariso
 .venv\Scripts\python validation\random\pin_play.py
 .venv\Scripts\python validation\random\corner_seen.py
 .venv\Scripts\python validation\random\pin_contact.py
+.venv\Scripts\python validation\random\hard.py thin rivals tiny ellipse skew cross boss bush leaves
+.venv\Scripts\python validation\random\hard.py nu slanted
+.venv\Scripts\python validation\random\other.py turned sizes axis
+.venv\Scripts\python validation\random\hard.py report
+.venv\Scripts\python validation\random\other.py report
 .venv\Scripts\python validation\random\report.py
 ```
 
-All but the last need ANSYS. `known.py` needs none.
+All but the last three need ANSYS. `known.py` needs none.

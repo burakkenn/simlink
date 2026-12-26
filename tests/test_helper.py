@@ -100,6 +100,8 @@ def signed(tmp_path):
     c = ChatGPT(tmp_path / "yardimci.bin", FakeNet(), "tamam")
     q, page = come_back(c, c.begin())
     until(lambda: c.state()["signed"])
+    with c.lock:  # it says so a moment before it has written the keys
+        pass
     assert page == "tamam" and q["client_id"] == "dynamic_agent_client" and q["agent_name_hint"] == "SimLink" and q["code_challenge_method"] == "S256"
     return c
 

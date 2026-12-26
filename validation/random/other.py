@@ -154,7 +154,7 @@ def sizes(i: int, m, work: Path) -> dict:
     return out
 
 
-def flat_model(p: dict, away: float, k: int) -> str:
+def flat_model(p: dict, k: int) -> str:
     """The same round part as a flat section (PLANE183, axisymmetric; X is the radius, Y the axis): own mesh, own elements. `k`: how fine."""
     n, small = len(p["outline"]), min(p["r"], p["wall"])
     lines = ["FINISH", "/CLEAR,NOSTART", "/PREP7", "ET,1,PLANE183,,,1", "MP,EX,1,210000", "MP,PRXY,1,0.3"]
@@ -195,8 +195,10 @@ def axis(i: int, m, work: Path) -> dict:
     s = Setup(STEEL, [pick(part, ["flat", 2, p["held"]])], loads)
     assert s.problem(part) is None, s.problem(part)
     out, flat = {"part": "shaft" if i % 2 else "pot", "app": app(m, work / "axis.step", part, s, work / "app")[2]}, []
-    for k in (1, 2):
-        (work / "flat.inp").write_text(flat_model(p, 0, k), encoding="ascii")
+    for k in (1, 2, 4, 8, 16):  # until twice as fine changes nothing any more
+        if len(flat) > 1 and abs(flat[-1]["s"] / flat[-2]["s"] - 1) < 0.003:
+            break
+        (work / "flat.inp").write_text(flat_model(p, k), encoding="ascii")
         m.input(str(work / "flat.inp"))
         m.post1()
         m.set("LAST")
@@ -219,7 +221,7 @@ def report() -> None:
                 "volume_diff_pct": pct(*d["volume"][:2]), "area_diff_pct": pct(*d["area"]), "stress": round(d["app"]["s"], 3), "drawn": round(d["drawn"]["s"], 3), "stress_diff_pct": pct(d["app"]["s"], d["drawn"]["s"]),
                 "move_diff_pct": pct(d["app"]["u"], d["drawn"]["u"])}), "date": d["date"], "ansys": d["ansys"], "commit": d["commit"]} for d in all_["sizes"]],
             "axis": [{"part": f"{d['part']} {d['i'] + 1}", "stress": round(d["app"]["s"], 3), "flat": round(d["flat"][-1]["s"], 3), "stress_diff_pct": pct(d["app"]["s"], d["flat"][-1]["s"]), "move_diff_pct": pct(d["app"]["u"], d["flat"][-1]["u"]),
-                      "flat_mesh_pct": pct(d["flat"][0]["s"], d["flat"][-1]["s"]), "settled": d["app"]["settled"], "date": d["date"], "ansys": d["ansys"], "commit": d["commit"]} for d in all_["axis"]]}
+                      "flat_mesh_pct": pct(d["flat"][-2]["s"], d["flat"][-1]["s"]), "settled": d["app"]["settled"], "date": d["date"], "ansys": d["ansys"], "commit": d["commit"]} for d in all_["axis"]]}
     for what, mine in rows.items():
         if not mine:
             continue

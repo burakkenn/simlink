@@ -265,10 +265,26 @@ def test_the_stress_at_the_border_is_not_read_too_low(plate, tmp_path):
     assert np.linalg.norm(mesh.xyz[held] - x, axis=1).min() == pytest.approx(reach, rel=0.1) and next_[0][-1] is not tight[0][0]  # right at the border; the highest place still comes last
 
 
+def test_a_false_peak_at_the_border_does_not_hide_a_real_one(plate, tmp_path):
+    t, reach = PartTemplate(plate[0], plate[1], setup(plate), tmp_path / "w"), tpl.AWAY * plate[1].diagonal
+    mesh = mesh_part(plate[0], tmp_path / "m", 1.4 * reach, 24)
+    held = np.unique(np.concatenate([mesh.faces[i].ravel() for i in t.setup.fixed]))
+    off = np.linalg.norm(mesh.xyz[:, None] - mesh.xyz[held][None], axis=2).min(axis=1)
+    y = mesh.xyz[:, 1] - mesh.xyz[:, 1].min()
+    low = y < np.ptp(y) / 2
+    vm = np.where(low, np.where(off < 0.01 * reach, 5000.0, 1.0), 100 * np.exp(-off / reach))  # a peak on the fixed face itself, and far from it a stress that falls steeply
+    said = t.outputs(mesh, 0, vm, np.zeros((len(mesh.xyz), 3)), [0, 0, -10], np.array([0, 0, 10.0]), 10)["s_watch"]
+    assert said == pytest.approx(100 / np.e, rel=0.25)
+    tight = [b[1:4] for b in t._balls if b[4:] == pytest.approx((2 * reach, reach / 4))]
+    assert sorted(q[1] - mesh.xyz[:, 1].min() < np.ptp(y) / 2 for q in tight) == [False, True]  # both places get small elements
+
+
 @pytest.mark.parametrize("on, long, body, sy, more", [
     (95, 4, 0, (0, 0), 1), (70, 4, 0, (0, 0), 0),  # near the highest stress of 100, or not
     (95, 1.4, 0, (0, 0), 0),  # the elements are small enough for the 4 mm to the face
-    (300, 4, 1, (0, 0), 0), (48, 4, 1, (200, 100), 1), (30, 4, 1, (200, 100), 0)])  # another body: as near to its own yield, or not
+    (48, 4, 1, (200, 100), 1), (30, 4, 1, (200, 100), 0),  # another body: as near to its own yield, or not
+    (95, 4, 1, (0, 0), 1), (70, 4, 1, (0, 0), 0),  # without any yield the stresses themselves are compared, as in `weakest`
+    (95, 4, 1, (200, 0), 0)])  # one without a yield beside one with it is not compared
 def test_the_mesh_is_fine_enough_at_once_where_the_border_is_stressed_most(plate, tmp_path, on, long, body, sy, more):
     t = PartTemplate(plate[0], plate[1], setup(plate), tmp_path / "w")
     t.setup = SimpleNamespace(of=lambda b: SimpleNamespace(sy=sy[b - 1]))

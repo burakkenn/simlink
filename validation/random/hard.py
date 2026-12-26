@@ -1,7 +1,7 @@
 """Third round, parts made to mislead the app: python validation/random/hard.py KIND... | nu | slanted | report (all but the last need ANSYS).
 
 One JSON per solve in validation/random/raw (not in git); what is there is skipped. `hard.py --make KIND I FILE` writes one STEP file.
-Models of more than PCG_NODES are solved with ANSYS's iterative solver: the same equations with much less memory."""
+A reference that lies in raw/refs, from an earlier run, is used again: only the app is solved then. Models of more than PCG_NODES are solved with ANSYS's iterative solver: the same equations with much less memory."""
 from __future__ import annotations
 
 import csv
@@ -164,6 +164,10 @@ def one(kind: str, i: int, m, work: Path) -> dict:
     said = assembly_summary(r.outputs, assembly.read(folder), [q.sy for q in s.materials], thickness) if part.many else summary(r.outputs, values, s.material.sy, thickness)
     out = base | {"s": r.outputs["s_watch"], "u": r.outputs["u_max"], "edge": r.outputs["s_edge"], "nodes": r.outputs["nodes"], "meshes": values, "code": said["code"],
                   "settled": said["settled"], "corner": said["corner"], "at": list(t._balls[-1][1:4]), "bodies": said.get("bodies")}
+    old = RAW / "refs" / f"hard_{kind}{i}.json"
+    if old.exists():
+        q = json.loads(old.read_text(encoding="utf-8"))
+        return out | {"ref": q["ref"], "ref_seconds": q["ref_seconds"], "ref_commit": q["commit"]}
     ref, t0, each = Fine(step, part, s, work / f"{kind}{i}_ref"), time.time(), []
     ref.most = 650_000 if kind == "cross" else MOST  # solid blocks take more memory
     for level in range(LEVELS):

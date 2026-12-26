@@ -342,7 +342,9 @@ class PartTemplate:
             if len(a):
                 on, sure = s[a] + w * (s[b] - s[a]), off[a] >= reach / 4
                 i, k = np.argmax(on), np.argmax(np.where(sure, on, -np.inf))
-                steep.append((float(on[i]), at[corners[a[i]]] + w[i] * (at[corners[b[i]]] - at[corners[a[i]]]), reach, float(np.linalg.norm(at[corners[b[i]]] - at[corners[a[i]]])), body - 1))
+                for q in {i, k} if sure[k] else {i}:  # one that is not to be believed yet must not hide the one that counts
+                    way = at[corners[b[q]]] - at[corners[a[q]]]
+                    steep.append((float(on[q]), at[corners[a[q]]] + w[q] * way, reach, float(np.linalg.norm(way)), body - 1))
                 if sure[k] and on[k] > best:
                     best, node = float(on[k]), corners[b[k]]
             tops.append(node)
@@ -360,19 +362,17 @@ class PartTemplate:
 
     def _finer_at(self, own, corners, at, s, seen, lead: int, top: int, most: float, steep=()) -> list[tuple]:
         """Where the next mesh gets halved elements, (x, y, z, radius, size): the other peaks among `seen` that come near the highest stress `most`, then `top` itself.
-        `steep`: the highest stress right at the border beside a fixed face, one per body: (stress, place, how far from the face, length of the element edge it was read on, body from 0).
+        `steep`: the highest stress right at the border beside a fixed face, one or two per body: (stress, place, how far from the face, length of the element edge it was read on, body from 0).
         Where it comes near `most` and the edge is too long for the way there, the elements get as small as it needs at once."""
         def ball(node: int) -> tuple:
             mine = own.cells[(own.cells[:, :4] == node).any(axis=1), :4]
             long = float(np.linalg.norm(at[mine[mine != node]] - at[node], axis=1).mean())
             return (*at[node], REACH * long, long / 2)
 
-        lead_most, yields = most, np.array([self.setup.of(b).sy or 0 for b in range(1, int(own.of.max()) + 1)], float)
-        body = own.of[corners]
-        if (yields > 0).all():
-            s, most = s / yields[body - 1], most / yields[lead]  # how near to its yield, as `weakest` compares them
-        else:
-            seen = seen & (body == lead + 1)
+        yields = np.array([self.setup.of(b).sy or 0 for b in range(1, int(own.of.max()) + 1)], float)
+        share = np.divide(1, yields, out=np.zeros(len(yields)), where=yields > 0) if yields.any() else np.ones(len(yields))  # as `weakest` compares them: how near to its yield; without any yield the stresses
+        body = own.of[corners] - 1
+        s, most, seen = s * share[body], most * share[lead], seen & (share[body] > 0)
         value = np.where(seen, s, -np.inf)
         cells = np.searchsorted(corners, own.cells[:, :4])
         around = np.full(len(value), -np.inf)
@@ -386,8 +386,7 @@ class PartTemplate:
             if all(np.linalg.norm(np.subtract(q[:3], b[:3])) > b[3] or q[4] < 0.7 * b[4] for b in balls):  # not where another one makes it as fine already
                 balls.append(q)
         for on, place, reach, long, b in steep:
-            share = on * yields[lead] / yields[b] if (yields > 0).all() else on if b == lead else -np.inf
-            if share >= RIVAL * lead_most and long > 1.5 * TIGHT * reach:  # an edge may be somewhat longer than the size asked for
+            if share[b] and on * share[b] >= RIVAL * most and long > 1.5 * TIGHT * reach:  # an edge may be somewhat longer than the size asked for
                 balls.append((*place, 2 * reach, TIGHT * reach))
         return balls[1:] + balls[:1]
 
