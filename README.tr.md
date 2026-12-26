@@ -333,7 +333,7 @@ değildir.
 | Kendi parçanız: ölçüleri SimLink'te değiştirilen 16 parça ve baştan o ölçülerle çizilmiş aynı parçalar | Hacim ve alan aynı; en yüksek gerilme %2,1, yer değiştirme %0,1 içinde |
 | Kendi parçanız: burulan çubuk, basınç altında disk, eğri kiriş, küre biçimli boşluk ve başkaları; kesin çözümlerle | %2 içinde; yalnız boşlukta %4,7 fazla |
 | Kendi parçanız: ankastre kiriş ve kiriş teorisi | Eğilme gerilmesi %0,1, uç sehimi %0,5 |
-| Kendi parçanız: iç basınç altındaki boru ve Lamé formülü | Çevresel gerilme içte %0,3, dışta %0,9 |
+| Kendi parçanız: iç basınç altındaki boru ve Lamé formülü | Çevresel gerilme içte %0,6, dışta %1,05 |
 | Kendi parçanız: aynı kiriş, kendi ağırlığı altında | Eğilme gerilmesi %0,3, uç sehimi %0,6; yer değiştirmeler ANSYS'in kendi yerçekimi yüküyle aynı |
 | Kendi parçanız, *Canlı dene*: eğik yüklenen braket ve aynı yükün ANSYS'te doğrudan çözümü | Gerilme ve yer değiştirme aynı (fark %0,01'in altında); üç parçada 120 başka yönde en çok %0,4 |
 | *Canlı dene*: altı parçada 240 rastgele yön, her biri başka bir ağla yeniden çözüldü | En yüksek gerilme: ortanca fark %0,6; 100 denemenin 95'inde en çok %3,4 |

@@ -326,7 +326,7 @@ notches.
 | Your own part: 16 parts with sizes changed in SimLink against the same parts drawn with those sizes | Same volume and area; highest stress within 2.1 %, displacement within 0.1 % |
 | Your own part: twisted bar, disc under pressure, curved beam, ball-shaped hollow and others against exact solutions | Within 2 %, except the hollow: 4.7 % too high |
 | Your own part: cantilever beam against beam theory | Bending stress 0.1 %, tip deflection 0.5 % |
-| Your own part: tube under inner pressure against Lamé's formula | Hoop stress inside 0.3 %, outside 0.9 % |
+| Your own part: tube under inner pressure against Lamé's formula | Hoop stress inside 0.6 %, outside 1.05 % |
 | Your own part: the same beam under its own weight | Bending stress 0.3 %, tip deflection 0.6 %; displacements equal to those of ANSYS's own gravity load |
 | Your own part, *Try it live*: a bracket under a slanted force against the same load solved directly in ANSYS | Stress and displacement are the same (difference below 0.01 %); in 120 other directions on three parts at most 0.4 % |
 | *Try it live*: 240 random directions on six parts, each solved again on another mesh | Highest stress: median 0.6 %, 95 of 100 within 3.4 % |
