@@ -125,9 +125,10 @@ def pack(xyz: np.ndarray, corners: np.ndarray, held: np.ndarray, s: np.ndarray, 
     new = np.full(len(xyz), -1)
     new[skin] = np.arange(len(skin))
     off = np.full(len(xyz), np.inf)
-    off[all_] = cKDTree(xyz[held]).query(xyz[all_])[0]
+    tree = cKDTree(xyz[held])
+    off[all_] = tree.query(xyz[all_])[0]
     near = off[all_] <= AWAY * diagonal
-    a, c, w = at_border(corners, off, AWAY * diagonal)
+    a, c, w = at_border(corners, xyz, off, AWAY * diagonal, lambda p: tree.query(p)[0])
     if near.all():  # as in PartTemplate.outputs: then everything is watched
         near[:] = False
     show = cKDTree(xyz[skin])  # one inside the part is pointed at from the surface
@@ -147,7 +148,7 @@ def pack(xyz: np.ndarray, corners: np.ndarray, held: np.ndarray, s: np.ndarray, 
     border = b[a] + w[:, None, None] * (b[c] - b[a])
     (stress, s_step), (move, u_step) = whole(s[:, skin].transpose(0, 2, 1)), whole(u[:, skin])
     return {**({} if pin is None else {"pin": [pin.e1.tolist(), pin.e2.tolist(), pin.axis.tolist()]}), "n": len(skin), "points": _pack(xyz[skin], "<f4"), "tris": _pack(new[tris], "<u4"), "s": stress, "s_step": s_step, "u": move, "u_step": u_step,
-            "watch": of(np.concatenate([b[all_[~near]], border]), np.concatenate([all_[~near], c])), "edge": of(b[all_[near]], all_[near]),
+            "watch": of(np.concatenate([b[all_[~near]], border]), np.concatenate([all_[~near], np.where(w < 0.5, a, c)])), "edge": of(b[all_[near]], all_[near]),
             "move": of(u.transpose(1, 2, 0)[moves], moves)}
 
 

@@ -127,15 +127,21 @@ class Setup:
                    [PartMaterial(**m) for m in d.get("materials", [])], [list(p) for p in d.get("loose", [])], dict(d.get("sizes", {})), Sweep(**d["sweep"]) if d.get("sweep") else None)
 
 
-def at_border(cells: np.ndarray, off: np.ndarray, reach: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Where the edges of the elements cross the border of what counts as beside a fixed face: (point inside, point outside, share of the way from
+def at_border(cells: np.ndarray, at: np.ndarray, off: np.ndarray, reach: float, far) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """`off`: how far the points `at` are from the fixed face, as `far` says of any places.
+    Where the edges of the elements cross the border of what counts as beside it: (point inside, point outside, share of the way from
     one to the other). The stress may rise steeply there; the points outside alone would show less than there is right at the border.
     An edge that starts at the fixed face itself is left out: it would carry the false peak there across the border."""
     edges = np.unique(np.sort(np.concatenate([cells[:, [i, j]] for i in range(4) for j in range(i)]), axis=1), axis=0)
     a, b = edges[(off[edges] <= reach).sum(axis=1) == 1].T
     a, b = np.where(off[a] <= reach, a, b), np.where(off[a] <= reach, b, a)
     a, b = np.array([a, b])[:, off[a] >= reach / 4]
-    return a, b, (reach - off[a]) / (off[b] - off[a])
+    low, high = np.zeros(len(a)), np.ones(len(a))
+    for _ in range(12 if len(a) else 0):  # the distance does not grow evenly along an edge that is not square to the face
+        w = (low + high) / 2
+        inside = far(at[a] + w[:, None] * (at[b] - at[a])) <= reach
+        low, high = np.where(inside, w, low), np.where(inside, high, w)
+    return a, b, (low + high) / 2
 
 
 class PartTemplate:
@@ -321,16 +327,18 @@ class PartTemplate:
             if self.part.many:
                 reach = AWAY * float(np.linalg.norm(np.ptp(at[corners[mine]], axis=0)))
             mine_held = np.intersect1d(own.node[own.of == body], held)  # a fixed face of a neighbour says nothing about this one
+            trees = [cKDTree(p) for p in ([mesh.xyz[mine_held]] if len(mine_held) else []) + ([mesh.rims[body]] if self.part.many and body in mesh.rims else [])]
+
+            def away(p, trees=trees):
+                return np.min([q.query(p)[0] for q in trees], axis=0) if trees else np.full(len(p), np.inf)
+
             off = np.full(len(corners), np.inf)
-            if len(mine_held):
-                off[mine] = cKDTree(mesh.xyz[mine_held]).query(at[corners[mine]])[0]
-            if self.part.many and body in mesh.rims:
-                off[mine] = np.minimum(off[mine], cKDTree(mesh.rims[body]).query(at[corners[mine]])[0])
+            off[mine] = away(at[corners[mine]])
             near = off[mine] <= reach
             far, s_ = ~near if (~near).any() else np.ones(len(near), bool), s[mine]
             seen[mine] = far
             best, node = float(s_[far].max()), corners[mine][far][np.argmax(s_[far])]
-            a, b, w = at_border(cells[mine[cells[:, 0]]], off, reach)
+            a, b, w = at_border(cells[mine[cells[:, 0]]], at[corners], off, reach, away)
             if len(a) and (on := s[a] + w * (s[b] - s[a])).max() > best:
                 best, node = float(on.max()), corners[b[np.argmax(on)]]
             tops.append(node)
@@ -341,13 +349,13 @@ class PartTemplate:
             self._rows[level] = rows
         self._result = mesh, np.asarray(vm, float), np.asarray(u, float)
         self._balls = [b for b in self._balls if b[0] <= level]
-        self._balls += [(level + 1, *ball) for ball in self._finer_at(own, corners, at, s, seen, lead, top)]
+        self._balls += [(level + 1, *ball) for ball in self._finer_at(own, corners, at, s, seen, lead, top, rows[lead]["s"])]
         return {**self._beside_corners(mesh, own, corners, at, s, held), "s_watch": rows[lead]["s"], "s_edge": max(edges, default=None),
                 "s_max": float(s.max()), "u_max": float(np.linalg.norm(u, axis=1).max()), "all_near": rows[lead]["all_near"],
                 "load_size": size, "nodes": len(mesh.xyz), "n_elem": len(mesh.tets)}
 
-    def _finer_at(self, own, corners, at, s, seen, lead: int, top: int) -> list[tuple]:
-        """Where the next mesh gets halved elements, (x, y, z, radius, size): the other peaks among `seen` that come near the highest stress, then `top` itself."""
+    def _finer_at(self, own, corners, at, s, seen, lead: int, top: int, most: float) -> list[tuple]:
+        """Where the next mesh gets halved elements, (x, y, z, radius, size): the other peaks among `seen` that come near the highest stress `most`, then `top` itself."""
         def ball(node: int) -> tuple:
             mine = own.cells[(own.cells[:, :4] == node).any(axis=1), :4]
             long = float(np.linalg.norm(at[mine[mine != node]] - at[node], axis=1).mean())
@@ -356,14 +364,14 @@ class PartTemplate:
         yields = np.array([self.setup.of(b).sy or 0 for b in range(1, int(own.of.max()) + 1)], float)
         body = own.of[corners]
         if (yields > 0).all():
-            s = s / yields[body - 1]  # how near to its yield, as `weakest` compares them
+            s, most = s / yields[body - 1], most / yields[lead]  # how near to its yield, as `weakest` compares them
         else:
             seen = seen & (body == lead + 1)
         value = np.where(seen, s, -np.inf)
         cells = np.searchsorted(corners, own.cells[:, :4])
         around = np.full(len(value), -np.inf)
         np.maximum.at(around, cells, value[cells].max(axis=1)[:, None])
-        peaks = np.flatnonzero(seen & (value >= around) & (value >= RIVAL * value[np.searchsorted(corners, top)]))
+        peaks = np.flatnonzero(seen & (value >= around) & (value >= RIVAL * most))
         balls = [ball(top)]
         for i in peaks[np.argsort(-value[peaks], kind="stable")]:
             if len(balls) > RIVALS:

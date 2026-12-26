@@ -232,14 +232,19 @@ def test_a_small_detail_beside_the_highest_stress_gets_its_own_finer_mesh(plate,
     for long, places in ((1.0, 2), (4.0, 1)):  # 10 mm away: 1 mm elements stay too coarse in a mesh of 2 mm, 4 mm ones do not
         at = np.concatenate([tet(0, 4.0), tet(10, long)])
         own = SimpleNamespace(cells=np.arange(8).reshape(2, 4), of=np.ones(8, int))
-        got = t._finer_at(own, np.arange(8), at, np.array([100.0, 1, 1, 1, 90, 1, 1, 1]), np.ones(8, bool), 0, 0)
+        got = t._finer_at(own, np.arange(8), at, np.array([100.0, 1, 1, 1, 90, 1, 1, 1]), np.ones(8, bool), 0, 0, 100.0)
         assert len(got) == places and got[-1] == (0, 0, 0, 16, 2) and (places == 1 or got[0][:1] + got[0][3:] == (10, 4, 0.5))
 
 
 def test_the_stress_right_at_the_border_beside_a_fixed_face_counts():
     off = np.array([1.0, 3.0, 5.0, 8.0, 0.0])  # from the fixed face; up to 4 counts as beside it
-    a, b, w = tpl.at_border(np.array([[0, 1, 2, 3], [4, 1, 2, 3]]), off, 4.0)
-    assert sorted(zip(a.tolist(), b.tolist(), w.tolist())) == [(0, 2, 0.75), (0, 3, pytest.approx(3 / 7)), (1, 2, 0.5), (1, 3, 0.2)]  # none from the face itself
+    at = np.column_stack([off, off * 0, off * 0])
+    a, b, w = tpl.at_border(np.array([[0, 1, 2, 3], [4, 1, 2, 3]]), at, off, 4.0, lambda p: p[:, 0])
+    assert sorted(zip(a.tolist(), b.tolist())) == [(0, 2), (0, 3), (1, 2), (1, 3)]  # none from the face itself
+    assert sorted(w.tolist()) == pytest.approx([0.2, 3 / 7, 0.5, 0.75], abs=1e-3)
+    at = np.array([[0.6, 0, 0], [0.6, 1.6, 0], [9, 0, 0], [0, 9, 0]], float)  # an edge that runs beside the fixed point (0, 0, 0)
+    a, b, w = tpl.at_border(np.array([[0, 1, 2, 3]]), at, np.linalg.norm(at, axis=1), 1.0, lambda p: np.linalg.norm(p, axis=1))
+    assert w[(a == 0) & (b == 1)] == pytest.approx(0.5, abs=1e-3)
 
 
 def test_the_stress_at_the_border_is_not_read_too_low(plate, tmp_path):
