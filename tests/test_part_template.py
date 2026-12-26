@@ -1,5 +1,7 @@
 import subprocess
 import sys
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 from parts import make
@@ -219,6 +221,19 @@ def test_the_next_mesh_is_finer_at_every_place_near_the_highest_stress(plate, tm
     assert out["s_watch"] == pytest.approx(100, rel=0.01) and [q[0] for q in t._balls] == [1] * places
     assert t._balls[-1][1:4] == tuple(mesh.xyz[a])  # the highest one comes last
     assert places == 1 or t._balls[0][1:4] == tuple(mesh.xyz[b])
+
+
+def test_a_small_detail_beside_the_highest_stress_gets_its_own_finer_mesh(plate, tmp_path):
+    t = PartTemplate(plate[0], plate[1], setup(plate), tmp_path / "w")
+
+    def tet(x, long):  # four corners, the first at x
+        return np.array([[x, 0, 0], [x + long, 0, 0], [x, long, 0], [x, 0, long]], float)
+
+    for long, places in ((1.0, 2), (4.0, 1)):  # 10 mm away: 1 mm elements stay too coarse in a mesh of 2 mm, 4 mm ones do not
+        at = np.concatenate([tet(0, 4.0), tet(10, long)])
+        own = SimpleNamespace(cells=np.arange(8).reshape(2, 4), of=np.ones(8, int))
+        got = t._finer_at(own, np.arange(8), at, np.array([100.0, 1, 1, 1, 90, 1, 1, 1]), np.ones(8, bool), 0, 0)
+        assert len(got) == places and got[-1] == (0, 0, 0, 16, 2) and (places == 1 or got[0][:1] + got[0][3:] == (10, 4, 0.5))
 
 
 def test_stops_before_a_mesh_that_is_too_big(plate, tmp_path, monkeypatch):

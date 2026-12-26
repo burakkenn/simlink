@@ -352,8 +352,9 @@ class PartTemplate:
         for i in peaks[np.argsort(-value[peaks], kind="stable")]:
             if len(balls) > RIVALS:
                 break
-            if all(np.linalg.norm(at[corners[i]] - b[:3]) > b[3] for b in balls):
-                balls.append(ball(corners[i]))
+            q = ball(corners[i])
+            if all(np.linalg.norm(np.subtract(q[:3], b[:3])) > b[3] or q[4] < 0.7 * b[4] for b in balls):  # not where another one makes it as fine already
+                balls.append(q)
         return balls[1:] + balls[:1]
 
     def _beside_corners(self, mesh, own, corners, at, s, held) -> dict:
