@@ -85,6 +85,25 @@ What had not been tried on random parts yet (`more.py`), also written before the
 | M1 | Two bars of different metals on top of each other, glued, bent by a force at the end, four random pairs: tip against the theory of layered beams with shear | within 2 % |
 | M2 | The same, the bending stress halfway in both metals | within 2 % |
 
+## Third round: parts made to mislead the app (`hard.py`)
+
+Written before the first solve (26 December 2026, seed 20270115). Until here the parts were ordinary ones. These have what could make a result wrong
+without anybody noticing: `rivals`, a large hole and far from it a rounding of 0.8 to 2.5 mm that may be stressed more; `thin`, a bent sheet of 1 to 2 mm;
+`tiny`, a hole of 1 to 2.5 mm in a plate; `ellipse`, a hole that is no round face; `skew`, a hole drilled at 30 to 60°; `cross`, two bores under pressure that
+meet; six of each. Assemblies: `boss`, a post glued on a plate; `bush`, a tube glued in a hole and pulled by a pin; both of two random metals;
+`leaves`, two loose leaves of different thickness and metal bent together; four of each. The reference is made as for R1.
+
+| | Check | Limit |
+|---|---|---|
+| H1 | One body: highest stress when the app says that it settled | median within 2 %, 95 of 100 within 5 % |
+| H2 | The same, too low by more than 10 % although it "settled" | never |
+| H3 | One body: largest displacement | all within 1 % |
+| A1 | Assemblies: highest stress of the part nearest to its yield when the app says that it settled | median within 2 %, 95 of 100 within 5 % |
+| A2 | The same, too low by more than 10 % although it "settled" | never |
+| A3 | Assemblies: largest displacement | all within 2 % |
+| N1 | A thick tube under inner pressure, both ends held, Poisson's ratio 0, 0.3, 0.45, 0.49 and 0.499, against Lamé: stress inside, mean and worst place | within 2 %, 5 % |
+| N2 | The same, how much it grows outside | within 1 % |
+
 ## Assumptions, measured without a limit
 
 - (Before this round) a force on a hole is spread evenly over the whole hole; a pin presses on one half. How much does that change?
