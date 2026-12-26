@@ -160,8 +160,10 @@ was written with AI assistance (Claude).
 The tensile and notched templates take their material from the Material step: either a tensile test or a ready Workbench
 table. A table holds no test curve, so the tensile specimen then has no curve to be compared with. The tests of a notched
 specimen are loaded in the Simulation step. The plate is linear elastic and has its own boxes for E and ν; they are
-filled from the Material step when a material is loaded and can be changed. Your own part has a material page: four ready
-materials with typical values, the loaded tensile test, or values typed by hand.
+filled from the Material step when a material is loaded and can be changed. Your own part has a material page: the
+loaded tensile test, 16 ready materials (steel, aluminium, titanium and others), or values typed by hand. The page says
+which condition the values of a ready material belong to, whether the yield stress is a minimum or a typical value, and
+where it comes from.
 
 ## Validation & Verification
 

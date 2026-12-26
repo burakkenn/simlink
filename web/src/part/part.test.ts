@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Beyond, Face, PartRow, PartStatus, PartView } from './api';
-import { boxesOf, materialOf, NOTHING, otherTest, TEST, wrong } from './material';
+import { boxesOf, groupOf, GROUPS, materialOf, NOTHING, otherTest, TEST, wrong } from './material';
 import { arrows, decodePart, onStage, spots, weightArrow } from './shape';
 import { PartState } from './store.svelte';
 import { carries, faceName, partJobText, sayBeyond, sayPart, saySweep, totalText, weightText } from './words';
@@ -70,6 +70,21 @@ describe('the material', () => {
     const boxes = boxesOf({ E: 113800, nu: 0.342, sy: 880, rho: 4.43, name: 'Ti-6Al-4V' }, true);
     expect(boxes).toEqual({ from: 'Ti-6Al-4V', own: false, text: { E: '113,8', nu: '0,342', sy: '880', rho: '4,43' } });
     expect(boxesOf({ E: 113800, nu: 0.342, sy: 900, rho: 4.43, name: 'Ti-6Al-4V' }, true).own).toBe(true);
+  });
+  it('is ready in groups, each with its condition and source', () => {
+    const all = GROUPS.flatMap(([, list]) => list);
+    expect(all).toHaveLength(16);
+    expect(new Set(all.map((m) => m.name)).size).toBe(16);
+    for (const m of all) {
+      expect(m.note, m.name).toMatch(/[Kk]aynak: \S/);
+      if (m.short) expect(m.name).toContain(m.short); // the name that is read out holds the one on the screen
+      const [E, nu, sy, rho] = m.values, boxes = boxesOf({ E: E * 1000, nu, sy, rho, name: m.name }, true);
+      expect(boxes, m.name).toMatchObject({ from: m.name, own: false });
+      expect(materialOf(boxes), m.name).toEqual({ E: Number((E * 1000).toPrecision(9)), nu, sy, rho, name: m.name });
+      // a metal: E/ρ of the usual size, the yield strain below 1 %
+      expect(E / rho, m.name).toBeGreaterThan(10); expect(E / rho, m.name).toBeLessThan(28); expect(sy / E / 1000, m.name).toBeLessThan(0.01);
+    }
+    expect([groupOf('Al 7075-T6'), groupOf('Çekme testim'), groupOf(null)]).toEqual(['Alüminyum', 'Çelik', 'Çelik']);
   });
 });
 

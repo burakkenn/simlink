@@ -127,7 +127,7 @@
     {@const [, E, , sy, den] = READY.find(([n]) => n === card.name)!}
     <div class="card">
       <div class="line"><span>{t('Malzeme')}</span><b>{t(card.name)}</b></div>
-      <p class="small">{t('Tipik değerler: E {e} GPa, akma {s} MPa, yoğunluk {d} g/cm³.', { e: short(E), s: short(sy), d: short(den) })}</p>
+      <p class="small">{t('Hazır değerler: E {e} GPa, akma {s} MPa, yoğunluk {d} g/cm³.', { e: short(E), s: short(sy), d: short(den) })}</p>
       <button class="primary wide" disabled={part.busy} onclick={() => putMaterial(card)}>{t('Bu malzemeyi seç')}</button>
     </div>
   {:else if card.kind === 'show'}<button class="primary wide" disabled={part.doctorKey !== card.key} onclick={() => showChange(card.change)}>{t('Parçanın üstünde göster')}</button>

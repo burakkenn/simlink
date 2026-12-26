@@ -2,7 +2,7 @@
   /** The material of the part: a short list, the tested one, or typed by hand. */
   import { t } from '../lib/i18n.svelte';
   import { app } from '../lib/store.svelte';
-  import { BOXES, otherTest, READY, TEST, wrong, type Box } from './material';
+  import { BOXES, GROUPS, noteOf, otherTest, TEST, wrong, type Box } from './material';
   import { groupText } from './bodies';
   import { part } from './store.svelte';
 
@@ -17,23 +17,25 @@
   const source = $derived(!part.mat.from ? t('Listeden seç ya da değerleri elle yaz.') : part.mat.own ? t('Değerleri elle değiştirdin.')
     : otherTest(part.mat, app.material) ? t('Bu değerler önceki bir çekme testinden.')
     : part.mat.from === TEST ? t('E, ν ve akma çekme testinden geldi. Yoğunluğu istersen elle yaz.')
-    : t('Tipik değerler. Malzemenin belgesi varsa oradaki sayıları yaz.'));
+    : `${t(noteOf(part.mat.from))} ${t('Malzemenin belgesi varsa oradaki sayıları yaz.')}`);
 </script>
 
 <section class="screen" aria-label={t('Malzeme')}>
   <div class="nav"><button class="word" onclick={() => part.go(back)}>‹ {part.many ? t('Parçalar') : t('Kendi parçan')}</button></div>
   <h2 tabindex="-1">{t('Malzeme')}</h2>
   {#if part.many}<p class="small">{groupText(part.groups[part.at])}</p>{/if}
+  <div role="group" aria-label={t('Kendi testin')}>
+    <p class="title">{t('Kendi testin')}</p>
+    <div class="list"><button class="word" class:on={on(TEST)} aria-pressed={on(TEST)} disabled={!app.material} aria-describedby={app.material ? undefined : 'no-test'} onclick={() => part.choose(TEST, app.material)}>{t(TEST)}</button>
+      {#if !app.material}<small id="no-test">{t('Önce Malzeme adımında test dosyanı yükle.')}</small>{/if}</div>
+  </div>
   <div role="group" aria-label={t('Hazır malzemeler')}>
     <p class="title">{t('Hazır malzemeler')}</p>
-    <div class="list">{#each READY as [name] (name)}<button class="word" class:on={on(name)} aria-pressed={on(name)} onclick={() => part.choose(name, null)}>{t(name)}</button>{/each}</div>
+    {#each GROUPS as [group, list] (group)}
+      <div class="kind" role="group" aria-label={t(group)}><span aria-hidden="true">{t(group)}</span>
+        <div class="list">{#each list as m (m.name)}<button class="word" class:on={on(m.name)} aria-pressed={on(m.name)} aria-label={t(m.name)} onclick={() => part.choose(m.name, null)}>{t(m.short ?? m.name)}</button>{/each}</div></div>
+    {/each}
   </div>
-  {#if app.material}
-    <div role="group" aria-label={t('Malzeme adımından')}>
-      <p class="title">{t('Malzeme adımından')}</p>
-      <div class="list"><button class="word" class:on={on(TEST)} aria-pressed={on(TEST)} onclick={() => part.choose(TEST, app.material)}>{t(TEST)}</button></div>
-    </div>
-  {/if}
   <div class="boxes">
     {#each BOXES as b (b)}
       {@const [name, unit, note, range] = TEXT[b]}
@@ -54,6 +56,9 @@
   .title { font-size: 16px; font-weight: 700; }
   .list { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
   .list .word { font-size: 16px; }
+  .kind { display: grid; grid-template-columns: 92px 1fr; align-items: baseline; }
+  .kind + .kind { border-top: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); }
+  .kind > span { font-size: 14px; color: var(--muted); }
   .boxes { border-top: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); }
   .box { display: grid; grid-template-columns: 1fr 104px 46px; align-items: center; gap: 10px; min-height: 56px; padding: 5px 0;
     border-bottom: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); }

@@ -7,7 +7,7 @@
   import { app } from '../lib/store.svelte';
   import { live } from './live.svelte';
   import type { Way } from './live';
-  import { materialName } from './material';
+  import { groupOf, GROUPS, materialName } from './material';
   import { part } from './store.svelte';
   import { massText, sayLive } from './words';
 
@@ -27,6 +27,9 @@
   /** three digits, never above what it is */
   const floor3 = (v: number) => { const p = 10 ** (Math.floor(Math.log10(v)) - 2); return Number((Math.floor(v / p + 1e-9) * p).toPrecision(3)); };
   const least = $derived(live.most / 100);
+  /** the group whose materials are in the table: that of the part's own one until another is tapped */
+  let group = $state('');
+  const kind = $derived(group || groupOf(part.mat.from));
   const force = (v: number | null) => { if (v && v > 0) live.push(v); };
 </script>
 
@@ -65,11 +68,14 @@
     </div>
     <div class="group" role="group" aria-label={t('Malzeme')}>
       <h3>{t('Malzeme')}</h3>
+      <div class="ways" role="group" aria-label={t('Hazır malzemeler')}>
+        {#each GROUPS as [name] (name)}<button class="word" class:on={kind === name} aria-pressed={kind === name} onclick={() => (group = name)}>{t(name)}</button>{/each}
+      </div>
       <div class="tr head" aria-hidden="true"><span></span><span>{t('Güvenlik')}</span><span>{t('Yer değ.')}</span><span>{t('Kütle')}</span></div>
-      {#each live.list as m, i (i)}
+      {#each live.list as m, i (i)}{#if !i || i === live.mat || groupOf(m.name) === kind}
         <button class="tr" class:on={i === live.mat} aria-pressed={i === live.mat} onclick={() => live.choose(i)}>
           <b>{i ? t(m.name) : materialName(part.mat, app.material)}</b><span class:low={!!m.sy && m.sy < live.stress}>{m.sy ? short(m.sy / live.stress) : '–'}</span><span>{short(live.shift(m))} mm</span><span>{m.rho ? massText((part.view!.volume * m.rho) / 1000) : '–'}</span></button>
-      {/each}
+      {/if}{/each}
     </div>
     <ColourScale kind={part.kind} max={part.kind === 'vonmises' ? live.top : live.shift()} />
     <p class="small">{part.kind !== 'vonmises' ? t('Şekil değişimi görünsün diye büyütüldü.') : live.material.sy ? t('Ölçeğin sonu malzemenin akma sınırı: kırmızıya yaklaşan yer akmaya yakındır.') : t('Ölçeğin sonu bu yöndeki en yüksek gerilme.')}</p>

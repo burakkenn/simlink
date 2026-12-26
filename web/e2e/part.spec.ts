@@ -363,7 +363,13 @@ test('Canlı dene: solved once, turned by hand, another material, solved like th
   expect(best).toBeLessThan(0.35 * parseFloat(stress.replace(',', '.')));
   await own(page).getByText('Bütün yönleri renklendir').click();
   await expect(own(page).getByText('Her nokta bir yön: mavi rahat, kırmızı akıyor.')).toBeVisible();
+  await expect(button('Alüminyum')).toHaveAttribute('aria-pressed', 'true'); // the group of its own material
+  await expect(button(/^Al 7075-T6/)).toBeVisible();
+  await expect(button(/^Ti-6Al-4V/)).toHaveCount(0);
+  await button('Titanyum').click();
   await button(/^Ti-6Al-4V/).click();
+  await button('Çelik').click();
+  await expect(button(/^S355 çeliği/)).toBeVisible();
   await expect(button(/^Ti-6Al-4V/)).toHaveAttribute('aria-pressed', 'true');
   await own(page).getByRole('textbox', { name: 'Yük (N)' }).fill('750');
   await expect(label).toHaveText('750 N');
@@ -666,6 +672,13 @@ test('Malzeme → Simülasyona geç: Kendi parçan opens, and the part has the t
   await expect(own(page).getByRole('button', { name: 'STEP dosyası seç' })).toBeVisible();
   await page.getByTestId('step-file').setInputFiles(step);
   await expect(own(page).locator('.material').first()).toContainText('Çekme testim', { timeout: 10_000 * slow });
+  await own(page).locator('.material').first().click();
+  await own(page).getByRole('button', { name: '316L paslanmaz', exact: true }).click();
+  await expect(own(page).getByText('Tavlanmış çubuk. En düşük akma değeri, kaynak: thyssenkrupp (1.4404). Malzemenin belgesi varsa oradaki sayıları yaz.')).toBeVisible();
+  await expect(own(page).getByRole('textbox', { name: 'Akma gerilmesi (MPa)' })).toHaveValue('200');
+  await own(page).getByRole('button', { name: 'Çekme testim', exact: true }).click();
+  await expect(own(page).getByText('Önce Malzeme adımında test dosyanı yükle.')).toHaveCount(0);
+  await own(page).getByRole('button', { name: 'Bunu kullan' }).click();
   await bay(page, '‹ Dosya seç').click();
   await bay(page, 'Hazır numuneler').click(); // the specimens have it too
   await page.getByRole('button', { name: 'Bunu incele' }).click();

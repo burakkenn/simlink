@@ -164,8 +164,10 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
 Çekme ve çentikli çekme şablonları malzemeyi Malzeme adımından alır: ya bir çekme testinden ya da hazır bir Workbench
 tablosundan. Tabloda test eğrisi bulunmadığı için o durumda çekme numunesinin karşılaştırılacağı bir eğri olmaz. Çentikli
 numunenin testleri Simülasyon adımında yüklenir. Plaka doğrusal elastiktir; E ve ν için kendi kutuları vardır. Malzeme
-yüklüyse bu kutular Malzeme adımından dolar ve değiştirilebilir. Kendi parçanızın bir malzeme sayfası vardır: tipik
-değerleriyle dört hazır malzeme, yüklü çekme testi ya da elle yazılan değerler.
+yüklüyse bu kutular Malzeme adımından dolar ve değiştirilebilir. Kendi parçanızın bir malzeme sayfası vardır: yüklü
+çekme testi, 16 hazır malzeme (çelik, alüminyum, titanyum ve diğerleri) ya da elle yazılan değerler. Sayfa, hazır
+malzemenin değerlerinin hangi hâline ait olduğunu, akma gerilmesinin en düşük değer mi tipik değer mi olduğunu ve
+nereden geldiğini yazar.
 
 ## Geçerleme ve Doğrulama
 
