@@ -127,6 +127,17 @@ class Setup:
                    [PartMaterial(**m) for m in d.get("materials", [])], [list(p) for p in d.get("loose", [])], dict(d.get("sizes", {})), Sweep(**d["sweep"]) if d.get("sweep") else None)
 
 
+def at_border(cells: np.ndarray, off: np.ndarray, reach: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Where the edges of the elements cross the border of what counts as beside a fixed face: (point inside, point outside, share of the way from
+    one to the other). The stress may rise steeply there; the points outside alone would show less than there is right at the border.
+    An edge that starts at the fixed face itself is left out: it would carry the false peak there across the border."""
+    edges = np.unique(np.sort(np.concatenate([cells[:, [i, j]] for i in range(4) for j in range(i)]), axis=1), axis=0)
+    a, b = edges[(off[edges] <= reach).sum(axis=1) == 1].T
+    a, b = np.where(off[a] <= reach, a, b), np.where(off[a] <= reach, b, a)
+    a, b = np.array([a, b])[:, off[a] >= reach / 4]
+    return a, b, (reach - off[a]) / (off[b] - off[a])
+
+
 class PartTemplate:
     key = "part"
     title = "Kendi parçan"
@@ -304,21 +315,26 @@ class PartTemplate:
         s = np.asarray(vm, float)[corners]
         if not np.isfinite(s).all() or not np.isfinite(u).all():
             raise CaseError("ANSYS sayı olmayan bir sonuç döndürdü; sonuç gösterilmiyor.")
-        rows, tops, seen = [], [], np.zeros(len(corners), bool)
+        rows, tops, seen, cells = [], [], np.zeros(len(corners), bool), np.searchsorted(corners, own.cells[:, :4])
         for body in ([b.id for b in self.part.bodies] if self.part.many else [1]):
             mine, reach = own.of[corners] == body, AWAY * self.part.diagonal
             if self.part.many:
                 reach = AWAY * float(np.linalg.norm(np.ptp(at[corners[mine]], axis=0)))
             mine_held = np.intersect1d(own.node[own.of == body], held)  # a fixed face of a neighbour says nothing about this one
-            near = np.zeros(int(mine.sum()), bool)
+            off = np.full(len(corners), np.inf)
             if len(mine_held):
-                near |= cKDTree(mesh.xyz[mine_held]).query(at[corners[mine]])[0] <= reach
+                off[mine] = cKDTree(mesh.xyz[mine_held]).query(at[corners[mine]])[0]
             if self.part.many and body in mesh.rims:
-                near |= cKDTree(mesh.rims[body]).query(at[corners[mine]])[0] <= reach
+                off[mine] = np.minimum(off[mine], cKDTree(mesh.rims[body]).query(at[corners[mine]])[0])
+            near = off[mine] <= reach
             far, s_ = ~near if (~near).any() else np.ones(len(near), bool), s[mine]
             seen[mine] = far
-            tops.append(corners[mine][far][np.argmax(s_[far])])
-            rows.append({"s": float(s_[far].max()), "edge": float(s_[near].max()) if near.any() else None, "all_near": int(near.all())})
+            best, node = float(s_[far].max()), corners[mine][far][np.argmax(s_[far])]
+            a, b, w = at_border(cells[mine[cells[:, 0]]], off, reach)
+            if len(a) and (on := s[a] + w * (s[b] - s[a])).max() > best:
+                best, node = float(on.max()), corners[b[np.argmax(on)]]
+            tops.append(node)
+            rows.append({"s": best, "edge": float(s_[near].max()) if near.any() else None, "all_near": int(near.all())})
         lead = assembly.weakest(rows, [self.setup.of(b + 1).sy for b in range(len(rows))])
         top, edges = tops[lead], [r["edge"] for r in rows if r["edge"] is not None]
         if self.part.many:

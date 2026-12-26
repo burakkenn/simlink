@@ -236,6 +236,25 @@ def test_a_small_detail_beside_the_highest_stress_gets_its_own_finer_mesh(plate,
         assert len(got) == places and got[-1] == (0, 0, 0, 16, 2) and (places == 1 or got[0][:1] + got[0][3:] == (10, 4, 0.5))
 
 
+def test_the_stress_right_at_the_border_beside_a_fixed_face_counts():
+    off = np.array([1.0, 3.0, 5.0, 8.0, 0.0])  # from the fixed face; up to 4 counts as beside it
+    a, b, w = tpl.at_border(np.array([[0, 1, 2, 3], [4, 1, 2, 3]]), off, 4.0)
+    assert sorted(zip(a.tolist(), b.tolist(), w.tolist())) == [(0, 2, 0.75), (0, 3, pytest.approx(3 / 7)), (1, 2, 0.5), (1, 3, 0.2)]  # none from the face itself
+
+
+def test_the_stress_at_the_border_is_not_read_too_low(plate, tmp_path):
+    t = PartTemplate(plate[0], plate[1], setup(plate), tmp_path / "w")
+    said, reach = [], tpl.AWAY * t.part.diagonal
+    for size in (reach, reach / 2.5):
+        mesh = mesh_part(plate[0], tmp_path / f"m{size:.2f}", size, 24)
+        held = np.unique(np.concatenate([mesh.faces[i].ravel() for i in t.setup.fixed]))
+        off = np.linalg.norm(mesh.xyz[:, None] - mesh.xyz[held][None], axis=2).min(axis=1)
+        vm = 100 * np.exp(-off / reach)  # falls steeply from the fixed face on
+        said.append(t.outputs(mesh, 0, vm, np.zeros((len(mesh.xyz), 3)), [0, 0, -10], np.array([0, 0, 10.0]), 10)["s_watch"])
+    coarse, fine = (v / (100 / np.e) for v in said)  # a straight line over a curve that falls: a little high on a coarse mesh
+    assert 1 <= coarse < 1.12 and 0.99 < fine < 1.03 and fine < coarse
+
+
 def test_stops_before_a_mesh_that_is_too_big(plate, tmp_path, monkeypatch):
     first = len(PartTemplate(plate[0], plate[1], setup(plate), tmp_path / "w")._mesh(0).xyz)
     monkeypatch.setattr(tpl, "MAX_NODES", first + 10)

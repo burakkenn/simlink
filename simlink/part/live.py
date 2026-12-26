@@ -16,7 +16,7 @@ from scipy.spatial import cKDTree
 
 from simlink import scene3d
 from simlink.part.loads import Pin, nodal_forces
-from simlink.part.template import AWAY, PartTemplate, Setup, balls_name
+from simlink.part.template import AWAY, PartTemplate, Setup, at_border, balls_name
 from simlink.templates.base import CaseError
 
 NAME = "canli.json"
@@ -124,7 +124,10 @@ def pack(xyz: np.ndarray, corners: np.ndarray, held: np.ndarray, s: np.ndarray, 
     skin, all_ = np.unique(tris), np.unique(corners)
     new = np.full(len(xyz), -1)
     new[skin] = np.arange(len(skin))
-    near = cKDTree(xyz[held]).query(xyz[all_])[0] <= AWAY * diagonal
+    off = np.full(len(xyz), np.inf)
+    off[all_] = cKDTree(xyz[held]).query(xyz[all_])[0]
+    near = off[all_] <= AWAY * diagonal
+    a, c, w = at_border(corners, off, AWAY * diagonal)
     if near.all():  # as in PartTemplate.outputs: then everything is watched
         near[:] = False
     show = cKDTree(xyz[skin])  # one inside the part is pointed at from the surface
@@ -132,7 +135,7 @@ def pack(xyz: np.ndarray, corners: np.ndarray, held: np.ndarray, s: np.ndarray, 
     def of(rows: np.ndarray, ids: np.ndarray) -> dict | None:
         if not len(ids):
             return None
-        at, six = highest(rows[ids], pin)
+        at, six = highest(rows, pin)
         return {"at": _pack(show.query(xyz[ids[at]])[1], "<u4"), "m": _pack(six, "<f4")}
 
     def whole(v: np.ndarray) -> tuple[str, float]:
@@ -140,10 +143,12 @@ def pack(xyz: np.ndarray, corners: np.ndarray, held: np.ndarray, s: np.ndarray, 
         n = np.round(v / step)
         return _pack(np.where((n == 0) & (v != 0), np.sign(v), n), "<i2"), step  # 0 is only what is 0: the page knows a fixed point by it
 
-    b = mises_rows(s)
+    b, moves = mises_rows(s), np.union1d(skin, farthest(u, pin))
+    border = b[a] + w[:, None, None] * (b[c] - b[a])
     (stress, s_step), (move, u_step) = whole(s[:, skin].transpose(0, 2, 1)), whole(u[:, skin])
     return {**({} if pin is None else {"pin": [pin.e1.tolist(), pin.e2.tolist(), pin.axis.tolist()]}), "n": len(skin), "points": _pack(xyz[skin], "<f4"), "tris": _pack(new[tris], "<u4"), "s": stress, "s_step": s_step, "u": move, "u_step": u_step,
-            "watch": of(b, all_[~near]), "edge": of(b, all_[near]), "move": of(u.transpose(1, 2, 0), np.union1d(skin, farthest(u, pin)))}
+            "watch": of(np.concatenate([b[all_[~near]], border]), np.concatenate([all_[~near], c])), "edge": of(b[all_[near]], all_[near]),
+            "move": of(u.transpose(1, 2, 0)[moves], moves)}
 
 
 def farthest(u: np.ndarray, pin: Pin | None = None) -> np.ndarray:

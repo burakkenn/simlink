@@ -109,6 +109,11 @@ only around the one place that looked highest, and another place was nearly as h
 other peaks of at least 80 % of the highest stress. All parts are solved again with it, and six new ones each of `thin` and `rivals`, which nobody had seen when
 the change was made. The limits stay as they are. The reference may have 900 000 nodes instead of 300 000, for `cross`.
 
+Written after the second run and before the third. `thin 6` was still 5.7 % too low. There the highest stress lies right at the border of what counts
+as beside the fixed face (4 % of the diagonal), and rises steeply towards that face. At that very place the coarse and the fine mesh agree (147.8 and 148.4 MPa), but the
+app looked at the nodes outside the border only, and the nearest one was a little further away. Now it also reads the stress where the edges of the
+elements cross the border. All parts are solved once more, with six more of `thin` that nobody had seen when this change was made. The limits stay as they are.
+
 ## Assumptions, measured without a limit
 
 - (Before this round) a force on a hole is spread evenly over the whole hole; a pin presses on one half. How much does that change?

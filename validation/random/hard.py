@@ -20,7 +20,7 @@ HERE = Path(__file__).resolve().parent
 RAW, SEED, PCG_NODES = HERE / "raw", 20270115, 60_000
 ONE = ("rivals", "thin", "tiny", "ellipse", "skew", "cross")  # one body
 TWO = ("boss", "bush", "leaves")  # assemblies; the last with surfaces that may part
-EACH = {**dict.fromkeys(ONE, 6), **dict.fromkeys(TWO, 4), "thin": 12, "rivals": 12}  # 7 to 12: new ones after the first run
+EACH = {**dict.fromkeys(ONE, 6), **dict.fromkeys(TWO, 4), "thin": 18, "rivals": 12}  # 7 to 12: new ones after the first run, 13 to 18: after the second
 MOST = 900_000  # nodes of a reference
 KINDS = tuple(EACH)
 
