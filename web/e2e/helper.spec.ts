@@ -162,7 +162,7 @@ for (const [name, size, theme, lang] of [['wide', { width: 1500, height: 900 }, 
     for (const q of ['200 kilo', 'hafif', 'malzeme', 'ne demek']) { await ask(page, q); await fits(q); }
     await box(page).getByRole('button', { name: /^(Ayarlar|Settings)$/ }).click();
     await fits('settings');
-    await box(page).getByRole('button', { name: /(Sohbet|Talk)$/ }).click();
+    await box(page).getByRole('button', { name: /(Sohbet|Chat)$/ }).click();
     if (phone) await toggle(page).click();
     await page.getByRole('button', { name: /^(Simülasyon|Simulation)$/ }).click();
     await fits('file');

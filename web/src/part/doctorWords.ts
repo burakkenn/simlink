@@ -57,7 +57,7 @@ export function whyOf(q: Tried, now: Tried): string {
 export function careOf(q: Tried): string[] {
   const has = (...what: string[]) => q.changes.some((c) => what.includes(c.what)), out: string[] = [];
   if (!q.settled) out.push(t('Ağ yetersiz: bu satır yaklaşık.'));
-  if (q.buckle != null && q.buckle < 3) out.push(t('Yük {n} katına çıkarsa parça yana bükülüp çöker.', { n: short(q.buckle) }));
+  if (q.buckle != null && q.buckle < 3) out.push(t('Yük {n} katına çıkarsa parça burkulur (yana kaçıp çöker).', { n: short(q.buckle) }));
   if (q.edge_higher) out.push(t('Sabit kenardaki yüksek gerilme burada sayılmadı. Uygulayıp yeniden çözünce uyarısını okursun.'));
   if (has('hole', 'shaft')) out.push(t('Çap değişiyor: içine ya da üstüne takılan parça uyuyor mu bak.'));
   else if (has('round', 'edge')) out.push(t('Bu köşeye yaslanan başka bir parça varsa sığdığını kontrol et.'));

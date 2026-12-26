@@ -30,7 +30,7 @@ it.*
 ![Simulation step with a notched steel specimen: simulated and measured force–extension curves and the von Mises stress](docs/img/app.png)
 
 *Step 2, Simulation. A notched steel specimen solved in ANSYS and compared with two published laboratory tests. Thick
-line: ANSYS; dashed lines: the tests. The colours on the specimen are the von Mises stress.*
+line: ANSYS; dashed lines: the tests. The colors on the specimen are the von Mises stress.*
 
 ![Your own part in the Simulation step: a bracket from a STEP file with the von Mises stress on it, the verdict and the safety factor](docs/img/part.png)
 
@@ -105,7 +105,7 @@ was written with AI assistance (Claude).
 - **Test comparison:** simulated tensile curves are plotted against the measured curve.
 - **Inverse calibration:** the hardening curve after necking, which a tensile test does not give directly, is found by
   simulating the test repeatedly until the curves match.
-- **Result on the specimen:** stress, plastic strain and displacement are drawn in colour on the 3D specimen; a slider
+- **Result on the specimen:** stress, plastic strain and displacement are drawn in color on the 3D specimen; a slider
   goes through the solution.
 - **Your own part:** open a STEP file, tap the faces where the part is held and loaded, and see the stress, the
   displacement and the safety factor on the part itself. Its own weight can be included, and the result can be saved as
@@ -117,14 +117,14 @@ was written with AI assistance (Claude).
 - **Assemblies:** a STEP file may hold up to 30 parts. Each gets its own material, SimLink finds where they touch, and
   each joint is either glued or free to separate. The result shows the stress and safety factor of every part.
 - **Try it live:** once your own part is solved, turn the load by hand on the part and change its size and the material;
-  colours, stress and safety factor follow at once. It also finds the worst and the strongest direction.
+  colors, stress and safety factor follow at once. It also finds the worst and the strongest direction.
 - **Broken part detective:** if the part you have broke, tap the place; it shows which direction of the load pulls the part
-  apart most exactly there, at which load yielding starts and how the crack is expected to run.
+  apart most exactly there, at which load yielding starts and in which direction the crack is expected to open.
 - **Part doctor:** it tries small changes on your own part (a softer corner, a thicker or thinner wall, a shorter end, a
   smaller hole), solves each one in ANSYS and shows which makes the part stronger and which makes it lighter. The old and
   the new shape stand side by side with their sizes.
 - **1000 parts:** no two real parts are the same. Say how much the material, the load and the sizes can differ, and see 1000 of
-  your parts side by side: how many bend for good, which difference causes it, and the load at which only 1 in 1000 does.
+  your parts side by side: how many do not hold (deform permanently), which difference causes it, and the load at which only 1 in 1000 does.
 - **Beyond yield:** when the stress in your own part passes the yield stress, a second calculation shows where the part
   deforms permanently, how much bend stays after the load is removed, and how many times the load it can
   carry (searched up to 4 times).
@@ -330,9 +330,9 @@ notches.
 | *Part doctor*: 34 changes on three parts, each solved again on another mesh | Change of the stress: 95 of 100 within 2 %; better or worse always as said |
 | *1000 parts*: 90 random parts with all sizes changed, each solved on its own | Highest stress: median 0.4 %, 95 of 100 within 1.4 % |
 | *Broken part detective*: 240 hidden random loads, only the place of the largest pull is given | First answer within 45° in 64 of 100, one of the up to three answers in 95 of 100 (by chance about 15 and 40) |
-| Your own part, a force on a hole: against a steel pin in contact with it, five closely fitting cases | Highest stress −7 to +14 %; spread evenly round the hole it would be 15 to 54 % too low |
-| Your own part, a force on a hole whose pin has play: 24 random flat lugs against a steel pin in contact with them | Highest stress −4 to +13 %, 22 of 24 within 10 %; taken as closely fitting it would be up to 81 % too low |
-| The same in the app: 12 random brackets and lugs with play, each solved again on a much finer mesh | Highest stress: median 0.4 %, never more than 2.5 % off |
+| Your own part, a force on a hole: against a steel pin in contact with it, five cases without clearance | Highest stress −7 to +14 %; spread evenly round the hole it would be 15 to 54 % too low |
+| Your own part, a force on a hole whose pin has clearance: 24 random flat lugs against a steel pin in contact with them | Highest stress −4 to +13 %, 22 of 24 within 10 %; taken without clearance it would be up to 81 % too low |
+| The same in the app: 12 random brackets and lugs with pin clearance, each solved again on a much finer mesh | Highest stress: median 0.4 %, never more than 2.5 % off |
 | Your own part, pressure on three faces and own weight at once, one part of each of six kinds | Displacements equal to those of ANSYS's own pressure and gravity loads |
 | Your own part beyond yield: four random parts at twice the load at which they begin to yield, each solved again on a finer mesh | Move under the load at most 0.6 % off, the load that the part still carries at most 2.3 % |
 | Assembly, glued: four random pairs of metal bars on top of each other, bent | Tip 0.8 %, stress in both metals 0.3 % |
@@ -472,7 +472,7 @@ current state, for example *Mesh: settled at mesh 2*.
    under *Try several sizes*.
 3. **Press *Solve*.** Solving runs in the background; finished cases appear at once. *Stop* stops after the current
    case. A plate case takes seconds, a round specimen about a minute, a flat 3D specimen 10–20 minutes.
-4. **Read the result on the specimen.** The colours show stress, plastic strain or displacement. Drag the specimen to turn
+4. **Read the result on the specimen.** The colors show stress, plastic strain or displacement. Drag the specimen to turn
    it. For the tensile and notched specimens the slider under the curve moves along the solution: the specimen, the marked
    point and the two values follow it. For the plate the slider is the load, from 0 to 100 %: the plate follows it, and
    the point on the Heywood curve stays where it is. *Show inside* takes a quarter out of a
@@ -501,11 +501,11 @@ curve of every test.
    this one*. The faint shape is the part as in the file; the file itself never changes. *Save as STEP* writes the
    changed part to a new file. This is for files with a single part.
    With *Solve a range* the chosen size is solved at several values: enter the start, the end and how many. In the result,
-   tap a row or a point to see the part at that size, open its coloured result, or press *Use this size* to keep it.
+   tap a row or a point to see the part at that size, open its colored result, or press *Use this size* to keep it.
 4. **Show how it is held and loaded:** with *Fix*, tap the faces that cannot move; with *Load*, tap the faces that carry
    a force (N) or a pressure (MPa). Drag the part to turn it. The arrows show where each load pushes.
 5. **Press *Solve*** and read the verdict. The number in the panel is the largest stress away from the fixed faces:
-   places closer to them than 4 % of the part's diagonal are left out. The colours show the whole part. *Apply the load* puts the load on from 0 to 100 %.
+   places closer to them than 4 % of the part's diagonal are left out. The colors show the whole part. *Apply the load* puts the load on from 0 to 100 %.
    For an assembly a table lists every part; press a row to see only that part.
 6. **Check** the row *Mesh*, which lists every mesh that was solved.
 7. **If the yield stress is exceeded,** press *Calculate beyond yield* (a few minutes, up to half an hour for a detailed part). The slider then loads the part and
@@ -521,11 +521,11 @@ read more.
    calculation uses the mesh that was refined for the first load, so in another direction or material the stress can be
    slightly different; press *Solve it like this in ANSYS* to be sure. It works for a file with a single part, with one
    force and without its own weight.
-9. **To find out why a part broke,** press *Broken part detective* and tap the place where it broke. It uses the same
+9. **To find the directions a load that broke a part may have come from,** press *Broken part detective* and tap the place where it broke. It uses the same
    directions as *Try it live*; if they are not there yet, ANSYS solves them once. *Fit to the break* is the pull at the
    broken place as a share of the largest pull in the part for that direction: at 100% the part is pulled most right
    there. Only pull counts, because a crack does not open where the material is pressed. Up to three suspected directions are listed; you can also search by dragging the orange ball. The black line with
-   the white rim assumes that a crack opens square to the largest pull. The detective assumes that the load was on the face
+   the white rim assumes that a crack opens perpendicular to the largest pull. The detective assumes that the load was on the face
    you chose and uses a linear calculation: a scratch, a bad weld or a blow on another face is not included. For a break at the
    edge of a held face the direction is not certain. It works for a file with a single part, with one force, without its own
    weight and with a known yield stress.
@@ -535,11 +535,11 @@ read more.
    while the safety factor stays above the limit you choose. Open a row to see the shape before and after, and press *Use
    this change* to put it on the part; your file does not change. It works for a file with a single part whose yield
    stress is known. It judges only this load, so check yourself that the changed part still fits in its place.
-11. **To see how many of 1000 parts would bend,** press *1000 parts*. Each part gets its own strength and load at random; ±
+11. **To see how many of 1000 parts would not hold,** press *1000 parts*. Each part gets its own strength and load at random; ±
    is the range in which 95 of 100 parts stay (normal distribution, independent of each other). The strength difference comes
    from your tensile tests when the part is made of a tested material with several specimens; the others are your estimate.
    *Include differences in size* solves up to four sizes near the highest stress a fifth smaller and larger in ANSYS (about 5
-   minutes) and takes their effect from there; until then differences in size are not counted. *Bend* means that the highest
+   minutes) and takes their effect from there; until then differences in size are not counted. *Does not hold* means that the highest
    stress away from the fixed faces passes the yield stress, not that the part breaks. It works for a file with a single
    part, without its own weight and with a known yield stress.
 
@@ -588,7 +588,7 @@ Each run is saved in `Documents\SimLink\runs\<date-time>_<template>`:
 | `parcalar.json` | An assembly: the results of every part on every mesh |
 | `akma_sonrasi.json`, `akma_sonrasi_scene.json` | Your own part beyond yield: the numbers and the 3D result |
 | `ag_001.json`, `canli.json` | Your own part: how the mesh was set, and the results of these directions for *Try it live* and the *Broken part detective* |
-| `doktor.json`, `doktor_NNN*.json` | Your own part: the changes *Part doctor* tried, with the shape, the drawing and the colours of each |
+| `doktor.json`, `doktor_NNN*.json` | Your own part: the changes *Part doctor* tried, with the shape, the drawing and the colors of each |
 | `bin_parca.json` | Your own part: the sizes solved a bit smaller and larger for *1000 parts* |
 | `ag_gecmisi.csv` | Mesh history: elements, main value and local values of every mesh |
 | `ters_cozum/` | Inverse calibration: all trials (`denemeler.csv`) and the curve found (`egri.csv`) |
@@ -637,7 +637,7 @@ SimLink runs on Windows only.
 ### Limits of the Simulation step
 
 - Of a STEP part, the diameter of round holes and shafts, the radius of roundings between two flat faces, the place of a
-  flat face whose neighbours are square to it, and straight sharp edges can be changed. Free-form faces, conical holes,
+  flat face whose neighbors are perpendicular to it, and straight sharp edges can be changed. Free-form faces, conical holes,
   chamfers and assemblies cannot; the app says so when such a face is tapped.
 - Your own part is solved with small displacements: no moments or vibration. Buckling is a linear estimate for a perfect
   part; a real one buckles somewhat earlier. It is not looked for in assemblies with separable joints, beyond yield, in *Try
@@ -645,8 +645,8 @@ SimLink runs on Windows only.
 - In an assembly, parts are joined only where their faces touch exactly; a gap in the CAD file leaves them apart. The
   tightening force of bolts is not included. With glued joints the bolts of a real assembly are stressed far more than
   shown. Separable joints start without a gap and use a friction coefficient of 0.15.
-- A sideways force on a round hole acts as a closely fitting pin does: it presses on the half that the pin leans on. If the
-  pin is thinner than the hole, enter the difference as *Play of the pin* (up to 15 % of the hole): it then leans on a
+- A sideways force on a round hole acts as a pin without clearance does: it presses on the half that the pin leans on. If the
+  pin is thinner than the hole, enter the difference as *Pin clearance* (up to 15 % of the hole): it then leans on a
   narrow strip, and the stress there can be several times higher. *Try it live*, *Broken part detective* and *1000 parts* do not work with it.
   Runs saved before this was added keep the load they were solved with, spread evenly round the hole.
 - The faces that hold your own part cannot move at all, so the stress at their edges is usually higher than in reality.

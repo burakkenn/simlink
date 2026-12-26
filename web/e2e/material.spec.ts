@@ -24,7 +24,7 @@ test('smoke: sample → results → export → theme', async ({ page }) => {
     });
   });
   await openMat(page);
-  await expect(page.getByText('Çekme deneyi dosyanı buraya bırak')).toBeVisible();
+  await expect(page.getByText('Çekme testi dosyanı buraya bırak')).toBeVisible();
 
   await page.getByRole('button', { name: 'Örnek veriyle dene' }).click();
   await expect(page.getByText('GPa').first()).toBeVisible({ timeout: 3000 * slow });
@@ -258,7 +258,7 @@ test('language: instant, remembered, and nothing the user did is lost', async ({
   await expect(page.getByRole('region', { name: 'Recent analyses' })).toContainText('Force–extension');
   expect(await turkish()).toEqual([]);
   await page.getByRole('button', { name: 'TR', exact: true }).click();
-  await expect(page.getByText('Çekme deneyi dosyanı buraya bırak')).toBeVisible();
+  await expect(page.getByText('Çekme testi dosyanı buraya bırak')).toBeVisible();
   expect(errors).toEqual([]);
 });
 

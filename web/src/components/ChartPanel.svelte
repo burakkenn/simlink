@@ -73,7 +73,7 @@
         data.push({ x: e.map((p) => p[0]), y: e.map((p) => p[1] / 1000), mode: 'lines', name: name(r),
           line: { color: color(i, c), width: rows.length > 1 ? 2.4 : 3 }, hovertemplate: 'ΔL %{x:.3f} mm<br>F %{y:.2f} kN<extra></extra>' });
       });
-      xt = t('Uzama (ölçüm boyu) [mm]'); yt = t('Kuvvet [kN]');
+      xt = t('Uzama (ekstensometre boyu) [mm]'); yt = t('Kuvvet [kN]');
     } else if (ok[0]) {
       const tc = app.job?.test_curve;
       (app.job?.specimen_curves ?? []).forEach((sp) => data.push({ x: sp.points.map((p) => p[0]), y: sp.points.map((p) => p[1]), mode: 'lines',
@@ -105,7 +105,7 @@
         mode: plate ? 'markers+lines' : 'lines', name: `${t('karşılaştırılan: {ad}', { ad: tr(ov.label) })}${ov.curves.length > 1 ? ` · ${curve.name}` : ''}`,
         line: { color: c.muted, dash: 'dot', width: 2.2 }, marker: { size: 6, color: c.muted }, opacity: i ? 0.75 : 1, hoverinfo: 'skip' }));
       data = [...grey, ...data];
-      if (!xt) [xt, yt] = plate ? ['d/W', 'Kt_net'] : notched ? [t('Uzama (ölçüm boyu) [mm]'), t('Kuvvet [kN]')]
+      if (!xt) [xt, yt] = plate ? ['d/W', 'Kt_net'] : notched ? [t('Uzama (ekstensometre boyu) [mm]'), t('Kuvvet [kN]')]
         : [t('Mühendislik gerinimi [-]'), t('Mühendislik gerilmesi [MPa]')];
     }
     const layout = { ...baseLayout(c), height: 400, xaxis: axis(c, symHtml(xt), false), yaxis: axis(c, symHtml(yt), true),

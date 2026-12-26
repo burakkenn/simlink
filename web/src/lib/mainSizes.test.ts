@@ -71,18 +71,18 @@ describe('whose fault it is', () => {
     ['plate', 'Geçersiz: delik çapı d=60 mm, 0 ile plaka genişliği W=50 mm arasında olmalı.', {}, 'd'],
     ['plate', 'Geçersiz: plaka çok kısa (L=200 < 2·W=220); uç etkileri sonucu bozar.', {}, 'L'],
     ['plate', 'Geçersiz: kalınlık, kuvvet ve E sıfırdan büyük olmalı.', { t: 5, F: 0, E: 1 }, 'F'],
-    ['plate', 'Geçersiz: Poisson oranı 0 ile 0.5 arasında olmalı (0.5 hariç).', {}, 'nu'],
+    ['plate', 'Geçersiz: Poisson oranı 0 ile 0,5 arasında olmalı (0,5 hariç).', {}, 'nu'],
     ['tensile', 'Geçersiz: ince bölge (Lc=40) ölçü boyundan (L0=50) kısa olamaz.', {}, 'Lc'],
     ['tensile', "Geçersiz: tutucu çapı Dg, ölçü çapı D'den büyük olmalı.", {}, 'Dg'],
     ['tensile', 'Geçersiz: D, L0 ve R sıfırdan büyük olmalı.', { D: 10, L0: 0, R: 5 }, 'L0'],
-    ['tensile', 'Geçersiz: kusur 0 ile 0.01 (%1) arasında olmalı.', {}, 'defect'],
+    ['tensile', 'Geçersiz: kusur 0 ile 0,01 (%1) arasında olmalı.', {}, 'defect'],
     ['flat', "Geçersiz: tutucu genişliği Wg, ölçü genişliği W'den büyük olmalı.", {}, 'Wg'],
     ['flat', 'Geçersiz: geçiş yarıçapı R=1, tutucuya ulaşmak için en az (Wg − W)/2 = 3.75 mm olmalı; yoksa omuzda yay yerine çentik oluşur.', {}, 'R'],
     ['flat', 'Geçersiz: W, t, L0 ve R sıfırdan büyük olmalı.', { W: 10, t: 0, L0: 5, R: 5 }, 't'],
     ['notched', 'Geçersiz: çentik dibi çapı (d=13) dış çaptan (D=12.7) küçük olmalı.', {}, 'd'],
-    ['notched', 'Geçersiz: ölçüm boyu (Le=5) çentiğin genişliğinden (6.4 mm) uzun olmalı; ekstensometre çentiğin iki yanına takılır.', {}, 'Le'],
-    ['notched', 'Geçersiz: D, d, r ve ölçüm boyu sıfırdan büyük olmalı.', { D: 1, d: 1, r: 1, Le: 0 }, 'Le'],
-    ['notched', 'Geçersiz: ince bölge (Lc=20) ölçüm boyundan (Le=25.4) en az 4.24 mm uzun olmalı.', {}, 'Lc'],
+    ['notched', 'Geçersiz: ekstensometre boyu (Le=5) çentiğin genişliğinden (6.4 mm) uzun olmalı; ekstensometre çentiğin iki yanına takılır.', {}, 'Le'],
+    ['notched', 'Geçersiz: D, d, r ve ekstensometre boyu sıfırdan büyük olmalı.', { D: 1, d: 1, r: 1, Le: 0 }, 'Le'],
+    ['notched', 'Geçersiz: ince bölge (Lc=20) ekstensometre boyundan (Le=25.4) en az 4.24 mm uzun olmalı.', {}, 'Lc'],
     ['notched', 'Geçersiz: geçiş yarıçapı R sıfırdan büyük olmalı.', {}, 'R'],
     ['notched', 'Geçersiz: çekme miktarı sıfırdan büyük olmalı.', {}, 'pull'],
     ['notched', 'bambaşka bir cümle', {}, null],
@@ -143,13 +143,13 @@ describe('where an invalid size is shown', () => {
     expect(rowNotes(a)).toEqual([]);
   });
   it('a size inside a closed row is named at Çöz with the row', () => {
-    const a = app('plate', { count: bad('Geçersiz: Poisson oranı 0 ile 0.5 arasında olmalı (0.5 hariç).') });
-    expect(rowNotes(a)).toEqual(['Diğer ölçüler: 1 durum geçersiz, çözülmeyecek: Geçersiz: Poisson oranı 0 ile 0.5 arasında olmalı (0.5 hariç).']);
+    const a = app('plate', { count: bad('Geçersiz: Poisson oranı 0 ile 0,5 arasında olmalı (0,5 hariç).') });
+    expect(rowNotes(a)).toEqual(['Diğer ölçüler: 1 durum geçersiz, çözülmeyecek: Geçersiz: Poisson oranı 0 ile 0,5 arasında olmalı (0,5 hariç).']);
   });
   it('a value of the sweep belongs to the sweep, another size does not', () => {
     const swept = { sweep: { d: [5, 60, 3] as [number, number, number] } };
     expect(invalidSize(app('plate', { ...swept, count: bad(dW, 3) }))?.page).toBe('sweep');
-    expect(invalidSize(app('plate', { ...swept, count: bad('Geçersiz: Poisson oranı 0 ile 0.5 arasında olmalı (0.5 hariç).', 3, 3) }))?.page).toBe('more');
+    expect(invalidSize(app('plate', { ...swept, count: bad('Geçersiz: Poisson oranı 0 ile 0,5 arasında olmalı (0,5 hariç).', 3, 3) }))?.page).toBe('more');
     expect(invalidSize(app('plate', { ...swept, base: { t: 5, F: 1, E: 1 },
       count: bad('Geçersiz: kalınlık, kuvvet ve E sıfırdan büyük olmalı.', 3) }))?.page).toBe('sweep');
   });

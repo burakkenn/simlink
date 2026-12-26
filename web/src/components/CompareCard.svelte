@@ -49,19 +49,19 @@
   <div class="spec">
     <h3>{t('Çentikli numunenin ölçüleri')}</h3>
     <div class="sizes">
-      <svg width="330" height="110" viewBox="0 0 330 110" role="img" aria-label={t('Çentikli numune: dış çap D, çentik dibi çapı d, çentik yarıçapı r, ölçüm boyu')}>
+      <svg width="330" height="110" viewBox="0 0 330 110" role="img" aria-label={t('Çentikli numune: dış çap D, çentik dibi çapı d, çentik yarıçapı r, ekstensometre boyu')}>
         <path d="M10 25 H140 A25 25 0 0 0 190 25 H320 V85 H190 A25 25 0 0 0 140 85 H10 Z" class="body" />
         <line x1="30" y1="25" x2="30" y2="85" class="dim" /><text x="36" y="59" class="dimt">D</text>
         <line x1="165" y1="50" x2="165" y2="60" class="dim" /><text x="172" y="59" class="dimt">d</text>
         <line x1="165" y1="25" x2="183" y2="8" class="dim2" /><text x="186" y="12" class="dimt2">r</text>
         <line x1="120" y1="100" x2="210" y2="100" class="dim3" /><line x1="120" y1="94" x2="120" y2="106" class="dim3" />
-        <line x1="210" y1="94" x2="210" y2="106" class="dim3" /><text x="216" y="104" class="dimt3">{t('ölçüm boyu')}</text>
+        <line x1="210" y1="94" x2="210" y2="106" class="dim3" /><text x="216" y="104" class="dimt3">{t('ekstensometre boyu')}</text>
       </svg>
       <div class="row inputs">
         <Field label={t('Dış çap D (mm)')} wide><NumberBox value={app.cmp.notch.D} onchange={(v) => app.setNotch('D', v)} /></Field>
         <Field label={t('Çentik dibi çapı d (mm)')} wide><NumberBox value={app.cmp.notch.d} onchange={(v) => app.setNotch('d', v)} /></Field>
         <Field label={t('Çentik yarıçapı r (mm)')} wide><NumberBox value={app.cmp.notch.r} onchange={(v) => app.setNotch('r', v)} /></Field>
-        <Field label={t('Ölçüm boyu (mm)')} wide><NumberBox value={app.cmp.notch.Le} onchange={(v) => app.setNotch('Le', v)} /></Field>
+        <Field label={t('Ekstensometre boyu (mm)')} wide><NumberBox value={app.cmp.notch.Le} onchange={(v) => app.setNotch('Le', v)} /></Field>
       </div>
     </div>
     <p class="hint">{t('Buraya girdiklerin numunenin ölçülerine kendiliğinden geçer; "Çekme miktarı" test eğrilerinden gelir.')}</p>

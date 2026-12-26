@@ -222,7 +222,7 @@ def test_report_flat_inverse_says_it_was_tried_on_a_real_test(fake_client):
     paras = [b.text for b in rp.build(folder).blocks if isinstance(b, rp.Para)]
     assert rp.FLAT_TRIED_NOTE in paras
     assert not any(t.startswith("Not: Bu özellik henüz") for t in paras)
-    assert rp.FLAT_TRIED_NOTE.startswith("Not: Yassı numunede gerçek bir Al6061 testiyle denendi")
+    assert rp.FLAT_TRIED_NOTE.startswith("Not: Gerçek Al6061 testiyle iki yassı numunede denendi")
 
 
 def test_report_mesh_table_has_local_columns(fake_client):

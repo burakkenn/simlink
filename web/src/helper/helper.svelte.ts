@@ -29,13 +29,13 @@ export class Helper {
   get able(): boolean { return !!this.ai && (this.ai.who === 'claude' ? this.claude?.signed !== false : this.ai.chatgpt.signed); }
   readonly starts = $derived.by((): string[] => {
     if (app.step === 'mat') return [t('Bu ekranda ne yapıyorum?'), t('Akma gerilmesi ne demek?')];
-    if (part.bay !== 'own') return app.view === 'result' ? [t('Bu sonuç ne demek?'), t('Yakınsadı ne demek?')] : [t('Hangi numuneyi seçmeliyim?'), t('Bu ekranda ne yapıyorum?')];
+    if (part.bay !== 'own') return app.view === 'result' ? [t('Bu sonuç ne demek?'), t('Oturdu ne demek?')] : [t('Hangi numuneyi seçmeliyim?'), t('Bu ekranda ne yapıyorum?')];
     if (part.screen === 'pick') return [t('STEP dosyası ne?'), t('Bu ekranda ne yapıyorum?')];
     if (part.screen === 'setup' || part.screen === 'sizes' || part.screen === 'bodies') return [t('Nereyi sabitlemeliyim?'), t('Yükü nasıl girmeliyim?')];
-    if (part.screen === 'mesh') return [t('Yakınsadı ne demek?'), t('Bu sonuç ne demek?')];
+    if (part.screen === 'mesh') return [t('Oturdu ne demek?'), t('Bu sonuç ne demek?')];
     if (part.screen === 'material') return [t('Hangi malzemeyi seçeyim?'), t('Akma gerilmesi ne demek?')];
     if (part.screen === 'crack') return [t('Parçam neden kırılmış olabilir?'), t('Bu ekranda ne yapıyorum?')];
-    if (part.screen === 'many') return [t('Eğilen parçayı nasıl azaltırım?'), t('Bu ekranda ne yapıyorum?')];
+    if (part.screen === 'many') return [t('Dayanmayan parçayı nasıl azaltırım?'), t('Bu ekranda ne yapıyorum?')];
     return [t('Bu sonuç ne demek?'), ...(part.doctorFits ? [t('Parçayı hafiflet ama sağlam kalsın')] : []), t('Hangi malzemeyi seçeyim?')];
   });
 

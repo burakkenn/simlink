@@ -79,7 +79,7 @@
     </div>
     {#if doctor.goal === 'light'}
       <div>
-        <label class="load" for="least"><span>{t('Güvenlik en az')}</span><span>{short(doctor.least)}</span></label>
+        <label class="load" for="least"><span>{t('En düşük güvenlik')}</span><span>{short(doctor.least)}</span></label>
         <input id="least" class="slide" type="range" min="1" max="5" step="0.1" value={doctor.least} style:--p={`${(100 * (doctor.least - 1)) / 4}%`} oninput={(e) => doctor.bound(Number(e.currentTarget.value))} />
       </div>
     {/if}

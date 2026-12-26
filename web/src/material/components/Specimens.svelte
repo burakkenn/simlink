@@ -39,7 +39,7 @@
       {#if app.result}<small>E {gpa(app.result.results.E)} GPa · UTS {mpa(app.result.results.uts)} MPa</small>{/if}</span></li></ul>
   {/if}
   {#if app.file && !app.file.is_sample}
-    <button class="add" onclick={onadd} use:tip={t('Aynı malzemenin başka deneylerini ekle')}><Icon name="plus" size={18} /> {t('Numune ekle')}</button>
+    <button class="add" onclick={onadd} use:tip={t('Aynı malzemenin başka testlerini ekle')}><Icon name="plus" size={18} /> {t('Numune ekle')}</button>
   {/if}
 </div>
 

@@ -24,7 +24,7 @@ fresh('plate sweep solves and draws Kt against Heywood', async ({ page }) => {
   await expect(results.locator('tbody .st.ok')).toHaveCount(3);
   await expect(results.locator('tbody tr').first()).toContainText('2 ✓');
   const mesh = await openResultRow(page, 'Ağ');
-  await expect(page.getByText('Ağ: Kt,net bütün durumlarda yakınsadı (en çok 2. adım)')).toBeVisible();
+  await expect(page.getByText('Ağ: Kt,net bütün durumlarda oturdu (en çok 2. adım)')).toBeVisible();
   await mesh.getByRole('combobox', { name: 'Durum' }).selectOption({ label: 'Durum 3 — d=25' });
   await expect(mesh.locator('tbody tr')).toHaveCount(2);
   await expect(mesh.locator('th', { hasText: 'plastik gerinim' })).toHaveCount(0);
@@ -107,7 +107,7 @@ test('notched with a Workbench table from Malzeme', async ({ page }) => {
   await typed('Dış çap D').fill('12.7');
   await typed('Çentik dibi çapı d').fill('6.35');
   await typed('Çentik yarıçapı r').fill('3.18');
-  await typed('Ölçüm boyu').fill('25.4');
+  await typed('Ekstensometre boyu').fill('25.4');
   await expect(card.getByText(/2 test eğrisi okundu/)).toBeVisible();
   const box = (label: string) => size(page, label);
   await toSizes(page);
@@ -124,8 +124,8 @@ test('notched with a Workbench table from Malzeme', async ({ page }) => {
   await page.keyboard.press('Escape');
   const mesh = await openResultRow(page, 'Ağ');
   await expect(mesh.locator('tbody tr')).toHaveCount(3);
-  await expect(mesh.getByText(/Kuvvet 3. ağda yakınsadı, ama modeldeki/)).toBeVisible();
-  await expect(page.getByText('Ağ: Fmax 3. adımda yakınsadı, yerel değerler henüz yakınsamadı')).toBeVisible();
+  await expect(mesh.getByText(/Kuvvet 3. ağda oturdu, ama modeldeki/)).toBeVisible();
+  await expect(page.getByText('Ağ: Fmax 3. adımda oturdu, yerel değerler henüz oturmadı')).toBeVisible();
   await expect(await tableRows(page)).toContainText('3 ✓');
   await pick(page, 'Çekme numunesi');
   await expect(page.getByRole('button', { name: 'Sonuç ›' })).toHaveCount(0); // the notched run is not the tensile specimen's
@@ -277,7 +277,7 @@ test('mesh: a local value not settled, refine one more mesh', async ({ page }) =
   await expect(mesh.locator('tbody tr')).toHaveCount(4);
   await refine.click();
   await expect(mesh.locator('tbody tr')).toHaveCount(5);
-  await expect(mesh.getByText('✔ 5. ağda hepsi yakınsadı (sınır %2). Grafik, tablo ve görüntüler bu ağdan.')).toBeVisible();
+  await expect(mesh.getByText('✔ 5. ağda hepsi oturdu (sınır %2). Grafik, tablo ve görüntüler bu ağdan.')).toBeVisible();
   await expect(refine).toHaveCount(0);
   await expect((await tableRows(page)).first()).toContainText('5');
 });
@@ -294,7 +294,7 @@ test('notched sweep: notch root sizes, one curve each, peak force chart, no inve
   await typed('Dış çap D').fill('12.7');
   await typed('Çentik dibi çapı d').fill('6.35');
   await typed('Çentik yarıçapı r').fill('3.18');
-  await typed('Ölçüm boyu').fill('25.4');
+  await typed('Ekstensometre boyu').fill('25.4');
   await expect(card.getByText(/2 test eğrisi okundu/)).toBeVisible();
   await openRow(page, 'Birden çok ölçü dene');
   const sweep = page.locator('section', { hasText: 'Birden çok ölçü dene' });

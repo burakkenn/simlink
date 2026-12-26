@@ -414,7 +414,7 @@ class PartTemplate:
         m.solve()
         if touching and not m.solution.converged:
             m.finish()
-            raise ConvergenceError("Ayrılabilir yüzeyler bu yükte dengeye oturmadı. Bağlantılardan birini yapışık yapıp yeniden dene.")
+            raise ConvergenceError("Ayrılabilir yüzeyler bu yükte dengeye oturmadı. Bağlantılardan birini yapışık yapıp yeniden deneyebilirsin. Ama o zaman parçalar kaynaklı gibi hesaplanır, sonuç değişir.")
         m.finish()
         m.post1()
         try:

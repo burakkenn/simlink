@@ -10,7 +10,7 @@ test('first start opens Malzeme', async ({ page }) => {
   await page.request.put('/api/settings', { data: { step: 'mat' } });
   await page.goto('/');
   await expect(matButton(page)).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText('Çekme deneyi dosyanı buraya bırak')).toBeVisible();
+  await expect(page.getByText('Çekme testi dosyanı buraya bırak')).toBeVisible();
   await expect(onSim(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Geçmiş' })).toBeVisible();
 });
@@ -22,7 +22,7 @@ test('opens on the last step', async ({ page }) => {
   await expect(simButton(page)).toHaveAttribute('aria-pressed', 'true');
   await matButton(page).click();
   await page.reload();
-  await expect(page.getByText('Çekme deneyi dosyanı buraya bırak')).toBeVisible();
+  await expect(page.getByText('Çekme testi dosyanı buraya bırak')).toBeVisible();
 });
 
 test('switching steps keeps the Malzeme work, and Geçmiş on Malzeme opens the history', async ({ page }) => {
@@ -32,7 +32,7 @@ test('switching steps keeps the Malzeme work, and Geçmiş on Malzeme opens the 
   await simButton(page).click();
   await matButton(page).click();
   await expect(page.getByText('GPa').first()).toBeVisible();
-  await expect(page.getByText('Çekme deneyi dosyanı buraya bırak')).toHaveCount(0);
+  await expect(page.getByText('Çekme testi dosyanı buraya bırak')).toHaveCount(0);
   await page.getByRole('button', { name: 'Geçmiş' }).click();
   await expect(onSim(page)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Geçmiş' })).toHaveAttribute('aria-expanded', 'true');

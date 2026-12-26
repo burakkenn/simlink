@@ -99,7 +99,7 @@
                   <label class="play"><small>{t('Pim boşluğu')}</small>
                     <input inputmode="decimal" autocomplete="off" placeholder="0" aria-label={`${name}, ${t('Pim boşluğu')}, mm`} aria-invalid={part.playOf(q) === null} value={q.play ?? ''} oninput={(e) => part.setLoad(q.face, { play: e.currentTarget.value })} />
                     <small>mm</small></label>
-                  <small class="total">{t('Delik çapı eksi pim çapı. Boşsa pim sıkı geçiyor sayılır; bol pimde gerilme daha yüksektir.')}</small>
+                  <small class="total">{t('Delik çapı eksi pim çapı. Boşsa pim boşluksuz sayılır; bol pimde gerilme daha yüksektir.')}</small>
                 {/if}
                 {#if q.unit === 'MPa' && (parseNum(q.text) ?? 0) > 0}<small class="total">{totalText(face, parseNum(q.text)!)}</small>{/if}
               </div>

@@ -49,7 +49,7 @@ class PlateTemplate:
         if t <= 0 or F <= 0 or E <= 0:
             return "Geçersiz: kalınlık, kuvvet ve E sıfırdan büyük olmalı."
         if not 0 <= nu < 0.5:
-            return "Geçersiz: Poisson oranı 0 ile 0.5 arasında olmalı (0.5 hariç)."
+            return "Geçersiz: Poisson oranı 0 ile 0,5 arasında olmalı (0,5 hariç)."
         return None
 
     def reference(self, p: dict) -> float | None:

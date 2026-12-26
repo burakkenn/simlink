@@ -39,7 +39,7 @@ export const FLAT_SOLVE_MIN = '10–20';
 // flat: tried on real Al6061 T_020_E_2 (2026-12-10, 4.8 % -> 0.9 %); round: no real test yet
 export function inverseNote(key: string): string {
   return key === 'flat'
-    ? t('Not: Yassı numunede gerçek bir Al6061 testiyle denendi: boyun sonrası kısımda testle ortalama fark %0.9 oldu. Yine de grafiklere bakıp sonucu kendin kontrol et.')
+    ? t('Not: Gerçek Al6061 testiyle iki yassı numunede denendi. Boyun sonrası kısımda testle ortalama fark birinde %0,9, ötekinde %3,9 çıktı; ikincisi %2 sınırımızı geçemedi. Grafiklere bakıp sonucu kendin kontrol et.')
     : t('Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı. Kullanmadan önce grafiklere bakıp sonucu kendin kontrol et.');
 }
 
@@ -104,7 +104,7 @@ export function paramBadge(origin: Origin | undefined, missing: string | undefin
 
 /** Flags as the user reads them; the stored name (results.csv, code) stays. "ağ yakınsamadı" there means the solver
  *  failed on the finer mesh, not that the result still depends on the mesh ("ağ yetersiz"). */
-const FLAG_LABELS: Record<string, string> = { 'ağ yakınsamadı': 'sık ağ çözülemedi', 'yerel değer oturmadı': 'yerel değerler yakınsamadı' };
+const FLAG_LABELS: Record<string, string> = { 'ağ yakınsamadı': 'sık ağ çözülemedi', 'yerel değer oturmadı': 'yerel değerler oturmadı' };
 export const flagText = (flag: string): string => tr(FLAG_LABELS[flag] ?? flag);
 
 const MESH_BAD = ['ağ yetersiz', 'ağ yakınsamadı'];
@@ -132,10 +132,10 @@ export function meshSummary(rows: CaseRow[], main: string): string {
           { m: n(r) + 1, n: n(r), v: r.mesh_change_pct.toFixed(1) })
         : t('Ağ: {m}. adım çözülemedi, {n}. ağ kullanıldı', { m: n(r) + 1, n: n(r) });
     }
-    if (r.flags.includes('ağ yetersiz')) return t('Ağ: {çıktı} {n}. adımda da yakınsamadı', { çıktı: main, n: n(r) });
+    if (r.flags.includes('ağ yetersiz')) return t('Ağ: {çıktı} {n}. adımda da oturmadı', { çıktı: main, n: n(r) });
     if (r.mesh_change_pct == null) return t('Ağ: {n} ağ çözüldü, sonuç sıfır olduğu için fark ölçülemedi', { n: r.mesh!.length });
-    return moving ? t('Ağ: {çıktı} {n}. adımda yakınsadı, yerel değerler henüz yakınsamadı', { çıktı: main, n: n(r) })
-      : t('Ağ: {çıktı} {n}. adımda yakınsadı', { çıktı: main, n: n(r) });
+    return moving ? t('Ağ: {çıktı} {n}. adımda oturdu, yerel değerler henüz oturmadı', { çıktı: main, n: n(r) })
+      : t('Ağ: {çıktı} {n}. adımda oturdu', { çıktı: main, n: n(r) });
   }
   const over = done.filter((r) => r.flags.includes('ağ yetersiz')).length;
   const unsolved = done.filter((r) => r.flags.includes('ağ yakınsamadı') && !r.flags.includes('ağ yetersiz')).length;
@@ -144,8 +144,8 @@ export function meshSummary(rows: CaseRow[], main: string): string {
   const unmeasured = done.filter((r) => r.mesh_change_pct == null).length;
   if (unmeasured) return t('Ağ: {n} durumda fark ölçülemedi', { n: unmeasured });
   const most = { çıktı: main, n: Math.max(...done.map(n)) };
-  const all = failed ? t('Ağ: {çıktı} çözülenlerin hepsinde yakınsadı (en çok {n}. adım)', most) : t('Ağ: {çıktı} bütün durumlarda yakınsadı (en çok {n}. adım)', most);
-  return moving ? `${all} · ${t('{n} durumda yerel değerler henüz yakınsamadı', { n: moving })}` : all;
+  const all = failed ? t('Ağ: {çıktı} çözülenlerin hepsinde oturdu (en çok {n}. adım)', most) : t('Ağ: {çıktı} bütün durumlarda oturdu (en çok {n}. adım)', most);
+  return moving ? `${all} · ${t('{n} durumda yerel değerler henüz oturmadı', { n: moving })}` : all;
 }
 
 /** y range of the mesh chart: at least ±3 % around the chosen value, so a tiny change looks tiny. */
@@ -244,8 +244,8 @@ export function refineNote(row: CaseRow): string {
     return many ? t('⚠ {n}. ağda {ne} hâlâ değişiyor (sınır %2). Bu sayılara henüz güvenme.', { n, ne })
       : t('⚠ {n}. ağda {ne} hâlâ değişiyor (sınır %2). Bu sayıya henüz güvenme.', { n, ne });
   }
-  return many ? t('⚠ Kuvvet {n}. ağda yakınsadı, ama {ne} hâlâ değişiyor (sınır %2). Bu sayılara henüz güvenme.', { n, ne: what })
-    : t('⚠ Kuvvet {n}. ağda yakınsadı, ama {ne} hâlâ değişiyor (sınır %2). Bu sayıya henüz güvenme.', { n, ne: what });
+  return many ? t('⚠ Kuvvet {n}. ağda oturdu, ama {ne} hâlâ değişiyor (sınır %2). Bu sayılara henüz güvenme.', { n, ne: what })
+    : t('⚠ Kuvvet {n}. ağda oturdu, ama {ne} hâlâ değişiyor (sınır %2). Bu sayıya henüz güvenme.', { n, ne: what });
 }
 
 /** The folder, CSV and Raporu kaydet show once a run is over and some case was written,

@@ -51,7 +51,7 @@
       </Field>
       <Field label={t('Devam sütunu')} hint={t('ekstensometre çıkınca')} quiet>
         <select value={app.mixed('x2_col') ? MIXED : app.inputs.x2_col ?? ''}
-          use:tip={t('Ekstensometre deney ortasında çıkarıldıysa eğri bu sütunla (travers yer değiştirmesi) sürdürülür')}
+          use:tip={t('Ekstensometre test sırasında çıkarıldıysa eğri bu sütunla (travers yer değiştirmesi) sürdürülür')}
           onchange={(e) => app.setInput('x2_col', e.currentTarget.value || null)}>
           {#if app.mixed('x2_col')}<option value={MIXED} disabled>{t('numuneye göre')}</option>{/if}
           <option value="">{t('yok')}</option>
@@ -59,7 +59,7 @@
         </select>
       </Field>
       {@render poisson()}
-      <Field label={t('Daralma Z (%)')} error={errFor('Z')} hint={t('koptuğu yerdeki')} quiet>
+      <Field label={t('Kesit daralması Z (%)')} error={errFor('Z')} hint={t('koptuğu yerdeki')} quiet>
         <NumberBox placeholder={t('boş')} value={app.inputs.z_pct} onchange={(v) => app.setInput('z_pct', v)} />
       </Field>
     </div>

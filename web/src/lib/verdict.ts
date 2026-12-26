@@ -39,7 +39,7 @@ export function judge(row: CaseRow, key: TemplateKey): Verdict {
   const n = (row.mesh_level ?? 0) + 1;
   if (row.refine_failed && !row.flags.includes('ağ yakınsamadı')) warn.push(t('{m}. ağ çözülemedi; sonuçlar {n}. ağdan.', { m: n + 1, n }));
   const locals = [...new Set((row.mesh ?? []).flatMap((m) => Object.keys(m.local ?? {})))];
-  if (!row.flags.length && unmeasured(row, locals).length) warn.push(t('Bazı değerlerin ağla yakınsayıp yakınsamadığı bilinmiyor.'));
+  if (!row.flags.length && unmeasured(row, locals).length) warn.push(t('Bazı değerlerin ağla oturup oturmadığı bilinmiyor.'));
   return { main: cmp ? `${main} ${cmp}` : main, warn };
 }
 

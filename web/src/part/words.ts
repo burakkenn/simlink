@@ -35,11 +35,11 @@ const BUCKLES = 3;
 /** What must be known of buckling and of sharp inner corners; `doctor`: Parça doktoru can round a corner of this part. */
 export function sayShape(say: Say, doctor: boolean): string[] {
   const out: string[] = [], b = say.buckle;
-  if (say.code === 'bent') out.push(t('İnce ve uzun parçalar basılınca akmadan önce bükülür. Parçayı kalınlaştır, kısalt ya da yükü azalt.'));
-  else if (say.code === 'close') out.push(t('Gerilme düşük, ama ince ve uzun parçalar basılınca akmadan önce bükülür. Gerçek parça kusursuz olmadığından biraz daha erken de bükülebilir.'));
-  else if (b != null && b <= 1) out.push(t('Parça bu yükte yana bükülüp çöker de.'));
-  else if (b != null && b < BUCKLES) out.push(t('Yük {n} katına çıkarsa parça yana bükülüp çöker.', { n: short(b) }));
-  if (say.buckle_ok === false) out.push(t('Bükülme hesaplanamadı. İnce bir parçaya basılıyorsa yana bükülüp çökmeyeceğini ayrıca kontrol et.'));
+  if (say.code === 'bent') out.push(t('İnce ve uzun parçalar basılınca akmadan önce burkulur. Parçayı kalınlaştır, kısalt ya da yükü azalt.'));
+  else if (say.code === 'close') out.push(t('Gerilme düşük, ama ince ve uzun parçalar basılınca akmadan önce burkulur. Gerçek parça kusursuz olmadığından biraz daha erken de burkulabilir.'));
+  else if (b != null && b <= 1) out.push(t('Parça bu yükte ayrıca burkulur (yana kaçıp çöker).'));
+  else if (b != null && b < BUCKLES) out.push(t('Yük {n} katına çıkarsa parça burkulur (yana kaçıp çöker).', { n: short(b) }));
+  if (say.buckle_ok === false) out.push(t('Burkulma hesaplanamadı. İnce bir parçaya basılıyorsa burkulup burkulmayacağını ayrıca kontrol et.'));
   if (say.corner) out.push(t('Yuvarlatılmamış bir iç köşe var. Oradaki gerilme bu hesapta görünenden yüksek olabilir.') + (doctor && say.corner === 'flat' ? ` ${t('Köşeyi yuvarlatınca ne olduğunu Parça doktoru dener.')}` : ''));
   return out;
 }
@@ -58,8 +58,8 @@ export function sayPart(row: PartRow, doctor = false): Said | null {
     edge: () => t('Kenardan uzakta dayanıyor, ama sabit kenarda hesaplanan gerilme ({e} MPa) akmanın üstünde. Orası için kesin karar verilemez.', { e: edge }),
     holds: () => (say.edge_higher ? t('Dayanıyor: kenardan uzakta en yüksek gerilme, akmanın %{p} kadarı.', { p })
       : t('Dayanıyor: en yüksek gerilme, akmanın %{p} kadarı.', { p })),
-    bent: () => t('Dayanmıyor: parça bu yükte yana bükülüp çöker.'),
-    close: () => t('Dayanıyor, ama pay az: yük {n} katına çıkarsa parça yana bükülüp çöker.', { n: short(say.buckle ?? 0) }),
+    bent: () => t('Dayanmıyor: parça bu yükte burkulur (yana kaçıp çöker).'),
+    close: () => t('Dayanıyor, ama pay az: yük {n} katına çıkarsa parça burkulur (yana kaçıp çöker).', { n: short(say.buckle ?? 0) }),
   }[say.code]();
   const warn = sayShape(say, doctor);
   if (say.edge_higher && say.code !== 'edge') {
@@ -72,7 +72,7 @@ export function sayPart(row: PartRow, doctor = false): Said | null {
 }
 
 /** on the screens that look at yield alone, for a part that buckles first */
-export const ONLY_YIELD = 'Bu ince parça akmadan önce yana bükülebilir; bu ekran yalnız akmaya bakıyor.';
+export const ONLY_YIELD = 'Bu ince parça akmadan önce burkulabilir (yana kaçıp çökebilir); bu ekran yalnız akmaya bakıyor.';
 /** The sentence of Canlı dene, for a load that was not solved itself. */
 export function sayLive(q: { stress: number; edge: number; sy: number | null; carries: number | null; settled: boolean; large: boolean; changed: boolean; slender?: boolean }): Said {
   const warn: string[] = [], over = !!q.sy && q.stress > q.sy, edge = !!q.sy && !over && q.edge > q.sy, tight = !!q.sy && q.stress > q.sy / 1.5;
@@ -119,9 +119,9 @@ export function sayBeyond(b: Beyond): Said & { limit: string; note: string } {
   if (b.edge) warn.push(t('Sabitlediğin yüzeyin kenarında kalıcı uzama %{s} sınırını geçiyor. Orası için kesin karar verilemez.', { s }));
   if (b.large) warn.push(t('Şekil değişimi parçanın kalınlığına göre büyük; bu hesap küçük şekil değişimi için, şaşabilir.'));
   return { main, warn, bad: b.code === 'breaks', amber: b.code === 'yields',
-    limit: torn ? t('Taşıma payı: yük bu kadar artınca malzeme bir yerde %{s}’ten çok uzar', { s }) : t('Taşıma payı: yük bu kadar artınca parça çöker'),
+    limit: torn ? t('Taşıma payı: yük bu katına çıkınca malzeme bir yerde %{s}’ten çok uzar', { s }) : t('Taşıma payı: yük bu katına çıkınca parça çöker'),
     note: b.curve ? t('Aktıktan sonrası için malzemenin çekme testindeki eğrisi kullanıldı.')
-      : t('Bu malzemenin çekme eğrisi yok. Aktıktan sonra hiç sertleşmediği kabul edildi, gerçek parça biraz daha dayanıklıdır. Çözerken Malzeme ekranında çekme testi açıksa ve parçada o malzeme seçiliyse onun eğrisi kullanılır.') };
+      : t('Bu malzemenin çekme eğrisi yok. Aktıktan sonra hiç pekleşmediği kabul edildi, gerçek parça biraz daha dayanıklıdır. Çözerken Malzeme ekranında çekme testi açıksa ve parçada o malzeme seçiliyse onun eğrisi kullanılır.') };
 }
 
 const STAGE = { load: 'Yük adım adım veriliyor…', release: 'Yük kaldırılıyor…', limit: 'Parçanın en çok ne taşıdığı aranıyor…', ways: 'Parça birkaç yönde çözülüyor…' };

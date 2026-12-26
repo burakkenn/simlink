@@ -125,6 +125,6 @@ def material_from_csv(path, E: float, nu: float) -> Material:
         raise ValueError("Tablodaki gerinim ve gerilme değerleri satır satır kesin artan olmalı.")
     _check_table_E(E)
     if not 0 <= nu < 0.5:
-        raise ValueError("E sıfırdan büyük, ν 0 ile 0.5 arasında olmalı (0.5 hariç).")
+        raise ValueError("E sıfırdan büyük, ν 0 ile 0,5 arasında olmalı (0,5 hariç).")
     return Material(E=float(E), nu=float(nu), table=table, eng_strain=None, eng_stress=None,
                     source=f"CSV: {path.name}")

@@ -223,7 +223,7 @@ test('a wrong value: the row says so, and the reason is in the panel and beside 
 
 test('the empty screen: recent works, a file held over it, a bad file', async ({ page }) => {
   await openMat(page);
-  const heading = page.getByRole('heading', { name: 'Çekme deneyi dosyanı buraya bırak' });
+  const heading = page.getByRole('heading', { name: 'Çekme testi dosyanı buraya bırak' });
   await expect(heading).toBeVisible();
   const recent = page.getByRole('region', { name: 'Son çalışmalar' });
   await expect(recent).toHaveCount(0);
@@ -310,7 +310,7 @@ test('the empty screen: the words stay over the axis at every size, with an erro
       expect(at.names, w).toHaveLength(2);
       for (const n of at.names) { expect(n.size, w).toBeGreaterThanOrEqual(13); expect(n.size, w).toBeLessThanOrEqual(14.1); }
       expect(at.under, w).toBeGreaterThanOrEqual(at.axis);
-      if (where.startsWith('TR')) { expect(at.lines[1], w).toBe(at.lines[0]); expect(at.lines[2], w).toBeGreaterThan(at.lines[0]); } // "Çekme deneyi dosyanı / buraya bırak"
+      if (where.startsWith('TR')) { expect(at.lines[1], w).toBe(at.lines[0]); expect(at.lines[2], w).toBeGreaterThan(at.lines[0]); } // "Çekme testi dosyanı / buraya bırak"
     }
   };
   const bad = () => page.locator('.step input[type=file]').first().setInputFiles({ name: 'bozuk.csv', mimeType: 'text/csv', buffer: Buffer.from('merhaba') });

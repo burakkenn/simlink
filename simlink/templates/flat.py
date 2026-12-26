@@ -39,9 +39,9 @@ uzatılıyor. Çıktı kuvvet–uzama eğrisi; malzemeyi bir çekme testi dosyas
   olduğu için **sekizde biri** çiziliyor; üç simetri düzlemi gerisini tamamlıyor.
 - Elemanlar katı tuğla elemanlar (**SOLID185**, artırılmış gerinimli; 20 düğümlü SOLID186 ile hemen hemen
   aynı tepe kuvvetini daha hızlı verir); kalınlığın yarısında en az 3 katman var, boyun kalınlıkta da görünebilsin diye.
-- Ortada genişliği biraz daha dar bir "kusur" var (varsayılan %0.1, "Orta kusur" kutusundan değişir); boyun verme
+- Ortada genişliği biraz daha dar bir "kusur" var (varsayılan %0,1, "Orta kusur" kutusundan değişir); boyun verme
   gerçek numunede olduğu gibi ortada başlasın diye.
-- Malzeme: Malzeme adımının çok-doğrulu sertleşme tablosu (MISO), **büyük şekil değiştirme** açık (NLGEOM).
+- Malzeme: Malzeme adımının çok-doğrulu pekleşme tablosu (MISO), **büyük şekil değiştirme** açık (NLGEOM).
 - Yükleme **yer değiştirme kontrollü**: tutucu ucu adım adım çekiliyor; eğri, kuvvetin tepe değerinin
   %98'inin altına indiği ilk noktada bitiyor. "Çatlak başlangıcı" açıkken ve ters çözümde daha uzağa çekilir.
 - Uzama, laboratuvardaki ekstensometre gibi L0 ölçü boyu üzerinden ölçülüyor.
@@ -63,7 +63,7 @@ class FlatTensileTemplate(TensileTemplate):
         ParamSpec("Lc", "İnce bölge boyu Lc", "mm", 57, 10, 250),
         ParamSpec("R", "Geçiş yarıçapı R", "mm", 12.5, 1, 50),
         ParamSpec("Wg", "Tutucu genişliği Wg", "mm", 20, 5, 80),
-        ParamSpec("defect", "Orta kusur (genişlik azalması)", "-", 0.001, 0.0, 0.01),
+        ParamSpec("defect", "Orta kusur (0,001 = ortası %0,1 daha dar)", "-", 0.001, 0.0, 0.01),
     ]
     reference_label = "elastik el hesabı E·W·t·ΔL/L₀"
     FORCE_SCALE = 4.0  # a quarter of the cross-section is modelled
@@ -84,7 +84,7 @@ class FlatTensileTemplate(TensileTemplate):
             return (f"Geçersiz: geçiş yarıçapı R={p['R']:g}, tutucuya ulaşmak için en az (Wg − W)/2 = "
                     f"{(p['Wg'] - p['W']) / 2:g} mm olmalı; yoksa omuzda yay yerine çentik oluşur.")
         if not 0 <= p["defect"] <= 0.01:
-            return "Geçersiz: kusur 0 ile 0.01 (%1) arasında olmalı."
+            return "Geçersiz: kusur 0 ile 0,01 (%1) arasında olmalı."
         return None
 
     @staticmethod

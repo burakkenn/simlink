@@ -204,7 +204,10 @@ def test_english_report_has_the_same_numbers_and_no_turkish(fake_client, monkeyp
     a, b = _texts(tr), _texts(en)
     assert len(a) == len(b) and a != b
     # word order may differ between the languages, the numbers may not (the month is a word)
-    assert [sorted(NUMBER.findall(x)) for x in a] == [sorted(NUMBER.findall(x)) for x in b]
+    def seen(x):  # a decimal comma in a Turkish label is the point of the English one
+        return sorted(NUMBER.findall(re.sub(r"(?<=\d),(?=\d)", ".", x)))
+
+    assert [seen(x) for x in a] == [seen(x) for x in b]
     own = {Path(st["folder"]).name}
     assert [x for x in b + chart_texts if TURKISH.search(x) and x not in own and ".csv" not in x] == []
     assert "lang='en'" in report.to_html(en) and "lang='tr'" in report.to_html(tr)

@@ -146,7 +146,7 @@ def test_the_report_says_what_the_page_says():
         assert "Dayanıyor" not in part_report.verdict_lines({**say, "code": code, "factor": None}, o, "tr")[0]
     assert len(part_report.verdict_lines({**say, "edge_higher": True, "large": True, "all_near": True}, o, "tr")) == 4
     close = part_report.verdict_lines({**say, "code": "close", "factor": 1.39, "buckle": 1.39, "by_buckle": True}, o, "tr")
-    assert close[0] == "Dayanıyor, ama pay az: yük 1,39 katına çıkarsa parça yana bükülüp çöker." and len(close) == 2
+    assert close[0] == "Dayanıyor, ama pay az: yük 1,39 katına çıkarsa parça burkulur (yana kaçıp çöker)." and len(close) == 2
     assert part_report.verdict_lines({**say, "code": "bent", "factor": 0.5, "buckle": 0.5}, o, "tr")[0].startswith("Dayanmıyor")
     assert "iç köşe" in part_report.verdict_lines({**say, "corner": "flat"}, o, "tr")[1]
     assert "hesaplanamadı" in part_report.verdict_lines({**say, "buckle_ok": False}, o, "tr")[1]
@@ -162,7 +162,7 @@ def test_a_pressed_strip_buckles_before_it_yields(client, tmp_path):
     say = st["rows"][0]["say"]
     assert say["code"] == "close" and say["factor"] == say["buckle"] == pytest.approx(1.38, abs=0.02) and say["by_buckle"] and say["buckle_ok"]
     text = report.to_html(part_report.build(Path(st["folder"]), "tr"))
-    assert "pay az" in text and "Güvenlik katsayısı, bükülmeye göre" in text and "yorulma, burkulma" not in text
+    assert "pay az" in text and "Güvenlik katsayısı, burkulmaya göre" in text and "yorulma, burkulma" not in text
 
 
 @pytest.mark.parametrize("name, load, times", [("strip", 1, 1380), ("strut2", 100, 108)])
@@ -177,7 +177,7 @@ def test_buckling_that_comes_first_is_told_of_under_a_light_load_and_of_an_assem
     say = st["rows"][0]["say"]
     assert say["code"] == "holds" and say["by_buckle"] and say["factor"] == say["buckle"] == pytest.approx(times, rel=0.02)
     rows = [q for b in part_report.build(Path(st["folder"]), "tr").blocks if isinstance(b, report.Table) for q in b.rows]
-    assert [float(q[1].replace(".", "").replace(",", ".")) for q in rows if q[0] == "Güvenlik katsayısı, bükülmeye göre"] == [pytest.approx(times, rel=0.02)]
+    assert [float(q[1].replace(".", "").replace(",", ".")) for q in rows if q[0] == "Güvenlik katsayısı, burkulmaya göre"] == [pytest.approx(times, rel=0.02)]
 
 
 def test_refused(client, step):

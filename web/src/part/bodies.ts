@@ -62,8 +62,8 @@ export function sayBodies(say: Say, bodies: Body[], glued: boolean): Said {
     rough: () => t('Ağ yetersiz: {ad} parçasındaki gerilme yaklaşık, kesin karar verme.', { ad }),
     edge: () => t('Kenarlardan uzakta dayanıyor, ama {ad} parçasının tutulduğu ya da birleştiği kenarda gerilme ({e} MPa) akmanın üstünde. Orası için kesin karar verilemez.', { ad, e: short(mine.edge ?? 0) }),
     holds: () => t('Dayanıyor. En çok zorlanan parça {ad}: gerilmesi akmasının %{p} kadarı.', { ad, p }),
-    bent: () => t('Dayanmıyor: montaj bu yükte yana bükülüp çöker.'),
-    close: () => t('Dayanıyor, ama pay az: yük {n} katına çıkarsa montaj yana bükülüp çöker.', { n: short(say.buckle ?? 0) }),
+    bent: () => t('Dayanmıyor: montaj bu yükte burkulur (yana kaçıp çöker).'),
+    close: () => t('Dayanıyor, ama pay az: yük {n} katına çıkarsa montaj burkulur (yana kaçıp çöker).', { n: short(say.buckle ?? 0) }),
   }[say.code]();
   const warn = [...sayShape(say, false), glued ? t('Bütün parçalar yapışık sayıldı. Cıvatalı bir montaj gerçekte daha çok esner ve cıvatalar burada görünenden çok daha fazla zorlanır.')
     : t('Ayrılabilir yüzeyleri birbirine bastıran kuvvet (cıvatanın sıkılması) hesapta yok.')];

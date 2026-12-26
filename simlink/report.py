@@ -35,14 +35,15 @@ TEMPLATE_SLUG = {"plate": "plaka", "tensile": "cekme", "notched": "centikli", "f
 PICTURE_LABELS = {"vonmises": "von Mises gerilmesi", "plastic": "Eşdeğer plastik gerinim", "deform": "Yer değiştirme"}
 # flags as a reader sees them; the stored name (results.csv, code) stays: "ağ yakınsamadı" there means that the
 # solver did not converge on the finer mesh, not that the result still depends on the mesh ("ağ yetersiz")
-FLAG_LABELS = {"ağ yakınsamadı": "sık ağ çözülemedi", "yerel değer oturmadı": "yerel değerler yakınsamadı"}
+FLAG_LABELS = {"ağ yakınsamadı": "sık ağ çözülemedi", "yerel değer oturmadı": "yerel değerler oturmadı"}
 # cases with a curve that ends early: the solver gave up, or the specimen was not pulled far enough
 PARTIAL = ("yakınsamadı", "hedefe ulaşılamadı")
 MAX_PICTURE_CASES = 6
 UNVERIFIED_NOTE = ("Not: Bu özellik henüz gerçek bir çekme testiyle doğrulanmadı. Kullanmadan önce grafiklere bakıp "
                    "sonucu kendin kontrol et.")
-FLAT_TRIED_NOTE = ("Not: Yassı numunede gerçek bir Al6061 testiyle denendi: boyun sonrası kısımda testle "
-                   "ortalama fark %0.9 oldu. Yine de grafiklere bakıp sonucu kendin kontrol et.")
+FLAT_TRIED_NOTE = ("Not: Gerçek Al6061 testiyle iki yassı numunede denendi. Boyun sonrası kısımda testle ortalama fark "
+                   "birinde %0,9, ötekinde %3,9 çıktı; ikincisi %2 sınırımızı geçemedi. Grafiklere bakıp sonucu kendin "
+                   "kontrol et.")
 MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım",
           "Aralık"]
 META_COLS = {"durum", "referans", "referans_sapma_yuzde", "ag_degisim_yuzde", "ag_adimi", "uyarilar", "mesaj"}
@@ -262,7 +263,7 @@ def build(folder: Path, lang: str = "tr") -> Report:
                      if f.startswith("ağ") or f == "yerel değer oturmadı"] if not pd.isna(
                 r.get("uyarilar")) else []
             verdict = _flags("; ".join(flags), lang, ", ") if flags else i18n.t(
-                lang, "değişim ölçülemedi" if pd.isna(r.get("ag_degisim_yuzde")) else "yakınsadı")
+                lang, "değişim ölçülemedi" if pd.isna(r.get("ag_degisim_yuzde")) else "oturdu")
             if _local_unmeasured(tpl, mh[mh["durum"] == i + 1]):
                 verdict += ", " + i18n.t(lang, "yerel değerlerin değişimi ölçülemedi")
             mrows.append([str(i + 1), f"{int(r['ag_adimi'])}. ağ", _value(r.get("ag_degisim_yuzde")), verdict])
@@ -428,7 +429,7 @@ def _main_series(key, folder, inp, res, cases):
             series.append({"x": c[:, 0], "y": c[:, 1] / 1000, "name": name, "lw": 2.6, **style})
     if key in TENSILE_KEYS:
         return series, "Mühendislik gerinimi [-]", "Mühendislik gerilmesi [MPa]", "Gerilme–gerinim (mühendislik)"
-    return series, "Uzama (ölçüm boyu) [mm]", "Kuvvet [kN]", "Kuvvet–uzama"
+    return series, "Uzama (ekstensometre boyu) [mm]", "Kuvvet [kN]", "Kuvvet–uzama"
 
 
 def _main_chart(key, folder, inp, res, cases, lang: str) -> Image | None:

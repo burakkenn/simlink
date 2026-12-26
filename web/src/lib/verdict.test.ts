@@ -55,7 +55,7 @@ describe('what is wrong is always said', () => {
     }
   });
   it.each([
-    [['ağ yetersiz'], {}, 'Ağ: F_max 2. adımda da yakınsamadı. Bu sayıya henüz güvenme.'],
+    [['ağ yetersiz'], {}, 'Ağ: F_max 2. adımda da oturmadı. Bu sayıya henüz güvenme.'],
     [['ağ yakınsamadı'], {}, 'Ağ: 3. adım çözülemedi, 2. ağ kullanıldı.'],
     [['yerel değer oturmadı'], { unsettled: ['seqv_max'] }, 'Yerel gerilme ve gerinim ağla hâlâ değişiyor; bu değerlere henüz güvenme.'],
     [['referanstan sapma'], { ref_error_pct: 7.5 }, 'Referanstan %7,5 sapıyor; bu, beklenenden fazla.'],
@@ -68,7 +68,7 @@ describe('what is wrong is always said', () => {
   });
   it('a change that could not be measured is not "settled"', () => {
     const r = row(F, { mesh: [step(0), step(1, { local: { seqv_max: 1, epeq_max: null } })] });
-    expect(warned(r)).toBe('Bazı değerlerin ağla yakınsayıp yakınsamadığı bilinmiyor.');
+    expect(warned(r)).toBe('Bazı değerlerin ağla oturup oturmadığı bilinmiyor.');
   });
   it('a refinement that failed or was interrupted', () => {
     expect(warned(row(F, { refine_failed: true }))).toBe('3. ağ çözülemedi; sonuçlar 2. ağdan.');

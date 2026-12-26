@@ -16,7 +16,7 @@
   const on = (name: string) => part.mat.from === name && !part.mat.own && !otherTest(part.mat, app.material);
   const source = $derived(!part.mat.from ? t('Listeden seç ya da değerleri elle yaz.') : part.mat.own ? t('Değerleri elle değiştirdin.')
     : otherTest(part.mat, app.material) ? t('Bu değerler önceki bir çekme testinden.')
-    : part.mat.from === TEST ? t('E, ν ve akma çekme testinden geldi. Yoğunluğu istersen elle yaz.')
+    : part.mat.from === TEST ? t('E ve akma çekme testinden, ν Malzeme adımındaki kutudan geldi. Yoğunluğu istersen elle yaz.')
     : `${t(noteOf(part.mat.from))} ${t('Malzemenin belgesi varsa oradaki sayıları yaz.')}`);
 </script>
 

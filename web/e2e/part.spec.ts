@@ -470,8 +470,8 @@ test('1000 parça: counted at once, the sizes solved, a part picked, still there
   await put(/^Yük/, 0.9 * end); // more than the part as drawn carries
   const many = await count();
   expect(many).toBeGreaterThan(500);
-  await expect(own(page).getByText('Çizimdeki parça bile eğiliyor: önce yükü azalt ya da parçayı güçlendir.')).toBeVisible();
-  await button(/^1000’de ortalama en çok 1 eğilsin/).click();
+  await expect(own(page).getByText('Çizimdeki parça bile dayanmıyor: önce yükü azalt ya da parçayı güçlendir.')).toBeVisible();
+  await button(/^Yükü .* yap: ortalama 1000 parçadan en çok 1’i dayanmaz/).click();
   expect(await count()).toBeLessThan(6);
   await expect(own(page).getByText(/^Çizimdeki parçada güvenlik 1,\d+/)).toBeVisible();
   await put(/^Malzemenin/, 0);
@@ -489,13 +489,13 @@ test('1000 parça: counted at once, the sizes solved, a part picked, still there
   await expect(own(page).getByText(/^Şu ölçülerin etkisini ANSYS hesapladı: .+ En çok etkileyen: /)).toBeVisible();
 
   await put(/^Yük/, 0.6 * end);
-  await button('Eğilen bir parçayı göster').click();
-  await expect(page.locator('.tip')).toContainText(/^\d+\. parça eğildi/);
+  await button('Dayanmayan bir parçayı göster').click();
+  await expect(page.locator('.tip')).toContainText(/^\d+\. parça dayanmadı/);
   await button('Yeni 1000 parça üret').click();
   await expect(page.locator('.tip')).toHaveCount(0);
   const field = page.locator('.crowd'), at = (await field.boundingBox())!;
   await field.click({ position: { x: at.width / 2, y: at.height / 2 } });
-  await expect(page.locator('.tip')).toContainText(/^\d+\. parça (sağlam|eğildi)Gelen yük [\d.,]+ N/);
+  await expect(page.locator('.tip')).toContainText(/^\d+\. parça (sağlam|dayanmadı)Gelen yük [\d.,]+ N/);
   const before = await field.locator('canvas').screenshot();
   await field.focus();
   await page.keyboard.press('ArrowRight');
@@ -539,7 +539,7 @@ test('Parça doktoru: tries changes, shows before and after, puts one on the par
   // one that is open: both drawings with their sizes, and the label on the part
   const rows = own(page).locator('.row'), open = own(page).locator('.row.on');
   await button('Hafiflet').click();
-  await own(page).getByRole('slider', { name: /Güvenlik en az/ }).fill('1.1');
+  await own(page).getByRole('slider', { name: /En düşük güvenlik/ }).fill('1.1');
   await expect(open).toHaveCount(1);
   await expect(own(page).getByRole('img', { name: /^Eski hâli: / })).toBeVisible();
   await expect(own(page).getByRole('img', { name: /^Yeni hâli: / }).locator('text').first()).toBeVisible();
@@ -631,7 +631,7 @@ for (const [name, size, theme, lang] of [['wide', { width: 1400, height: 860 }, 
     await own(page).getByRole('button', { name: /^(Ölçü farkını da kat|Include differences in size)$/ }).click();
     await expect(own(page).locator('#many-t')).toBeVisible({ timeout: 60_000 * slow });
     await own(page).locator('#many-load').press('End');
-    await own(page).getByRole('button', { name: /^(Eğilen bir parçayı göster|Show a part that bent)$/ }).click();
+    await own(page).getByRole('button', { name: /^(Dayanmayan bir parçayı göster|Show a part that does not hold)$/ }).click();
     const tip = (await page.locator('.tip').boundingBox())!;
     expect(tip.x >= 0 && tip.x + tip.width <= size.width && tip.y >= 0 && tip.y + tip.height <= size.height).toBe(true);
     await fits('1000 parts, with sizes');

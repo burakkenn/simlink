@@ -76,7 +76,7 @@ async function notched(page: Page): Promise<void> {
   await tableFromMalzeme(page);
   const card = await openRow(page, 'Test karşılaştırması');
   await page.locator('.sim input[type=file]').setInputFiles([AP50('AP50_r3.18_test1.csv'), AP50('AP50_r3.18_test2.csv')]);
-  for (const [label, v] of [['Dış çap D', '12.7'], ['Çentik dibi çapı d', '6.35'], ['Çentik yarıçapı r', '3.18'], ['Ölçüm boyu', '25.4']])
+  for (const [label, v] of [['Dış çap D', '12.7'], ['Çentik dibi çapı d', '6.35'], ['Çentik yarıçapı r', '3.18'], ['Ekstensometre boyu', '25.4']])
     await card.locator('.field', { hasText: label }).locator('input').fill(v);
   await expect(card.getByText(/2 test eğrisi okundu/)).toBeVisible();
   await toSizes(page);
@@ -157,7 +157,7 @@ test('one case picker: curve, 3D and numbers change together; a case without a r
   // the same case behind the rows
   const mesh = await openResultRow(page, 'Ağ');
   await expect(mesh.getByRole('combobox', { name: 'Durum' })).toHaveValue('1');
-  await expect(mesh.getByText('Ağ: Fmax çözülenlerin hepsinde yakınsadı', { exact: false })).toBeVisible();
+  await expect(mesh.getByText('Ağ: Fmax çözülenlerin hepsinde oturdu', { exact: false })).toBeVisible();
   await expect((await tableRows(page)).nth(1)).toHaveAttribute('aria-current', 'true');
   // kept on the way to the sizes and back
   await toSizes(page);

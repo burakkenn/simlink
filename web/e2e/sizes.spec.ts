@@ -66,18 +66,18 @@ test('an error in a closed row is on the row and named at Çöz', async ({ page 
   await notched(page);
   await expect(row(page, 'Diğer ölçüler')).toContainText('5 ölçü');
   await openRow(page, 'Diğer ölçüler');
-  await sizeBox(page, 'Ölçüm boyu').fill('5');
-  await expect(size(page, 'Ölçüm boyu').getByRole('alert')).toContainText('uzun olmalı');
-  await expect(sizeBox(page, 'Ölçüm boyu')).toHaveAttribute('aria-invalid', 'true');
+  await sizeBox(page, 'Ekstensometre boyu').fill('5');
+  await expect(size(page, 'Ekstensometre boyu').getByRole('alert')).toContainText('uzun olmalı');
+  await expect(sizeBox(page, 'Ekstensometre boyu')).toHaveAttribute('aria-invalid', 'true');
   await expect(page.locator('.page [aria-invalid]')).toHaveCount(1);
   const ink = await page.locator('.page h2').evaluate((e) => getComputedStyle(e).color);
-  await expect(sizeBox(page, 'Ölçüm boyu')).toHaveCSS('outline', `3px solid ${ink}`); // the focus look of the rest
-  await expect(sizeBox(page, 'Ölçüm boyu')).toHaveCSS('box-shadow', 'none');
+  await expect(sizeBox(page, 'Ekstensometre boyu')).toHaveCSS('outline', `3px solid ${ink}`); // the focus look of the rest
+  await expect(sizeBox(page, 'Ekstensometre boyu')).toHaveCSS('box-shadow', 'none');
   await toSizes(page);
   await expect(row(page, 'Diğer ölçüler')).toContainText('hatalı');
   await expect(page.getByRole('complementary').getByRole('alert')).toContainText(/Diğer ölçüler: 1 durum geçersiz, çözülmeyecek: .*uzun olmalı/);
   await openRow(page, 'Diğer ölçüler');
-  await sizeBox(page, 'Ölçüm boyu').fill('25.4');
+  await sizeBox(page, 'Ekstensometre boyu').fill('25.4');
   await toSizes(page);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(row(page, 'Diğer ölçüler')).toContainText('5 ölçü');

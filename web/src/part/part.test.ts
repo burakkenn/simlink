@@ -113,13 +113,13 @@ describe('the words', () => {
   });
   it('tell of a part that buckles', () => {
     const close = sayPart(row({}, { code: 'close', factor: 1.393, buckle: 1.393, buckle_ok: true, by_buckle: true }))!;
-    expect(close).toMatchObject({ main: 'Dayanıyor, ama pay az: yük 1,39 katına çıkarsa parça yana bükülüp çöker.', bad: false, amber: true });
+    expect(close).toMatchObject({ main: 'Dayanıyor, ama pay az: yük 1,39 katına çıkarsa parça burkulur (yana kaçıp çöker).', bad: false, amber: true });
     expect(close.warn).toHaveLength(1);
-    expect(sayPart(row({}, { code: 'bent', factor: 0.6, buckle: 0.6 }))).toMatchObject({ main: 'Dayanmıyor: parça bu yükte yana bükülüp çöker.', bad: true });
-    expect(sayPart(row({}, { code: 'over', buckle: 0.6 }))!.warn).toEqual(['Parça bu yükte yana bükülüp çöker de.']);
-    expect(sayPart(row({}, { code: 'rough', buckle: 2 }))!.warn).toEqual(['Yük 2 katına çıkarsa parça yana bükülüp çöker.']);
+    expect(sayPart(row({}, { code: 'bent', factor: 0.6, buckle: 0.6 }))).toMatchObject({ main: 'Dayanmıyor: parça bu yükte burkulur (yana kaçıp çöker).', bad: true });
+    expect(sayPart(row({}, { code: 'over', buckle: 0.6 }))!.warn).toEqual(['Parça bu yükte ayrıca burkulur (yana kaçıp çöker).']);
+    expect(sayPart(row({}, { code: 'rough', buckle: 2 }))!.warn).toEqual(['Yük 2 katına çıkarsa parça burkulur (yana kaçıp çöker).']);
     expect(sayPart(row({}, { buckle: 9 }))!.warn).toEqual([]);
-    expect(sayPart(row({}, { buckle: null, buckle_ok: false }))!.warn[0]).toContain('Bükülme hesaplanamadı');
+    expect(sayPart(row({}, { buckle: null, buckle_ok: false }))!.warn[0]).toContain('Burkulma hesaplanamadı');
     expect(saySweep(['close', 'bent', 'holds'], 3)).toMatchObject({ main: '3 ölçünün 2 tanesi dayanıyor.', warn: [] });
   });
   it('tell of an inner corner without a rounding, and of Parça doktoru only where it can round it', () => {
@@ -139,7 +139,7 @@ describe('beyond yield', () => {
     expect([1.3125, 1.19, 1, 0.999, 0.837, null].map((limit) => carries({ ...b, limit }))).toEqual(['1,3 kat', '1,1 kat', '1 kat', '0,99 kat', '0,83 kat', '4 kattan fazla']);
   });
   it('says whether it carries, and what the margin means', () => {
-    expect(sayBeyond(b)).toMatchObject({ bad: false, amber: true, warn: [], main: 'Parça yer yer kalıcı şekil değiştiriyor, ama yükü taşıyor.', limit: 'Taşıma payı: yük bu kadar artınca parça çöker' });
+    expect(sayBeyond(b)).toMatchObject({ bad: false, amber: true, warn: [], main: 'Parça yer yer kalıcı şekil değiştiriyor, ama yükü taşıyor.', limit: 'Taşıma payı: yük bu katına çıkınca parça çöker' });
     const broken = sayBeyond({ ...b, code: 'breaks', limit: 0.837, settled: false });
     expect(broken).toMatchObject({ bad: true, warn: [], main: 'Parça bu yükü taşımıyor: yükün %83 kadarına gelince çöküyor.' });
     expect(sayBeyond({ ...b, limit_by: 'strain' }).limit).toContain('%5’ten');

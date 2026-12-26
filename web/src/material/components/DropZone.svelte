@@ -92,8 +92,8 @@
         <div class="say">
           {#if dragging}<h2>{t('Bırak, eğriyi çizeyim')}</h2>
           {:else}
-            <h2 tabindex="-1">{t('Çekme deneyi dosyanı buraya bırak')}</h2>
-            <p>{t('CSV, TXT ya da XLSX. Aynı malzemenin birkaç deneyini birlikte bırakırsan ortalaması alınır.')}</p>
+            <h2 tabindex="-1">{t('Çekme testi dosyanı buraya bırak')}</h2>
+            <p>{t('CSV, TXT ya da XLSX. Aynı malzemenin birkaç testini birlikte bırakırsan ortalaması alınır.')}</p>
             <div class="actions">
               <button class="primary" onclick={() => picker.click()} disabled={app.busy}>{t('Dosya seç')}</button>
               <button onclick={() => app.loadSample()} disabled={app.busy}>{t('Örnek veriyle dene')}</button>
@@ -146,8 +146,7 @@
   .axis.y { left: 42px; top: 24px; }
   .axis.x { right: 10px; bottom: 20px; }
   .say { position: relative; margin-left: 24%; padding: 29.6cqw 0 58px; width: 71%; }
-  h2 { margin: 0; font-size: clamp(27px, 5.3cqw, 52px); font-weight: 800; letter-spacing: -0.04em; line-height: 1.08; max-width: 12.6em; outline: none; }
-  :global([lang='en']) h2 { text-wrap: balance; } /* the Turkish one breaks as in the picture by itself */
+  h2 { margin: 0; font-size: clamp(27px, 5.3cqw, 52px); font-weight: 800; letter-spacing: -0.04em; line-height: 1.08; max-width: 12.6em; text-wrap: balance; outline: none; }
   p { margin: 12px 0 0; font-size: 16px; line-height: 1.5; color: var(--muted); }
   .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: clamp(12px, 2.6cqw, 22px); }
   .actions button { min-height: 52px; padding: 8px 28px; border-radius: 14px; font-size: 16px; font-weight: 700; }

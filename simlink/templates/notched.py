@@ -17,13 +17,13 @@ EXPLANATION = """
 uzatılıyor. Çıktı kuvvet–uzama eğrisi; bunu yüklediğin çentikli test eğrileriyle karşılaştırıyoruz.
 
 **Model nasıl kuruluyor?**
-- Çekme numunesiyle aynı: **eksenel simetri** (PLANE183), boyda yarısı, Malzeme adımının sertleşme
+- Çekme numunesiyle aynı: **eksenel simetri** (PLANE183), boyda yarısı, Malzeme adımının pekleşme
   tablosu (MISO), **büyük şekil değiştirme** (NLGEOM), yer değiştirme kontrolü.
 - Çentik: dibi d çaplı, r yarıçaplı bir yay. r çentik derinliğinden küçükse çentik **U şeklinde**
   (yuvarlak dip + düz yanaklar).
 - Orta kusur yok: boyun verme zaten çentikte başlıyor.
-- Uzama, laboratuvardaki ekstensometre gibi çentiğin iki yanını kapsayan **ölçüm boyu** üzerinden.
-- "Çatlak başlangıcı" kapalıyken çekme, ölçüm boyundaki uzama "Çekme miktarı"na ulaşınca bitiyor. Bu değer
+- Uzama, laboratuvardaki ekstensometre gibi çentiğin iki yanını kapsayan **ekstensometre boyu** üzerinden.
+- "Çatlak başlangıcı" kapalıyken çekme, ekstensometre boyundaki uzama "Çekme miktarı"na ulaşınca bitiyor. Bu değer
   test eğrilerinden alınıyor: kuvvetin hâlâ tepe değerinin en az %90'ı olduğu en büyük uzama. Çatlağın
   ilerlemesi ve kopma modellenmiyor.
 
@@ -58,7 +58,7 @@ class NotchedTemplate(TensileTemplate):
         ParamSpec("D", "Dış çap D", "mm", 12.7, 4.0, 40.0),
         ParamSpec("d", "Çentik dibi çapı d", "mm", 6.35, 2.0, 30.0),
         ParamSpec("r", "Çentik yarıçapı r", "mm", 3.18, 0.2, 20.0),
-        ParamSpec("Le", "Ölçüm boyu", "mm", 25.4, 5.0, 100.0),
+        ParamSpec("Le", "Ekstensometre boyu", "mm", 25.4, 5.0, 100.0),
         ParamSpec("Lc", "İnce bölge boyu Lc", "mm", 76.2, 10.0, 250.0),
         ParamSpec("R", "Geçiş yarıçapı R", "mm", 6.35, 1.0, 50.0),
         ParamSpec("Dg", "Tutucu çapı Dg", "mm", 25.4, 7.0, 60.0),
@@ -96,15 +96,15 @@ class NotchedTemplate(TensileTemplate):
 
     def validate(self, p: dict) -> str | None:
         if p["D"] <= 0 or p["d"] <= 0 or p["r"] <= 0 or p["Le"] <= 0:
-            return "Geçersiz: D, d, r ve ölçüm boyu sıfırdan büyük olmalı."
+            return "Geçersiz: D, d, r ve ekstensometre boyu sıfırdan büyük olmalı."
         if p["d"] >= p["D"]:
             return f"Geçersiz: çentik dibi çapı (d={p['d']:g}) dış çaptan (D={p['D']:g}) küçük olmalı."
         w = self.half_width(p)
         if p["Le"] / 2 <= w:
-            return (f"Geçersiz: ölçüm boyu (Le={p['Le']:g}) çentiğin genişliğinden ({at_least(2 * w)} mm) "
+            return (f"Geçersiz: ekstensometre boyu (Le={p['Le']:g}) çentiğin genişliğinden ({at_least(2 * w)} mm) "
                     "uzun olmalı; ekstensometre çentiğin iki yanına takılır.")
         if p["Lc"] / 2 < p["Le"] / 2 + p["D"] / 6:
-            return (f"Geçersiz: ince bölge (Lc={p['Lc']:g}) ölçüm boyundan (Le={p['Le']:g}) en az "
+            return (f"Geçersiz: ince bölge (Lc={p['Lc']:g}) ekstensometre boyundan (Le={p['Le']:g}) en az "
                     f"{at_least(p['D'] / 3)} mm uzun olmalı.")
         if p["Dg"] <= p["D"]:
             return "Geçersiz: tutucu çapı Dg, dış çap D'den büyük olmalı."

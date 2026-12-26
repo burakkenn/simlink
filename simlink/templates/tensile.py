@@ -23,9 +23,9 @@ yüklediysen bu eğri testle karşılaştırılır.
 **Model nasıl kuruluyor?**
 - Numune bir eksen etrafında dönen şekil olduğu için sadece yarım kesiti çiziliyor
   (**eksenel simetri**, PLANE183). Boyda da yarısı modelleniyor: ortada simetri sınır koşulu var.
-- Ortada çapı biraz daha ince bir "kusur" var (varsayılan %0.1, "Orta kusur" kutusundan değişir);
+- Ortada çapı biraz daha ince bir "kusur" var (varsayılan %0,1, "Orta kusur" kutusundan değişir);
   boyun verme (necking) gerçek numunede olduğu gibi ortada başlasın diye.
-- Malzeme: Malzeme adımının çok-doğrulu sertleşme tablosu (MISO), **büyük şekil değiştirme**
+- Malzeme: Malzeme adımının çok-doğrulu pekleşme tablosu (MISO), **büyük şekil değiştirme**
   açık (NLGEOM), yani numune incelirken geometri güncelleniyor.
 - Yükleme **yer değiştirme kontrollü**: tutucu ucu adım adım çekiliyor; eğri, kuvvetin tepe değerinin
   %98'inin altına indiği ilk noktada bitiyor. "Çatlak başlangıcı" açıkken ve ters çözümde daha uzağa çekilir.
@@ -89,7 +89,7 @@ class TensileTemplate:
         ParamSpec("Lc", "İnce bölge boyu Lc", "mm", 60, 10, 250),
         ParamSpec("R", "Geçiş yarıçapı R", "mm", 10, 1, 50),
         ParamSpec("Dg", "Tutucu çapı Dg", "mm", 20, 7, 40),
-        ParamSpec("defect", "Orta kusur (çap azalması)", "-", 0.001, 0.0, 0.01),
+        ParamSpec("defect", "Orta kusur (0,001 = ortası %0,1 daha ince)", "-", 0.001, 0.0, 0.01),
     ]
     main_output = "F_max"
     reference_output = "F_elastic"
@@ -126,7 +126,7 @@ class TensileTemplate:
         if p["Dg"] <= p["D"]:
             return "Geçersiz: tutucu çapı Dg, ölçü çapı D'den büyük olmalı."
         if not 0 <= p["defect"] <= 0.01:
-            return "Geçersiz: kusur 0 ile 0.01 (%1) arasında olmalı."
+            return "Geçersiz: kusur 0 ile 0,01 (%1) arasında olmalı."
         return None
 
     def extra_inputs(self) -> dict:

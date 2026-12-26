@@ -12,10 +12,10 @@
   const W = 320, H = 92;
   const top = $derived(Math.max(...many.curves.s, ...many.curves.y, 1));
   const area = (v: Float32Array) => `M0 ${H}` + Array.from(v, (q, i) => `L${((i + 0.5) * W) / v.length} ${(H - (q / top) * (H - 6)).toFixed(1)}`).join('') + `L${W} ${H}Z`;
-  const more = $derived(many.share <= 0 ? t('200.000 parça denendi, hiçbiri eğilmedi.')
-    : many.share < 0.0005 ? t('Çok sayıda üretirsen 100.000 parçadan yaklaşık {n} tanesi eğilir.', { n: Math.max(1, Math.round(many.share * 1e5)) })
-    : t('Çok sayıda üretirsen 1000 parçadan ortalama {n} tanesi eğilir.', { n: short(many.share * 1000) }));
-  const WHY = ['Malzeme farkı', 'Yük farkı', 'Ölçü farkı'], LESS = ['Eğilen parçayı azaltmanın en kısa yolu: daha düzgün malzeme.', 'Eğilen parçayı azaltmanın en kısa yolu: gelen yükü daha iyi bilmek.', 'Eğilen parçayı azaltmanın en kısa yolu: daha hassas üretim.'];
+  const more = $derived(many.share <= 0 ? t('200.000 parça denendi, hepsi dayandı.')
+    : many.share < 0.0005 ? t('Çok sayıda üretirsen 100.000 parçadan yaklaşık {n} tanesi kalıcı şekil değiştirir.', { n: Math.max(1, Math.round(many.share * 1e5)) })
+    : t('Çok sayıda üretirsen 1000 parçadan ortalama {n} tanesi kalıcı şekil değiştirir.', { n: short(many.share * 1000) }));
+  const WHY = ['Malzeme farkı', 'Yük farkı', 'Ölçü farkı'], LESS = ['Dayanmayan parçayı azaltmanın en kısa yolu: daha düzgün malzeme.', 'Dayanmayan parçayı azaltmanın en kısa yolu: gelen yükü daha iyi bilmek.', 'Dayanmayan parçayı azaltmanın en kısa yolu: daha hassas üretim.'];
   const lead = $derived(many.why.indexOf(Math.max(...many.why)));
   const step = $derived(many.end / 100), fine = $derived(many.most >= 0.5 ? 0.05 : many.most >= 0.1 ? 0.01 : 0.001);
   const solving = $derived(part.busy && part.job?.mode === 'many');
@@ -30,18 +30,18 @@
 <section class="screen" aria-label={t('1000 parça')}>
   <div class="nav"><button class="word" onclick={() => part.go('result')}>‹ {t('Sonuç')}</button></div>
   <h2 tabindex="-1">{t('1000 parça')}</h2>
-  <div class="big" role="status"><b class:bad={many.bent > 0} class:good={!many.bent}>{whole(many.bent)}</b><p>{many.bent ? t('tanesi 1000 parçadan kalıcı eğilir') : t('1000 parçanın hepsi dayanır')}</p></div>
+  <div class="big" role="status"><b class:bad={many.bent > 0} class:good={!many.bent}>{whole(many.bent)}</b><p>{many.bent ? t('1000 parçanın bu kadarı dayanmaz') : t('1000 parçanın hepsi dayanır')}</p></div>
   <p>{t('Çizimdeki parçada güvenlik {g}.', { g: short(many.factor) })} {many.factor >= 1 && many.bent ? t('Tek parçaya bakınca sorun yok, ama parçalar birbirinin aynısı değil.') : ''} {more}</p>
   {#if !part.row?.say?.settled}<p class="warn"><span aria-hidden="true">⚠</span> {t('Ağ yetersiz: bu sayılar yaklaşık.')}</p>{/if}
   {#if part.row?.say?.by_buckle}<p class="warn"><span aria-hidden="true">⚠</span> {t(ONLY_YIELD)}</p>{/if}
   {#if part.row?.say?.edge_higher}<p class="warn"><span aria-hidden="true">⚠</span> {t('Sabit yüzeyin kenarındaki daha yüksek gerilme burada sayılmıyor.')}</p>{/if}
 
   {@render slide('many-load', many.unit === '%' ? t('Yük (girdiğinin yüzdesi)') : t('Yük'), many.text(many.load), many.load, many.end, step, (v) => (many.load = v))}
-  <button class="word safe" disabled={many.load === many.safe || !many.safe} onclick={() => (many.load = many.safe)}>{t('1000’de ortalama en çok 1 eğilsin: {v}', { v: many.text(many.safe) })}</button>
+  <button class="word safe" disabled={many.load === many.safe || !many.safe} onclick={() => (many.load = many.safe)}>{t('Yükü {v} yap: ortalama 1000 parçadan en çok 1’i dayanmaz', { v: many.text(many.safe) })}</button>
 
   <h3>{t('Parçalar birbirinden ne kadar farklı?')}</h3>
   {@render slide('many-y', t('Malzemenin dayanımı'), `±${t('%{v}', { v: short(many.dy) })}`, many.dy, many.dyEnd, 1, (v) => (many.dy = v))}
-  {#if many.tested}<p class="small">{many.dy === many.tested.dy ? t('{n} çekme deneyinin farkından hesaplandı.', { n: many.tested.n }) : t('{n} çekme deneyine göre ±%{v}.', { n: many.tested.n, v: short(many.tested.dy) })}</p>{/if}
+  {#if many.tested}<p class="small">{many.dy === many.tested.dy ? t('{n} çekme testinin farkından hesaplandı.', { n: many.tested.n }) : t('{n} çekme testine göre ±%{v}.', { n: many.tested.n, v: short(many.tested.dy) })}</p>{/if}
   {@render slide('many-f', t('Gelen yük'), `±${t('%{v}', { v: short(many.df) })}`, many.df, 50, 1, (v) => (many.df = v))}
   {#if many.sizes.length}
     {@render slide('many-t', t('Parçanın ölçüleri'), `±${short(many.dt)} mm`, many.dt, many.most, fine, (v) => (many.dt = v))}
@@ -57,21 +57,21 @@
   {/if}
   <p class="small">{t('± demek: 100 parçadan 95’i bu aralıkta kalır.')}{many.tested ? '' : ` ${t('Bu farkları sen tahmin ediyorsun; sonuç onlara çok bağlı.')}`}</p>
 
-  <h3>{t('Neden eğiliyorlar?')}</h3>
+  <h3>{t('Neden dayanmıyorlar?')}</h3>
   <div class="plot">
     <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={t('Gerilme ortalama {s} MPa, dayanım ortalama {y} MPa', { s: whole(many.k * many.load), y: whole(many.sy) })}>
       <path d={area(many.curves.s)} fill="var(--series-2)" fill-opacity="0.55" stroke="var(--series-2)" stroke-width="2" vector-effect="non-scaling-stroke" /><path d={area(many.curves.y)} fill="var(--series-1)" fill-opacity="0.4" stroke="var(--series-1)" stroke-width="2" vector-effect="non-scaling-stroke" /></svg>
     <p class="axis"><span>0</span><span>{whole(many.curves.to)} MPa</span></p>
     <p class="keys"><span><i style:background="var(--series-2)"></i>{t('Parçaya gelen gerilme')}</span> <span><i style:background="var(--series-1)"></i>{t('Malzemenin dayanımı')}</span></p>
   </div>
-  <p class="small">{t('İki tepe birbirine girdikçe eğilen parça çoğalır.')}</p>
+  <p class="small">{t('İki tepe birbirine girdikçe dayanmayan parça çoğalır.')}</p>
   {#if many.why[lead] > 0}
     <div class="why" role="group" aria-label={t('En çok hangisi etkiliyor')}>
       {#each WHY as q, i (q)}{#if i < 2 || many.sizes.length}<div><span>{t(q)}</span><i><i style:transform={`scaleX(${many.why[i]})`} class:on={i === lead}></i></i><b>{t('%{v}', { v: Math.round(100 * many.why[i]) })}</b></div>{/if}{/each}
     </div>
-    <p>{many.factor < 1 ? t('Çizimdeki parça bile eğiliyor: önce yükü azalt ya da parçayı güçlendir.') : t(LESS[lead])}</p>
+    <p>{many.factor < 1 ? t('Çizimdeki parça bile dayanmıyor: önce yükü azalt ya da parçayı güçlendir.') : t(LESS[lead])}</p>
   {/if}
-  {#if many.bent}<button class="word safe" onclick={() => many.show()}>{t('Eğilen bir parçayı göster')}</button>{/if}
+  {#if many.bent}<button class="word safe" onclick={() => many.show()}>{t('Dayanmayan bir parçayı göster')}</button>{/if}
   <button class="primary wide" onclick={() => many.again()}>{t('Yeni 1000 parça üret')}</button>
   {#if part.error}<p class="err" role="alert">{tr(part.error)}</p>{/if}
 </section>

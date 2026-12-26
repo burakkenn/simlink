@@ -84,11 +84,11 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<div class="crowd" bind:this={box} tabindex="0" role="group" {onkeydown} aria-label={t('1000 parça yan yana, {n} tanesi kalıcı eğildi. Sürükle ya da sol ve sağ okla çevir, bir parçaya dokun.', { n: whole(many.bent) })}>
+<div class="crowd" bind:this={box} tabindex="0" role="group" {onkeydown} aria-label={t('1000 parça yan yana, {n} tanesi dayanmadı. Sürükle ya da sol ve sağ okla çevir, bir parçaya dokun.', { n: whole(many.bent) })}>
   <canvas bind:this={canvas} class:gone={flat} aria-hidden="true"></canvas>
   {#if flat}<p class="flat">{t('3D görüntü bu ekranda çizilemiyor. Sayılar yine doğru.')}</p>{/if}
-  <p class="key"><i class="a"></i> {t('sağlam')} <i class="b"></i> {t('kalıcı eğildi')} <span>{t('Bir parçaya dokun, farkını gör.')}</span></p>
-  {#if q && tip}<div class="tip" role="status" style:left={`${tip.x}px`} style:top={`${tip.y}px`}><b class:bad={many.bends(many.picked!)}>{t(many.bends(many.picked!) ? '{n}. parça eğildi' : '{n}. parça sağlam', { n: many.picked! + 1 })}</b>{t('Gelen yük {v}', { v: many.text(q.load) })}<br />{#if q.size}{q.size}<br />{/if}{t('Gerilme {s}, dayanımı {y} MPa', { s: short(q.s), y: short(q.y) })}</div>{/if}
+  <p class="key"><i class="a"></i> {t('sağlam')} <i class="b"></i> {t('dayanmadı')} <span>{t('Bir parçaya dokun, farkını gör.')}</span></p>
+  {#if q && tip}<div class="tip" role="status" style:left={`${tip.x}px`} style:top={`${tip.y}px`}><b class:bad={many.bends(many.picked!)}>{t(many.bends(many.picked!) ? '{n}. parça dayanmadı' : '{n}. parça sağlam', { n: many.picked! + 1 })}</b>{t('Gelen yük {v}', { v: many.text(q.load) })}<br />{#if q.size}{q.size}<br />{/if}{t('Gerilme {s}, dayanımı {y} MPa', { s: short(q.s), y: short(q.y) })}</div>{/if}
 </div>
 
 <style>

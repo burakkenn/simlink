@@ -3,9 +3,9 @@ export type Tool = 'live' | 'crack' | 'doctor' | 'many';
 /** ask: the question it answers; what: said on its page before it has worked on this part */
 export const TOOLS: { id: Tool; name: string; ask: string; what: string }[] = [
   { id: 'live', name: 'Canlı dene', ask: 'Yükü elinle çevir', what: 'Yükün yönünü ve malzemeyi değiştir, sonucu hemen gör.' },
-  { id: 'crack', name: 'Kırık dedektifi', ask: 'Bunu hangi yük kırdı?', what: 'Parçan kırıldıysa yerini göster, hangi yükün kırdığını bulsun.' },
+  { id: 'crack', name: 'Kırık dedektifi', ask: 'Bunu hangi yük kırdı?', what: 'Parçan kırıldıysa yerini göster, onu kırmış olabilecek yük yönlerini bulsun.' },
   { id: 'doctor', name: 'Parça doktoru', ask: 'Neresini değiştirsem?', what: 'Küçük değişiklikleri tek tek dener; hangisi parçayı güçlendirir, nereden hafifler, söyler.' },
-  { id: 'many', name: '1000 parça', ask: '1000 taneden kaçı eğilir?', what: '1000 parça üretsen kaçı kalıcı eğilir, gösterir.' },
+  { id: 'many', name: '1000 parça', ask: '1000 taneden kaçı dayanmaz?', what: '1000 parça üretsen kaçı kalıcı şekil değiştirir, gösterir.' },
 ];
 
 /** What stands in the way. */
@@ -31,5 +31,5 @@ export const WHY: Record<Why, { short: string; long: string; fix: ['setup' | 'si
   weight: { short: 'Kendi ağırlığı açıkken çalışmaz', long: 'Parçanın kendi ağırlığı da hesaba katılmış. Bu araç yalnız uyguladığın yükle hesap yapar.', fix: ['setup', 'Yükleri düzenle'] },
   pressure: { short: 'Basınçla değil, kuvvetle çalışır', long: 'Yük basınç (MPa) olarak girilmiş. Bu araç yönü çevrilebilen bir kuvvetle (N) çalışır.', fix: ['setup', 'Yükleri düzenle'] },
   play: { short: 'Pim boşluğu varken çalışmaz', long: 'Pimle delik arasında boşluk var. Kuvvet değişince pimin yaslandığı yer de değişir, bu araç ise gerilmenin kuvvetle doğru orantılı büyüdüğünü sayar.', fix: ['setup', 'Yükleri düzenle'] },
-  yield: { short: 'Malzemenin akma gerilmesi gerekir', long: 'Malzemenin akma gerilmesi girilmemiş. Bu araç parçanın ne zaman eğildiğini ona bakarak bulur.', fix: ['material', 'Malzemeyi düzenle'] },
+  yield: { short: 'Malzemenin akma gerilmesi gerekir', long: 'Malzemenin akma gerilmesi girilmemiş. Bu araç parçanın ne zaman dayanmadığını ona bakarak bulur.', fix: ['material', 'Malzemeyi düzenle'] },
 };

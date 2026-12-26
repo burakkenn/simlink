@@ -75,11 +75,11 @@
         {@const r = rowOf(g, say)}
         <button class="tr" class:sel={part.group === i} aria-pressed={part.group === i} onclick={() => part.light(i)}><b>{groupText(g)}</b><span>{r.settled ? '' : '≈ '}{short(r.s)} MPa</span><span>{factorText(r.factor)}</span></button>
       {/each}
-      <p class="small after">{part.group === null ? t('Bir parçaya bas, yalnız o görünsün.') : t('Aynı satıra yeniden bas, hepsi geri gelsin.')} {t('En çok yer değiştirme')} {short(row.outputs.u_max)} mm{part.moving.shift ? ` (${t('yaklaşık')})` : ''}.{say.by_buckle ? ` ${t('Güvenlik katsayısı, bükülmeye göre')} ${short(say.factor ?? 0)}.` : ''}</p>
+      <p class="small after">{part.group === null ? t('Bir parçaya bas, yalnız o görünsün.') : t('Aynı satıra yeniden bas, hepsi geri gelsin.')} {t('En çok yer değiştirme')} {short(row.outputs.u_max)} mm{part.moving.shift ? ` (${t('yaklaşık')})` : ''}.{say.by_buckle ? ` ${t('Güvenlik katsayısı, burkulmaya göre')} ${short(say.factor ?? 0)}.` : ''}</p>
     </div>
     {:else}
     <div class="nums">
-      <div><b>{say.factor == null ? '–' : short(say.factor)}</b><span>{say.by_buckle ? t('Güvenlik katsayısı, bükülmeye göre') : say.code === 'edge' ? t('Güvenlik katsayısı, kenardan uzakta') : t('Güvenlik katsayısı')}</span></div>
+      <div><b>{say.factor == null ? '–' : short(say.factor)}</b><span>{say.by_buckle ? t('Güvenlik katsayısı, burkulmaya göre') : say.code === 'edge' ? t('Güvenlik katsayısı, kenardan uzakta') : t('Güvenlik katsayısı')}</span></div>
       <div><b>{short(row.outputs.s_watch)} MPa</b><span>{say.edge_higher ? t('Kenardan uzakta') : t('En yüksek gerilme')}{say.settled ? '' : ` (${t('yaklaşık')})`}</span></div>
       <div><b>{short(row.outputs.u_max)} mm</b><span>{t('En çok yer değiştirme')}{part.moving.shift ? ` (${t('yaklaşık')})` : ''}</span></div>
     </div>
@@ -107,7 +107,7 @@
       {/if}
     {/if}
     <div>
-      <RowLink page="mesh" name={t('Ağ')} state={settled ? t('yakınsadı') : t('yetersiz')} bad={!settled} onclick={() => part.go('mesh')} />
+      <RowLink page="mesh" name={t('Ağ')} state={settled ? t('oturdu') : t('yetersiz')} bad={!settled} onclick={() => part.go('mesh')} />
     </div>
     {#if part.job?.folder && !part.swept}
       <button class="primary wide" disabled={report.saving || part.busy} onclick={() => report.save(part.job!.folder!, can, 'part')}>{report.saving ? t('Rapor hazırlanıyor…') : t('Raporu kaydet')}</button>

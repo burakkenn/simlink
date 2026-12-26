@@ -111,7 +111,7 @@
       <p class="msg warn">{note}</p>
     {/if}
     {#if unknown.length}
-      <p class="msg warn">{@html symHtml(t('⚠ Son iki ağ arasındaki değişim hesaplanamadı: {ne}. Yakınsayıp yakınsamadığı bilinmiyor.', { ne: unknownText }))}</p>
+      <p class="msg warn">{@html symHtml(t('⚠ Son iki ağ arasındaki değişim hesaplanamadı: {ne}. Oturup oturmadığı bilinmiyor.', { ne: unknownText }))}</p>
     {/if}
     {#if locals.length && row.can_refine}
       <div class="refine">
@@ -123,9 +123,9 @@
       <p class="hint">{t('En ince ağa ({n}. ağ) ulaşıldı.', { n: pick + 1 })}</p>
     {/if}
     {#if settledAll && mesh.length > 1}
-      <p class="msg ok">{t('✔ {n}. ağda hepsi yakınsadı (sınır %2). Grafik, tablo ve görüntüler bu ağdan.', { n: pick + 1 })}</p>
+      <p class="msg ok">{t('✔ {n}. ağda hepsi oturdu (sınır %2). Grafik, tablo ve görüntüler bu ağdan.', { n: pick + 1 })}</p>
     {:else if !locals.length && !flags.includes('ağ yakınsamadı') && !flags.includes('ağ yetersiz') && mesh.length > 1 && change(last) != null}
-      <p class="msg ok">{t('✔ Ağ {n}. adımda yakınsadı: son iki ağ arasındaki değişim %{v} (sınır %2). Grafik, tablo ve görüntüler bu ağdan.', { n: pick + 1, v: fmt(change(last)) })}</p>
+      <p class="msg ok">{t('✔ Ağ {n}. adımda oturdu: son iki ağ arasındaki değişim %{v} (sınır %2). Grafik, tablo ve görüntüler bu ağdan.', { n: pick + 1, v: fmt(change(last)) })}</p>
     {/if}
     {#if richText}
       <p class="hint">{@html symHtml(t('Sonsuz ince ağda tahmini değer (Richardson): {değerler}', { değerler: richText }))}</p>

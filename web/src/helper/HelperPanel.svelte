@@ -77,7 +77,7 @@
 {#snippet plan(card: Of<'plan'>)}
   {@const list = curing ? null : found(card)}
   <div class="line"><span>{t('Hedef')}</span><b>{t(card.goal === 'light' ? 'Hafiflet' : 'Güçlendir')}</b></div>
-  <div class="line"><span>{t('Güvenlik en az')}</span>
+  <div class="line"><span>{t('En düşük güvenlik')}</span>
     <span class="step"><button aria-label={t('Azalt')} disabled={card.least <= LEAST.min || curing} onclick={() => (card.least = Math.max(LEAST.min, card.least - LEAST.step))}>−</button><b aria-live="polite">{short(card.least)}</b><button aria-label={t('Artır')} disabled={card.least >= LEAST.max || curing} onclick={() => (card.least = Math.min(LEAST.max, card.least + LEAST.step))}>+</button></span></div>
   {#each card.offered as k (k)}
     <label class="line"><span>{t(KEEPS[k])}</span><input type="checkbox" class="tick" checked={card.keep.includes(k)} disabled={curing} onchange={(e) => (card.keep = e.currentTarget.checked ? [...card.keep, k] : card.keep.filter((q) => q !== k))} /></label>
