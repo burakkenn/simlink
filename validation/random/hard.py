@@ -22,6 +22,7 @@ ONE = ("rivals", "thin", "tiny", "ellipse", "skew", "cross")  # one body
 TWO = ("boss", "bush", "leaves")  # assemblies; the last with surfaces that may part
 EACH = {**dict.fromkeys(ONE, 6), **dict.fromkeys(TWO, 4), "thin": 18, "rivals": 12, "boss": 10, "bush": 8}  # thin and rivals 7 to 12: new ones after the first run; thin 13 to 18: after the second; boss and bush from 5 on: after the third
 MOST = 900_000  # nodes of a reference
+LEVELS = 4  # its meshes at most: two, and more while it has less than twice the nodes that the app had in the end
 KINDS = tuple(EACH)
 
 
@@ -150,6 +151,8 @@ def one(kind: str, i: int, m, work: Path) -> dict:
 
     class Fine(PartTemplate):
         first_size, curvature, buckling = min(1 / 40, say.get("thick", 1e9) / 1.2 / part.diagonal), 44, False
+        if kind == "cross":  # as fine as the others would be too large for the computer; still finer than the app's
+            first_size, curvature = 1 / 30, 30
 
     t, t0 = PartTemplate(step, part, s, work / f"{kind}{i}_app"), time.time()
     rows, folder = runner.run_study(t, [P], mapdl_factory=lambda: m, out_root=work / "runs")
@@ -162,9 +165,9 @@ def one(kind: str, i: int, m, work: Path) -> dict:
     out = base | {"s": r.outputs["s_watch"], "u": r.outputs["u_max"], "edge": r.outputs["s_edge"], "nodes": r.outputs["nodes"], "meshes": values, "code": said["code"],
                   "settled": said["settled"], "corner": said["corner"], "at": list(t._balls[-1][1:4]), "bodies": said.get("bodies")}
     ref, t0, each = Fine(step, part, s, work / f"{kind}{i}_ref"), time.time(), []
-    ref.most = MOST
-    for level in (0, 1):
-        if not ref.can_mesh(level):
+    ref.most = 650_000 if kind == "cross" else MOST  # solid blocks take more memory
+    for level in range(LEVELS):
+        if level > 1 and each[-1]["nodes"] >= 2 * out["nodes"] or not ref.can_mesh(level):
             break
         q = ref.solve(m, P, level)
         each.append({"s": q["s_watch"], "u": q["u_max"], "nodes": q["nodes"], "at": list(ref._balls[-1][1:4]), "bodies": ref._rows.get(level)})

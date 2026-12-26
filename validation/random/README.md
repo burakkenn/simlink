@@ -120,6 +120,11 @@ are as far apart as the border is from the edge lies above that curve. Two meshe
 quarter as long as the way from the edge to the border, also at such a place that only comes near the highest stress. All parts that fit in the memory are solved again with one version of the app, with six new ones of `boss` and four of `bush` that nobody had seen when this
 change was made. The limits stay as they are. For `cross` a reference of up to 900 000 nodes needs more memory than the computer has; its six parts keep what the app found and have no reference.
 
+Written after the fourth run. Every part was within the limits, but the comparison was weak for some: the app now makes its mesh so fine at such a border that the reference had fewer
+than twice the nodes of the app, for some of `boss` even fewer than the app itself, and its own two meshes still differed by up to 25 %. So the reference gets up to two more meshes until it
+has twice the nodes of the app. The 23 parts for which it had fewer are solved again, whatever they showed. `cross` gets a reference too, one that starts less fine than the others (elements of 1/30 of the
+diagonal instead of 1/40) and has at most 650 000 nodes, but is still finer than the mesh of the app. Nothing in the app was changed, and the limits stay as they are.
+
 ## Assumptions, measured without a limit
 
 - (Before this round) a force on a hole is spread evenly over the whole hole; a pin presses on one half. How much does that change?
