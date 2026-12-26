@@ -55,7 +55,7 @@ bir braket ANSYS'te çözüldü. Şekil değişimi görünsün diye büyütülm�
 - **Gerçek makine dosyalarını okur:** farklı birimler, diller ve sütun düzenleri; aynı anda en fazla 30 tekrar testi.
 - **Sessizce tahmin etmek yerine uyarır:** sonucun ne kadar belirsiz olduğunu gösterir ve tahmini değerleri tahmin
   olarak işaretler. Yapamadıkları [Sınırlamalar](#sınırlamalar) bölümünde yazar.
-- **850'den fazla otomatik test** hesapları ve arayüzü kapsar.
+- **1600'den fazla otomatik test** hesapları ve arayüzü kapsar.
 
 **Mühendislik konuları:** malzeme mekaniği · çekme testi (ISO 6892-1) · plastisite ve pekleşme modelleri · sonlu elemanlar
 analizi (ANSYS Mechanical APDL) · ağ yakınsaması · testlerle geçerleme
@@ -131,7 +131,8 @@ belirledim ve sonuçları ben kontrol ettim; kod, yapay zekâ desteğiyle (Claud
   söyleyin, parçanızdan 1000 tanesini yan yana görün: kaçı kalıcı eğiliyor, buna en çok hangi fark yol açıyor ve hangi yükte
   1000 parçadan yalnız 1'i eğiliyor.
 - **Akmadan sonrası:** kendi parçanızda gerilme akmayı aşarsa ikinci bir hesap, parçanın nerede kalıcı şekil
-  değiştirdiğini, yük kalkınca ne kadar eğri kaldığını ve yükün kaç katını taşıyabildiğini gösterir.
+  değiştirdiğini, yük kalkınca ne kadar eğri kaldığını ve yükün kaç katını taşıyabildiğini
+  gösterir (en çok 4 katına kadar aranır).
 - **Çatlak başlangıcı** (kritik plastik gerinim), parametre taramaları, kontur görüntüleri, çalışma geçmişi ve PDF/Word
   raporları.
 
@@ -511,16 +512,18 @@ eğrisi çizilir.
    da noktaya dokununca parça o ölçüye geçer; renkli sonucunu açabilir ya da *Bu ölçüyü kullan* ile o ölçüde kalabilirsiniz.
 4. **Nereden tutulduğunu ve yüklendiğini gösterin:** *Sabitle* ile yerinden oynamayan yüzeylere, *Yük uygula* ile kuvvet
    (N) ya da basınç (MPa) taşıyan yüzeylere dokunun. Parçayı çevirmek için sürükleyin. Oklar her yükün yönünü gösterir.
-5. ***Çöz* düğmesine basın** ve karar cümlesini okuyun. Paneldeki sayı, sabit yüzeylerden uzaktaki en büyük gerilmedir;
-   renkler parçanın tamamını gösterir. *Yükü uygula* yükü %0'dan %100'e kadar bindirir. Montajda bütün
+5. ***Çöz* düğmesine basın** ve karar cümlesini okuyun. Paneldeki sayı, sabit yüzeylerden uzaktaki en büyük gerilmedir:
+   onlara parça köşegeninin %4'ünden yakın yerler sayılmaz. Renkler parçanın tamamını gösterir. *Yükü uygula* yükü %0'dan %100'e kadar bindirir. Montajda bütün
    parçalar bir tabloda listelenir; satıra basınca yalnız o parça görünür.
 6. *Ağ* satırını **kontrol edin**; çözülen bütün ağlar orada listelenir.
 7. **Akma aşıldıysa** *Akmadan sonrasını hesapla* düğmesine basın (birkaç dakika, ayrıntılı bir parçada yarım saate kadar). Kaydırıcı artık parçayı yükler ve
    sonra bırakır. Parça, çözüm sırasında Malzeme adımında yüklü olan çekme testinin malzemesindense o testin sertleşme
    eğrisi kullanılır; değilse malzemenin hiç sertleşmediği kabul edilir, bu da güvenli taraftadır. Bu hesap tek parçalı
    dosyalar içindir.
-   Aşağıdaki dört araç parçanın üstünde durur. Bu parçada kullanılamayan araç soluk görünür ve nedenini yazar; ayrıntısı
-   için üstüne basın.
+
+Aşağıdaki dört araç, çözülen parçanın üstünde durur. Bu parçada kullanılamayan araç soluk görünür ve nedenini yazar;
+ayrıntısı için üstüne basın.
+
 8. **Başka yönleri görmek için** *Canlı dene* düğmesine, sonra *Başlat*'a basın. ANSYS parçayı bir kez birkaç yönde çözer (bir iki dakika); sonrası
    anında olur. Turuncu topu sürükleyin ya da bir yöne basın, yükü ve malzemeyi değiştirin. Bu hızlı hesap ilk yük için
    sıklaştırılmış ağı kullanır, bu yüzden başka bir yönde ya da malzemede gerilme biraz oynayabilir; kesin karar için
@@ -654,7 +657,7 @@ SimLink yalnızca Windows'ta çalışır.
   eklenmeden önce kaydedilmiş çalışmalar çözüldükleri yükle kalır; orada kuvvet deliğin çevresine eşit yayılmıştır.
 - Kendi parçanızın sabit yüzeyleri hiç kımıldamaz; bu yüzden kenarlarındaki gerilme çoğunlukla gerçekte olandan yüksektir.
 - Akmadan sonrasında kendi parçanızın taşıma payı, parçanın çöktüğü ya da sabit yüzeylerden uzakta plastik gerinimin
-  %5'i geçtiği yerde biter. Aralıkta hesaplanmaz; istediğiniz ölçüyü tek başına çözün. Tekrarlı yük ve yırtılma hesaplanmaz.
+  %5'i geçtiği yerde biter. Arama yükün 4 katında durur; ötesi için yalnızca "4 kattan fazla" yazar. Aralıkta hesaplanmaz; istediğiniz ölçüyü tek başına çözün. Tekrarlı yük ve yırtılma hesaplanmaz.
 - Yalnızca çatlak başlangıcı tahmin edilir. Çatlak ilerlemesi ve kopmadaki kuvvet düşüşü modellenmez.
 - Aynı anda tek çözüm çalışır.
 - Yardımcı internet ve bir ChatGPT ya da Claude hesabı ister; açıklamaları yanlış olabilir. Parçanın yeni bir şeklini

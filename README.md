@@ -53,7 +53,7 @@ of the other one, solved in ANSYS. The deformation is enlarged so that it can be
 - **Handles real machine files:** different units, languages and column layouts, and up to 30 repeated tests at once.
 - **Warns instead of guessing silently:** it shows how uncertain a result is and marks estimated values as estimates.
   What it cannot do is listed under [Limitations](#limitations).
-- **More than 850 automated tests** cover the calculations and the interface.
+- **More than 1600 automated tests** cover the calculations and the interface.
 
 **Engineering topics:** mechanics of materials · tensile testing (ISO 6892-1) · plasticity and hardening models · finite
 element analysis (ANSYS Mechanical APDL) · mesh convergence · validation against tests
@@ -126,7 +126,8 @@ was written with AI assistance (Claude).
 - **1000 parts:** no two real parts are the same. Say how much the material, the load and the sizes can differ, and see 1000 of
   your parts side by side: how many bend for good, which difference causes it, and the load at which only 1 in 1000 does.
 - **Beyond yield:** when the stress in your own part passes the yield stress, a second calculation shows where the part
-  deforms permanently, how much bend stays after the load is removed, and how many times the load it can carry.
+  deforms permanently, how much bend stays after the load is removed, and how many times the load it can
+  carry (searched up to 4 times).
 - **Crack initiation** (critical plastic strain), parameter sweeps, contour plots, a run history and PDF/Word reports.
 
 ### Both steps
@@ -503,16 +504,18 @@ curve of every test.
    tap a row or a point to see the part at that size, open its coloured result, or press *Use this size* to keep it.
 4. **Show how it is held and loaded:** with *Fix*, tap the faces that cannot move; with *Load*, tap the faces that carry
    a force (N) or a pressure (MPa). Drag the part to turn it. The arrows show where each load pushes.
-5. **Press *Solve*** and read the verdict. The number in the panel is the largest stress away from the fixed faces; the
-   colours show the whole part. *Apply the load* puts the load on from 0 to 100 %.
+5. **Press *Solve*** and read the verdict. The number in the panel is the largest stress away from the fixed faces:
+   places closer to them than 4 % of the part's diagonal are left out. The colours show the whole part. *Apply the load* puts the load on from 0 to 100 %.
    For an assembly a table lists every part; press a row to see only that part.
 6. **Check** the row *Mesh*, which lists every mesh that was solved.
 7. **If the yield stress is exceeded,** press *Calculate beyond yield* (a few minutes, up to half an hour for a detailed part). The slider then loads the part and
    lets it go again. When the part is made of the tensile test that is loaded in the Material step at the time of the
    solve, its hardening curve is used; otherwise the material is taken not to harden at all, which is on the safe side.
    This is for files with a single part.
-   The four tools below stand above the part. One that cannot be used for this part is faded and says why; press it to read
-   more.
+
+The four tools below stand above the solved part. One that cannot be used for this part is faded and says why; press it to
+read more.
+
 8. **To see other directions,** press *Try it live*, then *Start*. ANSYS solves the part once in a few directions (a minute or two); after
    that everything is immediate. Drag the orange ball or press a direction, change the load and the material. This quick
    calculation uses the mesh that was refined for the first load, so in another direction or material the stress can be
@@ -648,7 +651,7 @@ SimLink runs on Windows only.
   Runs saved before this was added keep the load they were solved with, spread evenly round the hole.
 - The faces that hold your own part cannot move at all, so the stress at their edges is usually higher than in reality.
 - Beyond yield, the load margin of your own part ends where the part gives way or where the plastic strain passes 5 %
-  away from the fixed faces. It is not available for a range: solve the chosen size on its own. Repeated loading and tearing are not calculated.
+  away from the fixed faces. The search stops at 4 times the load; past that, only "more than 4 times" is shown. It is not available for a range: solve the chosen size on its own. Repeated loading and tearing are not calculated.
 - Only crack initiation is estimated. Crack growth and the force drop at fracture are not modelled.
 - One solve at a time.
 - The Helper needs the internet and a ChatGPT or Claude account, and its explanations can be wrong. It cannot draw a new
