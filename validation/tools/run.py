@@ -11,7 +11,6 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -26,6 +25,7 @@ sys.path[:0] = [str(REPO), str(REPO / "tests")]
 from parts import make  # noqa: E402
 
 from simlink import runner, scene3d  # noqa: E402
+from simlink.cleanup import work_dir  # noqa: E402
 from simlink.part import doctor, live, many  # noqa: E402
 from simlink.part.loads import G, Load, Pin, Weight, nodal_forces, weight_forces  # noqa: E402
 from simlink.part.mesher import Bench, PartError, read_part  # noqa: E402
@@ -268,7 +268,7 @@ def do_doctor(name: str, m, work: Path) -> dict:
 def faces() -> None:
     """P5, no ANSYS: do the planes of the fixed and loaded faces and the axes of their holes stay where they were?"""
     out = []
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+    with work_dir() as d:
         for name in OF["doctor"]:
             step, part, setup = setup_of(name, Path(d))
             bench, asked = Bench(step, part, Path(d) / f"{name}_bench"), [*setup.fixed, setup.loads[0].face]
@@ -325,7 +325,7 @@ def main(what: str, names) -> None:
         return
     m = start_mapdl(launcher=lambda **k: launch_mapdl(port=50060 + 5 * list(OF).index(what), **k))  # several of these may run at once
     try:
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        with work_dir() as d:
             for name in todo:
                 t0 = time.time()
                 out = {"live": do_live, "fresh": do_fresh, "many": do_many, "doctor": do_doctor}[what](name, m, Path(d))

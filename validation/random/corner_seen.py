@@ -2,19 +2,19 @@
 from __future__ import annotations
 
 import sys
-import tempfile
 import time
 from pathlib import Path
 
 from run import REPO, launch_mapdl, opened, start_mapdl
 
+from simlink.cleanup import work_dir
 from simlink.part.template import PartTemplate
 from simlink.part.verdict import summary
 
 if __name__ == "__main__":
     m = start_mapdl(launcher=lambda **k: launch_mapdl(port=50164, **k))
     try:
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        with work_dir() as d:
             for i in map(int, sys.argv[1:] or range(6)):
                 for kind in ("step", "soft"):
                     step, part, setup = opened(kind, i, Path(d), [-1, 0, 0], 40000.0)

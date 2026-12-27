@@ -9,7 +9,6 @@ import csv
 import json
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 
@@ -21,6 +20,7 @@ sys.path[:0] = [str(REPO), str(REPO / "tests")]
 from parts import make  # noqa: E402
 
 from simlink import runner  # noqa: E402
+from simlink.cleanup import work_dir  # noqa: E402
 from simlink.part import assembly, beyond, doctor, live, many  # noqa: E402
 from simlink.part.loads import Pin, Load, Weight  # noqa: E402
 from simlink.part.mesher import Bench, read_part  # noqa: E402
@@ -438,7 +438,7 @@ def main(names) -> int:
     m, bad, rows = start_mapdl(), 0, []
     of = {"date": time.strftime("%Y-%m-%d"), "ansys": str(m.version), "commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO, capture_output=True, text=True).stdout.strip()}
     try:
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        with work_dir() as d:
             for name in names or NAMES:
                 print(name, flush=True)
                 for text, ok in check(name, m, Path(d)):

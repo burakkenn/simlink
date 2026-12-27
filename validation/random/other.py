@@ -9,7 +9,6 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -238,6 +237,7 @@ def report() -> None:
 
 def main(what: list[str]) -> None:
     from run import REPO, launch_mapdl, start_mapdl  # puts the app on the path
+    from simlink.cleanup import work_dir
     k = ctypes.windll.kernel32  # the person at the computer goes first
     k.GetCurrentProcess.restype, k.SetPriorityClass.argtypes = ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_uint32]
     k.SetPriorityClass(k.GetCurrentProcess(), 0x4000)
@@ -247,7 +247,7 @@ def main(what: list[str]) -> None:
     of = {"ansys": str(m.version), "date": time.strftime("%Y-%m-%d"), "commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO, capture_output=True, text=True).stdout.strip()}
     try:
         for w, i in jobs:
-            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            with work_dir() as d:
                 t0, out = time.time(), {**globals()[w](i, m, Path(d)), "i": i, **of}
             (RAW / f"other_{w}_{i:02d}.json").write_text(json.dumps(out), encoding="utf-8")
             print(w, i, round(time.time() - t0), "s", json.dumps(out)[:700], flush=True)

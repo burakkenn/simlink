@@ -1,11 +1,15 @@
-"""Remember which ANSYS processes SimLink started, so the launcher can close leftovers.
+"""Remember which ANSYS processes and temp folders SimLink started, so leftovers can be closed and removed.
 
 Kept free of heavy imports: the launcher calls this while closing.
 """
 from __future__ import annotations
 
+import csv
 import os
+import shutil
 import subprocess
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 # the launcher gives each app window its own file (SIMLINK_PID_FILE), so closing one window
@@ -14,6 +18,11 @@ PID_FILE = Path(os.environ.get("SIMLINK_PID_FILE") or
                 Path(os.environ.get("LOCALAPPDATA", Path.home())) / "SimLink" / "mapdl.pids")
 IMAGE = "ANSYS261.exe"
 NO_WINDOW = 0x08000000
+# one small file per temp folder: the process that uses the folder, when the folder was made, the folder. Kept
+# outside the folders, so a folder that could only be removed in part is still known
+RECORDS = Path(tempfile.gettempdir()) / "simlink-folders"
+WORK = "simlink-work-"
+OLD = "-old"
 
 
 def record_pid(pid: int, path: Path | None = None) -> None:
@@ -68,3 +77,94 @@ def kill_recorded(path: Path | None = None, is_ansys=_is_ansys, kill=_kill) -> i
             n += 1
     path.unlink(missing_ok=True)
     return n
+
+
+def _ours(folder: Path) -> bool:
+    """Only folders right in the temp folder, with PyMAPDL's name or ours, may ever be removed."""
+    def same(p):
+        return os.path.normcase(os.path.abspath(p))
+    return same(folder.parent) == same(tempfile.gettempdir()) and folder.name.startswith(("ansys_", WORK))
+
+
+def _made(folder: Path) -> int | None:
+    """When the folder was made (a rename keeps it): tells it from a later one with the same name. None: no folder."""
+    try:
+        st = folder.stat()
+    except OSError:
+        return None
+    return getattr(st, "st_birthtime_ns", st.st_ctime_ns)
+
+
+def remember_folder(folder: Path, pid: int) -> None:
+    """This process works in this temp folder: sweep() removes the folder once the process is gone."""
+    folder = Path(folder)
+    made = _made(folder)
+    if made is None or not _ours(folder):
+        return
+    RECORDS.mkdir(parents=True, exist_ok=True)
+    (RECORDS / folder.name).write_text(f"{int(pid)}\n{made}\n{folder}\n", encoding="utf-8")
+
+
+def running_pids() -> set[int] | None:
+    """Every process running now; None if the list cannot be trusted."""
+    try:
+        out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, errors="replace",
+                             creationflags=NO_WINDOW).stdout
+    except OSError:
+        return None
+    pids = {int(row[1]) for row in csv.reader(out.splitlines()) if len(row) > 1 and row[1].isdigit()}
+    return pids if os.getpid() in pids else None
+
+
+def _remove(folder: Path, made: int | None) -> bool:
+    """Remove the folder made at that moment unless something still uses it. True once nothing is left of it."""
+    old = folder.with_name(folder.name + OLD)
+    if _made(folder) == made is not None:
+        try:
+            folder.rename(old)  # Windows refuses this while any file in it is open: then it stays whole
+        except OSError:
+            return False
+    if _made(old) == made is not None:
+        shutil.rmtree(old, ignore_errors=True)
+        return _made(old) != made
+    return True
+
+
+def sweep(alive=None) -> int:
+    """Remove the temp folders of runs that ended without doing it (killed, crashed, a file still locked).
+
+    An ANSYS folder can hold many GB. Only recorded folders are looked at, and only when their process is gone."""
+    known = []
+    for record in RECORDS.iterdir() if RECORDS.is_dir() else []:
+        try:
+            pid, made, folder = record.read_text(encoding="utf-8").splitlines()[:3]
+            known.append((record, int(pid), int(made), Path(folder)))
+        except (OSError, ValueError):
+            continue  # one bad record must not keep the others
+    pids = (alive or running_pids)() if known else None  # after reading: a run that starts now is never taken for dead
+    if pids is None:
+        return 0
+    n = 0
+    for record, pid, made, folder in known:
+        if pid in pids or not _ours(folder):
+            continue
+        there = made in (_made(folder), _made(folder.with_name(folder.name + OLD)))
+        if _remove(folder, made):
+            try:
+                record.unlink(missing_ok=True)
+            except OSError:
+                pass
+            n += there
+    return n
+
+
+@contextmanager
+def work_dir():
+    """A temp folder for a long run. Unlike TemporaryDirectory, it is also removed (later) if the run is killed."""
+    folder = Path(tempfile.mkdtemp(prefix=WORK))
+    remember_folder(folder, os.getpid())
+    try:
+        yield folder
+    finally:
+        if _remove(folder, _made(folder)):
+            (RECORDS / folder.name).unlink(missing_ok=True)

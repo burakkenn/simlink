@@ -40,8 +40,12 @@ def start_mapdl(timeout: float = 120.0, launcher=launch_mapdl, kill_children=cle
     """Launch a local MAPDL over gRPC. Any failure becomes MapdlUnavailable."""
     exe = find_exec()  # a missing ANSYS is not a VPN problem: say so before trying
     try:
+        cleanup.sweep()  # what killed runs left in the temp folder, before this one needs the space
+    except Exception:  # noqa: BLE001 — tidying up must never cost a run
+        pass
+    try:
         m = launcher(exec_file=exe, additional_switches="-smp", timeout=timeout,
-                     cleanup_on_exit=True, loglevel="ERROR")
+                     cleanup_on_exit=True, remove_temp_dir_on_exit=True, loglevel="ERROR")
     except Exception as exc:  # noqa: BLE001 — PyMAPDL raises many types for license/start problems
         try:
             kill_children()  # PyMAPDL leaves a half-started ANSYS running (e.g. no license)
@@ -53,6 +57,10 @@ def start_mapdl(timeout: float = 120.0, launcher=launch_mapdl, kill_children=cle
     proc = getattr(m, "_mapdl_process", None)
     if getattr(proc, "pid", None):
         cleanup.record_pid(proc.pid, cleanup.PID_FILE)  # launcher closes it if the app is killed
+        try:
+            cleanup.remember_folder(m.directory, proc.pid)
+        except Exception:  # noqa: BLE001 — then its folder is only removed when it closes normally
+            pass
     return m
 
 

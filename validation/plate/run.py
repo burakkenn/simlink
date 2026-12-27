@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import csv
 import sys
-import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -14,13 +13,14 @@ from ansys.mapdl.core import launch_mapdl  # noqa: E402
 from howland import kt_net  # noqa: E402
 
 from simlink import runner  # noqa: E402
+from simlink.cleanup import work_dir  # noqa: E402
 from simlink.meshstats import change_pct  # noqa: E402
 from simlink.session import start_mapdl  # noqa: E402
 from simlink.templates.plate import PlateTemplate  # noqa: E402
 
 if __name__ == "__main__":
     cases = [{"W": 50.0, "L": 200.0, "t": 5.0, "d": d, "F": 10000.0, "E": 210000.0, "nu": 0.3} for d in (5.0, 10.0, 15.0, 20.0, 25.0)]
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as work:
+    with work_dir() as work:
         rows, _ = runner.run_study(PlateTemplate(), cases, mapdl_factory=lambda: start_mapdl(launcher=lambda **k: launch_mapdl(port=50144, **k)), out_root=Path(work))
     with (HERE / "plate_kt.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f, lineterminator="\n")

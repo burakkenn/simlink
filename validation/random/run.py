@@ -7,7 +7,6 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-import tempfile
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -23,6 +22,7 @@ sys.path[:0] = [str(REPO), str(HERE)]
 from shapes import KINDS, STEPS, make  # noqa: E402
 
 from simlink import runner  # noqa: E402
+from simlink.cleanup import work_dir  # noqa: E402
 from simlink.part.loads import Load, _over  # noqa: E402
 from simlink.part.mesher import read_part  # noqa: E402
 from simlink.part.template import PartMaterial, PartTemplate, Setup, model_text  # noqa: E402
@@ -189,7 +189,7 @@ def main(what: str, kinds) -> None:
     port = PORTS[kinds[0] if what in ("random", "play") and kinds else what if what in PORTS else KINDS[0]]
     m = start_mapdl(launcher=lambda **k: launch_mapdl(port=port, **k))
     try:
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        with work_dir() as d:
             for kind, i in jobs:
                 out = {"random": do_random, "step": do_step, "pin": do_pin, "buckle": do_buckle, "play": do_play}[what](kind, i, m, Path(d))
                 out |= {"kind": kind, "i": i, "ansys": str(m.version), "date": time.strftime("%Y-%m-%d"),

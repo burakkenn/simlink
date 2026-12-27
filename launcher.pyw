@@ -163,8 +163,9 @@ def main() -> None:
             server.kill()
         # a solve cut short by closing the window leaves ANSYS running: close it too
         sys.path.insert(0, str(ROOT))
-        from simlink.cleanup import kill_recorded
+        from simlink.cleanup import kill_recorded, sweep
         kill_recorded(pid_file)
+        sweep()  # and the temp folder that ANSYS could not remove itself
 
 
 if __name__ == "__main__":

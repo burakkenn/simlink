@@ -7,7 +7,6 @@ from __future__ import annotations
 import json
 import pickle
 import sys
-import tempfile
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -15,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from run import KINDS, RAW, REPO, launch_mapdl, make, opened, pick, start_mapdl  # noqa: F401  (run puts the app on the path)
+from simlink.cleanup import work_dir
 from simlink.part import beyond
 from simlink.part.loads import G, Load, Weight
 from simlink.part.mesher import read_part
@@ -175,7 +175,7 @@ if __name__ == "__main__":
     port = PORTS[what] + (8 + 4 * KINDS.index(sys.argv[2]) if len(sys.argv) > 2 else 0)  # with kinds: beside the run of all
     m = start_mapdl(launcher=lambda **k: launch_mapdl(port=port, nproc=3, **k))
     try:
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        with work_dir() as d:
             {"loads": loads, "yield": plastic, "metals": metals}[what](m, Path(d), *([sys.argv[2:]] if what == "yield" else []))
     finally:
         m.exit()

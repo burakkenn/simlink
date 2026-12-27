@@ -10,7 +10,6 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 
@@ -277,6 +276,7 @@ def report() -> None:
 
 def main(what: list[str]) -> None:
     from run import REPO, launch_mapdl, start_mapdl  # puts the app on the path
+    from simlink.cleanup import work_dir
     k = ctypes.windll.kernel32  # the person at the computer goes first
     k.GetCurrentProcess.restype, k.SetPriorityClass.argtypes = ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_uint32]
     k.SetPriorityClass(k.GetCurrentProcess(), 0x4000)
@@ -285,7 +285,7 @@ def main(what: list[str]) -> None:
     jobs = [(q, i) for q in what if q in EACH for i in range(EACH[q]) if not (RAW / f"hard_{q}{i}.json").exists()]
     m = start_mapdl(launcher=lambda **k: launch_mapdl(port=int(os.environ.get("HARD_PORT", 50150)), **k))
     try:
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        with work_dir() as d:
             for name, solve in (("nu", nu), ("slanted", slanted)):
                 if name not in what:
                     continue

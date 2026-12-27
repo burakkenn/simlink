@@ -31,3 +31,10 @@ def pytest_collection_modifyitems(config, items):
 def _no_real_local_appdata(tmp_path_factory, monkeypatch):
     """Never read or write the user's real SimLink / MaterialFit folders (settings, uploaded files)."""
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path_factory.mktemp("localappdata")))
+
+
+@pytest.fixture(autouse=True)
+def _no_real_folder_records(tmp_path_factory, monkeypatch):
+    """Tests never see (or remove) the ANSYS folders of a real run on this computer."""
+    from simlink import cleanup
+    monkeypatch.setattr(cleanup, "RECORDS", tmp_path_factory.mktemp("records") / "folders", raising=False)
