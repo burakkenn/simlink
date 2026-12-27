@@ -167,6 +167,7 @@ def test_reads_the_limit_from_the_result_sets(beam, tmp_path, carried, strain, l
     assert (out.limit is None) == (limit is None) and (limit is None or limit - 0.1 < out.limit <= limit + 0.02) and out.by == by and (out.left is not None) == left
     assert out.states[-1].share == pytest.approx(min(1, limit or 1), abs=0.05) and all(s.share <= 1 for s in out.states)
     assert ("eresx", "NO") in m.said and ("tbdata", 1, 235.0, 0) in m.said
+    assert m.said[:2] == [("clear",), ("run", "/NERR,,99999999")]  # ANSYS closes at 10,000 warnings otherwise
 
 
 @pytest.mark.parametrize("u0,by", [(1.0, STRETCH), (0.4, COLLAPSE)])

@@ -20,6 +20,7 @@ NAME, SCENE = "akma_sonrasi.json", "akma_sonrasi_scene.json"
 STRAIN = 0.05  # plastic strain that counts as too much, as EN 1993-1-5 Annex C has it for the principal strain
 MOST = 4.0  # times the load; past it: "more than"
 STEPS = 40  # load steps of the search
+WARNINGS = 99_999_999  # of one solve, the most ANSYS takes: at its own 10,000 it closes, and a part near its collapse gives more
 MAX_NODES = 120_000  # of the second mesh
 FAR = 15  # times the elastic move under the load: the part has given way
 LOOSE = 3  # times the elastic move under the same load: where the strain limit is passed on the way to collapse
@@ -68,6 +69,7 @@ def solve_path(m, work: Path, mesh, E: float, nu: float, sy: float, fixed: list[
     work.mkdir(parents=True, exist_ok=True)
     (work / "model.cdb").write_text(model_text(mesh, E, nu, fixed, force), encoding="ascii")
     m.clear()
+    m.run(f"/NERR,,{WARNINGS}")
     m.input(str(work / "model.cdb"))
     m.prep7()
     if (m.mesh.n_node, m.mesh.n_elem) != (len(mesh.xyz), len(mesh.tets)):

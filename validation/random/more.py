@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import pickle
+import socket
 import sys
 import time
 from dataclasses import replace
@@ -170,9 +171,19 @@ def metals(m, work: Path) -> None:
         print(f"metals {i}: b {b} h {h1}+{h2} E {E[0]:.0f}/{E[1]:.0f} tip {tip:.5f} theory {want:.5f} ({100 * (tip / want - 1):+.2f} %), stress {said[0]:+.2f} % and {said[1]:+.2f} %", flush=True)
 
 
+def free(port: int) -> bool:
+    with socket.socket() as s:
+        try:
+            s.bind(("127.0.0.1", port))
+        except OSError:
+            return False
+    return True
+
+
 if __name__ == "__main__":
     what = sys.argv[1]
     port = PORTS[what] + (8 + 4 * KINDS.index(sys.argv[2]) if len(sys.argv) > 2 else 0)  # with kinds: beside the run of all
+    port = next(p for p in range(port, port + 1000, 100) if free(p))  # any program may hold one of these for a while
     m = start_mapdl(launcher=lambda **k: launch_mapdl(port=port, nproc=3, **k))
     try:
         with work_dir() as d:

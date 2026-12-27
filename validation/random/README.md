@@ -259,17 +259,17 @@ For four of the lugs the reference is one mesh only: the second would have been 
 | | Result | Limit | |
 |---|---|---|---|
 | L1 | six parts, less than 0.00001 % apart | 0.1 % | passed |
-| Y1 | −0.6 to +0.4 % on six parts | 3 % | passed |
+| Y1 | −0.6 to −0.1 % on six parts | 3 % | passed |
 | Y2 | −1.8 to +3.3 % on six parts | 5 % | **missed at first** (+5.9 %), now passed |
 | M1 | −0.6 to −0.8 % | 2 % | passed |
 | M2 | at most 0.24 % | 2 % | passed |
 
 | Part beyond yield | Nodes, app and reference | Move under the load | Carries, times the load | Bend that stays | Yielded share of the part | App says settled |
 |---|---|---|---|---|---|---|
-| bracket | 19 415, 49 165 | +0.4 % | 1.05 (0.0 %) | 0.412 mm, 0.406 mm | 10.9 %, 10.1 % | no |
+| bracket | 22 660, 53 179 | −0.1 % | 1.05 (0.0 %) | 0.407 mm, 0.408 mm | 10.4 %, 9.8 % | no |
 | plate with holes | 27 315, 62 340 | −0.6 % | 1.43 (+3.3 %) | 0.049 mm, 0.074 mm | 4.0 %, 5.6 % | yes |
 | tee | 39 093, 111 005 | −0.5 % | 1.08 (0.0 %) | 0.375 mm, 0.380 mm | 31.3 %, 28.1 % | yes |
-| clamp | 33 329, 83 048 | +0.3 % | 1.00 (0.0 %) | 2.057 mm, 2.042 mm | 32.5 %, 30.2 % | no |
+| clamp | 46 918, 99 583 | −0.1 % | 1.00 (0.0 %) | 2.040 mm, 2.044 mm | 32.3 %, 29.9 % | no |
 | lug | 71 584, 236 133 | −0.1 % | 1.69 (−0.2 %) | 0.0053 mm, 0.0054 mm | 0.9 %, 0.8 % | yes |
 | stepped shaft | 66 094, 241 678 | −0.2 % | 1.75 (−1.8 %) | 0.0019 mm, 0.0020 mm | 0.4 %, 0.4 % | no |
 
@@ -282,8 +282,10 @@ is right (that is what `hardens`, `net` and `burst` are for).
 The stepped shaft has one mesh on each side: the second would have been over the limit (120 000 nodes in the app, 250 000 in the
 reference). The app stops there at its limit for the strain, 5 %; the reference gives way at 1.78 times the load.
 
-The bracket, the tee and the clamp were solved before the last changes to the mesh beside a fixed face and beside small details; the
-plate with holes, the lug and the shaft after them. On the plate those changes moved the load it carries from +2.3 % to +3.3 % against its reference.
+The tee was solved before the last changes to the mesh beside a fixed face and beside small details, the other five after them. On
+the plate with holes those changes moved the load it carries from +2.3 % to +3.3 % against its reference. Solved again, the tee made ANSYS
+close: near the collapse it gave more than the 10 000 warnings that ANSYS takes in one solve. The app now lets it take more; the
+numbers of the bracket are the same with and without that. The tee has **not been solved again** with it yet.
 
 The references of the lug and the shaft take hours, and up to 17 GB on the disk while they are solved. Every finished analysis is
 kept in `raw/yield`, so that a run that is stopped goes on from there.
