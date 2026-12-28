@@ -150,6 +150,16 @@ if __name__ == "__main__":
         o.cut([(3, o.addBox(0, 0, 0, 80, 40, 12))], [(3, o.addCylinder(0, 20, -34, 80, 0, 80, 5))])
     elif name == "crossed":  # a shaft with a narrow hole into its bore
         o.cut([(3, o.addCylinder(0, 0, 0, 60, 0, 0, 15))], [(3, o.addCylinder(-1, 0, 0, 62, 0, 0, 10)), (3, o.addCylinder(30, 0, 0, 0, 0, 20, 7))])
+    elif name == "pieces":  # a plate whose flat sides each are two faces, side by side
+        gmsh.option.setNumber("Geometry.OCCUnionUnify", 0)
+        o.cut(o.fuse([(3, o.addBox(0, 0, 0, 40, 20, 10))], [(3, o.addBox(40, 0, 0, 30, 20, 10))])[0], [(3, o.addCylinder(20, 10, -1, 0, 0, 12, 4))])
+    elif name == "pocket":  # 5 deep in a plate of 10, beside it a loose surface that belongs to nothing
+        o.cut([(3, o.addBox(0, 0, 0, 50, 50, 10))], [(3, o.addBox(15, 15, 5, 20, 20, 6)), (3, o.addCylinder(8, 8, 5, 0, 0, 6, 3))])
+        o.addRectangle(80, 0, 0, 10, 10)
+    elif name == "foot":  # an arm out of a round post, rounded along its upper edges and around the post in one go
+        o.fuse([(3, o.addCylinder(0, 0, 0, 0, 0, 20, 15))], [(3, o.addBox(0, -3, 0, 40, 6, 20))])
+        o.synchronize()
+        o.fillet([o.getEntities(3)[0][1]], edges(lambda c: near(c[[2, 5]], 20) and c[0] < 14.8 and c[3] < 40.1), [1.5])
     elif name == "surface":
         o.addRectangle(0, 0, 0, 10, 10)
     o.synchronize()

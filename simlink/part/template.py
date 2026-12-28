@@ -11,9 +11,10 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from simlink import scene3d
+from simlink.meshstats import change_pct
 from simlink.part import assembly, corner, mesher
 from simlink.part.loads import Load, Pin, Weight, nodal_forces, way_of, weight_forces
-from simlink.part.verdict import BUCKLES
+from simlink.part.verdict import BUCKLES, CALM
 from simlink.templates.base import CaseError, ConvergenceError
 
 MAX_NODES = 300_000
@@ -204,7 +205,7 @@ class PartTemplate:
         return out
 
     def _made(self, size: float, turn: int, balls: list) -> mesher.Mesh:
-        mesh = mesher.mesh_part(self.step, self.work, size, turn, balls, self.stop, [f.id for f in self.part.faces] if self.part.put else None)
+        mesh = mesher.mesh_part(self.step, self.work, size, turn, balls, self.stop, self.part.faces if self.part.put else None)
         return assembly.separate(mesh, self.part, self.setup.loose) if self.part.many else mesh
 
     def can_mesh(self, level: int) -> bool:
@@ -213,6 +214,17 @@ class PartTemplate:
             return len(self._mesh(level).xyz) <= self.most
         except mesher.PartError:
             return False
+
+    def moved_pct(self) -> float | None:
+        """Of an assembly, % by which the stresses that decide moved from the last mesh to this one, each held against the same body's:
+        on the next mesh another body may be the weakest, and its stress next to the first one's would say nothing."""
+        if not self.part.many or len(self._rows) < 2:
+            return None
+        was, now = (self._rows[k] for k in sorted(self._rows)[-2:])
+        yields = [self.setup.of(b + 1).sy for b in range(len(now))]
+        lead = assembly.weakest(now, yields)
+        each = [change_pct(a["s"], b["s"]) for i, (a, b, sy) in enumerate(zip(was, now, yields)) if i == lead or sy and b["s"] >= CALM * sy]
+        return max((c for c in each if c is not None), default=None)
 
     @staticmethod
     def room_for_more(mesh: list[dict]) -> bool:
@@ -356,7 +368,7 @@ class PartTemplate:
         self._result = mesh, np.asarray(vm, float), np.asarray(u, float)
         self._balls = [b for b in self._balls if b[0] <= level]
         self._balls += [(level + 1, *ball) for ball in self._finer_at(own, corners, at, s, seen, lead, top, rows[lead]["s"], steep)]
-        return {**self._beside_corners(mesh, own, corners, at, s, held), "s_watch": rows[lead]["s"], "s_edge": max(edges, default=None),
+        return {**self._beside_corners(mesh, own, corners, at, s, held, seen, lead), "s_watch": rows[lead]["s"], "s_edge": max(edges, default=None),
                 "s_max": float(s.max()), "u_max": float(np.linalg.norm(u, axis=1).max()), "all_near": rows[lead]["all_near"],
                 "load_size": size, "nodes": len(mesh.xyz), "n_elem": len(mesh.tets)}
 
@@ -390,19 +402,21 @@ class PartTemplate:
                 balls.append((*place, 2 * reach, TIGHT * reach))
         return balls[1:] + balls[:1]
 
-    def _beside_corners(self, mesh, own, corners, at, s, held) -> dict:
-        """"s_corner": the highest stress around an inner corner without a rounding, away from the fixed faces; None: there is none.
+    def _beside_corners(self, mesh, own, corners, at, s, held, seen, lead: int) -> dict:
+        """"s_corner": the highest stress around an inner corner without a rounding, away from the fixed faces (`seen`); None: there is none.
+        In an assembly it is told as the stress that would be as near to the yield in the body `lead`, whose stress it is held against.
         "corner_flat": both of its sides are flat, so that Parça doktoru can round it."""
         if self._corners is None:
             self._corners = corner.inner(self.part)
         reach, best = AWAY * self.part.diagonal, (None, None)
-        fixed = cKDTree(mesh.xyz[held])
+        fixed, yields = cKDTree(mesh.xyz[held]), [self.setup.of(b.id).sy for b in self.part.bodies] if self.part.many else [None]
+        s = s * np.array([yields[lead] / sy if all(yields) else 1.0 for sy in yields])[own.of[corners] - 1]
         for pair, flat in self._corners.items():
             on = corner.nodes(mesh, pair)
             on = on[fixed.query(mesh.xyz[on])[0] > reach] if len(on) else on
             if len(on):
                 mine = own.of[corners] == self.part.face(pair[0]).body if self.part.many else np.ones(len(corners), bool)
-                near = mine & (cKDTree(mesh.xyz[on]).query(at[corners], distance_upper_bound=reach)[0] <= reach)
+                near = mine & seen & (cKDTree(mesh.xyz[on]).query(at[corners], distance_upper_bound=reach)[0] <= reach)
                 v = float(s[near].max()) if near.any() else 0.0
                 if best[0] is None or v > best[0]:
                     best = v, int(flat)

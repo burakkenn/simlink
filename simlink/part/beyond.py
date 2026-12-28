@@ -241,7 +241,7 @@ def solve(template: PartTemplate, m, folder: Path, curve: list | None, tell=lamb
     one counts: on the first alone it came out 6 % too high in a bracket (validation/random)."""
     t, setup = template, template.setup
     p = {"E": setup.material.E, "nu": setup.material.nu}
-    curve = [list(map(float, r)) for r in curve] if curve else None
+    curve = [list(map(float, r)) for r in curve] if curve and float(curve[-1][0]) > 0 else None  # its yield alone says nothing about what comes after
     strain = min(STRAIN, curve[-1][0]) if curve else STRAIN
     bad = t.validate(p)
     if bad:
@@ -278,6 +278,10 @@ def solve(template: PartTemplate, m, folder: Path, curve: list | None, tell=lamb
     limit, by = first.limit, first.by
     if path is not first and path.by is not None and path.limit is not None and (limit is None or path.limit < limit):
         limit, by = path.limit, path.by
+    elif path is not first and limit is None and path.limit is not None:
+        limit = path.limit  # the first carried all that was tried, the second is only known to carry this much
+    if limit is not None and limit < 1 <= (np.inf if path.limit is None else path.limit):
+        mesh, path, said = found[0]  # the one that gave way is told about and shown
     out = {"code": judge(limit, said["strain"]), "limit": limit, "limit_by": by, "limit_tried": MOST, **said,
            "settled": len(meshes) > 1 and close(*meshes) and max(q["one_layer"] for q in meshes) <= THIN, "curve": bool(curve), "strain_limit": strain,
            "edge": said["strain"] > strain and said["strain_away"] <= strain,  # beside a fixed face, where no limit is taken from
@@ -345,6 +349,6 @@ def read(folder: Path) -> dict | None:
 def curve_of(material, setup_material) -> list | None:
     """The hardening table of the loaded tensile test, when the part's E, ν and yield are its own (typed to six digits)."""
     m = setup_material
-    if material is None or m.sy is None or not all(abs(a - b) <= 1e-5 * abs(b) for a, b in ((m.E, material.E), (m.nu, material.nu), (m.sy, float(material.table.iloc[0, 1])))):
+    if material is None or m.sy is None or not material.table.iloc[-1, 0] > 0 or not all(abs(a - b) <= 1e-5 * abs(b) for a, b in ((m.E, material.E), (m.nu, material.nu), (m.sy, float(material.table.iloc[0, 1])))):
         return None
     return [[float(e), float(s)] for e, s in material.table.to_numpy()[:, :2]]

@@ -248,3 +248,23 @@ def test_solved_the_free_way(client, step):
     from simlink import report
     text = report.to_html(report.build(Path(st["folder"]), "tr"))
     assert "(0,60; 0,00; -0,80)" in text or "(0,60; 0,00; −0,80)" in text
+
+
+def test_a_loose_pin_never_pulls_at_the_far_side():
+    """Pushed at the opening of a slotted hole it leans on both of its lips; so light that it leans on a line, on that line."""
+    def ring(start, stop, n=24, r=10.0):
+        a = np.linspace(start, stop, n + 1)
+        at = lambda w, z: np.stack([r * np.cos(w), r * np.sin(w), np.full_like(w, z)], -1)  # noqa: E731
+        p, q = a[:-1], a[1:]
+        c = np.concatenate([np.stack([at(p, 0), at(p, 8), at(q, 0)], 1), np.stack([at(q, 0), at(p, 8), at(q, 8)], 1)])  # facing the axis
+        t = np.concatenate([c, (c + c[:, [1, 2, 0]]) / 2], 1)
+        t[..., :2] *= (r / np.linalg.norm(t[..., :2], axis=2))[..., None]
+        return t
+    push = np.array([1000.0, 0, 0])
+    for p in (ring(np.pi / 6, 11 * np.pi / 6), ring(0.05, 0.05 + 2 * np.pi)):
+        for force in (push, push / 1e5):
+            each = Pin(*np.eye(3)).loose(p, force, 1.0, 210_000)
+            size = np.linalg.norm(force)
+            assert each.sum(axis=(0, 1)) == pytest.approx(force, abs=1e-9 * size)
+            behind = p.mean(axis=1)[:, 0] < 0
+            assert np.abs(each[behind]).sum() < 1e-3 * size and each[~behind].sum(axis=(0, 1))[0] == pytest.approx(size, rel=1e-3)

@@ -104,7 +104,10 @@ class Lean:
         for _ in range(50):
             half = (low + high) / 2
             low, high = (half, high) if self._needs(half) > want else (low, half)
-        self.half, self._b = low, float(np.tan(low / 2))
+        self.lean_on(low)
+
+    def lean_on(self, half: float) -> None:
+        self.half, self._b = half, float(np.tan(half / 2))
 
     @staticmethod
     def _log(b: float, t: np.ndarray) -> np.ndarray:
@@ -175,8 +178,13 @@ class Pin:
         across = force - (force @ self.axis) * self.axis
         size = np.linalg.norm(across)
         side = np.cross(self.axis, across / size)
-        each = _press(p, lambda n: got[0](np.arctan2(n @ side, n @ across / size)), _FINE)
-        there = float(each.sum(axis=(0, 1)) @ across) / size
+        lean, there = got[0], 0.0
+        while True:
+            each = _press(p, lambda n: lean(np.arctan2(n @ side, n @ across / size)), _FINE)
+            there = float(each.sum(axis=(0, 1)) @ across) / size
+            if there > 0 or lean.half > np.radians(80):
+                break
+            lean.lean_on(1.5 * lean.half)  # no wall there, or narrower than the elements can tell: it leans on what is nearest
         return _level(_over(p, False), each * (size / there) if there > 0 else each, force)
 
     def parts(self, p: np.ndarray, size: float) -> list[np.ndarray]:

@@ -53,7 +53,7 @@ def test_volume_and_faces(bench, key, sizes, more):
         if k in ("hole", "low", "high") or (k == "blend" and v):
             assert part.face(int(key[k][1:])).dims == [v]
     # the mesh gives every face the number it is drawn with
-    m = mesher.mesh_part(step, bench.dir / "m", 12, 12, ids=[f.id for f in part.faces])
+    m = mesher.mesh_part(step, bench.dir / "m", 12, 12, faces=part.faces)
     assert set(m.faces) == {f.id for f in part.faces}
     for f in part.faces:
         drawn, solved = part.points[part.tris[part.tri_face == f.id]].reshape(-1, 3), m.xyz[m.faces[f.id][:, :3]].reshape(-1, 3)
@@ -207,3 +207,55 @@ def test_a_bench_that_does_not_open_leaves_nothing_behind(tmp_path, monkeypatch)
     with pytest.raises(mesher.PartError):
         mesher.Bench(tmp_path / "none.step", part, tmp_path / "b")
     assert started and all(c.poll() is not None for c in started)
+
+
+def opened(name, tmp_path):
+    step = make(name, tmp_path / f"{name}.step")
+    part = mesher.read_part(step, tmp_path)
+    return part, mesher.Bench(step, part, tmp_path / name)
+
+
+def test_two_faces_on_one_plane_stay_two(tmp_path):
+    part, b = opened("pieces", tmp_path)
+    try:
+        ids, hole = {f.id for f in part.faces}, face(part, "hole")
+        assert len(ids) == 11 and b.reach({}, [f"f{hole}"])[1] > 15
+        new, _ = b.put({f"f{hole}": 10}, tmp_path / "new.step")
+        assert {f.id for f in new.faces} == ids and new.volume == pytest.approx(14000 - 250 * pi)
+        mesh = mesher.mesh_part(tmp_path / "new.step", tmp_path / "m", 6, 12, faces=new.faces)
+        for f in new.faces:
+            assert np.linalg.norm(mesh.xyz[mesh.faces[f.id]].mean(axis=(0, 1)) - f.center) < 3, f
+    finally:
+        b.close()
+
+
+def test_a_pocket_does_not_become_a_boss(tmp_path):
+    part, b = opened("pocket", tmp_path)
+    try:
+        top = f"f{face(part, 'plane', 2, 10)}"
+        assert b.put({top: -4}, tmp_path / "new.step")[0].volume == pytest.approx(50 * 50 * 6 - 400 - 9 * pi)
+        with pytest.raises(mesher.PartError, match=resize.NO_FIT):
+            b.put({top: -6}, tmp_path / "new.step")
+        low, high = b.reach({}, [top])
+        assert -5 <= low < -4 and high > 5
+        assert b.fits({}, [top], [-4, -6]) == [True, False]
+    finally:
+        b.close()
+
+
+def test_a_rounding_around_a_shaft_does_not_go_with_another(tmp_path):
+    """The one of the arm runs on around the post: changed, the post's would be gone without a word."""
+    part, b = opened("foot", tmp_path)
+    try:
+        assert face(part, "curved") in {f.id for f in b.put({}, tmp_path / "new.step")[0].faces}
+        with pytest.raises(mesher.PartError, match=resize.ODD_ROUND):
+            b.put({f"f{face(part, 'outer')}": 1}, tmp_path / "new.step")
+    finally:
+        b.close()
+
+
+def test_a_new_rounding_cannot_be_negative(bench, key):
+    for v in (-2, float("nan"), float("inf")):
+        with pytest.raises(mesher.PartError, match=resize.NO_FIT):
+            bench.put({key["edge"]: v}, bench.dir / "no.step")
+    assert bench.fits({}, [key["edge"]], [-2, 0, 2]) == [False, True, True]

@@ -182,3 +182,28 @@ def test_verdict():
     assert (over["code"], over["body"], over["factor"]) == ("no_yield", 2, None)
     over = say(rows([(280, 0), (300, 0)]), (275, None))
     assert (over["code"], over["body"]) == ("over", 1)
+
+
+def test_the_factor_is_that_of_the_body_nearest_to_its_yield():
+    """Also where the sentence is about the edge of another one."""
+    say = assembly_summary({"u_max": 0.1, "buckle": 2.0}, rows([(219, 200), (20, 120)], [(220, 200), (20, 120)]), [250, 100], 8)
+    assert (say["code"], say["body"], say["by_buckle"]) == ("edge", 2, False) and say["factor"] == pytest.approx(250 / 220)
+
+
+def test_the_body_that_counts_is_never_calm():
+    say = lambda *m: assembly_summary({"u_max": 0.1}, rows(*m), [250, 250], 8)["code"]  # noqa: E731
+    assert say([(120, 0), (10, 0)]) == "rough"  # one mesh only
+    assert say([(20, 0), (10, 0)], [(50, 0), (10, 0)], [(110, 0), (10, 0)]) == "sharp"
+
+
+def test_a_mesh_is_held_against_the_same_body(files, joint, tmp_path):
+    part, _ = joint
+    t = PartTemplate(files("joint"), part, setup(part), tmp_path)
+    sy = [t.setup.of(b.id).sy for b in part.bodies]
+    calm = [(0, None)] * (len(sy) - 2)
+    t._rows = dict(enumerate(rows([(0.6 * sy[0], 0), (0.4 * sy[1], 0), *calm], [(0.6 * sy[0], 0), (0.61 * sy[1], 0), *calm])))
+    assert t.moved_pct() == pytest.approx(52.5)
+    t._rows = dict(enumerate(rows([(0.6 * sy[0], 0), (0.1 * sy[1], 0), *calm], [(0.606 * sy[0], 0), (0.2 * sy[1], 0), *calm])))
+    assert t.moved_pct() == pytest.approx(1)  # the second decides nothing
+    del t._rows[1]
+    assert t.moved_pct() is None

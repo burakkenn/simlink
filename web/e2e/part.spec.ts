@@ -62,6 +62,20 @@ async function onPart(page: Page, b: { x: number; y: number; width: number; heig
   }
   throw new Error('the part is not on the screen');
 }
+/** a slow computer needs longer than a fixed wait until a thrown part has stopped: it has when the same faces lie under the same nine points twice */
+async function standsStill(page: Page, b: { x: number; y: number; width: number; height: number }): Promise<void> {
+  const seen = async (): Promise<string> => {
+    const names: string[] = [];
+    for (let i = 3; i < 12; i++) {
+      await page.mouse.move(b.x + (b.width * i) / 14, b.y + b.height / 2);
+      await page.waitForTimeout(60);
+      names.push((await own(page).locator('.hidden').textContent()) ?? '');
+    }
+    return names.join('|');
+  };
+  let was = await seen();
+  await expect.poll(async () => { const now = await seen(), same = now === was; was = now; return same; }, { timeout: 20_000 }).toBe(true);
+}
 async function material(page: Page, name: string): Promise<void> {
   await own(page).getByRole('button', { name: /^Malzeme/ }).click();
   await expect(own(page).getByRole('heading', { name: 'Malzeme' })).toBeFocused();
@@ -187,6 +201,7 @@ test('a tap picks the face under it, a drag does not, and a file that is no STEP
   await page.waitForTimeout(900); // it has stopped turning
   await page.mouse.click(b.x + 8, b.y + 8); // beside the part
   await expect(own(page).locator('li:not(.weight)')).toHaveCount(0);
+  await standsStill(page, b);
   const at = await onPart(page, b);
   await page.mouse.click(at.x, at.y);
   await expect(own(page).locator('li:not(.weight)')).toHaveCount(1);

@@ -7,7 +7,7 @@ between faces 2 and 5: the radius of a new rounding). Faces keep the numbers the
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -32,6 +32,7 @@ class Skin:
     dir: np.ndarray  # normal or axis
     r: float
     center: np.ndarray  # middle of the face
+    out: np.ndarray | float | None = None  # where the outside is: a plane's outward normal; 1 on a shaft, -1 in a hole
     rest: tuple = ()  # what else tells free-form ones apart
 
 
@@ -87,7 +88,8 @@ class Shape:
         self.file = {f["id"]: f for f in faces}
         self.load()
         self.eps = 1e-5 * self.long
-        self.skins0 = {i: self.skin(f["tags"][0]) for i, f in self.file.items()}
+        way = self.facing()
+        self.skins0 = {i: self.skin(f["tags"][0], way.get(f["tags"][0])) for i, f in self.file.items()}
         for i, f in self.file.items():
             if not self.skins0[i].rest:
                 self.skins0[i].center = np.array(f["center"])
@@ -97,6 +99,11 @@ class Shape:
             for k, line in enumerate(lines):
                 self.edges0[f"e{a}-{b}-{k}"] = {**line, "pair": (a, b)}
         own = self.owners()
+        self.apart = set()  # pieces of one surface that touch in the file and yet are two faces there: they stay two
+        for _, e in self.model.getEntities(1):
+            f = sorted({own[t] for t in self.around(e) if t in own})
+            if len(f) == 2 and self.same(self.skins0[f[0]], self.skins0[f[1]]):
+                self.apart.add(tuple(f))
         self.corners0 = []  # the corners of the file: place, flat faces that meet there
         for _, v in self.model.getEntities(0):
             f = {own.get(t) for e in self.model.getAdjacencies(0, v)[0] for t in self.around(e)} - {None}
@@ -112,16 +119,29 @@ class Shape:
         self.long = float(np.linalg.norm(box[3:] - box[:3]))
 
     def tags(self) -> list[int]:
-        return [t for _, t in self.model.getEntities(2)]
+        return sorted(self.facing())
 
-    def skin(self, t: int) -> Skin:
+    def facing(self) -> dict[int, int]:
+        """The faces of the part -> 1 or -1, whether they look the way of their surface; a loose surface in the file is none of them."""
+        return {abs(f): 1 if f > 0 else -1 for _, f in self.model.getBoundary([(3, self.model.getEntities(3)[0][1])], oriented=True)}
+
+    def skin(self, t: int, way: int | None = None) -> Skin:
         what, at, d, r = surface(self.g, t)
-        middle = np.array(self.occ.getCenterOfMass(2, t))
-        return Skin(what, at, d, r, middle, () if what in ("Plane", "Cylinder") else (self.occ.getMass(2, t),))
+        middle, out = np.array(self.occ.getCenterOfMass(2, t)), None
+        if way and what in ("Plane", "Cylinder"):
+            low, high = self.model.getParametrizationBounds(2, t)
+            uv = [(a + b) / 2 for a, b in zip(low, high)]
+            out = way * np.array(self.model.getNormal(t, uv))
+            if what == "Cylinder":
+                p = np.array(self.model.getValue(2, t, uv)) - at
+                out = float(np.sign(out @ (p - p @ d * d)))
+        return Skin(what, at, d, r, middle, out, () if what in ("Plane", "Cylinder") else (self.occ.getMass(2, t),))
 
     def same(self, a: Skin, b: Skin) -> bool:
         if a.type != b.type:
             return False
+        if a.out is not None and b.out is not None and np.dot(a.out, b.out) <= 0:
+            return False  # what was a pocket is a boss now
         if a.type == "Plane":
             return np.linalg.norm(np.cross(a.dir, b.dir)) < 1e-6 and abs((a.at - b.at) @ a.dir) < self.eps
         if a.type == "Cylinder":
@@ -132,12 +152,17 @@ class Shape:
     def owners(self) -> dict[int, int]:
         """CAD face -> its number in the file, for those that lie on a surface of the file's."""
         out = {}
-        for t in self.tags():
-            s = self.skin(t)
+        for t, way in sorted(self.facing().items()):
+            s = self.skin(t, way)
             who = [i for i, q in self.skins.items() if q is not None and self.same(s, q)]
             if who:
                 out[t] = min(who, key=lambda i: np.linalg.norm(self.skins[i].center - s.center))
         return out
+
+    def two(self):
+        """Says of two CAD faces whether they are two faces of the file's although they lie on one surface."""
+        own = self.owners() if self.apart else {}
+        return lambda a, b: tuple(sorted((own.get(a, 0), own.get(b, 0)))) in self.apart
 
     def sides(self, t: int) -> list[int]:
         """The edges of a face."""
@@ -182,12 +207,16 @@ class Shape:
         moves, turns, rounds, edges = {}, {}, {}, {}
         for key, v in sorted(sizes.items()):
             v = float(v)
+            f = self.file.get(int(key[1:])) if key[:1] == "f" and key[1:].isdigit() else None
+            if not np.isfinite(v):
+                raise NoFit(NO_FIT)
             if key in self.edges0:
-                if v > 0:
+                if v < 0:
+                    raise NoFit(NO_FIT)
+                if v > LEAST:
                     edges[key] = v
                 continue
-            f = self.file.get(int(key[1:])) if key[:1] == "f" and key[1:].isdigit() else None
-            if f is None or not np.isfinite(v):
+            if f is None:
                 raise NoFit(ODD_FACE)
             if f["kind"] == "plane":
                 if abs(v) > LEAST:
@@ -251,6 +280,8 @@ class Shape:
             if not more:
                 break
             take |= more
+        if any(corner(i) and not (blend(j) or corner(j) or self.skins0[j].type == "Plane") for i in take for j in near[i]):
+            raise NoFit(ODD_ROUND)  # not the patch where roundings meet, which comes back by itself, but one around a shaft or a hole: it would be gone
         if not take:
             return {}
         out = {}
@@ -294,7 +325,7 @@ class Shape:
 
         self._apply(go)
         s = self.skins[i]
-        self.skins[i] = Skin(s.type, s.at + n * d, s.dir, s.r, s.center + n * d)
+        self.skins[i] = replace(s, at=s.at + n * d, center=s.center + n * d)
 
     def _turn(self, i: int, r: float) -> None:
         """Another diameter: a tube is added or taken away between the old surface and the new one."""
@@ -321,7 +352,7 @@ class Shape:
             (self.occ.fuse if add else self.occ.cut)([(3, self.volume)], tube)
 
         self._apply(go)
-        self.skins[i] = Skin(s.type, s.at, s.dir, r, s.center)
+        self.skins[i] = replace(s, r=r)
 
     def _round(self, again, edges) -> None:
         """All at once, so that they meet properly in the corners."""
@@ -441,7 +472,7 @@ def reach(shape: Shape, sizes: dict[str, float], keys: list[str], groups, second
             good, bad = (mid, bad) if good_at(mid) else (good, mid)
         if not step:
             return good
-        k = np.floor(abs(good - now) / step - 1e-6)
+        k = np.floor(abs(good - now) / step + 1e-6)
         return now + np.sign(far - now) * max(0, k) * step
 
     return float(last(low)), float(last(high))

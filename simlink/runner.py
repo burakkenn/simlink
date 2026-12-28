@@ -79,6 +79,12 @@ def _timed_solve(template, mapdl, p: dict, level: int) -> tuple[dict, float]:
     return out, time.monotonic() - t0
 
 
+def _moved(template, before: float, now: float) -> float:
+    """% by which the main output changed from the last mesh to this one; a template may know better what has to stand still."""
+    own = template.moved_pct() if hasattr(template, "moved_pct") else None
+    return _pct(now, before) if own is None else own
+
+
 def _matches_test(p: dict, test_params: dict | None) -> bool:
     """A swept case is compared to the uploaded tests only at the tests' own size (the values before the sweep)."""
     return not test_params or all(math.isclose(float(p[k]), float(v), rel_tol=1e-9, abs_tol=1e-12)
@@ -111,7 +117,7 @@ def _settle(template, res: CaseResult) -> None:
     key, keys = template.main_output, _locals(template)
     res.unsettled = []
     if len(ok) >= 2:
-        c = meshstats.change_pct(ok[-2]["value"], ok[-1]["value"])
+        c = res.mesh_change_pct
         if c is not None and c > MESH_LIMIT_PCT:
             res.unsettled.append(key)
         for k in keys:
@@ -164,14 +170,14 @@ def _solve_case(template, mapdl, p: dict, compared: bool = True) -> CaseResult:
         before, now = solved[-2].get(key), out.get(key)
         if before in (None, 0) or now is None:
             break  # nothing to measure the change on: two meshes, as before
-        if _pct(now, before) <= MESH_LIMIT_PCT:
+        if _moved(template, before, now) <= MESH_LIMIT_PCT:
             break
         if level == MAX_LEVEL:
             flag = "ağ yetersiz"
     fine = solved[-1]
     res = CaseResult(p, "tamam", outputs=fine, mesh=history, mesh_level=history[-1]["level"])
     if len(solved) > 1 and solved[-2].get(key) not in (None, 0) and fine.get(key) is not None:
-        res.mesh_change_pct = _pct(fine[key], solved[-2][key])
+        res.mesh_change_pct = _moved(template, solved[-2][key], fine[key])
     if flag:
         res.flags.append(flag)
     if flag == "ağ yakınsamadı" and res.mesh_change_pct is not None and res.mesh_change_pct > MESH_LIMIT_PCT:
@@ -207,7 +213,7 @@ def _refine_case(template, mapdl, p: dict, res: CaseResult, folder: Path, index:
     res.outputs, res.mesh_level = out, level
     _scope_outputs(template, res)
     res.mesh_change_pct = None if before in (None, 0) or out.get(template.main_output) is None \
-        else _pct(out[template.main_output], before)
+        else _moved(template, before, out[template.main_output])
     res.flags = [f for f in res.flags if f not in ("ağ yetersiz", "ağ yakınsamadı")]
     if res.mesh_change_pct is not None and res.mesh_change_pct > MESH_LIMIT_PCT:
         res.flags.append("ağ yetersiz")

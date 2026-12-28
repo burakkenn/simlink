@@ -70,6 +70,18 @@ def test_the_lower_of_the_two_meshes_counts(beam, tmp_path):
     assert said((0.95, COLLAPSE), (0.80, COLLAPSE)) == (0.80, COLLAPSE, False)  # also when the first already says no
     assert said((None, None), (3.9, STRETCH)) == (3.9, STRETCH, False)
     assert said((None, None), (None, None)) == (None, None, True)
+    assert said((None, None), (2.2, None)) == (2.2, None, False)  # the finer mesh is only known to carry that much
+
+
+def test_the_mesh_that_gives_way_is_the_one_told_about(beam, tmp_path):
+    out = beyond.solve(template(beam, tmp_path, type("F", (Carries,), {"limits": [(0.94, STRETCH), (1.06, STRETCH)]})), None, tmp_path, None)
+    assert (out["code"], out["limit"], out["share"], out["top"], out["u_left"], out["carried"]) == ("breaks", 0.94, 0.94, 94, None, 0.94)
+
+
+def test_a_curve_of_the_yield_alone_is_none(beam, tmp_path):
+    t = template(beam, tmp_path, Carries)
+    out = beyond.solve(t, None, tmp_path, [[0.0, 235.0]])
+    assert t.asked == (None, beyond.STRAIN) and not out["curve"]
 
 
 def test_a_mesh_that_changes_the_answer_is_not_settled(beam, tmp_path):
@@ -181,6 +193,8 @@ def test_curve_of_the_test_itself_only():
     assert beyond.curve_of(test, PartMaterial(68912.3, 0.33, 276.123)) == [[0.0, 276.12345], [0.1, 330.0]]
     assert beyond.curve_of(test, PartMaterial(68900, 0.33, 276)) is None and beyond.curve_of(None, PartMaterial(68900, 0.33, 276)) is None
     assert beyond.curve_of(test, PartMaterial(68912.3, 0.33, None)) is None
+    test.table = test.table.iloc[:1]
+    assert beyond.curve_of(test, PartMaterial(68912.3, 0.33, 276.123)) is None
 
 
 class Ansys:

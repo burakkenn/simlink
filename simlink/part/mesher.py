@@ -124,13 +124,15 @@ def read_part(step: Path, work: Path, stop=None) -> Part:
     return _part(info, a)
 
 
-def mesh_part(step: Path, work: Path, size: float, curvature: int, balls=(), stop=None, ids=None) -> Mesh:
+def mesh_part(step: Path, work: Path, size: float, curvature: int, balls=(), stop=None, faces=None) -> Mesh:
     """`size`: largest element, mm; `curvature`: elements around a full turn; `balls`: (x, y, z, radius, size) places
-    with smaller elements; `ids`: the numbers of the faces of a part with other sizes, in the order it was read in."""
-    job = {"do": "mesh", "step": str(step), "size": float(size), "curvature": int(curvature), "put": ids is not None,
+    with smaller elements; `faces`: those of a part with other sizes, as it was read."""
+    job = {"do": "mesh", "step": str(step), "size": float(size), "curvature": int(curvature),
            "balls": [[float(v) for v in b] for b in balls]}
+    if faces:
+        job["groups"] = [f.tags for f in faces]
     info, a = _run(job, work, MESH_SECONDS, MESH_SLOW, NO_MESH, stop)
-    return Mesh(a["xyz"], a["tets"], {k: a[f"face_{i}"] for i, k in zip(info["ids"], ids or info["ids"], strict=True)}, a.get("of"),
+    return Mesh(a["xyz"], a["tets"], {k: a[f"face_{i}"] for i, k in zip(info["ids"], [f.id for f in faces] if faces else info["ids"], strict=True)}, a.get("of"),
                 {(p, q): a[f"seam_{p}_{q}"] for p, q in info["seams"]})
 
 
@@ -281,6 +283,10 @@ def _bench() -> None:
     gmsh.option.setNumber("General.Terminal", 0)
     gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
     shape, kinds = None, {}
+
+    def grouped(tags):
+        return _groups(gmsh, tags, True, shape.two())
+
     for line in sys.stdin:
         job = json.loads(line)
         try:
@@ -288,10 +294,10 @@ def _bench() -> None:
                 shape, kinds = Shape(gmsh, job["step"], job["faces"]), {f["id"]: f["kind"] for f in job["faces"]}
                 said = {"ok": True}
             elif job["do"] == "reach":
-                low, high = reach(shape, job["sizes"], job["keys"], lambda tags: _groups(gmsh, tags, True))
+                low, high = reach(shape, job["sizes"], job["keys"], grouped)
                 said = {"low": low, "high": high}
             elif job["do"] == "fits":
-                said = {"fits": [fits(shape, {**job["sizes"], **dict.fromkeys(job["keys"], v)}, lambda tags: _groups(gmsh, tags, True)) for v in job["values"]]}
+                said = {"fits": [fits(shape, {**job["sizes"], **dict.fromkeys(job["keys"], v)}, grouped) for v in job["values"]]}
             elif job["do"] == "compare":
                 said = _compare(gmsh, job)
             else:
@@ -312,8 +318,9 @@ def _put(gmsh, shape: Shape, kinds: dict[int, str], job: dict) -> dict:
     gmsh.model.occ.importShapes(job["out"])
     gmsh.model.occ.synchronize()
     s = _split(gmsh, [t for _, t in gmsh.model.getEntities(3)])
-    ids, edges = shape.numbers(_groups(gmsh, sorted(s.outer[0]), True)), shape.marks()
-    info, arrays = _read(gmsh, {"put": True}, s)
+    groups = _groups(gmsh, sorted(s.outer[0]), True, shape.two())
+    ids, edges = shape.numbers(groups), shape.marks()
+    info, arrays = _read(gmsh, {"groups": groups}, s)
     for f, i in zip(info["faces"], ids, strict=True):
         f["id"] = i
         if i in kinds and f["kind"] != kinds[i]:
@@ -337,9 +344,11 @@ def _compare(gmsh, job: dict) -> dict:
     for name, a, b in (("add", "new", "old"), ("gone", "old", "new")):
         try:
             gmsh.clear()
-            some = left(read(job[a]), read(job[b]))
+            was = read(job[a])
+            whole = sum(occ.getMass(*q) for q in was)
+            some = left(was, read(job[b]))
             occ.synchronize()
-            if not some or sum(occ.getMass(*q) for q in some) < 1e-9 * np.linalg.norm(_box(gmsh)[1] - _box(gmsh)[0]) ** 3:
+            if not some or sum(occ.getMass(*q) for q in some) < 1e-8 * whole:
                 continue
             low, high = _box(gmsh)
             gmsh.option.setNumber("Mesh.MeshSizeMax", float(np.linalg.norm(high - low)) / 4)
@@ -469,9 +478,10 @@ def _split(gmsh, solids: list[int]) -> _Solids:
     return _Solids(bodies, volumes, outer, dict(sorted(seams.items())), lapped)
 
 
-def _groups(gmsh, tags: list[int], put: bool = False) -> list[list[int]]:
+def _groups(gmsh, tags: list[int], put: bool = False, two=lambda a, b: False) -> list[list[int]]:
     """CAD faces that are one to the eye: touching cylinder pieces with the same axis and radius.
-    `put`: other sizes were put on it: also touching pieces of one plane, as they are left behind where a face was moved."""
+    `put`: other sizes were put on it: also touching pieces of one plane, as they are left behind where a face was moved,
+    but not those that are `two` in the file already (resize.Shape.two)."""
     axis, plane, parent = {}, {}, {t: t for t in tags}
 
     def root(t):
@@ -491,6 +501,8 @@ def _groups(gmsh, tags: list[int], put: bool = False) -> list[list[int]]:
             by_edge.setdefault(int(e), []).append(t)
     for ts in by_edge.values():
         for a, b in zip(ts, ts[1:]):
+            if two(a, b):
+                continue
             if a in plane and b in plane:
                 (p, u), (q, v) = plane[a], plane[b]
                 if np.linalg.norm(np.cross(u, v)) < 1e-6 and abs((q - p) @ u) < 1e-4:
@@ -523,7 +535,7 @@ def _read(gmsh, job, s: _Solids):
     except Exception as exc:
         raise PartError(NO_MESH) from exc
     index, xyz = _nodes(gmsh)
-    groups = [(b, sides, tags) for b, sides in enumerate(s.outer, start=1) for tags in _groups(gmsh, sorted(sides), job.get("put", False))]
+    groups = [(b, sides, tags) for b, sides in enumerate(s.outer, start=1) for tags in job.get("groups") or _groups(gmsh, sorted(sides))]
     faces, tris, owner = [], [], []
     for i, (body, sides, tags) in enumerate(groups, start=1):
         t = np.vstack([index[gmsh.model.mesh.getElementsByType(2, k)[1].astype(int)].reshape(-1, 3)[:, ::sides[k]]
@@ -645,7 +657,7 @@ def _mesh(gmsh, job, s: _Solids):
     place[keep] = np.arange(len(keep))
     tets = new.reshape(-1, 10)[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]]  # Gmsh numbers the last two midsides the other way
     xyz = xyz[keep]
-    groups = [tags for sides in s.outer for tags in _groups(gmsh, sorted(sides), job.get("put", False))]
+    groups = job.get("groups") or [tags for sides in s.outer for tags in _groups(gmsh, sorted(sides))]
     arrays = {"xyz": xyz, "tets": tets}
     inner = _opposite(tets)
 
