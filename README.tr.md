@@ -346,7 +346,7 @@ değildir.
 | Kendi parçanız, pimi boşluklu deliğe kuvvet: 24 rastgele yassı kulak, deliğe değen çelik bir pimle karşılaştırma | En yüksek gerilme %−4 ile %+13 arasında, 24'ün 22'si %10 içinde; boşluksuz sayılsaydı %81'e kadar düşük çıkardı |
 | Aynısı uygulamada: pimi boşluklu 12 rastgele braket ve kulak; her biri çok daha ince bir ağla yeniden çözüldü | En yüksek gerilme: ortanca fark %0,4; hiçbirinde %2,6'dan fazla değil |
 | Kendi parçanız, aynı anda üç yüzeye basınç ve kendi ağırlığı; altı türün her birinden bir parça | Yer değiştirmeler ANSYS'in kendi basınç ve yerçekimi yüküyle aynı |
-| Kendi parçanız, akmadan sonrası: akmaya başladığı yükün iki katıyla yüklenen altı rastgele parça, her biri daha ince bir ağla yeniden çözüldü | Yük altındaki yer değiştirme en çok %0,6, parçanın hâlâ taşıdığı yük en çok %1,8 farklı; kalan eğilme, SimLink'in ağı yeterli bulduğu parçalarda en çok %1,6, sayılara yaklaşık dediği ince bir plakada %11 farklı |
+| Kendi parçanız, akmadan sonrası: akmaya başladığı yükün iki katıyla yüklenen altı rastgele parça, her biri daha ince bir ağla yeniden çözüldü | Yük altındaki yer değiştirme en çok %0,6, parçanın hâlâ taşıdığı yük en çok %1,8 farklı; kalan eğilme, SimLink'in ağı yeterli bulduğu parçalarda en çok %1,6, sayılara yaklaşık dediği ince bir plakada %3,7 farklı |
 | Montaj, yapışık: üst üste iki farklı metalden çubuklar (dört rastgele çift), eğme | Uçta %0,8, iki metaldeki gerilmede %0,3 |
 | Kendi parçanız, burkulma: tek ve iki parçalı kolon, yassı çubuk ve yana dönen dar kiriş; kesin formüllerle | Kolonlar %0,2, yassı çubuk %0,8, dar kiriş %1,7 |
 | Kendi parçanız, akmadan sonrası: bütün kesiti akana kadar çekilen çubuk | Taşıma payı 1,25; teoride 1,25 |

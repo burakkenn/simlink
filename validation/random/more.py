@@ -25,6 +25,7 @@ SEED, RHO, SY = 20270103, 7.85, 235.0
 STEEL = PartMaterial(210000, 0.3, SY, RHO)
 PORTS = {"loads": 50130, "yield": 50134, "metals": 50138}
 FACES = ((0, 1, 2), (0, 1, 3), (1, 2, 3), (0, 2, 3))  # of SOLID187, in ANSYS's order
+DEEP = beyond.DEEP
 
 
 def loads(m, work: Path) -> None:
@@ -70,10 +71,11 @@ def same(a: list, b: list) -> bool:
 
 class Keeps(PartTemplate):
     """Keeps every finished analysis beyond yield, and takes it from the disk when mesh, force and the rest are the same."""
-    file, folder, nth = None, None, 0
+    file, folder, nth, start = None, None, 0, None
 
     def plastic(self, m, mesh, force, curve, strain, watched, u0, end, tell):
         self.nth += 1
+        self.start = self.start or self.first_size  # of the first mesh: smaller than usual where a thin wall yields
         path, asked = self.file.with_name(f"{self.file.name}_{self.nth}.pickle"), [mesh.xyz, mesh.tets, force, watched, u0, end, strain]
         if path.exists():
             had, out = pickle.loads(path.read_bytes())
@@ -122,12 +124,16 @@ def plastic(m, work: Path, kinds=()) -> None:
             beyond.MAX_NODES = 120_000 if c is Keeps else 250_000  # with 400,000 a reference had not finished after five hours
             (work / f"{kind}_{name}").mkdir(exist_ok=True)
             t = c(step, part, s, work / f"y_{kind}_{name}")
-            if c is Finer and out[0]["first_size"] < PartTemplate.first_size:  # a thin wall that yields: the app put two layers through it, this gets three
-                t.first_size = out[0]["first_size"] / 1.6
+            deep = c is Finer and out[0]["first_size"] < PartTemplate.first_size  # a thin wall that yields
+            if deep:  # the same first mesh as the app, to know where it yields; there the second gets elements of 0.21 of the wall, the app 0.35
+                t.first_size, t.curvature = PartTemplate.first_size, PartTemplate.curvature
+            beyond.DEEP = (0.21,) if deep else DEEP
             t.file, t.folder = RAW / "yield" / f"{kind}_{name}", work / f"{kind}_{name}"
-            out.append(beyond.solve(t, m, work / f"{kind}_{name}", None) | {"first_size": t.first_size})
+            out.append(beyond.solve(t, m, work / f"{kind}_{name}", None) | {"first_size": t.start})
             keep(RAW / "yield" / f"{kind}_{name}.json", json.dumps(out[-1]).encode())
         a, b = out
+        if b["nodes"] < 1.3 * a["nodes"]:
+            raise SystemExit(f"{kind}: the reference is hardly finer than the app, {b['nodes']} and {a['nodes']} nodes: it proves nothing")
         off = lambda key: None if a[key] is None or b[key] is None else round(100 * (a[key] / b[key] - 1), 2)  # noqa: E731
         print(f"yield {kind}: {a['code']}/{b['code']} settled {a['settled']} u {a['u_max']:.4f} {off('u_max')} %, carries {a['limit']} ({a['limit_by']}) {off('limit')} %, stays {a['u_left']}/{b['u_left']} mm, yielded {a['yielded_pct']:.2f}/{b['yielded_pct']:.2f} %, nodes {a['nodes']}/{b['nodes']}, {time.time() - t0:.0f} s", flush=True)
 

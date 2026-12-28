@@ -339,7 +339,7 @@ notches.
 | Your own part, a force on a hole whose pin has clearance: 24 random flat lugs against a steel pin in contact with them | Highest stress −4 to +13 %, 22 of 24 within 10 %; taken without clearance it would be up to 81 % too low |
 | The same in the app: 12 random brackets and lugs with pin clearance, each solved again on a much finer mesh | Highest stress: median 0.4 %, never more than 2.6 % off |
 | Your own part, pressure on three faces and own weight at once, one part of each of six kinds | Displacements equal to those of ANSYS's own pressure and gravity loads |
-| Your own part beyond yield: six random parts at twice the load at which they begin to yield, each solved again on a finer mesh | Move under the load at most 0.6 % off, the load that the part still carries at most 1.8 %; the bend that stays at most 1.6 % where SimLink calls the mesh fine enough, and 11 % on a thin plate where it calls the numbers rough |
+| Your own part beyond yield: six random parts at twice the load at which they begin to yield, each solved again on a finer mesh | Move under the load at most 0.6 % off, the load that the part still carries at most 1.8 %; the bend that stays at most 1.6 % where SimLink calls the mesh fine enough, and 3.7 % on a thin plate where it calls the numbers rough |
 | Assembly, glued: four random pairs of metal bars on top of each other, bent | Tip 0.8 %, stress in both metals 0.3 % |
 | Your own part, buckling: a column in one and in two pieces, a flat strip and a narrow beam that turns over sideways, against the exact formulas | Columns 0.2 %, strip 0.8 %, narrow beam 1.7 % |
 | Your own part beyond yield: a bar pulled until its whole section yields | Load margin 1.25, theory 1.25 |

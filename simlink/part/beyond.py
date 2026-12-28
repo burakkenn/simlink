@@ -25,6 +25,8 @@ MAX_NODES = 120_000  # of the second mesh
 FAR = 15  # times the elastic move under the load: the part has given way
 THIN = 0.3  # of the yielded volume in elements that reach from skin to skin: one layer cannot tell how deep a wall has yielded
 WALL = 0.6  # of the wall: the largest element that still leaves two layers in it
+DEEP = 0.35, 0.4  # of the wall: the elements of the second mesh where a thin wall yielded on the first, the first of the two that is not too big
+CENTRES = 800  # places with such elements: each adds 230 nodes or more, so with more of them the mesh is too big anyway
 LOOSE = 3  # times the elastic move under the same load: where the strain limit is passed on the way to collapse
 YIELDED = 1e-5  # plastic strain from which a place counts as yielded
 # What the second mesh may change in the move and in the load that is carried, in what stays of the move, and in the yielded volume
@@ -235,7 +237,7 @@ def close(a: dict, b: dict) -> bool:
 
 
 def solve(template: PartTemplate, m, folder: Path, curve: list | None, tell=lambda stage: None) -> dict:
-    """Two meshes, the second finer around the highest stress, both with two layers of elements through a thin wall that yields. What the part carries at most is searched on both and the lower
+    """Two meshes, the second finer around the highest stress, both with two layers of elements through a thin wall that yields, the second with more of them where it yields. What the part carries at most is searched on both and the lower
     one counts: on the first alone it came out 6 % too high in a bracket (validation/random)."""
     t, setup = template, template.setup
     p = {"E": setup.material.E, "nu": setup.material.nu}
@@ -247,11 +249,14 @@ def solve(template: PartTemplate, m, folder: Path, curve: list | None, tell=lamb
     tell("load")
     u0 = t.solve(m, p, 0)["u_max"]  # elastic: also where the second mesh has to be finer
     end_at = t._result[0].xyz[np.argmax(np.linalg.norm(t._result[2], axis=1))]
+    was = t.first_size
     if one_layer(t._result[0], t._result[1] > setup.material.sy) > THIN:
         _two_layers(t)
     found, meshes = [], []
     for level in (0, 1):
         t.stop()
+        if level and t.first_size < was:
+            _deeper(t, was, found[0][0].xyz[found[0][1].states[-1].ep > YIELDED])
         if level and not (t.can_mesh(1) and len(t._mesh(1).xyz) <= MAX_NODES):
             break
         mesh = t._mesh(level)
@@ -290,10 +295,32 @@ def solve(template: PartTemplate, m, folder: Path, curve: list | None, tell=lamb
     return out
 
 
+def _wall(t: PartTemplate) -> float:
+    return 2 * t.part.volume / t.part.area
+
+
+def _deeper(t: PartTemplate, was: float, places: np.ndarray) -> None:
+    """The second mesh: smaller elements around the `places` that yielded, and elsewhere as large as for the stress (`was`). Too big: finer everywhere as usual."""
+    thin, balls, wall = t.first_size, t._balls, _wall(t)
+    centres, left, tree = [], np.ones(len(places), bool), cKDTree(places) if len(places) else None
+    for i in range(len(places)):
+        if left[i]:
+            centres.append(places[i])
+            left[tree.query_ball_point(places[i], wall)] = False
+    t.first_size = was
+    for share in DEEP if 0 < len(centres) <= CENTRES else ():
+        t._balls = [*balls, *((1, *map(float, c), 1.5 * wall, share * wall) for c in centres)]
+        t._meshes.clear()
+        if t.can_mesh(1) and len(t._mesh(1).xyz) <= MAX_NODES:
+            return
+    t.first_size, t._balls = thin, balls
+    t._meshes.clear()
+
+
 def _two_layers(t: PartTemplate) -> None:
     """Smaller elements everywhere, unless that mesh is too big: then it stays as it was, and the result says that it is rough."""
     was = t.first_size
-    t.first_size = min(was, WALL * 2 * t.part.volume / t.part.area / t.part.diagonal)
+    t.first_size = min(was, WALL * _wall(t) / t.part.diagonal)
     t._meshes.clear()
     if not (t.can_mesh(0) and len(t._mesh(0).xyz) <= MAX_NODES):
         t.first_size = was

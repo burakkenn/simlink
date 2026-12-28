@@ -99,12 +99,45 @@ def test_one_layer_through_a_wall_is_never_settled(beam, tmp_path, monkeypatch):
     # where the elastic result is above the yield there, both meshes get two layers
     t = template(beam, tmp_path, Thin, sy=1.0)
     out = beyond.solve(t, None, tmp_path, None)
-    assert t.first_size < 1 / 12 and all(q["one_layer"] <= beyond.THIN for q in out["meshes"]) and out["settled"]
+    assert all(q["one_layer"] <= beyond.THIN for q in out["meshes"]) and out["settled"]
 
     # unless they would be too big
     monkeypatch.setattr(beyond, "MAX_NODES", out["meshes"][0]["nodes"] - 1)
     t = template(beam, tmp_path, Thin, sy=1.0)
     assert not beyond.solve(t, None, tmp_path, None)["settled"] and t.first_size == 1 / 12
+
+
+def test_the_second_mesh_is_finer_only_where_a_thin_wall_yielded(beam, tmp_path, monkeypatch):
+    class End(Carries):
+        """Only the first tenth of the beam yields."""
+        first_size = 1 / 12
+
+        def plastic(self, m, mesh, force, curve, strain, watched, u0, end, tell):
+            out = super().plastic(m, mesh, force, curve, strain, watched, u0, end, tell)
+            self.kept = [*getattr(self, "kept", []), mesh]
+            for s in out.states:
+                s.ep = np.where(mesh.xyz[:, 0] < 20, 1e-3, 0.0)
+            return out
+
+    def edges(mesh, low, high):
+        c = mesh.xyz[mesh.tets[:, :4]]
+        c = c[(c[:, :, 0] >= low).all(axis=1) & (c[:, :, 0] <= high).all(axis=1)]
+        return np.linalg.norm(c[:, 0] - c[:, 1], axis=1).mean()
+
+    def run():
+        t = template(beam, tmp_path, End, sy=1.0)
+        beyond.solve(t, None, tmp_path, None)
+        return t
+    t = run()
+    first, second = t.kept
+    wall = 2 * t.part.volume / t.part.area
+    assert edges(second, 0, 20) < 0.5 * wall < edges(first, 0, 20)  # asked for 0.35 and 0.6; the edges come out somewhat longer
+    assert edges(second, 100, 200) > edges(first, 100, 200) and t.first_size == 1 / 12  # no smaller than for the stress alone
+
+    # too many places: the second mesh is the one that is finer everywhere, as before
+    monkeypatch.setattr(beyond, "CENTRES", 0)
+    t = run()
+    assert t.first_size < 1 / 12 and len(t.kept) == 2 and not any(b[5] == share * wall for b in t._balls for share in beyond.DEEP)
 
 
 def test_both_meshes_need_two_layers(beam, tmp_path, monkeypatch):
