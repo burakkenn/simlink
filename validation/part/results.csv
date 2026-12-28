@@ -41,9 +41,9 @@ many,passed,"10 -> 12 mm: stress x 0.8342, theory 0.8333",2026-12-28,26.1,582e1e
 tube,passed,"hoop stress at r = 10: 82.841, theory 83.333 MPa (11 places)",2026-12-28,26.1,582e1e7
 tube,MISSED,"hoop stress at r = 20: 32.984, theory 33.333 MPa (6 places)",2026-12-28,26.1,582e1e7
 tube,passed,"outside grows by 0.003173, theory 0.003175 mm",2026-12-28,26.1,582e1e7
-cavity,MISSED,"highest stress on the page 205.77, wanted 198.08",2026-12-28,26.1,8e7b924
-twist,passed,"stress halfway 110.37, wanted 110.27",2026-12-28,26.1,8e7b924
-twist,passed,"twist per mm 7.882e-05, wanted 7.882e-05",2026-12-28,26.1,8e7b924
+cavity,MISSED,"highest stress on the page 205.77, wanted 198.08",2026-12-28,26.1,1172b74
+twist,passed,"stress halfway 110.37, wanted 110.27",2026-12-28,26.1,1172b74
+twist,passed,"twist per mm 7.882e-05, wanted 7.882e-05",2026-12-28,26.1,1172b74
 disc,passed,"stress in the middle 150.19, wanted 152.34",2026-12-28,26.1,582e1e7
 disc,passed,"deflection 0.16143, wanted 0.16333",2026-12-28,26.1,582e1e7
 arch,passed,"inner edge, share of the exact stress 0.99545, wanted 1",2026-12-28,26.1,582e1e7
