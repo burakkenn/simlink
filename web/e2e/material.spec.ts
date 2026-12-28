@@ -6,6 +6,9 @@ import { PORT, slow } from './server';
 // MaterialFit's old e2e tests; they run against the merged app once the Malzeme step is shown.
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 
+// a test that stops halfway must not leave English to the ones after it: the server keeps the language
+test.afterEach(async ({ request }) => { await request.put('/api/settings', { data: { lang: 'tr' } }); });
+
 test('smoke: sample → results → export → theme', async ({ page }) => {
   const requests: string[] = [];
   const errors: string[] = [];
@@ -172,7 +175,7 @@ test('language: instant, remembered, and nothing the user did is lost', async ({
     const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n; (n = w.nextNode());) {
       const s = (n.textContent ?? '').trim();
-      if (s && n.parentElement?.closest('option, script, style, .name') === null && (known.has(s) || /[çğıöşüÇĞİÖŞÜ]/.test(s.replace('İTÜ VPN', '')))) out.push(s); // the hidden Simülasyon screen names the VPN in English too
+      if (s && n.parentElement?.closest('option, script, style, .name, .tip-bubble:not(.on)') === null && (known.has(s) || /[çğıöşüÇĞİÖŞÜ]/.test(s.replace('İTÜ VPN', '')))) out.push(s); // the hidden Simülasyon screen names the VPN in English too
     }
     for (const e of document.querySelectorAll('[title],[aria-label],[aria-description],[placeholder]')) {
       for (const a of ['title', 'aria-label', 'aria-description', 'placeholder']) {
@@ -192,6 +195,8 @@ test('language: instant, remembered, and nothing the user did is lost', async ({
   await expect(page.locator('.results .pm')).toHaveCount(2);
 
   await page.getByLabel('Çalışma adı').fill('B1');
+  await page.getByLabel('Çalışma adı').hover();
+  await expect(page.locator('.tip-bubble')).toHaveClass(/on/); // once closed, a bubble keeps its last words unseen
   await openMatRow(page, FILE_ROW);
   await page.getByLabel('Z (%)').fill('40');
   await openMatRow(page, 'E hesap aralığı');
