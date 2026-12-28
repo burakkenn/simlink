@@ -16,7 +16,7 @@ export interface Verdict { main: string; tone: '' | 'amber' | 'bad'; warn: strin
 export function sayCrack({ suspects: [best], edge }: Findings, settled: boolean): Verdict {
   const warn = settled ? [] : [t('Ağ yetersiz: ipucu kesin değil.')], way = wayName(best.dir);
   if (edge) return { tone: 'amber', main: t('Burası sabitlediğin yüzeyin kenarı; buradan yön kesin çıkmaz.'), warn: [t('Orada gerilme gerçekte olduğundan yüksek hesaplanır, bu yüzden neredeyse her yön uyar.'), ...warn] };
-  if (best.match >= FITS) return { tone: '', main: t('Yük büyük olasılıkla şu yöne bindi: {yön}.', { yön: way }), warn };
+  if (best.match >= FITS) return { tone: '', main: t('Burayı en çok zorlayan yük yönü: {yön}.', { yön: way }), warn };
   if (best.match >= NEAR) return { tone: 'amber', main: t('Tam uyan bir yön yok. En yakını: {yön}. Orada bile asıl zorlanan yer başka.', { yön: way }), warn };
   return { tone: 'bad', main: t('Bu yüzeye binen hiçbir yük burayı en zayıf yer yapmıyor.'), warn };
 }

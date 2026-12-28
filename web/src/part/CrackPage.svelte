@@ -52,6 +52,7 @@
         {/if}
         <div class="group" role="group" aria-label={t('Şüpheliler')}>
           <h3>{t('Şüpheliler')}</h3>
+          <p class="small">{t('Hesaplanmış 240 denemede ilk yön 100 seferin 65’inde, listedeki yönlerden biri 95’inde doğru çıktı. Gerçek kırık parçayla denenmedi.')}</p>
           {#each crack.found.suspects as q, i (i)}
             <button class="who" class:on={crack.chosen === i} aria-pressed={crack.chosen === i} onclick={() => crack.pick(i)}>
               <b>{first(wayName(q.dir))}</b><span>{percent(q.match)}</span>

@@ -28,6 +28,7 @@ def template(beam, tmp_path, cls=FakePart, sy=235.0, load=500):
 
 class Carries(FakePart):
     """What ANSYS found is given, per mesh."""
+    first_size = 1 / 40  # two layers through the beam
     limits = [(np.float64(1.5), COLLAPSE), (np.float64(1.48), COLLAPSE)]  # as ANSYS's numbers come
     shift, calls = 1.0, 0
 
@@ -75,6 +76,53 @@ def test_a_mesh_that_changes_the_answer_is_not_settled(beam, tmp_path):
     class Moves(Carries):
         shift = 1.2
     assert not beyond.solve(template(beam, tmp_path, Moves), None, tmp_path, None)["settled"]
+
+
+def test_the_bend_that_stays_is_judged_by_itself():
+    """It is a small difference of two large moves: against those, a change of a tenth of it is nothing."""
+    def close(left):
+        a = {"u_max": 6.25, "u_left": left, "yielded_pct": 6.2, "carried": 1.32}
+        return beyond.close(a, {**a, "u_left": 0.172})
+    assert close(0.160) and not close(0.152)
+    a = {"u_max": 0.23, "u_left": 0.0001, "yielded_pct": 0.1, "carried": 1.7}
+    assert beyond.close(a, {**a, "u_left": 0.0002})  # next to nothing stays
+
+
+def test_one_layer_through_a_wall_is_never_settled(beam, tmp_path, monkeypatch):
+    """Two such meshes agree with each other, but not with a finer one (validation/random, the plate with holes)."""
+    class Thin(Carries):
+        first_size = 1 / 12
+    t = template(beam, tmp_path, Thin)
+    out = beyond.solve(t, None, tmp_path, None)
+    assert out["one_layer"] > beyond.THIN and not out["settled"] and t.first_size == 1 / 12
+
+    # where the elastic result is above the yield there, both meshes get two layers
+    t = template(beam, tmp_path, Thin, sy=1.0)
+    out = beyond.solve(t, None, tmp_path, None)
+    assert t.first_size < 1 / 12 and all(q["one_layer"] <= beyond.THIN for q in out["meshes"]) and out["settled"]
+
+    # unless they would be too big
+    monkeypatch.setattr(beyond, "MAX_NODES", out["meshes"][0]["nodes"] - 1)
+    t = template(beam, tmp_path, Thin, sy=1.0)
+    assert not beyond.solve(t, None, tmp_path, None)["settled"] and t.first_size == 1 / 12
+
+
+def test_both_meshes_need_two_layers(beam, tmp_path, monkeypatch):
+    """A second mesh that is good says nothing of a first one that is not: that they agree is then no proof."""
+    shares = iter([0.0, 0.8, 0.1])  # the elastic result, then the two meshes
+    monkeypatch.setattr(beyond, "one_layer", lambda mesh, where: next(shares))
+    out = beyond.solve(template(beam, tmp_path, Carries), None, tmp_path, None)
+    assert beyond.close(*out["meshes"]) and out["one_layer"] == 0.1 and not out["settled"]
+
+
+def test_one_layer_counts_elements_from_skin_to_skin():
+    from types import SimpleNamespace as N
+    # a tetrahedron cut in four at a point inside it
+    x = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0.2, 0.2, 0.2]])
+    cut = N(xyz=x, tets=np.array([[0, 1, 2, 4], [0, 1, 3, 4], [1, 2, 3, 4], [0, 2, 3, 4]]))
+    assert beyond.one_layer(cut, np.ones(5, bool)) == 0
+    assert beyond.one_layer(N(xyz=x[:4], tets=np.arange(4)[None]), np.ones(4, bool)) == 1
+    assert beyond.one_layer(cut, np.zeros(5, bool)) == 0
 
 
 def test_a_short_curve_ends_the_search_earlier(beam, tmp_path):

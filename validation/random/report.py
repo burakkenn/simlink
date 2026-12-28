@@ -51,6 +51,24 @@ def play() -> None:
     print(f"B3 pin with play in {len(rows)} parts, {len(s)} settled: median {np.median(abs(s)):.2f} %, 95 of 100 within {np.percentile(abs(s), 95):.2f} %, from {s.min():+.2f} to {s.max():+.2f} %")
 
 
+def beyond_yield() -> None:
+    """yield.csv from raw/yield (more.py yield): the app and its reference, and how far they are apart."""
+    rows = []
+    for p in sorted((HERE / "raw" / "yield").glob("*_app.json")):
+        a, b = (json.loads(p.with_name(f"{p.stem.removesuffix('_app')}_{q}.json").read_text(encoding="utf-8")) for q in ("app", "finer"))
+        row = {"part": p.stem.removesuffix("_app"), "settled": a["settled"], "nodes": a["nodes"], "reference_nodes": b["nodes"], "reference_meshes": len(b["meshes"])}
+        for key, name in (("u_max", "move"), ("limit", "carries"), ("u_left", "stays"), ("yielded_pct", "yielded")):
+            row |= {name: a[key] if a[key] is None else round(a[key], 5), f"reference_{name}": b[key] if b[key] is None else round(b[key], 5),
+                    f"{name}_diff_pct": round(100 * (a[key] / b[key] - 1), 2) if a[key] is not None and b[key] else None}
+        rows.append(row)
+        print("yield", row)
+    if rows:
+        with (HERE / "yield.csv").open("w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, rows[0])
+            w.writeheader()
+            w.writerows(rows)
+
+
 def rest() -> None:
     for d in raw("step"):
         print(f"step {d['high']:g} mm: page {d['s']:.0f} MPa, {d['code']}; the corner on finer and finer meshes " + " → ".join(f"{v:.0f}" for _, v in d["corner"]))
@@ -63,4 +81,5 @@ def rest() -> None:
 if __name__ == "__main__":
     random()
     play()
+    beyond_yield()
     rest()

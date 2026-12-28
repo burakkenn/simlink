@@ -414,7 +414,7 @@ test('Kırık dedektifi: the broken place is marked, the direction that explains
 
   await own(page).locator('.pills button').first().click(); // a place that is the weakest one in some direction
   await expect(nums.first()).toHaveText('%100');
-  await expect(own(page).locator('.verdict')).toHaveText(/^Yük büyük olasılıkla şu yöne bindi: /);
+  await expect(own(page).locator('.verdict')).toHaveText(/^Burayı en çok zorlayan yük yönü: /);
   await expect(who.first()).toHaveAttribute('aria-pressed', 'true');
   for (const q of await own(page).locator('.pills button').all()) { await q.click(); await expect(page.locator('span.crack')).toBeVisible(); } // the part turns there, also from behind
   await own(page).locator('.pills button').first().click();

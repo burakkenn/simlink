@@ -82,8 +82,12 @@ What had not been tried on random parts yet (`more.py`), also written before the
 | L1 | Pressure on three random faces, flat or curved, and the part's own weight, all at once, on one part of each kind: every node's displacement against the same mesh with ANSYS's own pressure and gravity loads (SFE, ACEL) | within 0.1 % of the largest |
 | Y1 | *Beyond yield* on one part of each kind, loaded to twice the elastic stress at which it yields: move under the load, against a mesh with elements 1.6 times smaller | within 3 % |
 | Y2 | The same, the load that the part still carries | within 5 % |
+| Y3 | The same, the bend that stays, where the app says that it settled | within 10 % |
 | M1 | Two bars of different metals on top of each other, glued, bent by a force at the end, four random pairs: tip against the theory of layered beams with shear | within 2 % |
 | M2 | The same, the bending stress halfway in both metals | within 2 % |
+
+Y3 was written on 28 December 2026, after the first five columns of the table further down were known and before anything was solved again: the plate with holes missed it by far
+(34 % too low). The plate is 4.8 mm thick, and both meshes of the app had one layer of elements through it where it yields; two such meshes agree with each other, but not with a finer one. Its new reference has three layers.
 
 ## Third round: parts made to mislead the app (`hard.py`)
 
@@ -260,30 +264,38 @@ For four of the lugs the reference is one mesh only: the second would have been 
 |---|---|---|---|
 | L1 | six parts, less than 0.00001 % apart | 0.1 % | passed |
 | Y1 | −0.6 to −0.1 % on six parts | 3 % | passed |
-| Y2 | −1.8 to +3.3 % on six parts | 5 % | **missed at first** (+5.9 %), now passed |
+| Y2 | −1.8 to 0.0 % on six parts | 5 % | **missed at first** (+5.9 % on the bracket), now passed |
+| Y3 | −1.6 to −1.0 % on the three parts that the app calls settled; −11 % on the plate with holes, which it calls rough | 10 % | **missed at first** (−34 % on that plate, called settled), now passed |
 | M1 | −0.6 to −0.8 % | 2 % | passed |
 | M2 | at most 0.24 % | 2 % | passed |
 
 | Part beyond yield | Nodes, app and reference | Move under the load | Carries, times the load | Bend that stays | Yielded share of the part | App says settled |
 |---|---|---|---|---|---|---|
-| bracket | 22 660, 53 179 | −0.1 % | 1.05 (0.0 %) | 0.407 mm, 0.408 mm | 10.4 %, 9.8 % | no |
-| plate with holes | 27 315, 62 340 | −0.6 % | 1.43 (+3.3 %) | 0.049 mm, 0.074 mm | 4.0 %, 5.6 % | yes |
+| bracket | 32 264, 98 103 | −0.4 % | 1.05 (0.0 %) | 0.405 mm, 0.410 mm | 10.5 %, 9.3 % | yes |
+| plate with holes | 98 455, 148 486 | −0.4 % | 1.32 (0.0 %) | 0.172 mm, 0.193 mm | 6.2 %, 5.8 % | no |
 | tee | 55 318, 130 044 | −0.6 % | 1.08 (0.0 %) | 0.377 mm, 0.383 mm | 28.0 %, 26.3 % | yes |
 | clamp | 46 918, 99 583 | −0.1 % | 1.00 (0.0 %) | 2.040 mm, 2.044 mm | 32.3 %, 29.9 % | no |
 | lug | 71 584, 236 133 | −0.1 % | 1.69 (−0.2 %) | 0.0053 mm, 0.0054 mm | 0.9 %, 0.8 % | yes |
 | stepped shaft | 66 094, 241 678 | −0.2 % | 1.75 (−1.8 %) | 0.0019 mm, 0.0020 mm | 0.4 %, 0.4 % | no |
 
 Y2 was missed on the bracket: the app looked for the load that the part still carries on its first mesh only, and a coarse mesh
-is too stiff. Now it looks on both of its meshes and the lower one counts. The difference that remains on the plate with
-holes is on the unsafe side. The bend that stays is a small difference of two large moves; there it is 0.025 mm off,
-at a move of 6.1 mm. The reference is a mesh too, and it is solved by the same method: this shows that the mesh is fine enough, not that the method
+is too stiff. Now it looks on both of its meshes and the lower one counts.
+
+The plate with holes is 4.8 mm thick, and both meshes of the app and the reference had one layer of elements through it. Such
+meshes agree with each other and are wrong together: the app gave 1.43 times the load and a bend of 0.049 mm that stays, the reference 0.074 mm.
+With two layers it is 1.33 times and 0.151 mm, with three 1.32 times and 0.186 mm. Now the app uses smaller elements
+when more than 0.3 of what yields lies in elements that reach from skin to skin, and calls the result rough when it cannot. The plate and the bracket were
+solved again that way, and so were their references, the plate's with three layers (one mesh: a second would have been too large).
+The first of these runs still called the plate settled, 11 % below its reference. So the bend that stays may now change by 10 % between the
+two meshes of the app, not by 20 %. That was set after the result was seen; it makes the app call the plate and the clamp rough. The bend that stays on that plate is still too low.
+
+The reference is a mesh too, and it is solved by the same method: this shows that the mesh is fine enough, not that the method
 is right (that is what `hardens`, `net` and `burst` are for).
 
 The stepped shaft has one mesh on each side: the second would have been over the limit (120 000 nodes in the app, 250 000 in the
 reference). The app stops there at its limit for the strain, 5 %; the reference gives way at 1.78 times the load.
 
-All six were solved with the last changes to the mesh beside a fixed face and beside small details. On the plate with holes those
-changes moved the load it carries from +2.3 % to +3.3 % against its reference. The tee made ANSYS close at first: near the collapse
+The numbers are in [yield.csv](yield.csv). All six were solved with the last changes to the mesh beside a fixed face and beside small details. The tee made ANSYS close at first: near the collapse
 it gave more than the 10 000 warnings that ANSYS takes in one solve. The app now lets it take more, and the tee was solved to the end;
 the numbers of the bracket are the same with and without that.
 

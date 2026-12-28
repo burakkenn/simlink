@@ -21,7 +21,7 @@
   const percent = $derived(Math.round(part.amount * 100));
 
   const past = $derived(part.past);
-  const beyond = $derived(past ? sayBeyond(past) : null);
+  const beyond = $derived(past ? sayBeyond(past, say?.buckle != null) : null);
   const end = $derived(past?.u_left == null ? past?.top ?? 100 : 200);
   const otherBusy = $derived(app.busy || app.calibBusy);
   const solving = $derived(part.busy && part.job?.mode === 'beyond');

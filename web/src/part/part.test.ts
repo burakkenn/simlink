@@ -144,6 +144,7 @@ describe('beyond yield', () => {
     expect(broken).toMatchObject({ bad: true, warn: [], main: 'Parça bu yükü taşımıyor: yükün %83 kadarına gelince çöküyor.' });
     expect(sayBeyond({ ...b, limit_by: 'strain' }).limit).toContain('%5’ten');
     expect(sayBeyond({ ...b, settled: false, large: true }).warn).toHaveLength(2);
+    expect(sayBeyond(b, true).warn).toEqual([expect.stringContaining('burkulabilir')]);
     expect(sayBeyond({ ...b, edge: true }).warn[0]).toContain('kenarında');
     expect(carries({ ...b, limit: 2.38, limit_by: null })).toBe('en az 2,3 kat');
     expect(sayBeyond({ ...b, curve: true }).note).toContain('çekme testindeki');

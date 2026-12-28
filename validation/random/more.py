@@ -122,8 +122,10 @@ def plastic(m, work: Path, kinds=()) -> None:
             beyond.MAX_NODES = 120_000 if c is Keeps else 250_000  # with 400,000 a reference had not finished after five hours
             (work / f"{kind}_{name}").mkdir(exist_ok=True)
             t = c(step, part, s, work / f"y_{kind}_{name}")
+            if c is Finer and out[0]["first_size"] < PartTemplate.first_size:  # a thin wall that yields: the app put two layers through it, this gets three
+                t.first_size = out[0]["first_size"] / 1.6
             t.file, t.folder = RAW / "yield" / f"{kind}_{name}", work / f"{kind}_{name}"
-            out.append(beyond.solve(t, m, work / f"{kind}_{name}", None))
+            out.append(beyond.solve(t, m, work / f"{kind}_{name}", None) | {"first_size": t.first_size})
             keep(RAW / "yield" / f"{kind}_{name}.json", json.dumps(out[-1]).encode())
         a, b = out
         off = lambda key: None if a[key] is None or b[key] is None else round(100 * (a[key] / b[key] - 1), 2)  # noqa: E731

@@ -23,10 +23,12 @@ STEPS = 40  # load steps of the search
 WARNINGS = 99_999_999  # of one solve, the most ANSYS takes: at its own 10,000 it closes, and a part near its collapse gives more
 MAX_NODES = 120_000  # of the second mesh
 FAR = 15  # times the elastic move under the load: the part has given way
+THIN = 0.3  # of the yielded volume in elements that reach from skin to skin: one layer cannot tell how deep a wall has yielded
+WALL = 0.6  # of the wall: the largest element that still leaves two layers in it
 LOOSE = 3  # times the elastic move under the same load: where the strain limit is passed on the way to collapse
 YIELDED = 1e-5  # plastic strain from which a place counts as yielded
-# What the second mesh may change in the move and in the load that is carried, and in what stays of the move and in the yielded volume
-CLOSE_U, CLOSE_PART = 0.05, 0.20
+# What the second mesh may change in the move and in the load that is carried, in what stays of the move, and in the yielded volume
+CLOSE_U, CLOSE_LEFT, CLOSE_PART = 0.05, 0.10, 0.20
 COLLAPSE, STRETCH = "collapse", "strain"
 BREAKS, YIELDS, ELASTIC = "breaks", "yields", "elastic"
 NOTHING = "Parça yükün en küçük adımında bile çözülemedi; akmadan sonrası hesaplanamadı."
@@ -196,6 +198,17 @@ def yielded(mesh, ep: np.ndarray) -> float:
     return float(100 * (v * (ep[c] > YIELDED).mean(axis=1)).sum() / v.sum())  # an element counts by its yielded corners
 
 
+def one_layer(mesh, where: np.ndarray) -> float:
+    """The share, by volume, of the elements with a corner in `where` (nodes) that have all their corners on the surface of the part."""
+    c = mesh.tets[:, :4]
+    sides, count = np.unique(np.sort(np.concatenate([c[:, k] for k in ([0, 1, 2], [0, 1, 3], [1, 2, 3], [0, 2, 3])]), axis=1), axis=0, return_counts=True)
+    skin = np.zeros(len(mesh.xyz), bool)
+    skin[sides[count == 1]] = True
+    x = mesh.xyz[c]
+    v = np.abs(np.linalg.det(x[:, 1:] - x[:, :1])) * where[c].any(axis=1)
+    return float((v * skin[c].all(axis=1)).sum() / v.sum()) if v.any() else 0.0
+
+
 def _size(u: np.ndarray) -> float:
     return float(np.linalg.norm(u, axis=1).max())
 
@@ -203,7 +216,8 @@ def _size(u: np.ndarray) -> float:
 def numbers(mesh, path: Loading, watched: np.ndarray) -> dict:
     last = path.states[-1]
     return {"share": last.share, "u_max": _size(last.u), "u_left": None if path.left is None else _size(path.left.u),
-            "strain": float(last.ep.max()), "strain_away": float(last.ep[watched].max()), "yielded_pct": yielded(mesh, last.ep), "nodes": len(mesh.xyz), "carried": path.limit}
+            "strain": float(last.ep.max()), "strain_away": float(last.ep[watched].max()), "yielded_pct": yielded(mesh, last.ep), "nodes": len(mesh.xyz), "carried": path.limit,
+            "one_layer": one_layer(mesh, last.ep > YIELDED)}
 
 
 def judge(limit: float | None, strain: float) -> str:
@@ -216,12 +230,12 @@ def close(a: dict, b: dict) -> bool:
     """The second mesh says the same as the first."""
     def near(x, y, by, small=0.0):
         return (x is None) == (y is None) and (x is None or bool(abs(y - x) <= max(by * abs(y), small)))
-    return near(a["u_max"], b["u_max"], CLOSE_U) and near(a["u_left"], b["u_left"], CLOSE_PART, 0.01 * b["u_max"]) \
+    return near(a["u_max"], b["u_max"], CLOSE_U) and near(a["u_left"], b["u_left"], CLOSE_LEFT, 0.001 * b["u_max"]) \
         and near(a["yielded_pct"], b["yielded_pct"], CLOSE_PART, 0.5) and near(a["carried"], b["carried"], CLOSE_U)
 
 
 def solve(template: PartTemplate, m, folder: Path, curve: list | None, tell=lambda stage: None) -> dict:
-    """Two meshes, the second finer around the highest stress. What the part carries at most is searched on both and the lower
+    """Two meshes, the second finer around the highest stress, both with two layers of elements through a thin wall that yields. What the part carries at most is searched on both and the lower
     one counts: on the first alone it came out 6 % too high in a bracket (validation/random)."""
     t, setup = template, template.setup
     p = {"E": setup.material.E, "nu": setup.material.nu}
@@ -233,6 +247,8 @@ def solve(template: PartTemplate, m, folder: Path, curve: list | None, tell=lamb
     tell("load")
     u0 = t.solve(m, p, 0)["u_max"]  # elastic: also where the second mesh has to be finer
     end_at = t._result[0].xyz[np.argmax(np.linalg.norm(t._result[2], axis=1))]
+    if one_layer(t._result[0], t._result[1] > setup.material.sy) > THIN:
+        _two_layers(t)
     found, meshes = [], []
     for level in (0, 1):
         t.stop()
@@ -258,7 +274,7 @@ def solve(template: PartTemplate, m, folder: Path, curve: list | None, tell=lamb
     if path is not first and path.by is not None and path.limit is not None and (limit is None or path.limit < limit):
         limit, by = path.limit, path.by
     out = {"code": judge(limit, said["strain"]), "limit": limit, "limit_by": by, "limit_tried": MOST, **said,
-           "settled": len(meshes) > 1 and close(*meshes), "curve": bool(curve), "strain_limit": strain,
+           "settled": len(meshes) > 1 and close(*meshes) and max(q["one_layer"] for q in meshes) <= THIN, "curve": bool(curve), "strain_limit": strain,
            "edge": said["strain"] > strain and said["strain_away"] <= strain,  # beside a fixed face, where no limit is taken from
            "large": said["u_max"] > t.part.volume / t.part.area, "meshes": meshes}
     keep = _frames(path.states)
@@ -272,6 +288,16 @@ def solve(template: PartTemplate, m, folder: Path, curve: list | None, tell=lamb
     part.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
     os.replace(part, folder / NAME)
     return out
+
+
+def _two_layers(t: PartTemplate) -> None:
+    """Smaller elements everywhere, unless that mesh is too big: then it stays as it was, and the result says that it is rough."""
+    was = t.first_size
+    t.first_size = min(was, WALL * 2 * t.part.volume / t.part.area / t.part.diagonal)
+    t._meshes.clear()
+    if not (t.can_mesh(0) and len(t._mesh(0).xyz) <= MAX_NODES):
+        t.first_size = was
+        t._meshes.clear()
 
 
 def _frames(states: list[State], most: int = 7) -> list[State]:

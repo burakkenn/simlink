@@ -107,14 +107,14 @@ export const carries = (b: Beyond): string => {
   const by = b.limit < 1 ? 100 : 10;
   return t(b.limit_by === null && b.limit > 1 ? 'en az {n} kat' : '{n} kat', { n: short(Math.floor(b.limit * by + 1e-9) / by) });
 };
-/** The sentences of the result beyond yield. */
-export function sayBeyond(b: Beyond): Said & { limit: string; note: string } {
+/** The sentences of the result beyond yield; `slender`: the part buckles before it yields. */
+export function sayBeyond(b: Beyond, slender = false): Said & { limit: string; note: string } {
   const p = short(Math.floor(100 * (b.limit ?? 0) + 1e-9)), s = short(100 * b.strain_limit), torn = b.limit_by === 'strain';
   const main = b.code === 'yields' ? t('Parça yer yer kalıcı şekil değiştiriyor, ama yükü taşıyor.')
     : b.code === 'elastic' ? t('Akmanın tam sınırında: kalıcı şekil değişimi çıkmadı, parça yükü taşıyor.')
     : torn ? t('Parça bu yükü taşımıyor: yükün %{p} kadarından sonra malzemenin kalıcı uzaması bir yerde %{s} sınırını geçiyor.', { p, s })
     : t('Parça bu yükü taşımıyor: yükün %{p} kadarına gelince çöküyor.', { p });
-  const warn: string[] = [];
+  const warn: string[] = slender ? [t(ONLY_YIELD)] : [];
   if (!b.settled && b.code !== 'breaks') warn.push(t('Ağ yetersiz: bu sayılar yaklaşık.'));
   if (b.edge) warn.push(t('Sabitlediğin yüzeyin kenarında kalıcı uzama %{s} sınırını geçiyor. Orası için kesin karar verilemez.', { s }));
   if (b.large) warn.push(t('Şekil değişimi parçanın kalınlığına göre büyük; bu hesap küçük şekil değişimi için, şaşabilir.'));
