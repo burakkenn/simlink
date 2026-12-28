@@ -99,3 +99,86 @@ def test_percent_strain_is_told_with_a_typed_in_E_too():
     assert c.strain_guess == "oran"
     assert any("yüzde olabilir" in str(w) for w in analyze(c, E_fixed=200e3).warnings)
     assert not any("yüzde olabilir" in str(w) for w in analyze(c, E_fixed=2.5e3).warnings)
+
+
+# --------------------------------------------------------------- reading files
+def table(text):
+    from materialfit.io import load_table
+    return load_table(text.encode("utf-8"), "a.csv")
+
+
+def lines(*rows, sep=";"):
+    return "\n".join(sep.join(map(str, r)) for r in rows)
+
+
+ROWS = [(i / 10000, i * 20) for i in range(30)]
+
+
+def test_unloading_past_the_highest_stress_is_no_fracture():
+    s1, s2 = np.linspace(0, 0.14, 600), np.linspace(0.14, 0.22, 300)
+    env = lambda e: np.minimum(200e3 * e, 500 - 2000 * np.maximum(e - 0.12, 0))  # noqa: E731
+    down = np.linspace(0.14, 0.14 - 460 / 200e3, 60)[1:]
+    un = 460 - 200e3 * (0.14 - down)
+    s = np.concatenate([s1, down, down[::-1], s2, [0.2205, 0.221]])
+    t = np.concatenate([env(s1), un, un[::-1], env(s2), [5.0, 1.0]])
+    c = to_engineering(pd.DataFrame({"Strain (-)": s, "Stress (MPa)": t}), "stress_strain", "Strain (-)", "Stress (MPa)")
+    assert c.end == "fracture" and c.strain[-1] == pytest.approx(0.22) and c.stress.min() >= 0
+    assert np.all(c.stress[np.argmax(c.stress):] > 290)
+
+
+def test_units_row_with_an_empty_cell_for_the_strain():
+    assert list(table(lines(("Stress", "Strain"), ("kPa", ""), *[(b, a) for a, b in ROWS])).columns) == ["Stress (kPa)", "Strain"]
+
+
+def test_a_strain_without_a_unit_is_not_divided_by_the_gauge_length():
+    s, t = make_curve()[:2]
+    for scale, guess in ((1.0, "oran"), (100.0, "yüzde")):
+        c = to_engineering(pd.DataFrame({"Strain": s * scale, "Force (N)": t * 20}), "force_extension", "Strain", "Force (N)", A0=20, L0=50)
+        assert c.strain_guess == guess and c.strain[-1] == pytest.approx(s[-1])
+        assert analyze(c).elastic.E == pytest.approx(200e3, rel=0.02)
+
+
+def test_blank_lines_keep_the_specimen_info_out_of_the_header():
+    df = table(lines(("Probenquerschnitt", "mm²", "19,695"), ("Anfangsmesslänge", "mm", "30"), (), ("Kraft", "Weg"), ("kN", "mm"), *ROWS))
+    assert list(df.columns) == ["Kraft (kN)", "Weg (mm)"] and df.attrs == {"A0": 19.695, "L0": 30.0}
+    df = table(lines(("Kraft", "Weg"), (), ("kN", "mm"), (), *ROWS))
+    assert list(df.columns) == ["Kraft (kN)", "Weg (mm)"]
+    assert len(table("\n\n".join(lines(r) for r in [("Kraft (kN)", "Weg (mm)"), *ROWS]))) == 30  # every second line blank
+
+
+def test_results_under_the_data_are_no_readings():
+    head = ("Extension (mm)", "Load (N)")
+    df = table(lines(head, *ROWS, ("E-Modulus", 210000, "MPa"), ("Rm", 490, "MPa")))
+    assert len(df) == 30 and df["Load (N)"].max() == 580
+    df = table(lines(head, *ROWS, *[("---", 600 + i) for i in range(5)], *[("", 700 + i) for i in range(5)]))
+    assert len(df) == 40 and df["Load (N)"].max() == 704  # the extensometer is off, the force goes on
+
+
+@pytest.mark.parametrize("cols, xy", [
+    (["Time (s)", "Extension (mm)", "Stress (MPa)", "Strain (%)"], (3, 2)),
+    (["Time (s)", "Extension (mm)", "Load (kN)", "Tensile strain (%)", "Tensile stress (MPa)"], (3, 4)),
+    (["Load", "Plastic extension"], (1, 0)), (["Prüflast", "Verlängerung"], (1, 0)), (["GERİLME", "GERİNİM"], (1, 0)),
+    (["Extension (mm)", "Load (kN)"], (0, 1))])
+def test_the_columns_that_belong_together_are_offered(cols, xy):
+    from materialfit.io import guess_columns
+    assert guess_columns(cols) == xy
+
+
+def test_the_machines_force_does_not_continue_an_elongation():
+    from materialfit.io import guess_continuation
+    assert guess_continuation(["Strain (%)", "Stress (MPa)", "Machine Load (kN)", "Crosshead (mm)"], (0, 1)) == 3
+
+
+@pytest.mark.parametrize("rows, size", [
+    ([["Cross-section (S0) [cm²]: 0.2"], ["Gauge length (L0) (in): 2"]], {"A0": 20.0, "L0": 50.8}),
+    ([["Area (in^2)", "0.1"]], {"A0": 64.516}),
+    ([["Width (mm)", "Thickness (mm)", "Gauge Length (mm)"], [12.5, 2.0, 50.0]], {"A0": 25.0, "L0": 50.0}),
+    ([["Name", "Diameter", "Final Diameter", "Gauge Length"], ["A", 6, 4, 30]], {"A0": np.pi * 9, "L0": 30.0}),
+    ([["Kesit daralması (%): 45"], ["Çapraz başlık hızı (mm/dk): 2"], ["Çap (mm): 10"], ["İlk boy (mm): 50"]], {"A0": np.pi * 25, "L0": 50.0}),
+    ([[float("nan"), "Diameter", 6.0, "mm"], [float("nan"), "Gauge length: 30 mm"]], {"A0": np.pi * 9, "L0": 30.0}),
+    ([["Diameter", "6 mm"], ["Querschnitt", "S0"]], {"A0": np.pi * 9}),
+])
+def test_sizes_above_the_data(rows, size):
+    from materialfit.io import _num
+    from materialfit.meta import specimen_sizes
+    assert specimen_sizes(rows, 1, _num)[0] == pytest.approx(size)

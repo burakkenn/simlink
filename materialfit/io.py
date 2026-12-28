@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import io as _io
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -14,7 +15,7 @@ from materialfit.dropout import find_dropout, stitch
 from materialfit.meta import specimen_sizes
 from materialfit.loops import envelope_mask, find_loops, unload_modulus
 from materialfit.notes import InputError, Note, dec
-from materialfit.units import column_unit
+from materialfit.units import column_unit, low
 
 Mode = Literal["stress_strain", "force_extension"]
 X2_HINTS = ("crosshead", "cross", "stroke", "traverse", "travers", "weg", "position", "piston",
@@ -27,7 +28,8 @@ STRAIN_HINTS = ("strain", "gerinim", "birim şekil", "dehnung")
 LENGTH_HINTS = ("uzama", "ext", "dl", "disp", "elong", "längenänderung", "laengenaenderung",
                 "verlängerung", "verlaengerung") + X2_HINTS
 STRESS_HINTS = ("stress", "gerilme", "spannung")
-FORCE_HINTS = ("kuvvet", "force", "load", "yük", "yuk", "kraft", "last")
+FORCE_HINTS = ("kuvvet", "force", "load", "yük", "yuk", "kraft")
+LAST_RE = re.compile(r"last(?![a-z\u00e4\u00f6\u00fc])")  # German "Last", "Prüflast"; not "plastic", "elastisch"
 TIME_HINTS = ("time", "zeit", "zaman", "süre", "count", "segment", "(s)", "(sec)", "(ms)", "(min)")
 TIME_UNITS = ("s", "sec", "ms", "min", "h", "segments")
 
@@ -65,15 +67,15 @@ def _decode(raw: bytes) -> str:
 
 def _kind(name) -> str | None:
     """"force" / "stress" / "length" / "strain" / "time" for a column name, from its unit or words."""
-    low = str(name).lower()
+    text = low(name)
     u = column_unit(name)
     if u:
         return u.kind
-    if any(h in low for h in TIME_HINTS):
+    if any(h in text for h in TIME_HINTS):
         return "time"
     for kind, hints in (("strain", STRAIN_HINTS), ("stress", STRESS_HINTS), ("force", FORCE_HINTS),
                         ("length", LENGTH_HINTS)):
-        if any(h in low for h in hints):
+        if any(h in text for h in hints) or (kind == "force" and LAST_RE.search(text)):
             return kind
     return None
 
@@ -85,12 +87,15 @@ def guess_columns(cols) -> tuple[int, int]:
     y: stress when x is a strain and a stress column exists, otherwise force.
     """
     kinds = [_kind(c) for c in cols]
-    low = [str(c).lower() for c in cols]
+    names = [low(c) for c in cols]
     xs = [i for i, k in enumerate(kinds) if k in ("strain", "length")]
-    own = [i for i in xs if not any(h in low[i] for h in X2_HINTS)]
-    ext = [i for i in own if EXT_RE.search(low[i])]
+    own = [i for i in xs if not any(h in names[i] for h in X2_HINTS)]
+    ext = [i for i in own if EXT_RE.search(names[i])]
+    strain = [i for i in own if kinds[i] == "strain"]
     rest = [i for i, k in enumerate(kinds) if k != "time"]
-    xi = (ext or own or xs or rest or [0])[0]
+    xi = (ext or strain or own or xs or rest or [0])[0]
+    if kinds[xi] == "length" and strain and "stress" in kinds and "force" not in kinds:
+        xi = strain[0]  # an elongation goes with a force only
     stress = [i for i, k in enumerate(kinds) if k == "stress" and i != xi]
     force = [i for i, k in enumerate(kinds) if k == "force" and i != xi]
     if kinds[xi] == "strain" and stress:
@@ -112,9 +117,10 @@ def guess_mode(cols, yi: int) -> Mode:
 
 def guess_continuation(cols, taken=()) -> int | None:
     """Column of the machine's own extension (crosshead/stroke), used when the extensometer stops."""
-    low = [str(c).lower() for c in cols]
-    named = next((i for i, c in enumerate(low) if i not in taken and any(h in c for h in X2_HINTS)), None)
-    if named is not None or not any(EXT_RE.search(low[i]) for i in taken if 0 <= i < len(low)):
+    names = [low(c) for c in cols]
+    named = next((i for i, c in enumerate(names) if i not in taken and any(h in c for h in X2_HINTS)
+                  and _kind(cols[i]) not in ("force", "stress", "time")), None)
+    if named is not None or not any(EXT_RE.search(names[i]) for i in taken if 0 <= i < len(names)):
         return named
     # x is an extensometer: another plain length column ("Uzama (mm)") is then the crosshead
     return next((i for i, c in enumerate(cols) if i not in taken and _kind(c) == "length"), None)
@@ -153,7 +159,14 @@ def _rows_from_text(text: str) -> list[list[str]]:
         sep = "\t"
     else:
         sep = ","
-    return [[c.strip().strip('"') for c in r] for r in csv.reader(lines, delimiter=sep)]
+    rows = [[c.strip().strip('"') for c in r] for r in csv.reader(text.splitlines(), delimiter=sep)]
+    # a blank line parts the lines above the data (specimen info, then the header); beside numbers it means nothing
+    out, words = [], [bool(r) and not _is_numeric_row(r) for r in rows]
+    for i, r in enumerate(rows):
+        if any(r) or (out and any(out[-1]) and not _is_numeric_row(out[-1])
+                      and next((words[k] for k in range(i + 1, len(rows)) if any(rows[k])), False)):
+            out.append(r if any(r) else [])
+    return out
 
 
 def _blank(c) -> bool:
@@ -212,8 +225,13 @@ def _header(rows, pre: list[int], lo: int) -> tuple[int, list]:
         return h, []  # something else sits between: no units row
     width = len(rows[lo])
     block = [h]
-    while len(block) < 3 and block[0] - 1 in pre:
-        block.insert(0, block[0] - 1)
+    while len(block) < 3:
+        k = block[0] - 1
+        while k > 0 and not rows[k] and _is_units_row(rows[block[0]]):
+            k -= 1  # units belong to the names above, also over a blank row
+        if k not in pre:
+            break
+        block.insert(0, k)
     if len(block) == 1:
         return h, []
     def score(i):
@@ -233,7 +251,7 @@ def _frame(rows, gap_start: int, lo: int, hi: int) -> tuple[pd.DataFrame, list |
     lengths = sorted(len(r) for r in rows[lo:hi])
     width = max(len(rows[lo]), lengths[int(0.95 * (len(lengths) - 1))])
     names = [f"Sütun {k + 1}" for k in range(width)]
-    pre = [i for i in range(gap_start, lo) if len(rows[i]) >= 2 and not _is_numeric_row(rows[i])]
+    pre = [i for i in range(gap_start, lo) if (len(rows[i]) >= 2 or _is_units_row(rows[i])) and not _is_numeric_row(rows[i])]
     hdr = None
     if pre:
         h, below = _header(rows, pre, lo)
@@ -260,6 +278,19 @@ def _frame(rows, gap_start: int, lo: int, hi: int) -> tuple[pd.DataFrame, list |
     df = pd.DataFrame(data, columns=names, dtype=float)
     df = df.dropna(axis=1, how="all").dropna(axis=0, how="all")
     return df.reset_index(drop=True), hdr
+
+
+def _data_end(rows, hi: int) -> int:
+    """Where the last specimen ends: readings with an empty cell or a word that keeps coming back ("---", "OVER") go on,
+    a line of results under the data ("Rm; 490; MPa") does not."""
+    def words(r):
+        return [(k, str(c).strip()) for k, c in enumerate(r) if not _blank(c) and _num(c) is None]
+
+    seen = Counter(w for r in rows[hi:] for w in words(r))
+    for i in range(hi, len(rows)):
+        if any(seen[w] < 3 and any(ch.isalpha() for ch in w[1]) for w in words(rows[i])):
+            return i
+    return len(rows)
 
 
 def load_tables(source, filename: str) -> list[pd.DataFrame]:
@@ -298,7 +329,7 @@ def load_tables(source, filename: str) -> list[pd.DataFrame]:
         blocks.append([gap, lo, hi])
         if header is None:
             header = _frame(rows, gap, lo, lo + 1)[1]
-    blocks[-1][2] = len(rows)  # the last block runs to the end, as a single table always did
+    blocks[-1][2] = _data_end(rows, blocks[-1][2])
     dfs = [_frame(rows, *b)[0] for b in blocks]
     for df, size, (start, lo, _) in zip(dfs, specimen_sizes(rows[:blocks[0][1]], len(dfs), _num), blocks):
         # A0 / L0 written in the file, offered as defaults; what stands above a later specimen is its own
@@ -371,7 +402,7 @@ def to_engineering(df: pd.DataFrame,
         done = stitch(x, sub[x2_col].to_numpy(dtype=float), k) if len(cols) == 3 else None
         if done is not None:
             x, scale = done
-            stitch_x = float(x[k - 1])
+            stitch_x = float(x[:k][np.isfinite(x[:k])][-1])
             warnings.append(Note(
                 f"Ekstensometre verisi bir noktada bitiyor (çıkarılmış ya da kayıt durmuş); eğri oradan '{x2_col}' sütunuyla "
                 f"sürdürüldü (ölçek {dec(scale, '.3g')}). Bu kısım travers yer değiştirmesinden geldiği için yaklaşıktır.", "bilgi"))
@@ -393,6 +424,7 @@ def to_engineering(df: pd.DataFrame,
         raise InputError("Seçilen sütunlarda sayısal veri yok.", "columns")
 
     strain_guess = None
+    bare_strain = mode == "force_extension" and ux is None and _kind(x_col) == "strain"  # "Strain" with no unit: no elongation
     if mode == "force_extension":
         if not A0 or A0 <= 0:
             raise InputError("A₀ girilmeli (sıfırdan büyük).", "A0")
@@ -400,15 +432,15 @@ def to_engineering(df: pd.DataFrame,
         if uy and uy.factor != 1.0:
             warnings.append(Note(f"Kuvvet {uy.label} olarak okundu, N'ye çevrildi.", "bilgi"))
         stress = force / A0
-        if ux and ux.kind == "strain":
-            strain = x * ux.factor
-            warnings.append(Note(f"X sütunu gerinim ({ux.label}); L₀ kullanılmadı.", "bilgi"))
+        if ux and ux.kind == "strain" or bare_strain:
+            strain = x * (ux.factor if ux else 1.0)
+            warnings.append(Note(f"X sütunu gerinim ({ux.label if ux else x_col}); L₀ kullanılmadı.", "bilgi"))
         else:
             if not L0 or L0 <= 0:
                 raise InputError("L₀ girilmeli (sıfırdan büyük).", "L0")
             strain = x * (ux.factor if ux else 1.0) / L0
         if stitch_x is not None:
-            stitch_x = stitch_x * (ux.factor if ux and ux.kind == "strain" else (ux.factor if ux else 1.0) / L0)
+            stitch_x = stitch_x * (1.0 if bare_strain else ux.factor if ux and ux.kind == "strain" else (ux.factor if ux else 1.0) / L0)
         if not uy and 0 < stress.max() < 2.0:
             warnings.append(Note(f"En büyük gerilme çok küçük ({dec(stress.max(), '.3g')} MPa). Kuvvet kN mi? "
                                  "Kuvvet N, uzama mm olmalı ya da sütun adında birim yazmalı."))
@@ -425,13 +457,14 @@ def to_engineering(df: pd.DataFrame,
                          "columns")
     # cut post-fracture data first, so junk after fracture can't fake "percent" strain
     i_max = int(np.argmax(stress))
-    low = np.nonzero(stress[i_max:] < 0.1 * stress[i_max])[0]
-    if len(low):
-        stop = i_max + int(low[0])
+    loops = find_loops(strain, stress)  # an unloading that comes back is no fracture
+    gone = np.nonzero((stress[i_max:] < 0.1 * stress[i_max]) & envelope_mask(len(stress), loops)[i_max:])[0]
+    if len(gone):
+        stop = i_max + int(gone[0])
         strain, stress = strain[:stop], stress[:stop]
         end = "fracture"
         warnings.append(Note("Kopma sonrası veri kesildi.", "bilgi"))
-    if mode == "stress_strain" and ux is None:
+    if mode == "stress_strain" and ux is None or bare_strain:
         if strain.max() > 1.0:
             strain = strain / 100.0
             if stitch_x is not None:
@@ -442,7 +475,6 @@ def to_engineering(df: pd.DataFrame,
             strain_guess = "oran"
     elif mode == "stress_strain" and ux.kind == "strain" and ux.factor == 0.01:
         warnings.insert(0, Note("Gerinim yüzde (%) olarak okundu, 100'e bölündü.", "bilgi"))
-    loops = find_loops(strain, stress)
     unload_E = None
     if loops:
         unload_E = unload_modulus(strain, stress, loops)

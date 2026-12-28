@@ -29,6 +29,11 @@ _TABLE: dict[str, tuple[Kind, float]] = {
 _BRACKET = re.compile(r"[\(\[]+\s*([^()\[\]]+?)\s*[\)\]]+\s*$")
 
 
+def low(text) -> str:
+    """Lower case, also of a Turkish capital with its dot ("GERİNİM"), which Python would turn into two characters."""
+    return str(text).replace("İ", "i").lower()
+
+
 def column_unit(name: str) -> Unit | None:
     """The unit in the last bracket of a column name, or None if there is none we know."""
     m = _BRACKET.search(re.sub(r"\s*\(\d+\)$", "", str(name)))  # "Load (kN) (2)": the second column of that name

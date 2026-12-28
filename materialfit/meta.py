@@ -9,30 +9,39 @@ from __future__ import annotations
 import math
 import re
 
+from materialfit.units import low
+
 WORDS = {
-    "area": ("querschnitt", "cross-section", "cross section", "cross sectional", "kesit alan", "kesit"),
+    "area": ("querschnitt", "cross-section", "cross section", "cross sectional", "kesit alan", "kesit"),  # not "kesit daralması", see NOT_SIZE
     "L0": ("anfangsmesslänge", "messlänge", "gauge length", "gauge_length", "gage length", "gage_length",
            "ölçü boyu", "olcu boyu", "initial length", "ilk boy"),
-    "d": ("durchmesser", "diameter", "çap"),
+    "d": ("durchmesser", "diameter"),
     "w": ("breite", "width", "genişlik", "genislik"),
     "t": ("dicke", "thickness", "kalınlık", "kalinlik"),
 }
+# sizes after the test, and words that only hold one of the above ("Kesit daralması", "Crosshead speed at gauge length")
+NOT_SIZE = re.compile(r"\bfinal\b|nach (dem )?bruch|after|kopma|kopuş|daralma|reduction|einschnürung|\bspeed\b|\brate\b|hız|geschwindigkeit")
+CAP = re.compile(r"\bçap[ıi]?\b")  # not "çapraz başlık"
 TOKENS = {"area": ("s0", "so", "a0", "s_0", "a_0", "area"), "L0": ("l0", "lo", "l_0"),
           "d": ("d0", "d_0"), "w": ("b0", "w0"), "t": ("t0", "a0_t")}
-AREA_UNITS = {"mm²": 1.0, "mm2": 1.0, "mm^2": 1.0, "cm²": 100.0, "cm2": 100.0, "m²": 1e6, "m2": 1e6,
-              "in²": 645.16, "in2": 645.16}
-LEN_UNITS = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4, "µm": 1e-3, "um": 1e-3}
+AREA_UNITS = {"mm²": 1.0, "mm2": 1.0, "mm^2": 1.0, "cm²": 100.0, "cm2": 100.0, "cm^2": 100.0,
+              "m²": 1e6, "m2": 1e6, "m^2": 1e6, "in²": 645.16, "in2": 645.16, "in^2": 645.16}
+LEN_UNITS = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4, "µm": 1e-3, "μm": 1e-3, "um": 1e-3}  # both signs for micro
 _BRACKET = re.compile(r"[\(\[]\s*([^()\[\]]+?)\s*[\)\]]")
 _INLINE = re.compile(r"^\s*([^:=]+?)\s*[:=]\s*(-?[\d.,]+)\s*([^\s\d][^\s]*)?\s*$")
 
+_BOTH = re.compile(r"^\s*(-?[\d.,]+)\s*([^\s\d]\S*)\s*$")
+
 
 def _kind(cell) -> str | None:
-    text = str(cell).strip().lower()
+    text = low(cell).strip()
     if not text:
         return None
     name = _BRACKET.sub("", text).strip(" :=")
+    if NOT_SIZE.search(name):
+        return None
     for kind, words in WORDS.items():
-        if any(w in name for w in words):
+        if any(w in name for w in words) or (kind == "d" and CAP.search(name)):
             return kind
     for kind, toks in TOKENS.items():
         if name in toks:
@@ -41,9 +50,15 @@ def _kind(cell) -> str | None:
 
 
 def _unit_of(cell) -> str | None:
-    m = _BRACKET.search(str(cell))
-    u = (m.group(1) if m else str(cell)).strip().lower().replace(" ", "")
-    return u if u in AREA_UNITS or u in LEN_UNITS else None
+    for u in _BRACKET.findall(str(cell)) or [str(cell)]:  # "Cross-section (S0) [cm²]"
+        u = u.strip().lower().replace(" ", "")
+        if u in AREA_UNITS or u in LEN_UNITS:
+            return u
+    return None
+
+
+def _empty(cell) -> bool:
+    return cell is None or str(cell).strip() in ("", "nan", "None")
 
 
 def _scale(kind: str, value: float, unit: str | None) -> float:
@@ -68,9 +83,13 @@ def _record(raw: dict) -> dict:
 
 def _table(rows, num) -> list[dict]:
     """Rows of the first size table (header with ≥ 2 size words), one dict per specimen."""
+    rows = [r for r in rows if not all(_empty(c) for c in r)]
     for h, row in enumerate(rows):
-        cols = {k: _kind(c) for k, c in enumerate(row) if k > 0 and _kind(c)}
-        if len(cols) < 2:
+        cols: dict[int, str] = {}
+        for k, c in enumerate(row):  # the first column of a kind: what follows it was measured after the test
+            if _kind(c) and _kind(c) not in cols.values():
+                cols[k] = _kind(c)
+        if len(cols) < 2 or any(num(c) is not None for c in row):
             continue
         units = {k: _unit_of(row[k]) for k in cols}
         recs = []
@@ -92,7 +111,7 @@ def _pairs(rows, num) -> dict:
     """One dict from key–value lines."""
     raw = {}
     for r in rows:
-        cells = [c for c in r if str(c).strip()]
+        cells = [c for c in r if not _empty(c)]
         if not cells:
             continue
         m = _INLINE.match(str(cells[0])) if len(cells) == 1 else None
@@ -104,6 +123,9 @@ def _pairs(rows, num) -> dict:
             nums = [num(c) for c in cells[1:]]
             val = next((v for v in nums if v is not None), None)
             unit = _unit_of(cells[0]) or next((_unit_of(c) for c in cells[1:] if _unit_of(c)), None)
+            both = _BOTH.match(str(cells[1])) if val is None and len(cells) == 2 else None
+            if both:  # "6 mm" in one cell
+                val, unit = num(both.group(1)), _unit_of(both.group(2)) or unit
         if kind and val is not None and kind not in raw:
             raw[kind] = _scale(kind, val, unit)
     return _record(raw)
