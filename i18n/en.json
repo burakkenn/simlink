@@ -1790,6 +1790,7 @@
     "Burkulma hesaplanamadı. İnce bir parçaya basılıyorsa burkulup burkulmayacağını ayrıca kontrol et.": "Buckling could not be calculated. If a thin part is under compression, check separately that it will not buckle.",
     "Yuvarlatılmamış bir iç köşe var. Oradaki gerilme bu hesapta görünenden yüksek olabilir.": "There is an inner corner without a fillet. The stress there may be higher than this analysis shows.",
     "Köşeyi yuvarlatınca ne olduğunu Parça doktoru dener.": "Part doctor tries what happens when the corner is rounded.",
+    "Bu ince parça akmadan önce burkulabilir (yana kaçıp çökebilir); bu bölüm yalnız akmaya bakıyor.": "This thin part may buckle sideways before it yields; this section looks at yield only.",
     "Bu ince parça akmadan önce burkulabilir (yana kaçıp çökebilir); bu ekran yalnız akmaya bakıyor.": "This thin part may buckle sideways before it yields; this screen looks at yield only.",
     "Güvenlik katsayısı, burkulmaya göre": "Safety factor, against buckling",
     "Hesap akmaya kadar geçerlidir. Burkulma ideal, kusursuz parça için arandı. Tekrarlı yükte yorulma ve cıvataların sıkma kuvveti hesaba katılmadı. Birbirine tam değmeyen parçalar bağlı sayılmadı.": "The calculation holds up to yield. Buckling was looked for in a perfect part. Fatigue under repeated loads and the tightening force of bolts are not included. Parts that do not touch exactly were not joined.",

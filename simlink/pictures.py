@@ -58,7 +58,8 @@ def render(grid: pv.UnstructuredGrid, values: np.ndarray, path: Path, label: str
     `solid` shows a 3D body laid down and tilted so its thickness shows.
     The same view is also written with the English label, next to it (case_001_vonmises_en.png)."""
     path = Path(path)
-    english_path(path).unlink(missing_ok=True)  # never keep an older mesh's picture
+    for old in (path, english_path(path)):
+        old.unlink(missing_ok=True)  # never keep an older mesh's picture
     values = np.asarray(values, float)
     if values.shape != (grid.n_points,):
         raise ValueError(f"{grid.n_points} düğüm için {values.shape} değer verildi")
@@ -74,24 +75,26 @@ def render(grid: pv.UnstructuredGrid, values: np.ndarray, path: Path, label: str
         body = body.extract_surface(algorithm=None).rotate_z(-90.0)
     shaded = revolve or solid
     pl = pv.Plotter(off_screen=True, window_size=SIZE)
-    pl.set_background("white")
-    pl.add_mesh(body, scalars="v", cmap="jet", n_colors=BANDS, smooth_shading=revolve,
-                ambient=0.55 if shaded else 0.0, diffuse=0.5 if shaded else 1.0, specular=0.0,
-                show_scalar_bar=True,
-                scalar_bar_args={"title": label + GAP, "color": "black", "fmt": "%.3g", "n_labels": BANDS + 1,
-                                 "vertical": True, "position_x": 0.86, "position_y": 0.1,
-                                 "height": 0.8, "width": 0.06, "title_font_size": 18,
-                                 "label_font_size": 15})
-    _turkish_font(pl)
-    _fit_flat(pl, body.bounds)
-    if shaded:
-        pl.camera.elevation = TILT
-    pl.screenshot(str(path))
-    for bar in pl.scalar_bars.values():
-        bar.SetTitle(i18n.tr("en", label) + GAP)
-    pl.render()
-    pl.screenshot(str(english_path(path)))
-    pl.close()
+    try:
+        pl.set_background("white")
+        pl.add_mesh(body, scalars="v", cmap="jet", n_colors=BANDS, smooth_shading=revolve,
+                    ambient=0.55 if shaded else 0.0, diffuse=0.5 if shaded else 1.0, specular=0.0,
+                    show_scalar_bar=True,
+                    scalar_bar_args={"title": label + GAP, "color": "black", "fmt": "%.3g", "n_labels": BANDS + 1,
+                                     "vertical": True, "position_x": 0.86, "position_y": 0.1,
+                                     "height": 0.8, "width": 0.06, "title_font_size": 18,
+                                     "label_font_size": 15})
+        _turkish_font(pl)
+        _fit_flat(pl, body.bounds)
+        if shaded:
+            pl.camera.elevation = TILT
+        pl.screenshot(str(path))
+        for bar in pl.scalar_bars.values():
+            bar.SetTitle(i18n.tr("en", label) + GAP)
+        pl.render()
+        pl.screenshot(str(english_path(path)))
+    finally:
+        pl.close()
 
 
 def node_order(mapdl, grid) -> np.ndarray:

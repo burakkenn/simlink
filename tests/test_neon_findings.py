@@ -11,11 +11,13 @@ from test_api import _material, _test_body, fake_client, wait_done  # noqa: F401
 from test_calib_api import _solved, calib_done
 from test_calibrate import _material as curve_material
 from test_helper import signed  # noqa: F401
+from test_part_api import body, client, finish, joined, joint, opened, step  # noqa: F401
 
 from simlink import calibrate as cal
-from simlink import cleanup, history, materials, meshstats, runner, session
+from simlink import cleanup, history, materials, meshstats, pictures, report, runner, session
 from simlink.materials import COLS
-from simlink.part import doctor
+from simlink.part import assembly, beyond, doctor
+from simlink.part import report as part_report
 from simlink.templates.base import ConvergenceError
 from webapi import calib, jobs
 
@@ -203,3 +205,83 @@ def test_a_login_that_stays_on_the_disk_stays_on_the_page(signed, monkeypatch): 
     with pytest.raises(OSError):
         signed.logout()
     assert signed.state()["signed"]
+
+
+# ---------------------------------------------------------------- reports
+def test_a_local_value_that_is_missing_gives_no_estimate():
+    tpl = SimpleNamespace(main_output="F_max", local_outputs=[("w", "yerel", "MPa")], mesh_dim=2)
+    for w in ([np.nan, 0.12, 0.11], [0.14, 0.12, np.nan]):
+        mh = pd.DataFrame({"durum": 1, "ag": [1, 2, 3], "eleman_sayisi": [400, 1600, 6400], "deger": [100, 110, 112.5], "w": w})
+        said = " ".join(b.text for b in report._mesh_steps(tpl, mh, "tr") if isinstance(b, report.Para))
+        assert "yerel —" in said and "e+" not in said
+
+
+def test_a_sweep_away_from_the_tested_size_says_why_nothing_was_compared():
+    res = pd.DataFrame({"durum": ["tamam", "tamam"], "F_max": [1.0, 2.0]})
+    assert report._comparison("tensile", res, True)[0].startswith("Testle karşılaştırma yapılmadı")
+    assert report._comparison("tensile", res) == []
+
+
+def test_the_curve_of_an_earlier_search_is_not_shown_as_found(tmp_path):
+    (tmp_path / "denemeler.csv").write_text("deneme,w,fark_yuzde\n1,0.5,\n", encoding="utf-8")
+    (tmp_path / "egri.csv").write_text("a,b\n0,300\n1,500\n", encoding="utf-8")
+    assert not any(isinstance(b, report.Image) for b in report._inverse(tmp_path, None, "tensile", "tr"))
+
+
+def test_a_picture_that_fails_leaves_nothing_behind(tmp_path, monkeypatch):
+    import pyvista as pv
+    closed, path = [], tmp_path / "case_001_vonmises.png"
+    path.write_bytes(b"old")
+    real = pv.Plotter.close
+    monkeypatch.setattr(pv.Plotter, "close", lambda self, *a, **k: (closed.append(1), real(self, *a, **k)))
+    monkeypatch.setattr(pictures, "_fit_flat", lambda *_: 1 / 0)
+    grid = pv.ImageData(dimensions=(3, 3, 2)).cast_to_unstructured_grid()
+    with pytest.raises(ZeroDivisionError):
+        pictures.render(grid, np.arange(grid.n_points), path, "x")
+    assert closed and not path.exists()
+
+
+def _rows(rep):
+    return [b.rows for b in rep.blocks if isinstance(b, report.Table)]
+
+
+def test_the_meshes_of_an_assembly_are_of_one_body(client, joint):  # noqa: F811
+    client.post("/api/part/run", json=joined(opened(client, joint, "montaj.step")))
+    st = finish(client)
+    folder, say = Path(st["folder"]), st["rows"][0]["say"]
+    each = assembly.read(folder)
+    f = folder / "ag_gecmisi.csv"
+    mesh = pd.read_csv(f, encoding="utf-8-sig")
+    mesh.loc[0, "deger"] = 9999.0  # another body was the weakest on the first mesh
+    mesh.to_csv(f, index=False, encoding="utf-8-sig")
+    inputs = json.loads((folder / "inputs.json").read_text(encoding="utf-8"))
+    inputs["part"].pop("loose", None)  # a folder from before that
+    (folder / "inputs.json").write_text(json.dumps(inputs), encoding="utf-8")
+    rep = part_report.build(folder, "tr")
+    rows = next(t for t in _rows(rep) if t[0][0] == "1. ağ")
+    assert [r[2] for r in rows] == [part_report.short(m[say["body"] - 1]["s"], "tr") for m in each]
+
+
+def test_a_range_says_what_its_sizes_warn_of(client, step):  # noqa: F811
+    v = opened(client, step)
+    hole = next(f"f{f['id']}" for f in v["faces"] if f["kind"] == "hole" and abs(f["dims"][0] - 12) < 0.01)
+    client.post("/api/part/run", json=body(v, sizes={hole: 11}, sweep={"keys": [hole], "values": [5, 10, 15]}))
+    folder = Path(finish(client)["folder"])
+    res = pd.read_csv(folder / "results.csv", encoding="utf-8-sig")
+    res["buckle"], res["buckle_ok"] = [0.6, 1.4, 9.0], 1
+    res.to_csv(folder / "results.csv", index=False, encoding="utf-8-sig")
+    rep = part_report.build(folder, "tr")
+    said = [b.text for b in rep.blocks if isinstance(b, report.Para)]
+    assert any(q.startswith("Ø5: Dayanmıyor") for q in said) and any(q.startswith("Ø10: Dayanıyor, ama pay az") for q in said)
+    assert not any(isinstance(b, report.Heading) and "Değiştirilen ölçüler" in b.text for b in rep.blocks)  # the hole was swept
+    plane = next(f for f in v["faces"] if f["kind"] == "plane")
+    assert part_report.size_rows([plane], {f"f{plane['id']}": 0.0}, "tr")[0][2] == "0 mm"
+
+
+def test_beyond_yield_only_while_it_yields(client, step, monkeypatch):  # noqa: F811
+    client.post("/api/part/run", json=body(opened(client, step)))
+    folder = Path(finish(client)["folder"])
+    monkeypatch.setattr(beyond, "read", lambda _: pytest.fail("the part does not yield"))
+    assert not any(isinstance(b, report.Heading) and "Akmadan sonrası" in b.text for b in part_report.build(folder, "tr").blocks)
+    b = {"code": beyond.YIELDS, "limit": None, "limit_tried": 4, "limit_by": None, "strain_limit": .05, "settled": True, "edge": False, "large": False, "curve": None}
+    assert len(part_report.beyond_lines(b, "tr")[0]) == 1 and "burkulabilir" in part_report.beyond_lines(b, "tr", True)[0][1]

@@ -167,7 +167,7 @@ def _mesh_steps(tpl, mh: pd.DataFrame, lang: str) -> list:
             dim = getattr(tpl, "mesh_dim", 2)
             parts = []
             for c, label, u in [("deger", key, unit(key))] + locals_:
-                v = richardson(ok[c].astype(float).tolist(), n, dim)
+                v = richardson([None if pd.isna(q) else float(q) for q in ok[c]], n, dim)
                 parts.append(f"{label} {_value(v)}{' ' + u if u else ''}" if v is not None else f"{label} —")
             out.append(Para("Sonsuz ince ağda tahmini değer (Richardson): " + " · ".join(parts)))
     return out
@@ -301,7 +301,7 @@ def build(folder: Path, lang: str = "tr") -> Report:
         rep.blocks.append(Para("Tablodaki kısaltmalar"))
         rep.blocks.append(Table(["Kısaltma", "Anlamı", "Birim"], [[k, *OUTPUTS[k]] for k in known]))
 
-    lines = _comparison(key, res)
+    lines = _comparison(key, res, bool(inp.get("test_curves" if key == "notched" else "test_curve")))
     if lines:
         head("Testle karşılaştırma")
         rep.blocks += [Para(t) for t in lines]
@@ -450,15 +450,15 @@ def _main_chart(key, folder, inp, res, cases, lang: str) -> Image | None:
     return Image(_chart(series, xl, yl, lang=lang), title)
 
 
-def _comparison(key, res) -> list[str]:
+def _comparison(key, res, tested: bool = False) -> list[str]:
     """The test comparison of one case (a sweep compares only the sizes from before the sweep)."""
     ok = res[res["durum"].isin(["tamam", *PARTIAL])]
     col = "max_diff_pct" if key in TENSILE_KEYS else "peak_diff_pct" if key == "notched" else None
-    if ok.empty or col is None or col not in ok.columns:
+    if ok.empty or col is None:
         return []
-    hit = ok.dropna(subset=[col])
+    hit = ok.dropna(subset=[col]) if col in ok.columns else ok[:0]  # no case was compared: no such column
     if hit.empty:
-        return ["Testle karşılaştırma yapılmadı: tarama öncesi ölçülere sahip, çözülmüş bir durum yok."] if len(res) > 1 else []
+        return ["Testle karşılaştırma yapılmadı: tarama öncesi ölçülere sahip, çözülmüş bir durum yok."] if tested and len(res) > 1 else []
     r = hit.iloc[0]
     part = ["Bu eğri yarım kaldı; karşılaştırma yalnızca çözülen kısım içindir."] if r["durum"] in PARTIAL else []
     pre = f"Durum {int(r.name) + 1} (tarama öncesi ölçüler): " if len(res) > 1 else ""
@@ -502,6 +502,8 @@ def _inverse(inv: Path, mat: dict | None, key: str, lang: str) -> list:
     out.append(Table(["Deneme", "w", "Testle ortalama fark %"],
                      [[str(int(r["deneme"])), fmt(r["w"]), "karşılaştırılamadı" if pd.isna(r["fark_yuzde"]) else
                        fmt(r["fark_yuzde"])] for _, r in tr.iterrows()]))
+    if good.empty:
+        return out  # a curve in the folder is of an earlier search
     found = pd.read_csv(inv / "egri.csv").to_numpy(float)
     series = []
     if mat:

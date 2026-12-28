@@ -64,7 +64,7 @@ def size_rows(faces: list[dict], sizes: dict[str, float], lang: str) -> list[lis
         if f is None:
             out.append([i18n.t(lang, "Yeni yuvarlatma"), rounding(0), rounding(v)])
         elif f["kind"] == "plane":
-            out.append([face_name(f, lang), "–", i18n.t(lang, "{v} mm dışarı" if v > 0 else "{v} mm içeri", v=num(abs(v)))])
+            out.append([face_name(f, lang), "–", "0 mm" if round(v, 3) == 0 else i18n.t(lang, "{v} mm dışarı" if v > 0 else "{v} mm içeri", v=num(abs(v)))])
         elif f["kind"] in ("hole", "cylinder"):
             out.append([face_name(f, lang), f"Ø{num(f['dims'][0])}", f"Ø{num(v)}"])
         else:
@@ -81,7 +81,7 @@ def sweep_blocks(folder: Path, setup: dict, faces: list[dict], res: pd.DataFrame
 
     keys, values, mat = setup["sweep"]["keys"], setup["sweep"]["values"], setup["material"]
     mesh = pd.read_csv(folder / "ag_gecmisi.csv", encoding="utf-8-sig") if (folder / "ag_gecmisi.csv").exists() else pd.DataFrame(columns=["durum", "deger"])
-    rows, points, rough = [], [], False
+    rows, points, rough, notes = [], [], False, {}
     for i, (v, (_, r)) in enumerate(zip(values, res.iterrows(), strict=True), 1):
         name, _, text = size_rows(faces, {keys[0]: v}, lang)[0]
         view = json.loads((folder / f"olcu_{i:03d}.json").read_text(encoding="utf-8"))
@@ -96,6 +96,9 @@ def sweep_blocks(folder: Path, setup: dict, faces: list[dict], res: pd.DataFrame
         still = len(moves) > 1 and abs(moves[-1] - moves[-2]) <= 0.02 * abs(moves[-2])
         rough |= not (say["settled"] and still)
         points.append((v, o["s_watch"], o["u_max"], say))
+        said = verdict_lines(say, o, lang)[:1] if say["code"] in ("bent", "close", "edge", "sharp") else []
+        for line in said + shape_lines(say, t, lang) + ([t("Şekil değişimi parçanın kalınlığına göre büyük; bu doğrusal hesap şaşabilir.")] if say["large"] else []):
+            notes.setdefault(line, []).append(text)
         rows.append([text, f"{'' if say['settled'] else '≈ '}{short(o['s_watch'], lang)} MPa", f"{'' if still else '≈ '}{short(o['u_max'], lang)} mm", "–" if say["factor"] is None else short(say["factor"], lang), grams])
     held, n = [p for p in points if p[3]["code"] in ("holds", "close")], len(points)
     out = [Para(t("{ad}: {n} ölçü çözüldü.", ad=name + (f" ({t('{n} tane', n=len(keys))})" if len(keys) > 1 else ""), n=n))]
@@ -106,6 +109,8 @@ def sweep_blocks(folder: Path, setup: dict, faces: list[dict], res: pd.DataFrame
     out.append(Table([t("Ölçü"), t("Gerilme"), t("Yer değiştirme"), t("Güvenlik"), t("Kütle")], rows))
     if rough:
         out.append(Para(t("≈: ağ yetersiz, sonuç yaklaşık."), muted=True))
+    for line, sizes in notes.items():
+        out.append(Para(f"{'; '.join(sizes)}: {line}", muted=True))
     if n > 1:
         x = [p[0] for p in points]
         lines = [{"x": x, "y": [p[1] for p in points], "name": t("En yüksek gerilme"), "marker": "o", "own": True}]
@@ -427,8 +432,9 @@ def carries(b: dict, lang: str) -> str:
     return i18n.t(lang, "en az {n} kat" if b["limit_by"] is None and b["limit"] > 1 else "{n} kat", n=short(math.floor(b["limit"] * by + 1e-9) / by, lang))
 
 
-def beyond_lines(b: dict, lang: str) -> tuple[list[str], str, str]:
-    """(what is said, the name of the margin, the note about the curve): sayBeyond in web/src/part/words.ts."""
+def beyond_lines(b: dict, lang: str, slender: bool = False) -> tuple[list[str], str, str]:
+    """(what is said, the name of the margin, the note about the curve): sayBeyond in web/src/part/words.ts.
+    `slender`: the part buckles before it yields."""
     def t(key, **kw):
         return i18n.t(lang, key, **kw)
 
@@ -441,6 +447,8 @@ def beyond_lines(b: dict, lang: str) -> tuple[list[str], str, str]:
         out = [t("Parça bu yükü taşımıyor: yükün %{p} kadarından sonra malzemenin kalıcı uzaması bir yerde %{s} sınırını geçiyor.", p=p, s=s)]
     else:
         out = [t("Parça bu yükü taşımıyor: yükün %{p} kadarına gelince çöküyor.", p=p)]
+    if slender:
+        out.append(t("Bu ince parça akmadan önce burkulabilir (yana kaçıp çökebilir); bu bölüm yalnız akmaya bakıyor."))
     if not b["settled"] and b["code"] != beyond.BREAKS:
         out.append(t("Ağ yetersiz: bu sayılar yaklaşık."))
     if b["edge"]:
@@ -490,7 +498,7 @@ def build(folder: Path, lang: str = "tr"):
         add(Heading(f"{n}. {text}"))
 
     pics, warps = drawn(folder, lang)
-    past = beyond.read(folder) if r["durum"] == "tamam" and not swept else None
+    past = None
 
     def scaled(warp):
         add(Para(t("Şekil değişimi görünsün diye {k} kat büyütüldü.", k=short(warp, lang)) if warp > 1 else
@@ -511,7 +519,9 @@ def build(folder: Path, lang: str = "tr"):
             raise ValueError(f"{assembly.NAME} is missing")
         thick = 2 * view["volume"] / view["area"]
         say = assembly_summary(o, each, [m["sy"] for m in mats], thick) if each else summary(o, solved["deger"].tolist(), mat["sy"], thick)
-        lines = assembly_lines(say, bodies, not setup["loose"], lang) if each else verdict_lines(say, o, lang)
+        if not each and say["code"] == "over":  # a finer mesh may have brought it below yield since
+            past = beyond.read(folder)
+        lines = assembly_lines(say, bodies, not setup.get("loose"), lang) if each else verdict_lines(say, o, lang)
         add(Para(lines[0]))
         for line in lines[1:]:
             add(Para(line, muted=True))
@@ -537,7 +547,7 @@ def build(folder: Path, lang: str = "tr"):
 
     if past:
         head(t("Akmadan sonrası"))
-        lines, margin, note = beyond_lines(past, lang)
+        lines, margin, note = beyond_lines(past, lang, say["buckle"] is not None)
         add(Para(lines[0]))
         for line in lines[1:]:
             add(Para(line, muted=True))
@@ -564,7 +574,7 @@ def build(folder: Path, lang: str = "tr"):
         add(Table([t("Parça"), t("Malzeme"), "E (MPa)", "ν", t("Akma (MPa)")],
                   [[body_name(b, lang), i18n.tr(lang, m["name"]) if m["name"] else "–", _whole(m["E"]), local(f"{m['nu']:.4g}", lang), local(format(m["sy"], ".4g"), lang) if m["sy"] else t("girilmedi")]
                    for b, m in zip(bodies, mats)]))
-        loose = {tuple(p) for p in setup["loose"]}
+        loose = {tuple(p) for p in setup.get("loose") or []}
         add(Table([t("Bağlantı"), t("Tür")], [[" – ".join(body_name(bodies[p[k] - 1], lang) for k in "ab"), t("Ayrılabilir") if (p["a"], p["b"]) in loose else t("Yapışık")] for p in view["pairs"]]))
         if view.get("lapped"):
             add(Para(t("Bazı parçalar iç içe geçiyor. Ortak yer küçük olan parçaya verildi."), muted=True))
@@ -577,9 +587,10 @@ def build(folder: Path, lang: str = "tr"):
     if not many:
         add(Table([t("Özellik"), t("Değer")], rows))
 
-    if setup.get("sizes"):
+    sizes = {k: v for k, v in (setup.get("sizes") or {}).items() if not swept or k not in setup["sweep"]["keys"]}
+    if sizes:
         head(t("Değiştirilen ölçüler"))
-        add(Table([t("Yer"), t("Dosyada"), t("Çözülen")], size_rows(of_file, setup["sizes"], lang)))
+        add(Table([t("Yer"), t("Dosyada"), t("Çözülen")], size_rows(of_file, sizes, lang)))
 
     head(t("Tutulan yer ve yükler"))
     rows = [[t("Sabit"), place(i), "–", "–", "–"] for i in setup["fixed"]]
@@ -606,14 +617,19 @@ def build(folder: Path, lang: str = "tr"):
     if r["durum"] == "tamam" and not swept:
         head(t("Ağ yakınsaması"))
         rows, before = [], None
+        about = ""
+        if each and len(each) == len(solved):  # the body the result is about, on every mesh the same one
+            mesh, about = mesh.copy(), body_name(bodies[say["body"] - 1], lang) + ": "
+            mesh.loc[solved.index, "deger"] = [float(row[say["body"] - 1]["s"]) for row in each]
+            solved = mesh[mesh["deger"].notna()]
         for _, m in mesh.iterrows():
             v = None if pd.isna(m["deger"]) else float(m["deger"])
             change = "–" if v is None or not before else t("%{v}", v=short(100 * (v - before) / before, lang))
             rows.append([t("{n}. ağ", n=int(m["ag"])), "–" if pd.isna(m["eleman_sayisi"]) else _whole(m["eleman_sayisi"]), "–" if v is None else short(v, lang), change])
             before = v or before
-        add(Table([t("ağ"), t("eleman"), t("gerilme (MPa)"), t("değişim")], rows))
+        add(Table([t("ağ"), t("eleman"), about + t("gerilme (MPa)"), t("değişim")], rows))
         if len(solved) > 1:
-            add(Image(_chart([{"x": solved["eleman_sayisi"], "y": solved["deger"], "name": t("Kenardan uzakta en yüksek gerilme") if say["edge_higher"] else t("En yüksek gerilme"), "marker": "o", "own": True}],
+            add(Image(_chart([{"x": solved["eleman_sayisi"], "y": solved["deger"], "name": about + (t("Kenardan uzakta en yüksek gerilme") if say["edge_higher"] else t("En yüksek gerilme")), "marker": "o", "own": True}],
                              t("Eleman sayısı"), t("gerilme (MPa)"), lang=lang, comma=lang == "tr"), t("Ağ sıklaştıkça gerilme"), 11))
 
     head(t("Bu hesap neyi kapsamıyor"))
