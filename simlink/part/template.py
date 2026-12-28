@@ -484,7 +484,12 @@ class PartTemplate:
         if touching:
             m.autots("ON")
             m.nsubst(5, 50, 2)
-        m.solve()
+            m.ncnv(2)  # bodies that fly apart end the analysis, not ANSYS
+        m.ignore_errors = bool(touching)  # they end in errors, not only in "not converged"
+        try:
+            m.solve()
+        finally:
+            m.ignore_errors = False
         if touching and not m.solution.converged:
             m.finish()
             raise ConvergenceError("Ayrılabilir yüzeyler bu yükte dengeye oturmadı. Bağlantılardan birini yapışık yapıp yeniden deneyebilirsin. Ama o zaman parçalar kaynaklı gibi hesaplanır, sonuç değişir.")
