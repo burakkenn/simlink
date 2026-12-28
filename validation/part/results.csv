@@ -1,69 +1,69 @@
 check,result,what,date,ansys,commit
-plate,passed,"hole edge, mean through the thickness 126.68, SimLink 2D 125.97 MPa",2026-12-26,26.1,b2c1525
-plate,passed,settled,2026-12-26,26.1,b2c1525
-beam,passed,bending stress / theory 0.9996,2026-12-26,26.1,b2c1525
-beam,passed,"tip 0.9552, theory 0.9598 mm",2026-12-26,26.1,b2c1525
-round,passed,the fillet settles,2026-12-26,26.1,b2c1525
-sharp,passed,the sharp corner is refused,2026-12-26,26.1,b2c1525
-pressure,passed,"reaction [ -0.   0. 500.], wanted [0, 0, 500.0] N",2026-12-26,26.1,b2c1525
-hole,passed,"reaction [-0.     -0.     -0.0016], wanted [0, 0, 0] N",2026-12-26,26.1,b2c1525
-weight,passed,bending stress / theory 0.9968,2026-12-26,26.1,b2c1525
-weight,passed,"tip 2.209e-03, theory 2.222e-03 mm",2026-12-26,26.1,b2c1525
-weight,passed,"reaction 3.07929, weight 3.07929 N",2026-12-26,26.1,b2c1525
-weight,passed,displacement against ANSYS's own ACEL: apart by 1.4e-11,2026-12-26,26.1,b2c1525
-pull,passed,"carries 1.250 times the load, theory 1.25",2026-12-26,26.1,b2c1525
-pull,passed,called a collapse,2026-12-26,26.1,b2c1525
-bend,passed,"tip 2.2816, theory 2.3083 mm",2026-12-26,26.1,b2c1525
-bend,passed,"left 0.1807, theory 0.2194 mm",2026-12-26,26.1,b2c1525
-bend,passed,"gives way at 1.557 times first yield, theory 1.5 to 1.732",2026-12-26,26.1,b2c1525
-glued,passed,bending stress / theory 1.0002,2026-12-26,26.1,b2c1525
-glued,passed,"tip 0.9553, theory 0.9598 mm",2026-12-26,26.1,b2c1525
-metals,passed,"tip 0.00950, theory 0.00952 mm",2026-12-26,26.1,b2c1525
-opens,passed,"stress in the left half 4.903e-13, theory 0.000e+00 MPa",2026-12-26,26.1,b2c1525
-opens,passed,"reaction [-1.5396  0.     -0.    ], weight 1.5396 N",2026-12-26,26.1,b2c1525
-presses,passed,"stress in the left half 1.887e-03, theory 1.925e-03 MPa",2026-12-26,26.1,b2c1525
-presses,passed,"reaction [1.5396 0.     0.    ], weight 1.5396 N",2026-12-26,26.1,b2c1525
-live,passed,"watch: summed 80.5412, solved 80.5412",2026-12-26,26.1,b2c1525
-live,passed,"edge: summed 37.0416, solved 37.0416",2026-12-26,26.1,b2c1525
-live,passed,"move: summed 0.272282, solved 0.272282",2026-12-26,26.1,b2c1525
-doctor,passed,"6 changes solved, 0 left out",2026-12-26,26.1,b2c1525
-doctor,passed,"[(20.0, 22.0)]: stress × 0.8246, theory 0.8264",2026-12-26,26.1,b2c1525
-doctor,passed,"[(10.0, 12.5)]: stress × 0.8003, theory 0.8000",2026-12-26,26.1,b2c1525
-doctor,passed,"[(10.0, 7.5)]: stress × 1.3247, theory 1.3333",2026-12-26,26.1,b2c1525
-doctor,passed,"[(20.0, 18.0)]: stress × 1.2364, theory 1.2346",2026-12-26,26.1,b2c1525
-doctor,passed,"[(10.0, 12.5), (20.0, 22.0)]: stress × 0.6607, theory 0.6612",2026-12-26,26.1,b2c1525
-doctor,passed,"[(20.0, 22.0), (10.0, 7.5)]: stress × 1.0926, theory 1.1019",2026-12-26,26.1,b2c1525
-many,passed,"2 sizes in 16 s, 0 left out",2026-12-26,26.1,b2c1525
-many,passed,"20 -> 16 mm: stress x 1.5677, theory 1.5625",2026-12-26,26.1,b2c1525
-many,passed,"20 -> 24 mm: stress x 0.6910, theory 0.6944",2026-12-26,26.1,b2c1525
-many,passed,"10 -> 8 mm: stress x 1.2437, theory 1.2500",2026-12-26,26.1,b2c1525
-many,passed,"10 -> 12 mm: stress x 0.8342, theory 0.8333",2026-12-26,26.1,b2c1525
-tube,passed,"hoop stress at r = 10: 82.841, theory 83.333 MPa (11 places)",2026-12-26,26.1,b2c1525
-tube,MISSED,"hoop stress at r = 20: 32.984, theory 33.333 MPa (6 places)",2026-12-26,26.1,b2c1525
-tube,passed,"outside grows by 0.003173, theory 0.003175 mm",2026-12-26,26.1,b2c1525
-cavity,MISSED,"highest stress on the page 205.77, wanted 198.08",2026-12-26,26.1,b2c1525
-twist,passed,"stress halfway 110.37, wanted 110.27",2026-12-26,26.1,b2c1525
-twist,passed,"twist per mm 7.882e-05, wanted 7.882e-05",2026-12-26,26.1,b2c1525
-disc,passed,"stress in the middle 150.19, wanted 152.34",2026-12-26,26.1,b2c1525
-disc,passed,"deflection 0.16143, wanted 0.16333",2026-12-26,26.1,b2c1525
-arch,passed,"inner edge, share of the exact stress 0.99545, wanted 1",2026-12-26,26.1,b2c1525
-turned,passed,"turned: highest stress 81.177, wanted 81.021",2026-12-26,26.1,b2c1525
-turned,passed,"turned: displacement 0.090147, wanted 0.090188",2026-12-26,26.1,b2c1525
-turned,passed,"big: highest stress 81.502, wanted 81.021",2026-12-26,26.1,b2c1525
-turned,passed,"big: displacement 0.090191, wanted 0.090188",2026-12-26,26.1,b2c1525
-turned,passed,"inch: highest stress 81.981, wanted 81.021",2026-12-26,26.1,b2c1525
-turned,passed,"inch: displacement 0.090211, wanted 0.090188",2026-12-26,26.1,b2c1525
-cut,passed,"highest stress in two pieces 67.894, wanted 67.447",2026-12-26,26.1,b2c1525
-cut,passed,"displacement 0.045446, wanted 0.045447",2026-12-26,26.1,b2c1525
-leaves,passed,"deflection 1.887, wanted 1.9085",2026-12-26,26.1,b2c1525
-hardens,passed,"strain under load 0.015179, theory 0.015179",2026-12-26,26.1,b2c1525
-hardens,passed,"strain that stays 0.013846, theory 0.013846",2026-12-26,26.1,b2c1525
-net,passed,"gives way at 47250 N, theory 47000 N",2026-12-26,26.1,b2c1525
-burst,passed,"gives way at 177.2 MPa, theory 162.9 to 188.1 MPa",2026-12-26,26.1,b2c1525
-buckles,passed,"column: buckles at 10.82 times the load, wanted 10.79",2026-12-26,26.1,b2c1525
-buckles,passed,"column in two pieces: buckles at 10.82 times the load, wanted 10.79",2026-12-26,26.1,b2c1525
-buckles,passed,"flat strip: buckles at 1.393 times the load, wanted 1.382",2026-12-26,26.1,b2c1525
-buckles,passed,"flat strip: buckles at 1393 times the load, wanted 1382",2026-12-26,26.1,b2c1525
-buckles,passed,"narrow beam turning over: buckles at 8.206 times the load, wanted 8.066",2026-12-26,26.1,b2c1525
-buckles,passed,"flat strip pulled: None, wanted none",2026-12-26,26.1,b2c1525
-buckles,passed,"flat strip pulled: None, wanted none",2026-12-26,26.1,b2c1525
+plate,passed,"hole edge, mean through the thickness 126.68, SimLink 2D 125.97 MPa",2026-12-28,26.1,8e7b924
+plate,passed,settled,2026-12-28,26.1,8e7b924
+beam,passed,bending stress / theory 0.9996,2026-12-28,26.1,8e7b924
+beam,passed,"tip 0.9552, theory 0.9598 mm",2026-12-28,26.1,8e7b924
+round,passed,the fillet settles,2026-12-28,26.1,8e7b924
+sharp,passed,the sharp corner is refused,2026-12-28,26.1,8e7b924
+pressure,passed,"reaction [ -0.   0. 500.], wanted [0, 0, 500.0] N",2026-12-28,26.1,8e7b924
+hole,passed,"reaction [-0.     -0.     -0.0016], wanted [0, 0, 0] N",2026-12-28,26.1,8e7b924
+weight,passed,bending stress / theory 0.9968,2026-12-28,26.1,8e7b924
+weight,passed,"tip 2.209e-03, theory 2.222e-03 mm",2026-12-28,26.1,8e7b924
+weight,passed,"reaction 3.07929, weight 3.07929 N",2026-12-28,26.1,8e7b924
+weight,passed,displacement against ANSYS's own ACEL: apart by 4.8e-12,2026-12-28,26.1,8e7b924
+pull,passed,"carries 1.250 times the load, theory 1.25",2026-12-28,26.1,8e7b924
+pull,passed,called a collapse,2026-12-28,26.1,8e7b924
+bend,passed,"tip 2.2827, theory 2.3083 mm",2026-12-28,26.1,8e7b924
+bend,passed,"left 0.1814, theory 0.2194 mm",2026-12-28,26.1,8e7b924
+bend,passed,"gives way at 1.557 times first yield, theory 1.5 to 1.732",2026-12-28,26.1,8e7b924
+glued,passed,bending stress / theory 1.0002,2026-12-28,26.1,8e7b924
+glued,passed,"tip 0.9553, theory 0.9598 mm",2026-12-28,26.1,8e7b924
+metals,passed,"tip 0.00950, theory 0.00952 mm",2026-12-28,26.1,8e7b924
+opens,passed,"stress in the left half 4.903e-13, theory 0.000e+00 MPa",2026-12-28,26.1,8e7b924
+opens,passed,"reaction [-1.5396  0.     -0.    ], weight 1.5396 N",2026-12-28,26.1,8e7b924
+presses,passed,"stress in the left half 1.887e-03, theory 1.925e-03 MPa",2026-12-28,26.1,8e7b924
+presses,passed,"reaction [1.5396 0.     0.    ], weight 1.5396 N",2026-12-28,26.1,8e7b924
+live,passed,"watch: summed 80.5412, solved 80.5412",2026-12-28,26.1,8e7b924
+live,passed,"edge: summed 37.0416, solved 37.0416",2026-12-28,26.1,8e7b924
+live,passed,"move: summed 0.272282, solved 0.272282",2026-12-28,26.1,8e7b924
+doctor,passed,"6 changes solved, 0 left out",2026-12-28,26.1,8e7b924
+doctor,passed,"[(20.0, 22.0)]: stress × 0.8246, theory 0.8264",2026-12-28,26.1,8e7b924
+doctor,passed,"[(10.0, 12.5)]: stress × 0.8003, theory 0.8000",2026-12-28,26.1,8e7b924
+doctor,passed,"[(10.0, 7.5)]: stress × 1.3247, theory 1.3333",2026-12-28,26.1,8e7b924
+doctor,passed,"[(20.0, 18.0)]: stress × 1.2364, theory 1.2346",2026-12-28,26.1,8e7b924
+doctor,passed,"[(10.0, 12.5), (20.0, 22.0)]: stress × 0.6607, theory 0.6612",2026-12-28,26.1,8e7b924
+doctor,passed,"[(20.0, 22.0), (10.0, 7.5)]: stress × 1.0926, theory 1.1019",2026-12-28,26.1,8e7b924
+many,passed,"2 sizes in 16 s, 0 left out",2026-12-28,26.1,8e7b924
+many,passed,"20 -> 16 mm: stress x 1.5677, theory 1.5625",2026-12-28,26.1,8e7b924
+many,passed,"20 -> 24 mm: stress x 0.6910, theory 0.6944",2026-12-28,26.1,8e7b924
+many,passed,"10 -> 8 mm: stress x 1.2437, theory 1.2500",2026-12-28,26.1,8e7b924
+many,passed,"10 -> 12 mm: stress x 0.8342, theory 0.8333",2026-12-28,26.1,8e7b924
+tube,passed,"hoop stress at r = 10: 82.841, theory 83.333 MPa (11 places)",2026-12-28,26.1,8e7b924
+tube,MISSED,"hoop stress at r = 20: 32.984, theory 33.333 MPa (6 places)",2026-12-28,26.1,8e7b924
+tube,passed,"outside grows by 0.003173, theory 0.003175 mm",2026-12-28,26.1,8e7b924
+cavity,MISSED,"highest stress on the page 205.77, wanted 198.08",2026-12-28,26.1,8e7b924
+twist,passed,"stress halfway 110.37, wanted 110.27",2026-12-28,26.1,8e7b924
+twist,passed,"twist per mm 7.882e-05, wanted 7.882e-05",2026-12-28,26.1,8e7b924
+disc,passed,"stress in the middle 150.19, wanted 152.34",2026-12-28,26.1,8e7b924
+disc,passed,"deflection 0.16143, wanted 0.16333",2026-12-28,26.1,8e7b924
+arch,passed,"inner edge, share of the exact stress 0.99545, wanted 1",2026-12-28,26.1,8e7b924
+turned,passed,"turned: highest stress 81.177, wanted 81.021",2026-12-28,26.1,8e7b924
+turned,passed,"turned: displacement 0.090147, wanted 0.090188",2026-12-28,26.1,8e7b924
+turned,passed,"big: highest stress 81.502, wanted 81.021",2026-12-28,26.1,8e7b924
+turned,passed,"big: displacement 0.090191, wanted 0.090188",2026-12-28,26.1,8e7b924
+turned,passed,"inch: highest stress 81.981, wanted 81.021",2026-12-28,26.1,8e7b924
+turned,passed,"inch: displacement 0.090211, wanted 0.090188",2026-12-28,26.1,8e7b924
+cut,passed,"highest stress in two pieces 67.894, wanted 67.447",2026-12-28,26.1,8e7b924
+cut,passed,"displacement 0.045446, wanted 0.045447",2026-12-28,26.1,8e7b924
+leaves,passed,"deflection 1.887, wanted 1.9085",2026-12-28,26.1,8e7b924
+hardens,passed,"strain under load 0.015180, theory 0.015179",2026-12-28,26.1,8e7b924
+hardens,passed,"strain that stays 0.013846, theory 0.013846",2026-12-28,26.1,8e7b924
+net,passed,"gives way at 47250 N, theory 47000 N",2026-12-28,26.1,8e7b924
+burst,passed,"gives way at 177.2 MPa, theory 162.9 to 188.1 MPa",2026-12-28,26.1,8e7b924
+buckles,passed,"column: buckles at 10.82 times the load, wanted 10.79",2026-12-28,26.1,8e7b924
+buckles,passed,"column in two pieces: buckles at 10.82 times the load, wanted 10.79",2026-12-28,26.1,8e7b924
+buckles,passed,"flat strip: buckles at 1.393 times the load, wanted 1.382",2026-12-28,26.1,8e7b924
+buckles,passed,"flat strip: buckles at 1393 times the load, wanted 1382",2026-12-28,26.1,8e7b924
+buckles,passed,"narrow beam turning over: buckles at 8.206 times the load, wanted 8.066",2026-12-28,26.1,8e7b924
+buckles,passed,"flat strip pulled: None, wanted none",2026-12-28,26.1,8e7b924
+buckles,passed,"flat strip pulled: None, wanted none",2026-12-28,26.1,8e7b924
