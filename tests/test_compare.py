@@ -49,3 +49,19 @@ def test_the_extensometer_springing_back_in_the_broken_reading_is_left_out(tmp_p
     f = tmp_path / "t.csv"
     f.write_text("Extension (mm);Load (N)\n0;0\n1;10000\n1.2;9500\n0.2;0\n", encoding="utf-8")
     assert read_test_curve(f, "Extension (mm)", "Load (N)")["points"] == [[0, 0], [1, 10000], [1.2, 9500]]
+
+
+def test_swapped_or_falling_columns_are_refused_however_small_the_steps(tmp_path):
+    import numpy as np
+    x = np.linspace(0, 1.5, 500)
+    f = np.r_[np.linspace(0, 10000, 300), np.linspace(10000, 5000, 200)]
+    p = tmp_path / "a.csv"
+    p.write_text("dl;F\n" + "\n".join(f"{a};{b}" for a, b in zip(x, f)), encoding="utf-8")
+    assert len(read_test_curve(p, "dl", "F")["points"]) == 500
+    with pytest.raises(ValueError, match="azalıyor"):
+        read_test_curve(p, "F", "dl")
+    with pytest.raises(ValueError, match="farklı sütun"):
+        read_test_curve(p, "dl", "dl")
+    p.write_text("dl;F\n" + "\n".join(f"{-a};{b}" for a, b in zip(x, f)), encoding="utf-8")
+    with pytest.raises(ValueError, match="azalıyor"):
+        read_test_curve(p, "dl", "F")

@@ -11,7 +11,8 @@ MIN_VALID = 20        # points of good data before a drop-out can be called
 ACTIVE = 0.5          # the force must still be above half its running peak
 JUMP = 0.3            # one-step fall larger than 30 % of the largest value so far
 FROZEN_POINTS = 20    # unchanged reading for this many points ...
-FROZEN_CHANGE = 0.05  # ... while the force moves by more than 5 % of its peak
+FROZEN_CHANGE = 0.05  # ... while the force moves by more than 5 % of the test's peak (a coarse reading stands still for less)
+MIN_LOAD = 0.05       # a jump counts above this share of the test's peak force; below it the reading only settles
 OVERLAP_MIN = 10
 R2_MIN = 0.95
 
@@ -21,7 +22,8 @@ def find_dropout(x, y) -> int | None:
     x, y = np.asarray(x, float), np.asarray(y, float)
     n = len(x)
     ypk = np.fmax.accumulate(np.where(np.isfinite(y), y, -np.inf))
-    xmax, prev, valid, frozen = -np.inf, None, 0, None
+    ymax = float(np.max(ypk)) if n else 0.0
+    xmin, xmax, prev, valid, frozen = np.inf, -np.inf, None, 0, None
     i = 0
     while i < n:
         if not np.isfinite(y[i]):
@@ -34,16 +36,18 @@ def find_dropout(x, y) -> int | None:
             i += 1
             continue
         if active and prev is not None and xmax > 0:
-            if x[i] < x[prev] - JUMP * xmax and y[i] > 0.8 * y[prev]:
+            if x[i] < x[prev] - JUMP * (xmax - min(xmin, 0.0)) and y[i] > max(0.8 * y[prev], MIN_LOAD * ymax):
                 return i
             if x[i] == x[prev]:
                 frozen = prev + 1 if frozen is None else frozen
                 if (i - frozen + 1 >= FROZEN_POINTS
-                        and abs(y[i] - y[frozen]) > FROZEN_CHANGE * ypk[i]):
+                        and abs(y[i] - y[frozen]) > FROZEN_CHANGE * ymax):
                     return frozen
             else:
                 frozen = None
-        xmax = max(xmax, x[i])
+        else:
+            frozen = None
+        xmin, xmax = min(xmin, x[i]), max(xmax, x[i])
         prev = i
         valid += 1
         i += 1

@@ -29,7 +29,7 @@ Rows whose name ends in `+devam` ("continued"): extensometer data continued with
 low. `kN+crosshead` (crosshead only): E is about 7 GPa because the machine stretches too. The app warns in both cases.
 
 **Copper with 9 unloading loops.** First result: E 1.6 GPa and wrongly "brittle". After the loops were separated and E
-was taken from the unloading slopes: E 111 GPa, Rp0.2 22 MPa, UTS 170 MPa. This is plausible for annealed copper; the
+was taken from the unloading slopes: E 123 GPa, Rp0.2 22 MPa, UTS 170 MPa. This is plausible for annealed copper; the
 dataset has no laboratory value.
 
 **Polymer (Shimadzu, 5 specimens in one file below size and result tables).** Could not be read at first; now read as 5

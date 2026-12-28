@@ -199,7 +199,7 @@ The analysis was run on published machine files whose authors also report E, yie
 | S355 steel, 3 specimens ([Zenodo 6778336](https://doi.org/10.5281/zenodo.6778336)) | Laboratory comparison | In the table above |
 | KupferDigital cast copper alloys, 20 specimens ([Zenodo 10820299](https://doi.org/10.5281/zenodo.10820299)) | Laboratory comparison | In the table above |
 | Polymer, 5 specimens in one file ([Zenodo 11393042](https://doi.org/10.5281/zenodo.11393042)) | File reading | UTS matches the file (39.8–40.1 MPa). **E is too high** (see below) |
-| Copper with 9 unloading loops ([Zenodo 17486793](https://doi.org/10.5281/zenodo.17486793)) | File reading | E 111 GPa, plausible for copper; no laboratory value to compare with |
+| Copper with 9 unloading loops ([Zenodo 17486793](https://doi.org/10.5281/zenodo.17486793)) | File reading | E 123 GPa, plausible for copper; no laboratory value to compare with |
 | Eurofer97 at 25 °C and 300 °C ([Zenodo 21239964](https://doi.org/10.5281/zenodo.21239964)) | File reading | Strength values are read; **E is unusable** (see below) |
 | Al 6061-T651, 19 specimens ([Mendeley rd6jm9tyb6](https://doi.org/10.17632/rd6jm9tyb6.2)) | Plausibility against handbook values | E 55–71 GPa, mean 64 (handbook 68.9); R<sub>p0.2</sub> 240–302 MPa (276); UTS 266–331 MPa (310) |
 | QP1000 steel, 3 directions ([Zenodo 14609769](https://doi.org/10.5281/zenodo.14609769)) | Plausibility | E 201–206 GPa; R<sub>p0.2</sub> 735–775 MPa; UTS 1077–1085 MPa |

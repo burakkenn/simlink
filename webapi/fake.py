@@ -165,8 +165,8 @@ class FakeSolve:
         s = np.r_[0.0, st / (1 + e[1:])]
         a = np.pi * p["d"] ** 2 / 4 * 1.3
         dl = e * p["Le"] * 0.25
-        far = 3 if self._t.fracture and not self._t.fracture.find else 1.2
-        dl = np.r_[dl[dl < p["pull"]], far * p["pull"]]
+        far, pull = 3 if self._t.fracture and not self._t.fracture.find else 1.2, self._t._pull(p)
+        dl = np.r_[dl[dl < pull], far * pull]
         f = np.interp(dl, e * p["Le"] * 0.25, s * a) * stiff
         out, _ = self._results(p, list(zip(dl.tolist(), f.tolist())), 0.6)
         return out

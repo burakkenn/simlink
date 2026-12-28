@@ -204,7 +204,7 @@ Analiz, yazarlarının E, akma dayanımı ve UTS değerlerini de bildirdiği yay
 | S355 çeliği, 3 numune ([Zenodo 6778336](https://doi.org/10.5281/zenodo.6778336)) | Laboratuvarla karşılaştırma | Yukarıdaki tabloda |
 | KupferDigital döküm bakır alaşımları, 20 numune ([Zenodo 10820299](https://doi.org/10.5281/zenodo.10820299)) | Laboratuvarla karşılaştırma | Yukarıdaki tabloda |
 | Polimer, tek dosyada 5 numune ([Zenodo 11393042](https://doi.org/10.5281/zenodo.11393042)) | Dosya okuma | UTS dosyadakiyle aynı (39,8–40,1 MPa). **E fazla yüksek** (aşağıya bakın) |
-| 9 boşaltma döngülü bakır ([Zenodo 17486793](https://doi.org/10.5281/zenodo.17486793)) | Dosya okuma | E 111 GPa, bakır için makul; karşılaştırılacak laboratuvar değeri yok |
+| 9 boşaltma döngülü bakır ([Zenodo 17486793](https://doi.org/10.5281/zenodo.17486793)) | Dosya okuma | E 123 GPa, bakır için makul; karşılaştırılacak laboratuvar değeri yok |
 | 25 °C ve 300 °C'de Eurofer97 ([Zenodo 21239964](https://doi.org/10.5281/zenodo.21239964)) | Dosya okuma | Dayanım değerleri okunuyor; **E kullanılamaz** (aşağıya bakın) |
 | Al 6061-T651, 19 numune ([Mendeley rd6jm9tyb6](https://doi.org/10.17632/rd6jm9tyb6.2)) | El kitabı değerlerine göre makullük | E 55–71 GPa, ortalama 64 (el kitabı 68,9); R<sub>p0,2</sub> 240–302 MPa (276); UTS 266–331 MPa (310) |
 | QP1000 çeliği, 3 yön ([Zenodo 14609769](https://doi.org/10.5281/zenodo.14609769)) | Makullük | E 201–206 GPa; R<sub>p0,2</sub> 735–775 MPa; UTS 1077–1085 MPa |

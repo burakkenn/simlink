@@ -572,6 +572,7 @@
     "{dosya}: '{@x}' sütunu uzama değil; uzama sütununu seç.": "{dosya}: the column '{x}' is not an extension; select the extension column.",
     "{dosya}: seçilen sütunlarda en az iki sayısal satır olmalı.": "{dosya}: the selected columns must contain at least two numeric rows.",
     "{dosya}: kuvvet sütununda pozitif değer yok (çekme pozitif olmalı). Sütun eksi işaretliyse işaretini çevir.": "{dosya}: the force column has no positive value (tension must be positive). If the column is negative, reverse its sign.",
+    "{dosya}: uzama ve kuvvet için farklı sütunlar seç.": "{dosya}: Select different columns for elongation and force.",
     "{dosya}: uzama sütunu bir yerde belirgin şekilde azalıyor; uzama satır satır artmalı. Sütunları doğru seçtiğini kontrol et.": "{dosya}: the extension decreases noticeably at some point; it must increase from row to row. Check that you have selected the correct columns."
   },
   "Çözüm ve ANSYS hataları": {
@@ -582,6 +583,7 @@
     "Ağ sıklaştırma hatası: {hata}": "Mesh refinement error: {hata}",
     "ANSYS kapandı; sıklaştırılamayan durumlar önceki ağdaki sonuçlarıyla kaldı.": "ANSYS closed; the cases that could not be refined keep the results from their previous mesh.",
     "Çözüm yakınsamadı; eğrinin çözülebilen kısmı kaydedildi.": "The solution did not converge; the part of the curve that was solved has been saved.",
+    "Çekme bittiğinde kuvvet hâlâ artıyordu, tepe kuvvete ulaşılamadı; eğrinin çözülebilen kısmı kaydedildi. Tutucuyu genişletmeyi dene.": "The force was still rising when the pull ended, so the peak force was not reached; the part of the curve that was solved has been saved. Try a wider grip.",
     "Çekme miktarına ulaşılamadı (tutucu yeterince çekilmedi); eğrinin çözülebilen kısmı kaydedildi. Çekme miktarını küçültmeyi dene.": "The target extension was not reached (the grip was not displaced far enough); the part of the curve that was solved has been saved. Try a smaller target extension.",
     "{değişken} ile verilen ANSYS programı bulunamadı: {yol}": "The ANSYS program set in {değişken} was not found: {yol}",
     "ANSYS bulunamadı ({yol} altında). Başka bir yere kuruluysa {değişken} ortam değişkenine ANSYSnnn.exe dosyasının tam yolunu yaz.": "ANSYS was not found (under {yol}). If it is installed elsewhere, set the environment variable {değişken} to the full path of ANSYSnnn.exe.",
@@ -711,6 +713,7 @@
     "Sabit E {a} ile {b} GPa arasında olmalı (boş bırakırsan ölçülür).": "Fixed E must be between {a} and {b} GPa (leave it blank to measure E from the data).",
     "Çok az veri noktası ({n}); analiz için en az {m} nokta gerekli. Sütun seçimini kontrol et.": "Too few data points ({n}); at least {m} are needed for the analysis. Check the column selection.",
     "Seçilen aralıkta yeterli veri noktası yok.": "There are not enough data points in the selected range.",
+    "Seçilen aralıkta gerilme uzamayla artmıyor; E hesaplanamadı. E hesap aralığını değiştir.": "The stress does not rise with the strain in the selected range, so E could not be calculated. Change the range used for E.",
     "%0,2 offset doğrusu eğriyi kesmiyor.": "The 0.2% offset line does not intersect the curve.",
     "Sunucuya ulaşılamadı.": "Could not reach the server.",
     "X ve Y için farklı sütunlar seç.": "Select different columns for X and Y.",
@@ -955,6 +958,8 @@
     "{n}. numune hesaplanamadı, ortalamaya girmedi: {*neden}": "Specimen {n} could not be analyzed and was excluded from the mean: {neden}",
     "{n} numunede pekleşme eğrisi için yeterli veri yok; ANSYS tablosuna girmedi, Rp0,2 değeri ortalamada.": "{n} {n|specimen lacks|specimens lack} sufficient data for a hardening curve and {n|was|were} excluded from the ANSYS table; the mean Rp0.2 still includes {n|it|them}.",
     "{n} numunenin kaydı yük düşmeden bitiyor; ortalama UTS ve uzamalar olduğundan düşük olabilir.": "The {n|record|records} of {n} {n|specimen ends|specimens end} before the load falls; the mean UTS and elongations may be too low.",
+    "{n} numunede ekstensometre verisi yarıda bitiyor ve sonrası kullanılmadı; ortalama UTS ve uzamalar olduğundan düşük olabilir.": "The extensometer data of {n} {n|specimen stops|specimens stop} partway and the rest was not used; the mean UTS and elongations may be too low.",
+    "Z kullanılmadı: kayıt kopmadan önce kesildiği için kopma kuvveti bilinmiyor. 'Devam sütunu' seçersen kullanılabilir.": "Z was not used: the record was cut before fracture, so the fracture force is unknown. It can be used if you select a continuation column.",
     "{n} numunede makine ve çenelerin esnemesi gerinimden çıkarıldı (makine esnekliği düzeltmesi).": "The elastic deformation of the machine and grips was subtracted from the strain of {n} {n|specimen|specimens} (machine compliance correction)."
   },
   "Malzeme: Hata mesajları": {

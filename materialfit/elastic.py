@@ -49,10 +49,9 @@ def _linfit(x, y):
     return float(slope), float(icpt), r2
 
 
-def _rising_part(stress):
-    """Indices of the initial loading branch: up to first point >= 60 % of max."""
-    smax = stress.max()
-    above = np.nonzero(stress >= 0.6 * smax)[0]
+def _rising_part(stress, hi: float = 0.0):
+    """Indices of the initial loading branch: up to the first point >= 60 % of max, or >= hi for a window that ends higher."""
+    above = np.nonzero(stress >= max(0.6 * stress.max(), min(hi, stress.max())))[0]
     end = int(above[0]) + 1 if len(above) else len(stress)
     return np.arange(end)
 
@@ -83,7 +82,7 @@ def _rp_estimate(s, t, rng):
     The line is fitted on the first loading only: the drop at fracture passes through the same
     stresses at large strain and would tilt it.
     """
-    idx = _rising_part(t)
+    idx = _rising_part(t, rng[1])
     m = (t[idx] >= rng[0]) & (t[idx] <= rng[1])
     if m.sum() < 2:
         return None
@@ -91,7 +90,9 @@ def _rp_estimate(s, t, rng):
     if E <= 0:
         return None
     neg = np.nonzero(t - (E * (s - 0.002) + icpt) < 0)[0]
-    return float(t[neg[0]]) if len(neg) and neg[0] > 0 else None
+    if not len(neg) or neg[0] == 0 or t[neg].max() < 0.5 * t.max():  # as offset_yield: a brittle fracture is no yielding
+        return None
+    return float(t[neg[0]])
 
 
 def auto_elastic_range(strain, stress) -> tuple[float, float]:
@@ -123,7 +124,7 @@ def auto_elastic_range(strain, stress) -> tuple[float, float]:
         if new is None or new == rng:
             break
         rng, ref = new, nxt
-    return _least_error(strain, stress, _rp_window(strain, stress, s, t, rng))
+    return _least_error(strain, stress, _rp_window(strain, stress, rng))
 
 
 RP_LO = (0.10, 0.40)  # window start, as a fraction of Rp0.2 (ISO 6892-1 Annex G: about 10–40 %)
@@ -131,7 +132,7 @@ RP_WIDTH = 0.30
 SPARSE = (0.20, 0.70)
 
 
-def _rp_window(strain, stress, s, t, rng):
+def _rp_window(strain, stress, rng):
     """Final E window placed by the estimated Rp0.2: the straightest 0.3·Rp wide window starting at
     10–40 % of Rp. Alloys whose curve bends from the start (cast copper) need it low; the window
     found from the peak stress alone can sit where the curve is already bending."""
@@ -139,6 +140,8 @@ def _rp_window(strain, stress, s, t, rng):
         rp = _rp_estimate(strain, stress, rng)
         if rp is None:
             break
+        k = _rising_part(stress, (RP_LO[1] + RP_WIDTH) * rp)
+        s, t = strain[k], stress[k]
         new = _straightest(s, t, np.arange(RP_LO[0], RP_LO[1] + 1e-9, 0.025) * rp, RP_WIDTH * rp)
         if new is None:  # a record with few points in its straight part
             new = _sparse_window(s, t, rp)
@@ -173,7 +176,7 @@ def _least_error(strain, stress, rng):
     line, and how much the scatter does. Records with little scatter, and those that wander off that
     description, keep `rng`: slow waves in a real strain signal are nothing this can tell from a bend (validation/material).
     """
-    k = _rising_part(stress)
+    k = _rising_part(stress, rng[1])
     s, t = strain[k], stress[k]
     m = (t >= rng[0]) & (t <= rng[1])
     e = _slope(s, t, rng)
@@ -222,9 +225,9 @@ def _slope(s, t, rng):
 
 def fit_modulus(strain, stress, stress_range) -> ElasticResult:
     strain, stress = np.asarray(strain, float), np.asarray(stress, float)
-    idx = _rising_part(stress)
-    s, t = strain[idx], stress[idx]
     lo, hi = stress_range
+    idx = _rising_part(stress, hi)
+    s, t = strain[idx], stress[idx]
     m = (t >= lo) & (t <= hi)
     if m.sum() < 2:
         raise InputError("Seçilen aralıkta yeterli veri noktası yok.", "range")
@@ -280,7 +283,7 @@ def sensitivity(strain, stress, el: ElasticResult) -> tuple[float, float | None]
 
 def _confidence(strain, stress, el: ElasticResult) -> float:
     """Half the 95 % confidence interval of the slope, from the scatter of the points around the line."""
-    idx = _rising_part(stress)
+    idx = _rising_part(stress, el.stress_range[1])
     s, t = strain[idx], stress[idx]
     m = (t >= el.stress_range[0]) & (t <= el.stress_range[1])
     n = int(m.sum())
@@ -312,7 +315,7 @@ def fixed_modulus(strain, stress, E: float, stress_range: tuple[float, float] | 
     given), so a slack toe at the start shifts it the same way a fitted line would.
     """
     strain, stress = np.asarray(strain, float), np.asarray(stress, float)
-    idx = _rising_part(stress)
+    idx = _rising_part(stress, stress_range[1] if stress_range else 0.0)
     s, t = strain[idx], stress[idx]
     rng = stress_range or _steepest_window(s, t) or (0.0, 0.1 * float(t.max()))
     m = (t >= rng[0]) & (t <= rng[1])
@@ -334,11 +337,12 @@ def _median5(x):
     return np.median(np.lib.stride_tricks.sliding_window_view(pad, 5), axis=1)
 
 
-def _luders(strain, stress, max_drop_strain=None):
+def _luders(strain, stress, max_drop_strain=None, rp: float = 0.0):
     """Upper/lower yield and plateau-end strain, or (None, None, None).
 
     max_drop_strain: a yield drop must start before this strain (a dip later on, e.g. the
     test paused to take the extensometer off, is not an upper yield point).
+    rp: Rp0.2; a dip well below it (the grips slip, the machine pauses) is no yielding either.
     """
     none = (None, None, None)
     region = strain < 0.05
@@ -349,7 +353,7 @@ def _luders(strain, stress, max_drop_strain=None):
     s = _median5(stress[:n])
     run_max = np.maximum.accumulate(s)
     # a yield drop only counts once the curve is well above toe/noise level
-    drop = np.nonzero((s < 0.98 * run_max) & (run_max > 0.3 * stress.max()))[0]
+    drop = np.nonzero((s < 0.98 * run_max) & (run_max > max(0.3 * stress.max(), 0.9 * rp)))[0]
     if not len(drop):
         return none
     j = int(drop[0])
@@ -384,6 +388,6 @@ def offset_yield(strain, stress, elastic: ElasticResult, offset: float = 0.002) 
     t = d[i - 1] / (d[i - 1] - d[i])
     rp = float(stress[i - 1] + t * (stress[i] - stress[i - 1]))
     ep = float(strain[i - 1] + t * (strain[i] - strain[i - 1]))
-    upper, lower, end = _luders(strain, stress, max_drop_strain=ep + 0.01)
+    upper, lower, end = _luders(strain, stress, max_drop_strain=ep + 0.01, rp=rp)
     return YieldResult(rp02=rp, strain_at_rp02=ep, upper_yield=upper, lower_yield=lower,
                        luders_end_strain=end)

@@ -11,6 +11,7 @@ from simlink.materials import _load
 
 BROKEN = 0.1  # after the peak, force below 10 % of it: the specimen has broken
 NOISE = 0.01  # a step back smaller than 1 % of the elongation range is noise
+BACK = 0.1  # further back than this below the furthest point, however slowly: not an elongation
 
 
 def _factor(col: str, kind: str, name: str) -> float:
@@ -35,6 +36,8 @@ def read_test_curve(path, x_col: str, y_col: str) -> dict:
     if missing:
         raise ValueError(f"{path.name}: '{missing[0]}' sütunu yok. Bütün test dosyaları aynı sütun düzeninde olmalı.")
     to_mm, to_n = _factor(x_col, "length", path.name), _factor(y_col, "force", path.name)
+    if x_col == y_col:
+        raise ValueError(f"{path.name}: uzama ve kuvvet için farklı sütunlar seç.")
     xy = pd.DataFrame({"x": pd.to_numeric(df[x_col], errors="coerce"),
                        "y": pd.to_numeric(df[y_col], errors="coerce")}).dropna().to_numpy(float).copy()
     if len(xy) < 2:
@@ -50,7 +53,9 @@ def read_test_curve(path, x_col: str, y_col: str) -> dict:
         if xy[-1, 0] < xy[-2, 0]:  # it sprang back within that one reading
             xy = xy[:-1]
     step_back = np.minimum.reduce(np.diff(xy[:, 0])) if len(xy) > 1 else 0.0
-    if step_back < -NOISE * (xy[:, 0].max() - xy[:, 0].min()):
+    span = xy[:, 0].max() - xy[:, 0].min()
+    back = np.max(np.maximum.accumulate(xy[:, 0]) - xy[:, 0])  # in small steps, as when the two columns are swapped
+    if step_back < -NOISE * span or back > BACK * span or span <= 0:
         raise ValueError(f"{path.name}: uzama sütunu bir yerde belirgin şekilde azalıyor; uzama satır satır artmalı. "
                          "Sütunları doğru seçtiğini kontrol et.")
     xy[:, 0] = np.maximum.accumulate(xy[:, 0])  # tiny backward steps are extensometer noise

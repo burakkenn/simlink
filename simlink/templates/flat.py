@@ -15,7 +15,7 @@ from simlink.templates.tensile import TensileTemplate
 TENSILE_KEYS = ("tensile", "flat")  # templates that pull a smooth specimen: test comparison, ters çözüm
 LAYERS = 3  # elements through the half thickness on the coarsest mesh (the neck also thins the sheet)
 ACROSS = 12  # elements across the half width on the coarsest mesh
-ASPECT = 3.0  # longest brick edge / thickness layer, at most
+ASPECT = 3.0  # thickness layer / in-plane brick edge, at most (thick bars; a thin sheet's bricks stay flat)
 REFINE = 2 ** 0.5  # element size ratio between mesh steps: halving costs ~8× in 3D
 
 

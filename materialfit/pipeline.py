@@ -89,7 +89,10 @@ def _extrapolate(eng_f, eps_u, ep, sp, fe, fs, reduction_area, alpha, warnings):
         return None
     eps_end, sig_end = float(ep[-1]), float(sp[-1])
     frac, status = None, "ok"
-    if reduction_area is not None:
+    if reduction_area is not None and eng_f is None:
+        warnings.append(Note("Z kullanılmadı: kayıt kopmadan önce kesildiği için kopma kuvveti bilinmiyor. 'Devam sütunu' "
+                             "seçersen kullanılabilir.", area="uzatma"))
+    elif reduction_area is not None:
         frac = fracture_point(reduction_area, eng_f, eps_u)
         if frac is None or frac[0] <= eps_end:
             frac = None
@@ -131,10 +134,11 @@ def _extrapolate(eng_f, eps_u, ep, sp, fe, fs, reduction_area, alpha, warnings):
                          sigma=extend(eps_end, sig_end, sw, vo, a, grid))
 
 
-def harden(ep, sp, luders: bool, eng_f: float, eps_u: float, reduction_area, alpha, warnings):
+def harden(ep, sp, luders: bool, eng_f: float | None, eps_u: float, reduction_area, alpha, warnings):
     """Hardening fits, past-UTS extension and ANSYS table for one (measured or averaged) curve.
 
-    eng_f: engineering stress at fracture; eps_u: true uniform strain (both only used with Z).
+    eng_f: engineering stress at fracture, None when the record was cut before it; eps_u: true uniform strain
+    (both only used with Z).
     """
     # hardening fits use only the work-hardening branch (Lüders plateau excluded)
     fe, fs = (ep[2:], sp[2:]) if luders else (ep, sp)
@@ -168,6 +172,8 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
         el = fixed_modulus(s, t, curve.unload_E)
     else:
         el = fit_modulus(s, t, stress_range if stress_range is not None else auto_elastic_range(s, t))
+    if E_fixed is None and not el.E > 0:
+        raise InputError("Seçilen aralıkta gerilme uzamayla artmıyor; E hesaplanamadı. E hesap aralığını değiştir.", "range")
     unc = sensitivity(s, t, el) if fitted else None
     E_measured, compliance = None, False
     if E_fixed is not None:
@@ -197,8 +203,10 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
     unit_notes = [Note(OPEN_END)] if open_end else []
     extra = dict(E_measured=E_measured, compliance=compliance, open_end=open_end, e_source=(
         "fixed" if E_fixed is not None else "unload" if stress_range is None and curve.unload_E else "fit"))
-    if curve.strain_guess == "oran" and el.E < 5_000 and 10_000 <= 100 * el.E <= 500_000:
-        unit_notes.append(Note(f"E çok düşük ({dec(el.E / 1000, '.2g')} GPa) çıktı: gerinim yüzde olabilir. "
+    read = el.E if E_measured is None else E_measured  # a typed-in E hides nothing, and a typed-in polymer is no mistake
+    if (curve.strain_guess == "oran" and read < 5_000 and 10_000 <= 100 * read <= 500_000
+            and (E_fixed is None or E_fixed >= 10_000)):
+        unit_notes.append(Note(f"E çok düşük ({dec(read / 1000, '.2g')} GPa) çıktı: gerinim yüzde olabilir. "
                                "Sütun adına (%) yazarsan doğru okunur."))
     eps0 = -el.intercept / el.E  # toe offset; true values use toe-free strain
     ts, tt = true_curve(s, t, props.idx_uts, eps0)
@@ -219,7 +227,7 @@ def analyze(curve: CurveData, stress_range: tuple[float, float] | None = None,
     ep, sp = plastic_true(ts, tt, el.E, yld.rp02, 0.0, luders=luders)
     warnings = list(curve.warnings) + unit_notes + list(el.warnings)
     hollomon, ludwik, ext, table = harden(
-        ep, sp, luders is not None, fracture_stress(curve.stress, props.idx_uts),
+        ep, sp, luders is not None, None if curve.end == "cut" else fracture_stress(curve.stress, props.idx_uts),
         float(np.log1p(props.uniform_elongation)), reduction_area, alpha, warnings)
     return Analysis(curve=curve, elastic=el, yld=yld, props=props,
                     true_strain=ts, true_stress=tt, eps_p=ep, sigma_p=sp,

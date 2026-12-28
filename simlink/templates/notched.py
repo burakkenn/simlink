@@ -103,7 +103,7 @@ class NotchedTemplate(TensileTemplate):
         if p["Le"] / 2 <= w:
             return (f"Geçersiz: ekstensometre boyu (Le={p['Le']:g}) çentiğin genişliğinden ({at_least(2 * w)} mm) "
                     "uzun olmalı; ekstensometre çentiğin iki yanına takılır.")
-        if p["Lc"] / 2 < p["Le"] / 2 + p["D"] / 6:
+        if p["Lc"] / 2 < p["Le"] / 2 + p["D"] / 6 - 1e-9:
             return (f"Geçersiz: ince bölge (Lc={p['Lc']:g}) ekstensometre boyundan (Le={p['Le']:g}) en az "
                     f"{at_least(p['D'] / 3)} mm uzun olmalı.")
         if p["Dg"] <= p["D"]:
@@ -135,13 +135,18 @@ class NotchedTemplate(TensileTemplate):
         a_d, a_g = math.pi * p["D"] ** 2 / 4, math.pi * p["Dg"] ** 2 / 4
         return self.gauge_compliance(p) + (hc - p["Le"] / 2) / a_d + (ytop - hc) / a_g
 
+    def _pull(self, p) -> float:
+        """How far to pull: `pull`, and where the limit is read off the tests at least as far as they broke."""
+        f = self.fracture
+        return max([p["pull"], *(x for x, _ in f.tests)]) if f and f.find else p["pull"]
+
     def _steps(self, p, hc, ytop) -> tuple[float, float, float]:
         """Grip displacement: notch section at 30 % of yield, then through the knee, then past `pull`."""
         per_stress = self._a_root(p) / self.material.E * self._half_compliance(p, hc, ytop)  # u per MPa net stress
         u1 = 0.3 * self.rp * per_stress
         u_knee = 3.0 * self.rp * per_stress + u1
         rest = self._half_compliance(p, hc, ytop) - self.gauge_compliance(p)
-        u2 = 0.55 * p["pull"] + 3.0 * self.rp * self._a_root(p) / self.material.E * rest  # the bar outside stays elastic
+        u2 = 0.55 * self._pull(p) + 3.0 * self.rp * self._a_root(p) / self.material.E * rest  # the bar outside stays elastic
         return u1, u_knee, max(u2, 2 * u_knee)
 
     def _build(self, m, p, level):
@@ -164,10 +169,10 @@ class NotchedTemplate(TensileTemplate):
         m.rectng(0, ro, Le / 2, hc)
         cut = m.cyl4(d / 2 + r, 0, r)
         a1 = m.asba(a1, cut)
-        if r < h:  # U notch: straight flanks from the round bottom out to the surface
+        if r < h - 1e-6:  # U notch: straight flanks from the round bottom out to the surface
             a1 = m.asba(a1, m.rectng(d / 2 + r, ro + 1.0, 0, r))
         a_box = m.rectng(0, rg, hc, ytop)
-        if rg > ro + R:  # a shoulder higher than R: straight step beyond the arc
+        if rg > ro + R + 1e-6:  # a shoulder higher than R: straight step beyond the arc
             a_box = m.asba(a_box, m.rectng(ro + R, rg, hc, hc + R))
         m.asba(a_box, m.cyl4(ro + R, hc, R))
         m.aglue("ALL")
@@ -203,14 +208,14 @@ class NotchedTemplate(TensileTemplate):
 
     # ------------------------------------------------------------ outputs
     def _outputs(self, p, curve):
-        c = np.asarray(curve, float)
-        past = np.nonzero(c[:, 0] >= p["pull"])[0]
+        c, pull = np.asarray(curve, float), self._pull(p)
+        past = np.nonzero(c[:, 0] >= pull)[0]
         reached = self._at_crack or len(past) > 0
         if reached and not self._at_crack:
             i = int(past[0])
-            if i > 0 and c[i, 0] > p["pull"]:
-                f = float(np.interp(p["pull"], c[i - 1:i + 1, 0], c[i - 1:i + 1, 1]))
-                c = np.vstack([c[:i], [p["pull"], f]])
+            if i > 0 and c[i, 0] > pull:
+                f = float(np.interp(pull, c[i - 1:i + 1, 0], c[i - 1:i + 1, 1]))
+                c = np.vstack([c[:i], [pull, f]])
             else:
                 c = c[: i + 1]
         k = int(np.argmax(c[:, 1]))

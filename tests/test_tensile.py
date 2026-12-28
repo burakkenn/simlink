@@ -289,3 +289,42 @@ def test_a_shoulder_higher_than_its_radius_leaves_no_ring_beside_the_fillet():
             assert x.max() == pytest.approx(p["Dg"] / 2)
     finally:
         m.exit()
+
+
+def test_uniform_elongation_looks_past_a_yield_plateau():
+    from simlink.templates.tensile import _uniform_elongation
+    et = np.log1p([235 / 210e3, 0.05, 0.11, 0.2, 0.3, 0.7])
+    s = np.array([235.0, 246.75, 340, 420, 450, 500])
+    table = pd.DataFrame(np.c_[et - s / 210e3, s], columns=COLS)
+    table.iloc[0, 0] = 0.0
+    m = Material(210e3, 0.3, table, None, None, "csv")
+    assert _uniform_elongation(m) == pytest.approx(0.2, abs=0.11) and _uniform_elongation(m) > 0.15
+
+
+def test_the_minimum_length_in_the_message_is_accepted():
+    p = {**BASE, "D": 13.8, "Lc": 52.0}
+    assert "2.3 mm" in TPL.validate(p)
+    assert TPL.validate({**p, "Lc": 52.3}) is None
+
+
+def test_a_pull_that_ends_while_the_force_still_rises_is_told():
+    from simlink.templates.base import TargetNotReached
+    t = make_tensile(_mat())
+    out, reached = t._outputs(BASE, [(0.0, 0.0), (0.1, 30e3), (1.0, 40e3), (2.0, 41e3)])
+    with pytest.raises(TargetNotReached, match="hâlâ artıyordu"):
+        t._finish(out, reached, False)
+    out, reached = t._outputs(BASE, [(0.0, 0.0), (0.1, 30e3), (1.0, 41e3), (2.0, 40.9e3)])
+    assert t._finish(out, reached, False)["F_max"] == 41e3  # past the peak: F_max is known
+
+
+def test_nothing_is_read_from_a_step_that_never_converged():
+    class M:
+        asked = []
+
+        def __getattr__(self, name):
+            self.asked.append(name)
+            return lambda *a, **k: 1.0
+
+    t = make_tensile(_mat())
+    t._sets = [None]
+    assert t._local_at_peak(M(), [(0.0, 0.0)]) == {} and not M.asked

@@ -96,6 +96,10 @@ def average(items: list[Analysis], names: list[str], nu: float = 0.3,
     open_ends = sum(a.open_end for a in items)
     if open_ends:
         warnings.append(Note(f"{open_ends} numunenin kaydı yük düşmeden bitiyor; ortalama UTS ve uzamalar olduğundan düşük olabilir."))
+    cut = sum(a.curve.end == "cut" for a in items)
+    if cut:
+        warnings.append(Note(f"{cut} numunede ekstensometre verisi yarıda bitiyor ve sonrası kullanılmadı; ortalama UTS ve uzamalar "
+                             "olduğundan düşük olabilir."))
     corrected = sum(a.compliance for a in items)
     if corrected:
         warnings.append(Note(f"{corrected} numunede makine ve çenelerin esnemesi gerinimden çıkarıldı (makine esnekliği "
@@ -136,8 +140,9 @@ def average(items: list[Analysis], names: list[str], nu: float = 0.3,
                       upper_yield=float(np.mean([a.yld.upper_yield for a in luders])) if both else None,
                       lower_yield=float(np.mean([a.yld.lower_yield for a in luders])) if both else None)
     ep, sp, hard_sd = _mean_hardening(plastic)
+    broke = [fracture_stress(a.curve.stress, a.props.idx_uts) for a in plastic if a.curve.end != "cut"]
     hollomon, ludwik, ext, table = harden(
-        ep, sp, bool(luders), float(np.mean([fracture_stress(a.curve.stress, a.props.idx_uts) for a in plastic])),
+        ep, sp, bool(luders), float(np.mean(broke)) if broke else None,
         float(np.mean([np.log1p(a.props.uniform_elongation) for a in plastic])), reduction_area, alpha, warnings)
     return Average(Analysis(**common, yld=yld, eps_p=ep, sigma_p=sp, hollomon=hollomon, ludwik=ludwik,
                             table=table, extrap=ext), st, uts_strain, eng_sd, hard_sd)

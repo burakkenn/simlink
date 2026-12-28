@@ -153,10 +153,27 @@ def test_converged_but_short_of_pull_is_not_silent():
         TPL._finish(out, reached=False, failed=True)
     assert TPL._finish(out, reached=True, failed=True) is out
     from simlink.templates.tensile import make_tensile
-    assert make_tensile(_mat())._finish(out, reached=False, failed=False) is out  # tensile: unchanged
+    out = {"F_max": 1.0, "curve": [(0, 0), (0.5, 1.0), (0.6, 0.995)]}
+    assert make_tensile(_mat())._finish(out, reached=False, failed=False) is out  # tensile: past its peak, F_max is known
 
 
 def test_the_minimum_in_the_message_is_accepted():
     p = {**BASE, "D": 12.7, "Le": 25.4, "Lc": 29.6}
     assert "en az 4.3 mm" in TPL.validate(p)
     assert TPL.validate({**p, "Lc": 25.4 + 4.3}) is None
+
+
+def test_the_limit_is_read_where_the_tests_broke_even_if_pull_is_shorter():
+    from simlink.fracture import Fracture
+    t = NotchedTemplate(_mat())
+    base = {p.name: p.default for p in t.params} | {"pull": 0.8}
+    short = t._steps(base, 38.1, 80.0)[2]
+    curve = [(0.0, 0.0), (0.5, 9e4), (1.0, 1e5), (1.5, 9.5e4)]
+    t._strains, t._spots = [0.0, 0.1, 0.3, 0.6], [None] * 4
+    t.fracture = Fracture(None, [(1.0, 9e4), (1.4, 9e4)])
+    assert t._steps(base, 38.1, 80.0)[2] == pytest.approx(short + 0.55 * 0.6)
+    out, reached = t._results(base, curve)
+    assert reached and out["crack_dl"] == pytest.approx(1.2) and out["eps_f"] == pytest.approx(0.42)
+    assert out["curve"][-1][0] == pytest.approx(1.4)
+    t.fracture = None
+    assert t._results(base, curve)[0]["curve"][-1][0] == pytest.approx(0.8)

@@ -28,10 +28,11 @@ def looped(at=(0.01, 0.02, 0.03), to=0.0, end=0.05, noise=0.2, seed=0):
         if e1 != end:
             top = flow(e1)
             low = to * top
-            back = e1 - (top - low) / E
+            soft = E / (1 + e1) ** 2  # E of the metal, seen in engineering values at this stretch
+            back = e1 - (top - low) / soft
             down = np.linspace(e1, back, 60)[1:]
             s += [down, down[::-1]]
-            t += [top - E * (e1 - down), (top - E * (e1 - down))[::-1]]
+            t += [top - soft * (e1 - down), (top - soft * (e1 - down))[::-1]]
         e0 = e1
     s, t = np.concatenate(s), np.concatenate(t)
     return s, t + rng.normal(0, noise, len(t))
@@ -60,6 +61,26 @@ def test_envelope_has_no_big_drop():
 def test_unload_modulus():
     s, t = looped()
     assert unload_modulus(s, t, find_loops(s, t)) == pytest.approx(E, rel=0.02)
+
+
+def test_unload_modulus_of_a_long_stretched_specimen():
+    """At 15 % the engineering slope is a quarter below E."""
+    s, t = looped(at=(0.15,), end=0.2)
+    assert unload_modulus(s, t, find_loops(s, t)) == pytest.approx(E, rel=0.02)
+
+
+def test_loop_on_a_yield_plateau():
+    """The upper yield stays the highest stress for long; the unloading starts below it, on the plateau."""
+    up = np.linspace(0, 0.0019, 60)
+    plateau, on = np.linspace(0.002, 0.015, 200), np.linspace(0.015, 0.06, 500)
+    down = np.linspace(0.015, 0.015 - 340 / 200e3, 60)[1:]
+    s = np.concatenate([up, plateau, down, down[::-1], on])
+    t = np.concatenate([200e3 * up, np.full(200, 340.0), 340 - 200e3 * (0.015 - down), (340 - 200e3 * (0.015 - down))[::-1],
+                        340 + 2500 * (on - 0.015)])
+    loops = find_loops(s, t)
+    assert len(loops) == 1 and s[loops[0].start] == pytest.approx(0.015) and abs(t[loops[0].bottom]) < 1
+    assert t[envelope_mask(len(t), loops)][100:].min() > 330
+    assert unload_modulus(s, t, loops) == pytest.approx(200e3 * 1.015 ** 2, rel=0.001)  # 200 GPa was the engineering slope
 
 
 def test_clean_curve_has_no_loops():

@@ -7,7 +7,7 @@ from simlink import fracture, pictures, scene3d
 from simlink.materials import COLS, Material
 from simlink.references import elastic_force
 from simlink.sweep import ParamSpec
-from simlink.templates.base import ConvergenceError, at_least
+from simlink.templates.base import ConvergenceError, TargetNotReached, at_least
 
 DROP = 0.98  # curve ends once F falls below 98 % of the peak
 RUN_TO_MARGIN = 1.05  # run_to mode: curve ends 5 % past the target strain
@@ -44,6 +44,7 @@ def _uniform_elongation(m: Material) -> float:
     et = ep + s / m.E
     slope = np.diff(s) / np.diff(et)
     k = np.nonzero(slope <= s[1:])[0]
+    k = k[k >= int(np.argmax(s * np.exp(-et))) - 1]  # a yield plateau is flat too: only at the highest force
     eu = et[k[0] + 1] if len(k) else et[-1]
     return float(np.expm1(eu))
 
@@ -114,13 +115,14 @@ class TensileTemplate:
         self.fracture: fracture.Fracture | None = None  # Çatlak başlangıcı card; None: off, nothing changes
         self._strain_gap = False  # a plastic strain could not be read after yielding: no crack can be judged
         self._at_crack = False  # the curve given to _outputs was cut where the crack starts
+        self._cracked = False  # the mesh before this one got as far as the crack
 
     def validate(self, p: dict) -> str | None:
         if p["D"] <= 0 or p["L0"] <= 0 or p["R"] <= 0:
             return "Geçersiz: D, L0 ve R sıfırdan büyük olmalı."
         if p["Lc"] < p["L0"]:
             return f"Geçersiz: ince bölge (Lc={p['Lc']:g}) ölçü boyundan (L0={p['L0']:g}) kısa olamaz."
-        if p["Lc"] - p["L0"] < p["D"] / 6:
+        if p["Lc"] - p["L0"] < p["D"] / 6 - 1e-9:
             return (f"Geçersiz: ince bölge (Lc={p['Lc']:g}) ölçü boyundan (L0={p['L0']:g}) en az "
                     f"{at_least(p['D'] / 6)} mm uzun olmalı; yoksa ölçü noktası geçiş bölgesine çok yakın kalır.")
         if p["Dg"] <= p["D"]:
@@ -171,7 +173,7 @@ class TensileTemplate:
         a1 = m.a(k[0], k[1], k[2], k[3])  # mid-length to extensometer point
         a2 = m.a(k[3], k[2], k[4], k[5])  # extensometer point to fillet start
         a_box = m.rectng(0, rg, hc, ytop)
-        if rg > r + R:  # a shoulder higher than R: straight step beyond the arc
+        if rg > r + R + 1e-6:  # a shoulder higher than R: straight step beyond the arc
             a_box = m.asba(a_box, m.rectng(r + R, rg, hc, hc + R))
         a_cut = m.cyl4(r + R, hc, R)
         m.asba(a_box, a_cut)
@@ -386,12 +388,14 @@ class TensileTemplate:
         curve = self._post(m, p, ytop)
         out, reached = self._results(p, curve)
         out["n_elem"] = n_elem
+        lost = failed and self._cracked and mesh_level > 0 and not self._at_crack
+        self._cracked = self._at_crack
         out.update(self._local_at_peak(m, out["curve"]))
         if len(self._sets) > 1:
             self.picture_set = picture_set_for(self._sets, len(out["curve"]))
             self.scene_curve = out["curve"]
             self.scene_frames = scene3d.frame_sets(self._sets, self.scene_curve)
-        return self._finish(out, reached, failed)
+        return self._finish(out, reached and not lost, failed)  # a finer mesh that broke off before the crack replaces nothing
 
     def _pull_to_crack(self, m, ytop, u) -> bool:
         """Extra load steps (restarts) until the largest plastic strain passes ε_f; False if one did not converge."""
@@ -425,6 +429,8 @@ class TensileTemplate:
         try:
             k = int(np.argmax(np.asarray(curve, float)[:, 1]))
             nset = self._sets[k] if 0 <= k < len(self._sets) else picture_set_for(self._sets, k + 1)
+            if nset is None:  # nothing converged; a bare SET would read the broken-off step
+                return {}
             m.post1()
             m.set(nset=nset)
             m.allsel()
@@ -450,6 +456,10 @@ class TensileTemplate:
         """The case result, or ConvergenceError carrying the partial curve."""
         if failed and not reached:
             raise ConvergenceError("Çözüm yakınsamadı; eğrinin çözülebilen kısmı kaydedildi.", out)
+        c = out["curve"]
+        if not reached and self.run_to is None and len(c) > 1 and max(f for _, f in c[:-1]) < c[-1][1]:
+            raise TargetNotReached("Çekme bittiğinde kuvvet hâlâ artıyordu, tepe kuvvete ulaşılamadı; eğrinin çözülebilen kısmı "
+                                   "kaydedildi. Tutucuyu genişletmeyi dene.", out)
         return out
 
     picture_kinds = ("vonmises", "plastic", "deform")

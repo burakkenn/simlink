@@ -32,22 +32,25 @@ def find_loops(strain, stress) -> list[Loop]:
         return []
     floor = MIN_PEAK * float(np.max(t))
     loops: list[Loop] = []
-    pk = 0
+    pk = far = 0  # highest stress so far, and the largest strain since then
     i = 1
     while i < n:
         if t[i] >= t[pk]:
-            pk = i
-        elif t[pk] > floor and t[i] < (1 - DROP) * t[pk]:
-            back = np.nonzero(t[i:] >= RELOAD * t[pk])[0]
+            pk = far = i
+        elif s[i] > s[far]:
+            far = i
+        # on a yield plateau or past the UTS the unloading starts below the peak: where the strain turns back
+        top = far if t[far] < RELOAD * t[pk] else pk
+        if t[top] > floor and t[i] < (1 - DROP) * t[top]:
+            back = np.nonzero(t[i:] >= RELOAD * t[top])[0]
             if not len(back):
                 break  # never reloaded: fracture or the end of the test
             end = i + int(back[0])
-            bottom = pk + int(np.argmin(t[pk:end + 1]))
+            bottom = top + int(np.argmin(t[top:end + 1]))
             # elastic unloading gives strain back; a pause/relaxation dip does not
-            if s[bottom] < s[pk]:
-                loops.append(Loop(pk, bottom, end))
-            pk = end
-            i = end
+            if s[bottom] < s[top]:
+                loops.append(Loop(top, bottom, end))
+            pk = far = i = end
         i += 1
     return loops
 
@@ -61,10 +64,17 @@ def envelope_mask(n: int, loops: list[Loop]) -> np.ndarray:
 
 
 def unload_modulus(strain, stress, loops: list[Loop]) -> float | None:
-    """Median slope of the unloading branches, or None if no branch is usable."""
+    """Median slope of the unloading branches, or None if no branch is usable.
+
+    Taken in true values: a specimen stretched by e unloads (1 + e)² too softly in engineering values, 25 % at 15 %.
+    Branches past the UTS do not count: the neck, not the gauge length, carries the strain there."""
     s, t = np.asarray(strain, float), np.asarray(stress, float)
+    uts = int(np.argmax(t)) if len(t) else 0
+    s, t = np.log1p(np.maximum(s, -0.5)), t * (1 + s)
     slopes = []
     for lp in loops:
+        if lp.start > uts:
+            continue
         top, low = t[lp.start], t[lp.bottom]
         drop = top - low
         seg = np.arange(lp.start, lp.bottom + 1)
