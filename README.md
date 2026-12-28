@@ -324,7 +324,7 @@ notches.
 | Assemblies made to mislead it: 22 of two metals, glued or separable, each solved again on a finer mesh | Highest stress: median 0.1 %, never more than 1.1 % off; displacement within 0.9 % |
 | Your own part: eight shafts that are pulled and eight pots under inner pressure against ANSYS's flat axisymmetric elements | Highest stress 0.4 to 2.4 % too high; displacement within 0.7 % |
 | Your own part: 16 parts with sizes changed in SimLink against the same parts drawn with those sizes | Same volume and area; highest stress within 2.1 %, displacement within 0.1 % |
-| Your own part: twisted bar, disc under pressure, curved beam, ball-shaped hollow and others against exact solutions | Within 2 %, except the hollow: 4.7 % too high |
+| Your own part: twisted bar, disc under pressure, curved beam, ball-shaped hollow and others against exact solutions | Within 2 %, except the hollow: 3.9 % too high |
 | Your own part: cantilever beam against beam theory | Bending stress 0.1 %, tip deflection 0.5 % |
 | Your own part: tube under inner pressure against Lamé's formula | Hoop stress inside 0.6 %, outside 1.05 % |
 | Your own part: the same beam under its own weight | Bending stress 0.3 %, tip deflection 0.6 %; displacements equal to those of ANSYS's own gravity load |

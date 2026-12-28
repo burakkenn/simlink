@@ -331,7 +331,7 @@ değildir.
 | Yanıltmak için yapılmış montajlar: iki metalden, yapışık ya da ayrılabilir 22 montaj; her biri daha ince bir ağla yeniden çözüldü | En yüksek gerilme: ortanca fark %0,1; hiçbirinde %1,1'den fazla değil; yer değiştirme %0,9 içinde |
 | Kendi parçanız: çekilen sekiz mil ve iç basınç altında sekiz kap; ANSYS'in düzlem, eksenel simetrik elemanlarıyla | En yüksek gerilme %0,4 ile %2,4 arasında fazla; yer değiştirme %0,7 içinde |
 | Kendi parçanız: ölçüleri SimLink'te değiştirilen 16 parça ve baştan o ölçülerle çizilmiş aynı parçalar | Hacim ve alan aynı; en yüksek gerilme %2,1, yer değiştirme %0,1 içinde |
-| Kendi parçanız: burulan çubuk, basınç altında disk, eğri kiriş, küre biçimli boşluk ve başkaları; kesin çözümlerle | %2 içinde; yalnız boşlukta %4,7 fazla |
+| Kendi parçanız: burulan çubuk, basınç altında disk, eğri kiriş, küre biçimli boşluk ve başkaları; kesin çözümlerle | %2 içinde; yalnız boşlukta %3,9 fazla |
 | Kendi parçanız: ankastre kiriş ve kiriş teorisi | Eğilme gerilmesi %0,1, uç sehimi %0,5 |
 | Kendi parçanız: iç basınç altındaki boru ve Lamé formülü | Çevresel gerilme içte %0,6, dışta %1,05 |
 | Kendi parçanız: aynı kiriş, kendi ağırlığı altında | Eğilme gerilmesi %0,3, uç sehimi %0,6; yer değiştirmeler ANSYS'in kendi yerçekimi yüküyle aynı |

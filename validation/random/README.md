@@ -163,12 +163,12 @@ Solved on 25 December 2026 with ANSYS 2026 R1.
 
 | Name | Found | Exact | |
 |---|---|---|---|
-| `cavity` | 207.4 MPa | 198.1 MPa (+4.7 %) | **missed**, on the safe side |
+| `cavity` | 205.8 MPa | 198.1 MPa (+3.9 %) | **missed**, on the safe side |
 | `twist` | 110.37 MPa | 110.27 MPa | passed |
-| `disc` | 149.8 MPa, 0.1605 mm | 152.3 MPa, 0.1633 mm | passed |
-| `arch` | 0.996 of the exact stress | 1 | passed |
-| `turned` | at most 0.25 % off | the same | passed |
-| `cut` | 67.79 MPa | 67.27 MPa in one piece | passed |
+| `disc` | 150.2 MPa, 0.1614 mm | 152.3 MPa, 0.1633 mm | passed |
+| `arch` | 0.995 of the exact stress | 1 | passed |
+| `turned` | at most 1.2 % off | the same | passed |
+| `cut` | 67.89 MPa | 67.45 MPa in one piece | passed |
 | `leaves` | 1.887 mm | 1.909 mm | passed |
 | `net` | 47 250 N | 47 000 N | passed |
 | `burst` | 177.2 MPa | 162.9 to 188.1 MPa | passed |
