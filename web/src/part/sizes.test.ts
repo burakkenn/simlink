@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Face, PartView } from './api';
-import { changesOf, itemOf, likeOf, sizeText, Sizing } from './sizes.svelte';
+import { changed, changesOf, itemOf, likeOf, sizeText, Sizing } from './sizes.svelte';
 
 const asked: Record<string, number>[] = [];
 vi.mock('./api', () => ({
@@ -51,5 +51,40 @@ describe('sizes of a part', () => {
     expect(s.error).toBe('no');
     expect(s.put).toEqual({ f2: 11, f3: 11 });
     expect(s.value).toBe(11);
+  });
+});
+
+describe('sizes: one after another', () => {
+  it('one that does not fit does not spoil the next', async () => {
+    const s = new Sizing(() => file, () => {});
+    s.pick('f2', false);
+    s.set(99);
+    s.pick('f5');
+    s.set(3);
+    await vi.waitFor(() => expect(s.busy).toBe(false));
+    expect(s.put).toEqual({ f5: 3 });
+  });
+  it('waits for what it was asked although another one is on its way, also of another part', async () => {
+    const s = new Sizing(() => file, () => {});
+    void s.open();
+    expect(await s.load({ f5: 4 })).toBe(true);
+    expect(s.put).toEqual({ f5: 4 });
+    s.set(1);
+    void s.load({ f4: 10 });
+    s.clear();
+    expect(await s.load({ f5: 2 })).toBe(true);
+    expect(s.put).toEqual({ f5: 2 });
+    await s.load({ f5: 5 }); // and again after everything has ended
+    expect(s.put).toEqual({ f5: 5 });
+  });
+  it('one face of several alike can be chosen alone', () => {
+    const s = new Sizing(() => file, () => {});
+    s.pick('f2');
+    expect(s.keys).toEqual(['f2', 'f3']);
+    s.pick('f2', false);
+    expect(s.keys).toEqual(['f2']);
+  });
+  it('a size as in the file is no change', () => {
+    expect(changed(file, { f1: 0, f2: 9, f5: 3, 'e1-2-0': 0 })).toEqual({ f5: 3 });
   });
 });

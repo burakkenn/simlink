@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import shutil
 from pathlib import Path
 from typing import Literal
@@ -114,9 +115,13 @@ def average_summary(body: AverageSummaryIn) -> Summary:
     avg, included, members = run_average(body)
     data = average_json(avg, included, members)
     first = body.specimens[0]
-    specimens = []
-    for s, m in zip(body.specimens, members):
-        name = store.get(s.file_id).name
+    specimens, names = [], []
+    for n, (s, m) in enumerate(zip(body.specimens, members), 1):
+        try:
+            name = store.get(s.file_id).name
+            names.append(re.sub(r" #\d+$", "", name))  # describe_all's number, not one of the file's own
+        except InputError:  # its file is gone: run_average went on without it
+            name = t(body.lang, "{n}. numune", n=n)
         if m["error"]:
             specimens.append(SummarySpecimen(name, s.included, None, error=m["error"]))
             continue
@@ -125,7 +130,7 @@ def average_summary(body: AverageSummaryIn) -> Summary:
             name, s.included, analysis_json(a, a.elastic.stress_range)["results"],
             e_range=tuple(a.elastic.stress_range), A0=_area(s.A0) if s.mode == "force_extension" and s.A0 is not None else None,
             L0=s.L0 if s.mode == "force_extension" else None, mode=MODE_LABEL[s.mode]))
-    files = list(dict.fromkeys(store.get(s.file_id).name.split(" #")[0] for s in body.specimens))
+    files = list(dict.fromkeys(names))
     same = lambda k: len({getattr(s, k) for s in body.specimens}) == 1  # noqa: E731
     varies = t(body.lang, "numuneye göre")
     manual = sum(s.range is not None for s in body.specimens)
@@ -136,7 +141,7 @@ def average_summary(body: AverageSummaryIn) -> Summary:
                            first.A0 if same("A0") else t(body.lang, "numuneye göre (Numuneler sayfası)"),
                            first.L0 if same("L0") else varies, body,
                            t(body.lang, "otomatik") if not manual else t(body.lang, "{n} numunede elle", n=manual), data) + _measured(data),
-        notes=_notes(data), specimens=specimens, lang=body.lang, placed=body.E_fixed is not None)
+        notes=_notes(data), specimens=specimens, lang=body.lang, placed=all(a.e_source != "fit" for a in included))
 
 
 def xlsx_response(s: Summary) -> Response:

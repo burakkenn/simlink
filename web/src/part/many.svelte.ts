@@ -11,17 +11,20 @@ import { part } from './store.svelte';
 export { PARTS };
 export const whole = (v: number): string => Math.round(v).toLocaleString(lang() === 'en' ? 'en-US' : 'tr-TR');
 
+/** ± % of the strength while no tests say it */
+const GUESS = 12;
+
 class Many {
   /** the mean load, in `unit` */
   load = $state(0);
-  dy = $state(12); df = $state(20);
+  dy = $state(GUESS); df = $state(20);
   #dt = $state(0.3);
   seed = $state(1);
   picked = $state<number | null>(null);
   /** the field is turned, radians */
   yaw = $state(-0.16);
   #of = '';
-  #tests = '';
+  #tests = 'null';
 
   readonly sy = $derived(part.row?.say?.yield ?? 1);
   /** one load is counted in its own unit; several together in per cent of what was entered */
@@ -58,7 +61,7 @@ class Many {
   readonly why = $derived(shares(this.#w, this.sizes));
   /** the size that matters most, and what it is called */
   readonly names = $derived(this.sizes.map((q) => `${placeOf(q, part.view!, this.sizes)} ${sizeOf(q, q.old)}`));
-  readonly lead = $derived(this.sizes.reduce((a, q, i) => (moves(q, this.dt) > moves(this.sizes[a], this.dt) ? i : a), 0));
+  readonly lead = $derived(this.sizes.reduce((a, q, i) => (moves(q, this.dt || this.most) > moves(this.sizes[a], this.dt || this.most) ? i : a), 0));
 
   about(i: number): { load: number; s: number; y: number; size: string | null } {
     const d = this.#here, w = this.#w, y = this.sy * strength(d, i, w), q = this.sizes[this.lead];
@@ -89,7 +92,7 @@ class Many {
   open(): void {
     const of = `${part.manyKey}|${this.#entered}|${this.unit}`, by = JSON.stringify(this.tested);
     if (of !== this.#of) { this.#of = of; this.load = this.#entered; this.picked = null; }
-    if (by !== this.#tests) { this.#tests = by; if (this.tested) this.dy = this.tested.dy; }
+    if (by !== this.#tests) { this.#tests = by; this.dy = this.tested?.dy ?? GUESS; }
   }
   again(): void { this.seed++; this.picked = null; }
   /** the next one that bent, for those who cannot tap on it */

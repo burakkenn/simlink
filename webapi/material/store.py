@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import pickle
 import re
+import threading
 import uuid
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -31,6 +32,7 @@ class Entry:
 
 
 _entries: "OrderedDict[str, Entry]" = OrderedDict()
+_lock = threading.RLock()  # requests run side by side
 _dir: Path | None = None
 
 
@@ -41,9 +43,10 @@ def configure(directory) -> None:
 
 
 def _remember(file_id: str, entry: Entry) -> None:
-    _entries[file_id] = entry
-    while len(_entries) > MAX_ENTRIES:
-        _entries.popitem(last=False)
+    with _lock:
+        _entries[file_id] = entry
+        while len(_entries) > MAX_ENTRIES:
+            _entries.popitem(last=False)
 
 
 def _save(file_id: str, entry: Entry) -> None:
@@ -69,9 +72,10 @@ def put(df: pd.DataFrame, name: str, is_sample: bool) -> str:
 
 
 def get(file_id: str) -> Entry:
-    if file_id in _entries:
-        _entries.move_to_end(file_id)  # in use: evict others first
-        return _entries[file_id]
+    with _lock:
+        if file_id in _entries:
+            _entries.move_to_end(file_id)  # in use: evict others first
+            return _entries[file_id]
     if _dir is not None and _ID.match(file_id):
         try:
             with open(_dir / f"{file_id}.pkl", "rb") as f:

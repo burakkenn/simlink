@@ -10,7 +10,7 @@ import pandas as pd
 
 from simlink import calibrate as cal
 from simlink.materials import COLS, Material
-from simlink.session import MapdlUnavailable
+from simlink.session import MapdlUnavailable, close_mapdl
 from simlink.templates.flat import make_flat
 from simlink.templates.tensile import make_tensile
 
@@ -70,9 +70,13 @@ class CalibJob:
     def _run(self, level, mapdl_factory):
         m, p = self.material, self.p
         run_to = float(cal.target_range(m)[0][-1])
-        mapdl = None
+        mapdl, final, error = None, FAILED, None
         try:
             mapdl = mapdl_factory()
+            if self._stop.is_set():
+                raise cal.StopFit()
+            for name in ("egri.csv", "denemeler.csv", "ozet.json"):  # an earlier search's would mix with this one's
+                (self.folder / name).unlink(missing_ok=True)
 
             def solve(mat):
                 t = MAKERS[self.key](mat, run_to=run_to)
@@ -86,25 +90,28 @@ class CalibJob:
             with self._lock:
                 self.old_eng = old_eng
                 self.old_pct = None if pct >= cal.FAIL else pct  # stopped short of the test: no comparison
+            if self._stop.is_set():
+                raise cal.StopFit()
             fit = cal.fit(m, solve, on_trial=self._on_trial)
             with self._lock:
                 self.fit = fit
-                if fit.stopped:
-                    self.state = STOPPED
-                elif fit.ok:
-                    self.state = DONE
-                else:
-                    self.error, self.state = NONE_SOLVED, FAILED
+            if fit.stopped:
+                final = STOPPED
+            elif fit.ok:
+                final = DONE
+            else:
+                error = NONE_SOLVED
+        except cal.StopFit:
+            final = STOPPED
         except MapdlUnavailable as exc:
-            self.error, self.state = str(exc), FAILED
+            error = str(exc)
         except Exception as exc:  # noqa: BLE001 — shown to the user, never crashes the server
-            self.error, self.state = f"Beklenmeyen hata: {type(exc).__name__}: {exc}", FAILED
+            error = f"Beklenmeyen hata: {type(exc).__name__}: {exc}"
         finally:
             if mapdl is not None:
-                try:
-                    mapdl.exit()
-                except Exception:  # noqa: BLE001
-                    pass
+                close_mapdl(mapdl)
+        with self._lock:  # not before ANSYS is closed: the next start would open a second one
+            self.error, self.state = error, final
 
     def _on_trial(self, trial: cal.Trial) -> None:
         with self._lock:

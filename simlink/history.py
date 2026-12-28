@@ -79,7 +79,7 @@ def list_runs(root: Path) -> list[dict]:
             summary = f"Kt {r}" if r else ""
         elif key == "part":
             r = _range(ok["s_watch"].tolist()) if "s_watch" in ok else ""
-            rough = "uyarilar" in ok and ok["uyarilar"].astype(str).str.contains("ağ yetersiz").any()
+            rough = "uyarilar" in ok and any(w in str(q) for q in ok["uyarilar"] for w in ("ağ yetersiz", "ağ yakınsamadı"))
             summary = f"{'≈ ' if rough else ''}{r} MPa" if r else ""
         else:
             r = _range(ok["F_max"].tolist(), 1000.0) if "F_max" in ok else ""

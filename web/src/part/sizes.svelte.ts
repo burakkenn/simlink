@@ -26,6 +26,11 @@ export function likeOf(file: PartView, key: string): string[] {
   return file.faces.filter((g) => g.kind === f.kind && Math.abs(g.dims[0] - f.dims[0]) < 1e-3 && Math.abs(g.area - f.area) < 0.01 * f.area).map((g) => `f${g.id}`);
 }
 
+/** Without what is as in the file: that is no change. */
+export function changed(file: PartView | null, sizes: Sizes): Sizes {
+  return Object.fromEntries(Object.entries(sizes).filter(([key, v]) => { const item = file && itemOf(file, key); return !item || Math.abs(v - item.base) >= 1e-9; }));
+}
+
 export const sizeText = (what: What, v: number): string =>
   what === 'across' ? `Ø${size(v)}` : what === 'round' ? (v ? `R${size(v)}` : t('keskin')) : `${v > 0 ? '+' : v < 0 ? '−' : ''}${size(Math.abs(v))} mm`;
 
@@ -58,9 +63,9 @@ export class Sizing {
   reach = $state.raw<{ low: number; high: number } | null>(null);
   error = $state<string | null>(null);
   busy = $state(false);
-  #next: Sizes | null = null;
-  /** on its way to the server */
-  #going: Sizes | null = null;
+  /** what was asked for meanwhile, each from what is on the part then: one that did not fit is not in there */
+  #next: ((now: Sizes) => Sizes)[] = [];
+  #running: Promise<void> | null = null;
   #asked = 0;
   #asking = false;
 
@@ -74,7 +79,7 @@ export class Sizing {
   changes = $derived.by(() => { const file = this.file(); return file ? changesOf(file, this.put) : []; });
 
   clear(): void {
-    this.#next = this.#going = null;
+    this.#next = [];
     this.#asked++;
     this.put = {};
     this.edges = [];
@@ -86,12 +91,13 @@ export class Sizing {
   /** the first look at the edges; later every change brings them */
   async open(): Promise<void> { if (!this.edges.length && !this.busy) await this.load(this.put); }
   async load(sizes: Sizes): Promise<boolean> {
-    this.#next = sizes;
+    this.#next = [() => sizes];
     await this.#flow();
     return !this.error;
   }
 
-  pick(key: string): void {
+  /** `all`: with the faces like it; left out: when they all have its size */
+  pick(key: string, all?: boolean): void {
     this.error = null;
     this.draft = null;
     const file = this.file();
@@ -102,7 +108,7 @@ export class Sizing {
     }
     if (key !== this.key) this.reach = null;
     this.key = key;
-    this.all = this.like.every((k) => this.put[k] === this.put[key]);
+    this.all = all ?? this.like.every((k) => this.put[k] === this.put[key]);
     void this.#ask();
   }
   setAll(all: boolean): void {
@@ -114,48 +120,54 @@ export class Sizing {
     const { item } = this;
     if (!item || !Number.isFinite(v)) return;
     this.draft = v;
-    this.#next = this.#with(this.keys, Math.abs(v - item.base) < 1e-9 ? null : v);
+    this.#change(this.keys, Math.abs(v - item.base) < 1e-9 ? null : v);
     void this.#flow();
   }
   undo(keys: string[]): void {
     this.draft = null;
-    this.#next = this.#with(keys, null);
+    this.#change(keys, null);
     void this.#flow();
   }
   undoAll(): void {
     this.leave();
-    this.#next = {};
+    this.#next = [() => ({})];
     void this.#flow();
   }
-  #with(keys: string[], v: number | null): Sizes {
-    const out = { ...(this.#next ?? this.#going ?? this.put) };
-    for (const k of keys) if (v === null) delete out[k]; else out[k] = v;
-    return out;
+  #change(keys: string[], v: number | null): void {
+    this.#next.push((now) => {
+      const out = { ...now };
+      for (const k of keys) if (v === null) delete out[k]; else out[k] = v;
+      return out;
+    });
   }
 
   /** one at a time, and only the latest of what the slider asked for meanwhile */
-  async #flow(): Promise<void> {
-    if (this.busy) return;
+  #flow(): Promise<void> {
+    if (this.#running) return this.#running;
+    const run = this.#run();
+    if (this.busy) this.#running = run;
+    return run;
+  }
+  async #run(): Promise<void> {
     this.busy = true;
-    const asked = this.#asked;
-    while (this.#next) {
-      const file = this.file(), want = this.#next;
-      this.#next = null;
-      this.#going = want;
+    let asked = this.#asked;
+    while (this.#next.length) {
+      const file = this.file(), want = this.#next.reduce((now, f) => f(now), this.put);
+      this.#next = [];
+      asked = this.#asked;
       if (!file) break;
       try {
         const form = await api.partSizes(file.id, want);
-        if (asked !== this.#asked) break;
+        if (asked !== this.#asked) continue; // another part was opened meanwhile
         this.#take(form, want);
         this.error = null;
       } catch (e) {
-        if (asked !== this.#asked) break;
-        if (!this.#next) this.error = e instanceof Error ? e.message : String(e);
+        if (asked !== this.#asked) continue;
+        if (!this.#next.length) this.error = e instanceof Error ? e.message : String(e);
       }
     }
     this.busy = false;
-    this.#going = null;
-    if (this.#next) return this.#flow(); // another part was opened meanwhile
+    this.#running = null;
     if (asked === this.#asked) { this.draft = null; if (this.key) void this.#ask(); }
   }
   #take(form: PartForm, sizes: Sizes): void {

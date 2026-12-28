@@ -337,11 +337,12 @@ class ChatGPT:
         self.cancel()
         with self.lock:
             old = self.v
-            self._v = {k: old[k] for k in ("client", "host") if k in old}
+            kept = {k: old[k] for k in ("client", "host") if k in old}
             try:
-                self.vault.save(self._v)
+                self.vault.save(kept)
             except OSError:
                 self.vault.path.unlink(missing_ok=True)
+            self._v = kept  # only once it is off the disk: else the page would say signed out
         if old.get("refresh"):
             try:
                 self.net.revoke({"token": old["refresh"], "client_id": old.get("client", "")})
@@ -384,7 +385,9 @@ class ChatGPT:
                 if exc.status >= 500:
                     raise Problem("offline") from exc
                 if exc.status == 401:
-                    if renewed:
+                    if renewed:  # the page offers the login again
+                        with self.lock:
+                            self._edit(drop=("access", "refresh", "until", "email"))
                         raise Problem("login") from exc
                     renewed = True
                     with self.lock:

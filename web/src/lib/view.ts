@@ -129,7 +129,7 @@ export function meshSummary(rows: CaseRow[], main: string): string {
     if (r.flags.includes('ağ yakınsamadı')) {
       return r.flags.includes('ağ yetersiz') && r.mesh_change_pct != null
         ? t('Ağ: {m}. adım çözülemedi, {n}. ağ kullanıldı — son fark %{v}, sınırın (%2) üstünde',
-          { m: n(r) + 1, n: n(r), v: r.mesh_change_pct.toFixed(1) })
+          { m: n(r) + 1, n: n(r), v: one(r.mesh_change_pct) })
         : t('Ağ: {m}. adım çözülemedi, {n}. ağ kullanıldı', { m: n(r) + 1, n: n(r) });
     }
     if (r.flags.includes('ağ yetersiz')) return t('Ağ: {çıktı} {n}. adımda da oturmadı', { çıktı: main, n: n(r) });
@@ -209,7 +209,7 @@ export function timeRange(seconds: number | null | undefined): string {
   return t('{a}–{b} sa', { a: h, b: 2 * h });
 }
 
-const pct1 = (v: number | null) => (v == null ? '—' : v.toFixed(1));
+const pct1 = (v: number | null) => (v == null ? '—' : one(v));
 
 export const LOCAL_LABELS: Record<string, string> = { seqv_max: 'en yüksek von Mises gerilmesi', epeq_max: 'en büyük eşdeğer plastik gerinim' };
 

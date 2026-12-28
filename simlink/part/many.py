@@ -62,6 +62,11 @@ class Many:
         except (OSError, ValueError, IndexError, TypeError) as exc:
             raise CaseError("Bu çalışma eski bir sürümde çözülmüş. Parçayı bir kez daha çözüp yeniden dene.") from exc
         found = sizes_of(self.part, self.setup, hot)
+        # the changed parts stop at the study's finest mesh: after a refine the part itself is compared on that one too
+        mine = next((q["value"] for q in self.row.get("mesh") or () if q["level"] == runner.MAX_LEVEL and q["value"]), None)
+        now = self.row["outputs"]["s_watch"]
+        share = now / mine if mine and (self.row.get("mesh_level") or 0) > runner.MAX_LEVEL else 1.0
+        sure = bool((self.row.get("say") or {}).get("settled", True))
         rows, left_out = [], 0
         for i, c in enumerate(found):
             pair = []
@@ -74,8 +79,8 @@ class Many:
             if len(pair) < 2:
                 left_out += 1
                 continue
-            rows.append({**asdict(c), "at": [pair[0][0], c.old, pair[1][0]], "s": [pair[0][1], self.row["outputs"]["s_watch"], pair[1][1]],
-                         "settled": pair[0][2] and pair[1][2]})
+            rows.append({**asdict(c), "at": [pair[0][0], c.old, pair[1][0]], "s": [pair[0][1] * share, now, pair[1][1] * share],
+                         "settled": sure and pair[0][2] and pair[1][2]})
         if not rows:
             raise CaseError("Bu parçada etkisi hesaplanabilecek bir ölçü bulunamadı. Malzeme ve yük farkı yine çalışır.")
         out = {"v": 1, "stamp": int(time.time()), "s": self.row["outputs"]["s_watch"], "sizes": rows, "left_out": left_out}

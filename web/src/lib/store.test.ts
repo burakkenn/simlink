@@ -347,3 +347,55 @@ describe('model shape: deferred fixes', () => {
     expect(s.templateKey).toBe('plate');
   });
 });
+
+describe('AppState: answers that come late or not at all', () => {
+  const t0 = () => ({ ...plateCount, first_reason: 'old' });
+  const plateCount = { count: 1, first_reason: null } as unknown as api.CaseCount;
+
+  it('asks again after one lost answer about the run', async () => {
+    const s = plate();
+    s.job = st('çözülüyor');
+    m(api.runStatus).mockRejectedValueOnce(new Error('gone')).mockResolvedValue(st('bitti', 2));
+    await s.refreshJob();
+    expect(s.error?.message).toBe('gone');
+    await vi.advanceTimersByTimeAsync(POLL_MS + 10);
+    expect(s.busy).toBe(false);
+    expect(s.error).toBeNull();
+  });
+  it('asks again after one lost answer about the ters çözüm', async () => {
+    const s = plate();
+    s.calib = { state: 'çözülüyor' } as api.CalibStatus;
+    m(api.calibStatus).mockReset().mockRejectedValueOnce(new Error('gone')).mockResolvedValue({ state: 'bitti' });
+    await s.refreshCalib();
+    await vi.advanceTimersByTimeAsync(POLL_MS + 10);
+    expect(s.calib?.state).toBe('bitti');
+  });
+  it('an older count does not overwrite a newer one', async () => {
+    const s = plate();
+    let late!: (v: unknown) => void;
+    m(api.countCases).mockReturnValueOnce(new Promise((r) => (late = r))).mockResolvedValue(plateCount);
+    s.scheduleCount();
+    await vi.advanceTimersByTimeAsync(1000);
+    s.scheduleCount();
+    await vi.advanceTimersByTimeAsync(1000);
+    late(t0());
+    await vi.advanceTimersByTimeAsync(1);
+    expect(s.count).toEqual(plateCount);
+  });
+  it('a double press starts one run and one refine', async () => {
+    const s = plate();
+    m(api.runStatus).mockResolvedValue(st('çözülüyor'));
+    for (const [f, go] of [[api.startRun, () => s.runStudy()], [api.refineRun, () => s.refineMesh()]] as const) {
+      m(f).mockReset().mockImplementation(async () => { await Promise.resolve(); return st('çözülüyor'); });
+      await Promise.all([go(), go()]);
+      expect(f).toHaveBeenCalledTimes(1);
+    }
+    expect(s.error).toBeNull();
+  });
+  it('the columns follow the file that is left', () => {
+    const s = plate(), of = (name: string, columns: string[]) => ({ file_id: name, name, columns, guess: [0, 1] }) as unknown as (typeof s.cmp.files)[number];
+    s.cmp = { ...s.cmp, files: [of('a', ['Disp [mm]', 'Force [kN]']), of('b', ['Uzama', 'Kuvvet'])], x_col: 'Disp [mm]', y_col: 'Force [kN]' };
+    s.removeCompareFile(0);
+    expect([s.cmp.x_col, s.cmp.y_col]).toEqual(['Uzama', 'Kuvvet']);
+  });
+});

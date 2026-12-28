@@ -53,3 +53,11 @@ describe('a range of sizes', () => {
     expect(saySweep(['no_yield'], 1).main).toContain('Akma gerilmesi girilmedi');
   });
 });
+
+describe('a range on a small part', () => {
+  it('a new rounding that cannot grow to 1 mm still gets a range that rises', () => {
+    const b = firstBox({ key: 'e1-2-0', what: 'round', base: 0, name: '', face: null }, ['e1-2-0'], 0, { low: 0, high: 0.8 });
+    expect(problemOf({ ...b, n: 3 })).toBeNull();
+    expect(b.b).toBeLessThanOrEqual(0.8);
+  });
+});

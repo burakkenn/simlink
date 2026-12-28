@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import csv
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -16,7 +17,6 @@ from pathlib import Path
 # never touches another window's ANSYS
 PID_FILE = Path(os.environ.get("SIMLINK_PID_FILE") or
                 Path(os.environ.get("LOCALAPPDATA", Path.home())) / "SimLink" / "mapdl.pids")
-IMAGE = "ANSYS261.exe"
 NO_WINDOW = 0x08000000
 # one small file per temp folder: the process that uses the folder, when the folder was made, the folder. Kept
 # outside the folders, so a folder that could only be removed in part is still known
@@ -41,12 +41,18 @@ def forget_pid(pid: int, path: Path | None = None) -> None:
     path.write_text("".join(f"{s}\n" for s in keep), encoding="utf-8")
 
 
+def _ansys_name(name: str) -> bool:
+    """ANSYS261.exe or another version's, or the program SIMLINK_ANSYS_EXE names."""
+    own = os.environ.get("SIMLINK_ANSYS_EXE")
+    return bool(re.fullmatch(r"ansys\d+\.exe", name, re.I)) or bool(own) and Path(own).name.lower() == name.lower()
+
+
 def kill_ansys_children() -> None:
     """Kill ANSYS processes this Python process spawned (PyMAPDL leaves them on a failed connect)."""
     import psutil
     for child in psutil.Process().children(recursive=True):
         try:
-            if child.name().lower() == IMAGE.lower():
+            if _ansys_name(child.name()):
                 child.kill()
         except psutil.Error:
             pass
@@ -54,10 +60,10 @@ def kill_ansys_children() -> None:
 
 def _is_ansys(pid: int) -> bool:
     """True only if this PID still belongs to ANSYS (a PID can be reused by another program)."""
-    out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FI", f"IMAGENAME eq {IMAGE}", "/NH"],
+    out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
                          capture_output=True, text=True, errors="replace",
                          creationflags=NO_WINDOW).stdout
-    return IMAGE.lower() in out.lower()
+    return any(row and _ansys_name(row[0]) for row in csv.reader(out.splitlines()))
 
 
 def _kill(pid: int) -> None:

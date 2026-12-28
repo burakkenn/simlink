@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from materialfit.ansys_export import COLS
+from materialfit.average import toe_offset
 from materialfit.io import load_table, to_engineering
 from materialfit.pipeline import E_FIXED_MAX, E_FIXED_MIN, analyze
 
@@ -79,11 +80,19 @@ def _need_plastic(a) -> None:
                          "için ikisi de gerekli. Seçtiğin sütunları ve testin nereye kadar gittiğini kontrol et.")
 
 
+def from_zero(analysis, strain, stress) -> tuple[np.ndarray, np.ndarray]:
+    """The test's curve without the slack of the grips: it starts where the elastic line does, as the table and ANSYS do."""
+    e, s = np.asarray(strain, float) - toe_offset(analysis), np.asarray(stress, float)
+    on = np.maximum.accumulate(e) >= 0
+    return e[on], s[on]
+
+
 def material_from_fit(analysis, strain, stress, nu: float, source: str, extra: list[dict] | None = None) -> Material:
     """The material of an analysis the Malzeme step already shows (E, table and curve as they are there)."""
     _need_plastic(analysis)
+    e, s = from_zero(analysis, strain, stress)
     return Material(E=float(analysis.elastic.E), nu=nu, table=analysis.table[COLS].reset_index(drop=True),
-                    eng_strain=np.asarray(strain, float), eng_stress=np.asarray(stress, float),
+                    eng_strain=e, eng_stress=s,
                     source=source, extra=extra)
 
 
@@ -93,10 +102,7 @@ def material_from_test(path, mode: str, x_col: str, y_col: str, nu: float,
     df = _load(path)
     curve = _readable(to_engineering, df, mode, x_col, y_col, A0=A0, L0=L0)
     a = _readable(analyze, curve, nu=nu)
-    _need_plastic(a)
-    return Material(E=float(a.elastic.E), nu=nu, table=a.table[COLS].reset_index(drop=True),
-                    eng_strain=np.asarray(curve.strain, float), eng_stress=np.asarray(curve.stress, float),
-                    source=path.name)
+    return material_from_fit(a, curve.strain, curve.stress, nu, path.name)
 
 
 def _check_table_E(E: float) -> None:
@@ -123,6 +129,8 @@ def material_from_csv(path, E: float, nu: float) -> Material:
         raise ValueError("Tabloda boş ya da sonsuz (inf/nan) bir hücre var; her satırda iki sayı olmalı.")
     if (np.diff(table.to_numpy(), axis=0) <= 0).any():
         raise ValueError("Tablodaki gerinim ve gerilme değerleri satır satır kesin artan olmalı.")
+    if table.iloc[0, 0] != 0 or table.iloc[0, 1] <= 0:
+        raise ValueError("Tablonun ilk satırında plastik gerinim 0, gerilme de sıfırdan büyük (akma gerilmesi) olmalı.")
     _check_table_E(E)
     if not 0 <= nu < 0.5:
         raise ValueError("E sıfırdan büyük, ν 0 ile 0,5 arasında olmalı (0,5 hariç).")

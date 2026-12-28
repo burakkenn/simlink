@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from simlink import cleanup, meshstats, scene3d
-from simlink.session import start_mapdl
+from simlink import meshstats, scene3d
+from simlink.session import close_mapdl, start_mapdl
 from simlink.templates.base import CaseError, ConvergenceError, TargetNotReached
 
 MESH_LIMIT_PCT = 2.0
@@ -47,6 +47,7 @@ class CaseResult:
     next_seconds: float | None = None  # rough time of one more mesh
     can_refine: bool = False  # "Ağı bir adım daha sıklaştır" may solve one more mesh
     refine_failed: bool = False  # a refine's finer mesh did not solve: no more refining
+    mesh_blocked: bool = False  # the next finer mesh was tried and is too big or cannot be made
     compared: bool = True  # False: a swept size the uploaded tests are not of — no test comparison
     scene: str | None = None  # 3D data file in the run folder (scene3d); None: only the pictures
 
@@ -136,7 +137,7 @@ def _settle(template, res: CaseResult) -> None:
             res.richardson[k] = meshstats.richardson([m["local"].get(k) for m in ok], n, dim)
     res.next_seconds = meshstats.next_seconds(ok)
     room = getattr(template, "room_for_more", None)
-    res.can_refine = (bool(keys) and res.status == "tamam" and not res.refine_failed and "ağ yakınsamadı" not in res.flags
+    res.can_refine = (bool(keys) and res.status == "tamam" and not res.refine_failed and not res.mesh_blocked and "ağ yakınsamadı" not in res.flags
                       and res.mesh_level is not None and res.mesh_level < MAX_REFINE_LEVEL and bool(res.unsettled)
                       and (room is None or room(ok)))
 
@@ -145,11 +146,11 @@ def _solve_case(template, mapdl, p: dict, compared: bool = True) -> CaseResult:
     key = template.main_output
     solved: list[dict] = []
     history: list[dict] = []
-    flag = None
+    flag, blocked = None, False
     can_mesh = getattr(template, "can_mesh", None)
     for level in range(MAX_LEVEL + 1):
         if level and can_mesh is not None and not can_mesh(level):
-            flag = "ağ yetersiz"
+            flag, blocked = "ağ yetersiz", True
             break
         try:
             out, seconds = _timed_solve(template, mapdl, p, level)
@@ -175,7 +176,7 @@ def _solve_case(template, mapdl, p: dict, compared: bool = True) -> CaseResult:
         if level == MAX_LEVEL:
             flag = "ağ yetersiz"
     fine = solved[-1]
-    res = CaseResult(p, "tamam", outputs=fine, mesh=history, mesh_level=history[-1]["level"])
+    res = CaseResult(p, "tamam", outputs=fine, mesh=history, mesh_level=history[-1]["level"], mesh_blocked=blocked)
     if len(solved) > 1 and solved[-2].get(key) not in (None, 0) and fine.get(key) is not None:
         res.mesh_change_pct = _moved(template, solved[-2][key], fine[key])
     if flag:
@@ -204,6 +205,7 @@ def _refine_case(template, mapdl, p: dict, res: CaseResult, folder: Path, index:
         res.mesh.append({"level": level, "n_elem": None, "value": None, "local": {}, "failed": True,
                          "seconds": time.monotonic() - t0})
         res.refine_failed = True
+        res.message = ""  # nor does it here: this one ran to its end
         _settle(template, res)
         return
     before = res.outputs.get(template.main_output)
@@ -227,11 +229,13 @@ def _refine_case(template, mapdl, p: dict, res: CaseResult, folder: Path, index:
 
 
 def _pictures(template, mapdl, p: dict, folder: Path, index: int) -> dict:
-    """Contour PNGs of the case just solved; never costs the results."""
+    """Contour PNGs of the case just solved; never costs the results. An older mesh's pictures never stay."""
     save = getattr(template, "save_pictures", None)
     if save is None:
         return {}
     try:
+        for old in Path(folder).glob(f"case_{index:03d}_*.png"):
+            old.unlink(missing_ok=True)
         return dict(save(mapdl, p, folder, index))
     except Exception:  # noqa: BLE001
         return {}
@@ -300,13 +304,7 @@ def _save_log(mapdl, folder: Path) -> None:
 
 
 def _close(mapdl) -> None:
-    try:
-        mapdl.exit()
-    except Exception:  # noqa: BLE001
-        pass
-    pid = getattr(getattr(mapdl, "_mapdl_process", None), "pid", None)
-    if pid:
-        cleanup.forget_pid(pid, cleanup.PID_FILE)  # closed cleanly: never kill this PID later
+    close_mapdl(mapdl)
 
 
 def run_study(template, cases: list[dict], mapdl_factory=start_mapdl,

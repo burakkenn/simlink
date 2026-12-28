@@ -129,6 +129,8 @@ def pack(xyz: np.ndarray, corners: np.ndarray, held: np.ndarray, s: np.ndarray, 
     off[all_] = tree.query(xyz[all_])[0]
     near = off[all_] <= AWAY * diagonal
     a, c, w = at_border(corners, xyz, off, AWAY * diagonal, lambda p: tree.query(p)[0])
+    sure = off[a] >= AWAY * diagonal / 4  # one that starts right at the fixed face carries its false peak along
+    a, c, w = a[sure], c[sure], w[sure]
     if near.all():  # as in PartTemplate.outputs: then everything is watched
         near[:] = False
     show = cKDTree(xyz[skin])  # one inside the part is pointed at from the surface

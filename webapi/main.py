@@ -152,8 +152,9 @@ def fit_material(body: FitIn, uploads: Path):
             avg, included, _ = run_average(body.average)
             a = avg.analysis
             # one entry per included specimen that analysed (run_average skipped the others, in order)
-            extra = [{"name": n, "strain": [float(v) for v in i.curve.strain], "stress": [float(v) for v in i.curve.stress]}
-                     for n, i in zip(_included_names(body.average, included), included)]
+            curves = [materials.from_zero(i, i.curve.strain, i.curve.stress) for i in included]
+            extra = [{"name": n, "strain": e.tolist(), "stress": s.tolist()}
+                     for n, (e, s) in zip(_included_names(body.average, included), curves)]
             m = materials.material_from_fit(a, a.curve.strain, a.curve.stress, a.nu,
                                             f"Ortalama ({len(included)} numune)", extra=extra)
     except ValueError as exc:  # materialfit's InputError is a ValueError: its message, in SimLink's error shape
@@ -616,11 +617,14 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         if len(js["rows"]) > 1:
             raise ApiError("Ters çözüm için tarama olmadan tek durum çöz.", "calibrate")
         row = js["rows"][0]
-        if row["status"] != "tamam" or js.get("test_curve") != material_json(m)["test_curve"]:
+        if row["status"] != "tamam" or (js.get("inputs") or {}).get("material") != m.digest:
             raise ApiError("Önce Çekme numunesini bu malzemeyle Çöz; ölçüler ve ağ oradan alınır.", "calibrate")
         level = row.get("mesh_level")
-        app.state.calib.start(m, row["params"], 1 if level is None else int(level),
-                              Path(js["folder"]) / "ters_cozum", mapdl_factory, key=js["template"])
+        try:
+            app.state.calib.start(m, row["params"], 1 if level is None else int(level),
+                                  Path(js["folder"]) / "ters_cozum", mapdl_factory, key=js["template"])
+        except RuntimeError as exc:  # two presses at once
+            raise ApiError(str(exc), "calibrate", 409) from exc
         return app.state.calib.status(app.state.material)
 
     @app.get("/api/calibrate")
@@ -640,7 +644,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         # the page that asks may show another tab's material although the searched one is current here
         if c.is_stale(m) or (body and body.material_id and not c.is_for(body.material_id)):
             raise ApiError("Malzeme değişti; ters çözümü yeniden çalıştır.", "calibrate", 409)
-        if m is not c.applied:
+        if m is None or m is not c.applied:
             if c.is_worse():
                 raise ApiError("Bulunan eğri eski tahminden iyi değil; eski tahmin kalıyor.", "calibrate", 409)
             new = c.new_material()
@@ -651,8 +655,8 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
 
     @app.get("/api/calibrate/csv")
     def calibrate_csv():
-        folder = app.state.calib.status(app.state.material)["folder"]
-        path = Path(folder) / "egri.csv" if folder else None
+        st = app.state.calib.status(app.state.material)
+        path = Path(st["folder"]) / "egri.csv" if st["folder"] and st["best"] else None
         if path is None or not path.exists():
             raise ApiError("Henüz bulunan bir eğri yok.", "calibrate", 404)
         return FileResponse(path, media_type="text/csv", filename="ters_cozum_egri.csv")

@@ -955,6 +955,8 @@
     "Numunelerin çekme dayanımı birbirinden çok farklı. Hepsi aynı malzeme mi, sütunlar ve A₀ doğru mu?": "The tensile strengths of the specimens differ widely. Are they all the same material, and are the columns and A₀ correct?",
     "{n} numunede Rp0,2 belirlenemedi; akma ortalamasına ve ANSYS tablosuna girmedi.": "Rp0.2 could not be determined for {n} {n|specimen|specimens}; {n|it was|they were} excluded from the mean yield strength and the ANSYS table.",
     "{ad} en yüksek yüke diğerlerinden çok daha düşük gerinimde ulaştı; ortalama eğri orada bitiyor, sonrası tahmin. Deney hatalıysa Numuneler listesinden işaretini kaldır.": "{ad} reached its maximum force at a much lower strain than the others; the mean curve ends there and the rest is an estimate. If the test is faulty, uncheck it in the Specimens list.",
+    "{n}. numune": "Specimen {n}",
+    "Tablonun ilk satırında plastik gerinim 0, gerilme de sıfırdan büyük (akma gerilmesi) olmalı.": "The first row of the table must have a plastic strain of 0 and a stress above zero (the yield stress).",
     "{n}. numune hesaplanamadı, ortalamaya girmedi: {*neden}": "Specimen {n} could not be analyzed and was excluded from the mean: {neden}",
     "{n} numunede pekleşme eğrisi için yeterli veri yok; ANSYS tablosuna girmedi, Rp0,2 değeri ortalamada.": "{n} {n|specimen lacks|specimens lack} sufficient data for a hardening curve and {n|was|were} excluded from the ANSYS table; the mean Rp0.2 still includes {n|it|them}.",
     "{n} numunenin kaydı yük düşmeden bitiyor; ortalama UTS ve uzamalar olduğundan düşük olabilir.": "The {n|record|records} of {n} {n|specimen ends|specimens end} before the load falls; the mean UTS and elongations may be too low.",

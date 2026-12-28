@@ -10,7 +10,7 @@ import type { Change, Dir, Face, PartMaterial, PartStatus, PartView, Setup, Size
 import { ACTIVE } from './job';
 import { BOXES, boxesOf, materialOf, NOTHING, READY, TEST, write, type Box, type MaterialBoxes } from './material';
 import { Range, type Box as RangeOf } from './range.svelte';
-import { keyOf, Sizing } from './sizes.svelte';
+import { changed, keyOf, Sizing } from './sizes.svelte';
 import { decodePart, onlyOf, onStage, type PartScene, type PartShape } from './shape';
 import { whyNot, type Tool, type Why } from './tools';
 
@@ -205,7 +205,7 @@ export class PartState {
   /** the one ANSYS is working for */
   get working(): Tool | null {
     const mode = this.busy ? this.job?.mode : null;
-    return mode === 'doctor' ? 'doctor' : mode === 'live' ? this.#turning : null;
+    return mode === 'doctor' || mode === 'many' ? mode : mode === 'live' ? this.#turning : null;
   }
   openTool(tool: Tool): void {
     if (this.past) this.showBeyond(false); // they all start from the result up to yield
@@ -277,7 +277,7 @@ export class PartState {
   /** These sizes are put on the part; the page of the sizes says what changed and can take it back. */
   async useSizes(sizes: Sizes): Promise<void> {
     this.go('sizes');
-    await this.sizing.load({ ...sizes });
+    await this.sizing.load(changed(this.file, sizes));
   }
 
   // ---------------------------------------------------------------- start
@@ -371,7 +371,7 @@ export class PartState {
       this.sizing.leave();
       this.shape = decodePart(this.view, screen === 'sizes' ? this.file! : this.view);
     }
-    const ofCase = (q: Screen) => q === 'sweep' || q === 'result' || q === 'mesh';
+    const ofCase = (q: Screen) => q === 'sweep' || q === 'result' || q === 'mesh' || q === 'tool';
     if (!ofCase(screen)) { this.#case++; this.stands = -1; } // a size still on its way comes too late
     if (ofCase(this.screen) && !ofCase(screen) && this.#plain && this.view !== this.#plain) {
       this.view = this.#plain;
@@ -380,7 +380,7 @@ export class PartState {
     if (screen === 'result' && this.screen !== 'mesh') this.amount = this.full;
     if (screen === 'live' || screen === 'doctor' || screen === 'crack') this.amount = 1;
     this.screen = screen;
-    if (screen === 'sweep' && this.stands !== this.case) void this.showCase(this.case);
+    if ((screen === 'sweep' || (ofCase(screen) && this.swept)) && this.stands !== this.case) void this.showCase(this.case);
     this.group = null;
     this.hint = null;
     if (screen !== 'mesh') this.error = null;
@@ -408,7 +408,7 @@ export class PartState {
   async useCase(): Promise<void> {
     const v = this.range.steps[this.case], key = this.range.box?.keys[0];
     if (v === undefined || !key) return;
-    const sizes = this.range.sizes(v);
+    const sizes = changed(this.file, this.range.sizes(v));
     this.range.clear();
     this.go('sizes');
     if (await this.sizing.load(sizes) && this.screen === 'sizes') this.sizing.pick(key);
@@ -445,7 +445,7 @@ export class PartState {
 
   /** A tap: chooses the face for the tool in hand, or gives it back. */
   tap(id: number): void {
-    if (this.screen === 'sizes') { this.sizing.pick(keyOf(id, this.sizing.made)); return; }
+    if (this.screen === 'sizes') { const key = keyOf(id, this.sizing.made); this.sizing.pick(key, this.range.all(key)); return; }
     const face = this.face(id);
     if (face && this.screen === 'bodies') { this.light(this.groupOf(id)); return; }
     if (!face || this.busy || this.screen !== 'setup') return;
@@ -482,7 +482,7 @@ export class PartState {
     const values = list ? list.slice(1) as number[] : name === TEST && test ? [test.E / 1000, test.nu, test.yield_stress, null] : null;
     if (values) this.mat = { from: name, own: false, text: Object.fromEntries(BOXES.map((b, i) => [b, write(values[i], comma)])) as Record<Box, string> };
   }
-  type(box: Box, text: string): void { this.mat = { ...this.mat, own: true, text: { ...this.mat.text, [box]: text } }; }
+  type(box: Box, text: string): void { this.mat = { ...this.mat, own: this.mat.own || !(this.mat.from === TEST && box === 'rho'), text: { ...this.mat.text, [box]: text } }; }
 
   // ---------------------------------------------------------------- solving
   async run(): Promise<void> {

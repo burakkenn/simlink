@@ -90,3 +90,15 @@ it('a fine part gets fewer triangles and keeps its shape', () => {
   expect(Math.max(...x) - Math.min(...x)).toBeGreaterThan(0.95 * n);
   expect(coarser(p.slice(0, 9), [0, 1, 2], 4000).index.length).toBe(3);
 });
+
+describe('a long thin part drawn a thousand times', () => {
+  it('keeps its thickness and is never empty', () => {
+    const p: number[] = [], t: number[] = [], n = 300; // a 300 × 1 × 1 bar, four corners at each step
+    for (let i = 0; i <= n; i++) p.push(i, 0, 0, i, 1, 0, i, 1, 1, i, 0, 1);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const a = 4 * i + k, b = 4 * i + ((k + 1) % 4); t.push(a, b, a + 4, b, b + 4, a + 4); }
+    const got = coarser(p, t, 400);
+    expect(got.index.length).toBeGreaterThan(0);
+    expect(got.index.length).toBeLessThanOrEqual(1200);
+    for (const k of [1, 2]) expect(new Set([...got.position].filter((_, i) => i % 3 === k)).size).toBe(2);
+  });
+});

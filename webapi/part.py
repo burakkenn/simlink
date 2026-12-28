@@ -136,29 +136,33 @@ class Parts:
     """The parts opened on this server, the last few."""
 
     def __init__(self, root: Path):
-        self.root, self._all = Path(root), OrderedDict()
+        self.root, self._all, self._lock = Path(root), OrderedDict(), threading.RLock()
 
     def add(self, o: Opened) -> str:
         key = uuid.uuid4().hex
-        self._all[key] = o
-        while len(self._all) > KEPT:
-            _, old = self._all.popitem(last=False)
-            for folder in (old.own, *(f[0].parent for f in old.forms.values())):
+        with self._lock:
+            self._all[key] = o
+            gone = [self._all.popitem(last=False)[1] for _ in range(len(self._all) - KEPT)]
+        for old in gone:
+            for folder in (old.own, *(f[0].parent for f in list(old.forms.values()))):
                 if folder:
                     shutil.rmtree(folder, ignore_errors=True)
         return key
 
     def get(self, key: str) -> Opened:
-        if key not in self._all:
-            raise ApiError(LOST, "part", 404)
-        self._all.move_to_end(key)
-        return self._all[key]
+        with self._lock:
+            if key not in self._all:
+                raise ApiError(LOST, "part", 404)
+            self._all.move_to_end(key)
+            return self._all[key]
 
     def folder(self) -> Path:
         """A new one; what an earlier SimLink left behind goes after a day."""
         self.root.mkdir(parents=True, exist_ok=True)
+        with self._lock:
+            used = {q for o in self._all.values() for q in (o.own, *(f[0].parent for f in list(o.forms.values())))}
         for old in self.root.iterdir():
-            if old.is_dir() and time.time() - old.stat().st_mtime > 86400 and all(o.own != old and all(f[0].parent != old for f in o.forms.values()) for o in self._all.values()):
+            if old.is_dir() and time.time() - old.stat().st_mtime > 86400 and old not in used:
                 shutil.rmtree(old, ignore_errors=True)
         new = self.root / uuid.uuid4().hex[:12]
         new.mkdir()
@@ -234,8 +238,9 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
     def status() -> dict:
         st = job.status()
         about = st.get("part")
+        st["rows"] = [dict(r) for r in st["rows"]]  # the job's own ones are read by other requests too
         for n, r in enumerate(st["rows"] if about else ()):
-            r.pop("say", None)  # the rows are the ones of the call before
+            r.pop("say", None)
             values = [m["value"] for m in r["mesh"] if m["value"] is not None]
             thick = about["cases"][n]["thickness"] if about.get("cases") else about["thickness"]
             if r["status"] == "tamam" and values:
@@ -354,10 +359,13 @@ def register(app: FastAPI, root: Path, mapdl_factory, busy, run_folder, scene_an
             raise
         case = {"E": setup.material.E, "nu": setup.material.nu}
         try:
+            if busy():  # another page started while the sizes were made
+                raise RuntimeError(jobs.BUSY_MSG)
             job.start(t, [{**case, "size": v} for v in swept] or [case], mapdl_factory, app.state.out_root,
                       extra={"part": about(body.id, o, setup, part, [(t.each[v].part.volume, t.each[v].part.area) for v in swept])}, meta={"part_name": o.name, "part_curve": None if o.part.many else beyond.curve_of(app.state.material, setup.material)}, on_folder=keep,
                       on_end=lambda: shutil.rmtree(work, ignore_errors=True))
         except RuntimeError as exc:
+            shutil.rmtree(work, ignore_errors=True)
             raise ApiError(str(exc), "part", 409) from exc
         return status()
 

@@ -62,7 +62,11 @@ export class AimArrow {
 
   /** share × the value of a dot: 1 is the end of the colour scale; `own`: colours of its own instead */
   paint(dots: Dot[], share: number, seen: boolean, own?: (v: number) => string): void {
-    if (this.globe && this.of !== dots) this.globe.geometry.setAttribute('position', AimArrow.around(dots, this.reach));
+    if (this.globe && this.of !== dots) {
+      const g = this.globe.geometry;
+      g.setAttribute('position', AimArrow.around(dots, this.reach));
+      if (g.getAttribute('color').count !== dots.length) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(3 * dots.length), 3));
+    }
     this.of = dots;
     if (!this.globe && dots.length) {
       const g = new THREE.BufferGeometry(), look = new THREE.PointsMaterial({ size: 0.042, vertexColors: true, transparent: true, opacity: 0, depthWrite: false });

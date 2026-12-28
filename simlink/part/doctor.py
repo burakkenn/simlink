@@ -123,7 +123,8 @@ class Shape:
 
     def axis(self, face: int) -> np.ndarray:
         """Along a round face."""
-        return np.linalg.svd(self.cross[self.of == face], full_matrices=False)[2][2]
+        c = self.cross[self.of == face]
+        return np.linalg.eigh(c.T @ c)[1][:, 0]  # also for a face of two triangles
 
     def corner(self, e: dict) -> tuple[mesher.Face, mesher.Face] | None:
         """The two flat faces of a sharp edge that points into the part (an inner corner); None: it is not one."""
@@ -131,9 +132,11 @@ class Shape:
         if a is None or b is None or a.normal is None or b.normal is None:
             return None
         p, q = np.array(e["ends"], float)
-        way = (q - p) / max(np.linalg.norm(q - p), 1e-300)
+        long = max(np.linalg.norm(q - p), 1e-300)
+        way = (q - p) / long
         near = self.p[self.of == b.id] - p
-        on = np.linalg.norm(near - (near @ way)[..., None] * way, axis=2) < 10 * self.eps
+        along = near @ way  # on the edge itself: another one can lie further along the same line
+        on = (np.linalg.norm(near - along[..., None] * way, axis=2) < 10 * self.eps) & (along > -10 * self.eps) & (along < long + 10 * self.eps)
         beside = near[on.sum(axis=1) == 2]
         return (a, b) if len(beside) and (beside @ np.array(a.normal)).max() > 10 * self.eps else None
 
@@ -186,10 +189,10 @@ def ideas(part: mesher.Part, setup: Setup, edges: list[dict], hot: np.ndarray, k
 
     for i, (t, o) in planes.items():
         if t < 0.501 * min(short(i), short(o)):
-            walls[i] = walls[o] = t
+            walls[i], walls[o] = min(walls.get(i, t), t), min(walls.get(o, t), t)
     done: set[int] = set()
     for i, (t, o) in planes.items():
-        f, free = part.face(i), [k for k in (i, o) if k not in taken]
+        f, free = part.face(i), [k for k in (i, o) if k not in taken and k not in done]
         if i in done or not free:
             continue
         if i in walls:

@@ -58,7 +58,7 @@
   {#if s.error}<p class="err" role="alert">{tr(s.error)}</p>{/if}
   <h3>{t('Değişiklikler')}</h3>
   {#if part.range.box}{@const r = part.range}
-    <ul><li><button class="who" onclick={() => s.pick(r.box!.keys[0])}><b>{r.name}</b><small>{r.steps.length ? t('{aralık}, {n} ölçü çözülecek', { aralık: r.span, n: r.steps.length }) : t('Aralık eksik')}</small></button>
+    <ul><li><button class="who" onclick={() => s.pick(r.box!.keys[0], r.all(r.box!.keys[0]))}><b>{r.name}</b><small>{r.steps.length ? t('{aralık}, {n} ölçü çözülecek', { aralık: r.span, n: r.steps.length }) : t('Aralık eksik')}</small></button>
       <button class="x" aria-label={t('{ad}: aralığı kaldır', { ad: r.name })} onclick={() => r.clear()}>×</button></li></ul>
   {/if}
   {#if s.changes.length}

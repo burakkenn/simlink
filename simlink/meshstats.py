@@ -33,9 +33,7 @@ def richardson(values: list, n_elem: list, dim: int) -> float | None:
     r21, r32 = (n2 / n1) ** (1 / dim), (n3 / n2) ** (1 / dim)
     if r21 <= 1 or r32 <= 1:
         return None
-    ratio = abs(e21 / e32)  # > 1 when the change shrinks
-    if ratio <= 1:
-        return None  # the change grows: not converging, nothing to extrapolate to
+    ratio = abs(e21 / e32)
     # order p from (f2 - f1)/(f3 - f2) = (r21^p - 1)/(1 - r32^-p). The right side only grows with p, so there is at
     # most one answer; Celik's fixed-point iteration can end on a wrong one when the ratios are uneven.
     def miss(p):

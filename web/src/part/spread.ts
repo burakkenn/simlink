@@ -73,16 +73,18 @@ export function coarser(position: ArrayLike<number>, index: ArrayLike<number>, m
   let p = Float32Array.from(position), t = Uint32Array.from(index);
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < p.length; i++) { low[i % 3] = Math.min(low[i % 3], p[i]); high[i % 3] = Math.max(high[i % 3], p[i]); }
-  const size = Math.max(...high.map((v, k) => v - low[k])) || 1;
+  const span = high.map((v, k) => v - low[k] || 1), size = Math.max(...span);
   for (let cells = 64; t.length > 3 * most && cells >= 4; cells = Math.floor(cells * 0.75)) {
+    const along = span.map((v) => Math.max(4, (cells * v) / size)); // a thin part keeps its thickness
     const of = new Map<number, number>(), to = new Uint32Array(position.length / 3), points: number[] = [];
     for (let i = 0; i < to.length; i++) {
-      const [x, y, z] = [0, 1, 2].map((k) => Math.floor(((position[3 * i + k] - low[k]) / size) * cells * 0.9999)), cell = x + 128 * (y + 128 * z);
+      const [x, y, z] = [0, 1, 2].map((k) => Math.floor(((position[3 * i + k] - low[k]) / span[k]) * along[k] * 0.9999)), cell = x + 128 * (y + 128 * z);
       if (!of.has(cell)) { of.set(cell, points.length / 3); points.push(position[3 * i], position[3 * i + 1], position[3 * i + 2]); }
       to[i] = of.get(cell)!;
     }
     const left: number[] = [];
     for (let i = 0; i < index.length; i += 3) { const [a, b, c] = [to[index[i]], to[index[i + 1]], to[index[i + 2]]]; if (a !== b && b !== c && a !== c) left.push(a, b, c); }
+    if (!left.length) break;
     p = Float32Array.from(points); t = Uint32Array.from(left);
   }
   return { position: p, index: t };

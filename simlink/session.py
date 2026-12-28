@@ -64,6 +64,16 @@ def start_mapdl(timeout: float = 120.0, launcher=launch_mapdl, kill_children=cle
     return m
 
 
+def close_mapdl(mapdl) -> None:
+    try:
+        mapdl.exit()
+    except Exception:  # noqa: BLE001
+        pass
+    pid = getattr(getattr(mapdl, "_mapdl_process", None), "pid", None)
+    if pid:
+        cleanup.forget_pid(pid, cleanup.PID_FILE)  # closed cleanly: never kill this PID later
+
+
 def mapdl_available(timeout: float = 120.0) -> tuple[bool, str]:
     """Quick check before a study: start and close MAPDL once."""
     try:
@@ -73,4 +83,4 @@ def mapdl_available(timeout: float = 120.0) -> tuple[bool, str]:
     try:
         return True, f"ANSYS {m.version} hazır."
     finally:
-        m.exit()
+        close_mapdl(m)

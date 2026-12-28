@@ -109,6 +109,7 @@ export class AppState {
   #resentKey: string | null = null;
   /** a run or a ters çözüm is being started: a second press does nothing */
   #starting = false;
+  #countSeq = 0;
   /** test file and shape the model shape last followed */
   #testShape = '';
   #cmpTimer: ReturnType<typeof setTimeout> | null = null;
@@ -370,11 +371,15 @@ export class AppState {
 
   scheduleCount() {
     if (this.#countTimer) clearTimeout(this.#countTimer);
+    const seq = ++this.#countSeq; // an older answer comes too late
     this.#countTimer = setTimeout(async () => {
       try {
-        this.count = await api.countCases(this.req());
+        const count = await api.countCases(this.req());
+        if (seq !== this.#countSeq) return;
+        this.count = count;
         if (this.error?.field === 'sweep') this.error = null;
       } catch (e) {
+        if (seq !== this.#countSeq) return;
         this.count = null;
         this.error = toError(e);
       }
@@ -447,6 +452,7 @@ export class AppState {
     this.fitError = null;
     if (!this.material) return;
     this.material = null;
+    this.calibApplied = false;
     this.#filled = null;
     this.applyFills({}, {}, MATERIAL_KEYS);
   }
@@ -489,11 +495,11 @@ export class AppState {
       this.material = info;
       if (info) this.#testGiven();
       this.fitError = info ? null : failed;
+      this.calibApplied = false; // a rebuilt material drops the found tail
       if (!info) {
         this.applyFills({}, {}, MATERIAL_KEYS);
         return false;
       }
-      this.calibApplied = false; // a rebuilt material drops the found tail
       void this.refreshCalib();
       if (key === this.#resentKey) return true;
       this.#followShape(body);
@@ -566,7 +572,10 @@ export class AppState {
   }
 
   removeCompareFile(i: number) {
-    this.cmp = { ...this.cmp, files: this.cmp.files.filter((_, j) => j !== i) };
+    const files = this.cmp.files.filter((_, j) => j !== i), first = files[0];
+    /** the columns of the file that went mean nothing in another layout */
+    const col = (now: string, k: 0 | 1) => (!first || first.columns.includes(now) ? now : first.columns[first.guess[k]] ?? '');
+    this.cmp = { ...this.cmp, files, x_col: col(this.cmp.x_col, 0), y_col: col(this.cmp.y_col, 1) };
     this.#scheduleCompare();
   }
 
@@ -612,7 +621,7 @@ export class AppState {
     this.#asked++;
     try {
       if (this.#opening) await this.#opening;
-      const job = req.template === 'plate' ? await api.startRun(req)
+      const job = req.template === 'plate' ? await this.#once(() => api.startRun(req))
         : await this.#startWith('run', (material_id) => api.startRun({ ...req, material_id }));
       if (!job) return;
       this.job = job;
@@ -623,11 +632,20 @@ export class AppState {
     }
   }
 
+  /** A second press while it starts does nothing. */
+  async #once<T>(start: () => Promise<T>): Promise<T | null> {
+    if (this.#starting) return null;
+    this.#starting = true;
+    try { return await start(); } finally { this.#starting = false; }
+  }
+
   /** "Ağı bir adım daha sıklaştır": one finer mesh for the last run's unsettled cases. */
   async refineMesh() {
     this.error = null;
     try {
-      this.job = await api.refineRun();
+      const job = await this.#once(() => api.refineRun());
+      if (!job) return;
+      this.job = job;
       this.#schedulePoll();
     } catch (e) {
       this.error = toError(e);
@@ -885,12 +903,17 @@ export class AppState {
     }
   }
 
+  /** what an unanswered question about the run said; gone with the next answer */
+  #unheard: string | null = null;
   async refreshJob() {
     const was = this.busy;
     try {
       this.job = await api.runStatus();
+      if (this.#unheard && this.error?.message === this.#unheard) this.error = null;
+      this.#unheard = null;
     } catch (e) {
       this.error = toError(e);
+      if (was) { this.#unheard = this.error.message; this.#schedulePoll(); } // ANSYS may still be at work: ask again
       return;
     }
     this.#leaveEmpty(); // SimLink started again meanwhile
@@ -940,8 +963,10 @@ export class AppState {
       const write = api.applyCalib(this.material?.id);
       this.#otherWrite = write;
       const m = await write;
-      if (this.material) this.material = { ...this.material, ...m };
-      this.calibApplied = true;
+      if (this.material) {
+        this.material = { ...this.material, ...m };
+        this.calibApplied = true;
+      }
       if (this.error?.field === 'calibrate') this.error = null;
     } catch (e) {
       this.error = toError(e);
@@ -949,9 +974,11 @@ export class AppState {
   }
 
   async refreshCalib() {
+    const was = this.calibBusy;
     try {
       this.calib = await api.calibStatus();
     } catch {
+      if (was) this.#scheduleCalib();
       return; // the card simply stays empty
     }
     if (this.calibBusy) this.#scheduleCalib();

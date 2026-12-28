@@ -22,7 +22,7 @@ export function problemOf({ a, b, n }: Box): string | null {
 /** What the boxes say at first: around the size it has, as far as it goes */
 export function firstBox(item: Item, keys: string[], now: number, reach: { low: number; high: number } | null): Box {
   const nice = (v: number) => Number(v.toPrecision(2));
-  let [a, b] = item.what === 'move' ? [now - 5, now + 5] : now > 0 ? [nice(now / 2), nice(now * 1.5)] : [1, 5];
+  let [a, b] = item.what === 'move' ? [now - 5, now + 5] : now > 0 ? [nice(now / 2), nice(now * 1.5)] : reach && reach.high < 5 ? [nice(reach.high / 5), nice(reach.high)] : [1, 5];
   if (reach) { a = Math.max(a, reach.low); b = Math.min(b, reach.high); }
   return { keys, a: Number(a.toFixed(4)), b: Number(b.toFixed(4)), n: 5 };
 }
@@ -54,6 +54,8 @@ export class Range {
   /** as the server takes it */
   get sweep(): SweepOf | null { return this.box && this.steps.length ? { keys: [...this.box.keys], values: this.steps } : null; }
 
+  /** whether the faces like this one are in the range with it; undefined: it is not in there */
+  all(key: string): boolean | undefined { return this.box?.keys.includes(key) ? this.box.keys.length > 1 : undefined; }
   start(): void {
     const { item, keys, value, reach } = this.sizing;
     if (item) this.box = firstBox(item, keys, value, reach);

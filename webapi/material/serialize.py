@@ -120,7 +120,7 @@ def average_json(avg: Average, included: list[Analysis], members: list[dict]) ->
     out = analysis_json(a, a.elastic.stress_range)
     out["results"].update({k: _f(v[0]) for k, v in avg.stats.items()}, r2=None)
     measured = [m.E_measured for m in included if m.E_measured is not None]
-    out["results"].update(E_source="fixed" if measured else "fit", E_fixed=bool(measured), E_measured=_f(np.mean(measured)) if measured else None,
+    out["results"].update(E_source="fixed" if measured else "unload" if all(m.e_source == "unload" for m in included) else "fit", E_fixed=bool(measured), E_measured=_f(np.mean(measured)) if measured else None,
                           E_unc=None, rp02_unc=None)
     out["stats"] = {"n_specimens": len(included), "sd": {k: _f(v[1]) for k, v in avg.stats.items()}}
     out["members"] = members

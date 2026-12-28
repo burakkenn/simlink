@@ -74,9 +74,11 @@ def tail_table(m: Material, k: float) -> pd.DataFrame:
     eu, su = uts_point(m)
     epu = eu - su / m.E
     t = m.table[COLS]
+    if epu <= 0:  # the highest stress is where it yields: no hardening is known before the neck
+        epu, su = 0.0, max(su, float(t[COLS[1]].iloc[0]))
     old = lambda x: np.interp(x, t[COLS[0]].to_numpy(float), t[COLS[1]].to_numpy(float))  # noqa: E731
-    known = t[(t[COLS[0]] < epu) & (t[COLS[1]] < su)]
-    ep = np.linspace(epu, TAIL_END, TAIL_POINTS + 1)[1:]
+    known = t[(t[COLS[0]] < epu * (1 - 1e-4)) & (t[COLS[1]] < su * (1 - 1e-4))]  # two points in one place are no table
+    ep = np.linspace(epu, max(TAIL_END, epu + 0.5), TAIL_POINTS + 1)[1:]
     a = A_MIN + (A_MAX - A_MIN) * float(k)
     sig = old(ep) * su / float(old(epu)) * (1 + a * (ep - epu))
     prev = su
@@ -148,9 +150,13 @@ def fit(m: Material, solve: Callable[[Material], list], on_trial: Callable[[Tria
             on_trial(trials[-1])
         return pct
 
+    def search(low: float, high: float) -> None:
+        minimize_scalar(score, bounds=(low, high), method="bounded", options={"xatol": 0.01, "maxiter": max_evals})
+
     try:
-        minimize_scalar(score, bounds=(0.0, 1.0), method="bounded",
-                        options={"xatol": 0.01, "maxiter": max_evals})
+        search(0.0, 1.0)
+        if all(t.pct >= FAIL for t in trials) and score(NEUTRAL) < FAIL:  # the search can step over a narrow part that solves
+            search(NEUTRAL - 0.2, NEUTRAL + 0.2)
     except _Budget:
         pass
     except StopFit:
