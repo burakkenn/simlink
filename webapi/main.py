@@ -617,7 +617,7 @@ def create_app(dist_dir: Path | None = None, settings_path: Path | None = None,
         if len(js["rows"]) > 1:
             raise ApiError("Ters çözüm için tarama olmadan tek durum çöz.", "calibrate")
         row = js["rows"][0]
-        if row["status"] != "tamam" or (js.get("inputs") or {}).get("material") != m.digest:
+        if row["status"] != "tamam" or (js.get("inputs") or {}).get("material") not in (m.digest, *m.came_from):
             raise ApiError("Önce Çekme numunesini bu malzemeyle Çöz; ölçüler ve ağ oradan alınır.", "calibrate")
         level = row.get("mesh_level")
         try:

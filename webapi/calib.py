@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import threading
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -156,7 +157,8 @@ class CalibJob:
         best = self._best()
         if best is None:
             return None
-        return cal.with_table(self.material, cal.tail_table(self.material, best.w), f" + ters çözüm (w={best.w:.2f})")
+        m = self.material
+        return replace(cal.with_table(m, cal.tail_table(m, best.w), f" + ters çözüm (w={best.w:.2f})"), came_from=(*m.came_from, m.digest))
 
     def is_worse(self) -> bool:
         """The found tail misses the test more than the material's own tail: never offer it."""

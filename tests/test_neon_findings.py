@@ -285,3 +285,16 @@ def test_beyond_yield_only_while_it_yields(client, step, monkeypatch):  # noqa: 
     assert not any(isinstance(b, report.Heading) and "Akmadan sonrası" in b.text for b in part_report.build(folder, "tr").blocks)
     b = {"code": beyond.YIELDS, "limit": None, "limit_tried": 4, "limit_by": None, "strain_limit": .05, "settled": True, "edge": False, "large": False, "curve": None}
     assert len(part_report.beyond_lines(b, "tr")[0]) == 1 and "burkulabilir" in part_report.beyond_lines(b, "tr", True)[0][1]
+
+
+def test_a_search_goes_on_from_a_found_curve(fake_client):  # noqa: F811
+    _solved(fake_client)
+    for _ in range(2):  # and once more from the curve found from that one
+        assert fake_client.post("/api/calibrate").status_code == 200
+        assert calib_done(fake_client)["state"] == "bitti"
+        r = fake_client.post("/api/calibrate/apply")
+        if r.status_code == 409:  # not better than the one it started from
+            break
+        assert r.status_code == 200
+    assert fake_client.post("/api/calibrate").status_code == 200
+    calib_done(fake_client)

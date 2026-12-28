@@ -24,6 +24,8 @@ class Material:
     source: str
     # other specimens of an average, drawn grey beside the test: [{name, strain, stress}], engineering
     extra: list[dict] | None = None
+    # digests of the materials a found curve (ters çözüm) came from: what was solved with them is still this test's
+    came_from: tuple[str, ...] = ()
     # which object this is: a page names the material it shows, so a run never solves another page's.
     # Not an init field: dataclasses.replace (a found curve) gives the copy an id of its own.
     id: str = field(default_factory=lambda: uuid.uuid4().hex, init=False, repr=False)
