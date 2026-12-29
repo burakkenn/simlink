@@ -19,11 +19,11 @@ D1,"new directions, place that yields first: the hidden direction explains the p
 D2,"new directions, place that yields first: first answer within 45°",before,65.83,none set,of 100,-,240
 D3,"new directions, place that yields first: one of the answers within 45°",before,97.92,none set,of 100,-,240
 D1,"new directions, place of the largest pull: the hidden direction explains the place",after,100,95,of 100,passed,240
-D2,"new directions, place of the largest pull: first answer within 45°",after,65,50,of 100,passed,240
-D3,"new directions, place of the largest pull: one of the answers within 45°",after,94.58,75,of 100,passed,240
-D1,"new directions, place that yields first: the hidden direction explains the place",after,54.17,none set,of 100,-,240
-D2,"new directions, place that yields first: first answer within 45°",after,67.08,none set,of 100,-,240
-D3,"new directions, place that yields first: one of the answers within 45°",after,96.67,none set,of 100,-,240
+D2,"new directions, place of the largest pull: first answer within 45°",after,68.33,50,of 100,passed,240
+D3,"new directions, place of the largest pull: one of the answers within 45°",after,96.25,75,of 100,passed,240
+D1,"new directions, place that yields first: the hidden direction explains the place",after,50.42,none set,of 100,-,240
+D2,"new directions, place that yields first: first answer within 45°",after,67.5,none set,of 100,-,240
+D3,"new directions, place that yields first: one of the answers within 45°",after,97.92,none set,of 100,-,240
 M1,stress of a part with all sizes changed: median,,0.4384,1.5,%,passed,90
 M1,stress of a part with all sizes changed: 95 of 100,,1.363,4,%,passed,90
 M2,share of parts that yield: largest difference,,2.548,3,points,passed,18

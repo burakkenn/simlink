@@ -252,6 +252,8 @@ export class AppState {
   /** Keeps a specimen's own inputs; changed on the average screen, they apply to every specimen. */
   private storeOwn(key: InputKey, value: unknown) {
     if (!this.multi) return;
+    // one E for all of them: every specimen's own range starts again, as the one on the screen does
+    if (key === 'E_fixed') for (const s of this.specimens) s.own.range = null;
     for (const s of this.isAverage ? this.specimens : [this.specimens[this.view]]) {
       if (!(key in s.own)) return;
       if ((key === 'x_col' || key === 'y_col' || (key === 'x2_col' && value !== null))
@@ -296,6 +298,7 @@ export class AppState {
     if (s.included && this.specimens.filter((o) => o.included).length === 1) return;
     s.included = !s.included;
     if (this.isAverage) await this.runAnalyze();
+    else this.remember();
   }
 
   async runAnalyze(): Promise<void> {

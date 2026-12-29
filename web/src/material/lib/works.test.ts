@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ago, workLabel, type Work } from './works';
+import { ago, clearCurrent, currentWork, dropWork, saveWork, startedEmpty, workLabel, type Work } from './works';
 
 const w = (over: Partial<Work> = {}): Work => ({
   id: 'a', title: '', savedAt: 0, view: -1, shared: { nu: 0.3, z_pct: null, alpha: null },
@@ -26,6 +26,14 @@ describe('workLabel', () => {
     const s = w().specimens[0];
     const many = w({ specimens: [s, { ...s, info: { name: 'B_02.lis' } as never }] });
     expect(workLabel(many)).toEqual({ title: 'Tensile_B_01.lis +1', sub: 'Kuvvet–Uzama · 2 numune' });
+  });
+});
+
+describe('storage', () => {
+  it('that is full or blocked never stops the work', () => {
+    const no = () => { throw new DOMException('full', 'QuotaExceededError'); }, kv = { getItem: no, setItem: no, removeItem: no };
+    saveWork(kv, w()); dropWork(kv, 'a'); clearCurrent(kv);
+    expect([currentWork(kv), startedEmpty(kv)]).toEqual([null, false]);
   });
 });
 

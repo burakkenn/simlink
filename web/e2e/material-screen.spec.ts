@@ -152,6 +152,10 @@ test('no handles where there is no one range: a fixed E, the average, a table', 
   await page.getByLabel('E sabit (GPa)').fill('70');
   await expect(page.getByText('E sabit: 70,0 GPa.')).toBeVisible();
   await expect(page.getByRole('slider')).toHaveCount(0);
+  // left with something that is no number: the box shows the value that is used
+  await page.getByLabel('E sabit (GPa)').fill('70x');
+  await page.getByLabel('E sabit (GPa)').blur();
+  await expect(page.getByLabel('E sabit (GPa)')).toHaveValue('70');
   await page.getByLabel('E sabit (GPa)').fill('');
   await expect(hi(page)).toBeVisible();
   await closeMatRow(page);

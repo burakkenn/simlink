@@ -10,8 +10,11 @@ const PLACE = 0.032, APART = 0.13;
 const AWAY = 0.04;
 /** a part that is pulled less than this share of its highest stress is only pressed: it bends or buckles, no crack opens */
 const PULLED = 0.1;
+/** a place that is pulled less than this share of what the opposite load does there is pressed */
+const PRESSED = 0.3;
 /** a direction explains the break; it may have to do with it */
 export const FITS = 0.9, NEAR = 0.6;
+export const opposite = ([x, y, z]: Way): Way => [-x, -y, -z];
 const dot = (a: Way, b: Way) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** Stress of `N` newtons along `dir` at point i: xx, yy, zz, xy, yz, xz */
@@ -110,7 +113,7 @@ export interface Suspect {
 }
 export interface Findings {
   suspects: Suspect[];
-  /** every direction, the way round that pulls the place open; peak: its match */
+  /** every direction, the way round that pulls the place open, and the other one where it fits too; peak: its match */
   dots: Dot[];
   /** the stress beside a held face, which is no real value */
   edge: boolean;
@@ -123,10 +126,11 @@ export class Broken {
   /** of them, those right at the tap */
   private readonly side: number[];
   private readonly pulls: Pulls;
-  constructor(readonly d: LiveData, readonly at: Vector3, diagonal: number, thickness = Infinity) {
+  /** `foot`: the place on the surface. Its own triangle says which side of a thin wall it is: the nearest point may be on the other one. */
+  constructor(readonly d: LiveData, { p: at, n: out, ids }: Pick<Foot, 'p' | 'n' | 'ids'>, diagonal: number, thickness = Infinity) {
     const r = PLACE * diagonal, q = new Vector3(), far = (i: number) => q.fromArray(d.points, 3 * i).distanceTo(at);
     this.pulls = pullsOf(d, diagonal);
-    const { normals: m } = this.pulls, tap = nearest(d, at), across = (i: number) => m[3 * i] * m[3 * tap] + m[3 * i + 1] * m[3 * tap + 1] + m[3 * i + 2] * m[3 * tap + 2] < -0.3;
+    const { normals: m } = this.pulls, tap = ids.reduce((a, b) => (far(b) < far(a) ? b : a)), across = (i: number) => m[3 * i] * out.x + m[3 * i + 1] * out.y + m[3 * i + 2] * out.z < -0.3;
     for (let i = 0; i < d.n; i++) if (far(i) < r && !across(i)) this.near.push(i);
     if (!this.near.length) this.near.push(tap);
     this.side = this.near.filter((i) => far(i) < 0.4 * thickness);
@@ -141,9 +145,12 @@ export class Broken {
   match(dir: Way): number { return Math.min(1, this.share(dir)); }
   /** A crack opens where the material is pulled: of a direction and its opposite, the one that does that here. */
   opening(dir: Way): Way {
-    const back: Way = [-dir[0], -dir[1], -dir[2]], pulled = (w: Way) => Math.max(...this.side.map((i) => this.pulls.at(i, w)));
-    return pulled(dir) >= pulled(back) ? dir : back;
+    const back = opposite(dir);
+    return this.pulled(dir) >= this.pulled(back) ? dir : back;
   }
+  /** Hardly pulled in that direction, but in the opposite one. In shear both ways round pull: then neither presses. */
+  presses(dir: Way): boolean { return this.pulled(dir) < PRESSED * this.pulled(opposite(dir)); }
+  private pulled(w: Way): number { return Math.max(...this.side.map((i) => this.pulls.at(i, w))); }
   /** Up to a better direction near `dir`: a slender part can have a good one between two that were tried. */
   private climb(dir: Way): Way {
     let best = dir, v = this.share(dir);
@@ -157,7 +164,7 @@ export class Broken {
   find(round: Dot[], also: Way[] = []): Findings {
     let most = 0;
     const all = round.map(({ dir }) => { const s = this.share(dir); most = Math.max(most, s); return { dir, peak: Math.min(1, s) }; });
-    const dots = all.filter((_, i) => i % 2 === 0).map((q, i) => (all[2 * i + 1].peak > q.peak ? all[2 * i + 1] : q));
+    const dots = all.filter((q, i) => { const o = all[i ^ 1].peak; return q.peak > o || (q.peak === o && i % 2 === 0) || q.peak >= NEAR; });
     const more = [...also, ...[...all].sort((a, b) => b.peak - a.peak).slice(0, 3).map((q) => this.climb(q.dir))].map((dir) => ({ dir, peak: this.match(dir) }));
     const suspects: Suspect[] = [], tried = [...all, ...more], best = Math.max(...tried.map((q) => q.peak));
     while (suspects.length < 3) {
@@ -170,19 +177,11 @@ export class Broken {
       suspects.push({ dir, match: this.match(dir), wide: Math.round((Math.acos(Math.min(1, alike.reduce((n, q) => n + dot(q.dir, dir), 0) / alike.length)) * 180) / Math.PI) });
     }
     // of those that fit alike, the one that needs less load to open a crack is the likelier one
+    const tier = ({ match: m }: Suspect) => (m >= FITS ? 2 : m >= NEAR ? 1 : 0); // what is said about the first one hangs on these
     const weight = (q: Suspect) => 1 / Math.max(this.pulls.highest(q.dir).value, 1e-9);
-    suspects.sort((a, b) => Math.round(12 * b.match) - Math.round(12 * a.match) || weight(a) - weight(b));
+    suspects.sort((a, b) => tier(b) - tier(a) || Math.round(12 * b.match) - Math.round(12 * a.match) || weight(a) - weight(b));
     return { suspects, dots, edge: !!this.d.edge && most > 1.03 };
   }
-}
-
-export function nearest(d: LiveData, p: Vector3): number {
-  let best = 0, far = Infinity;
-  for (let i = 0; i < d.n; i++) {
-    const l = (d.points[3 * i] - p.x) ** 2 + (d.points[3 * i + 1] - p.y) ** 2 + (d.points[3 * i + 2] - p.z) ** 2;
-    if (l < far) { far = l; best = i; }
-  }
-  return best;
 }
 
 /** Places that are pulled the most in some direction, the most frequent first: where this part can break. */
@@ -250,11 +249,14 @@ export function crackLine(d: LiveData, surface: Surface, from: Foot, dir: Way, d
   const put = (f: Foot) => f.p.clone().addScaledVector(f.n, up).add(lift(f));
   /** the stress there, from the three points round it */
   const stress = ({ ids, w }: Foot) => { const [a, b, c] = ids.map((i) => tensor(d, i, dir)); return a.map((v, q) => v * w.x + b[q] * w.y + c[q] * w.z); };
+  const least = PULLED * principal(stress(from))[0].value;
   const half = (sign: number): Vector3[] => {
     const out: Vector3[] = [];
     let at = from, last: Vector3 | null = null;
     for (let i = 0; i < 13; i++) {
-      const go = turned(principal(stress(at))[0].way).cross(at.n);
+      const [top] = principal(stress(at));
+      if (top.value <= 0 || top.value < least) break; // nothing pulls here: a crack does not get this far
+      const go = turned(top.way).cross(at.n);
       if (go.length() < 0.2) break; // pulled straight off the surface: no direction to run in
       go.normalize();
       if (last ? go.dot(last) < 0 : sign < 0) go.negate();

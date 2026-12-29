@@ -56,11 +56,12 @@ export function nudge(v: number, n: number, step: number, range: Range): number 
 }
 
 // ---------------------------------------------------------------- errors
-/** The server only says why a case is invalid (`validate` in simlink/templates); this finds the size the sentence is about. */
-const SUBJECTS: [RegExp, string | string[]][] = [
+/** The server only says why a case is invalid (`validate` in simlink/templates); this finds the size the sentence is about.
+ *  Last: other sizes the rule depends on that the sentence gives no value of. */
+const SUBJECTS: [RegExp, string | string[], string[]?][] = [
   [/ d=.* W=/, 'd'], [/2·W/, 'L'], [/ kuvvet ve E /, ['t', 'F', 'E']], [/Poisson/, 'nu'],
   [/: D, L0 ve R /, ['D', 'L0', 'R']], [/: W, t, L0 ve R /, ['W', 't', 'L0', 'R']], [/: D, d, r ve /, ['D', 'd', 'r', 'Le']],
-  [/\(Lc=/, 'Lc'], [/\(Le=/, 'Le'], [/\(d=/, 'd'], [/ Dg, /, 'Dg'], [/ Wg, /, 'Wg'], [/ R[= ]/, 'R'], [/ kusur /, 'defect'], [/ miktar/, 'pull'],
+  [/\(Lc=/, 'Lc', ['D', 'W']], [/\(Le=/, 'Le', ['D', 'd', 'r']], [/\(d=/, 'd'], [/ Dg, /, 'Dg', ['D']], [/ Wg, /, 'Wg', ['W']], [/ R[= ]/, 'R', ['W', 'Wg']], [/ kusur /, 'defect'], [/ miktar/, 'pull'],
 ];
 
 export function faultyParam(reason: string, base: Record<string, number>): string | null {
@@ -69,8 +70,11 @@ export function faultyParam(reason: string, base: Record<string, number>): strin
   return typeof names === 'string' ? names : names.find((n) => base[n] <= 0) ?? null;
 }
 
-/** the sizes a sentence compares ("d=60 … W=50"), next to the one it is about */
-const compared = (reason: string) => [...reason.matchAll(/(\p{L}\w*)=/gu)].map((m) => m[1]);
+/** the sizes a sentence compares ("d=60 … W=50") or its rule depends on, next to the one it is about */
+function compared(reason: string, name: string | null): string[] {
+  const [, names, more = []] = SUBJECTS.find(([re]) => re.test(reason)) ?? [];
+  return [...[...reason.matchAll(/(\p{L}\w*)=/gu)].map((m) => m[1]), ...more, ...(name === null && Array.isArray(names) ? names : [])];
+}
 
 export type RowSource = Pick<AppState, 'template' | 'templateKey' | 'base' | 'sweep' | 'count' | 'error' | 'frac' | 'cmp'>;
 
@@ -81,7 +85,7 @@ export function invalidSize(app: RowSource): { name: string | null; page: SizesP
   const reason = c.first_reason, name = faultyParam(reason, app.base);
   const swept = Object.keys(app.sweep);
   // some cases are fine, or the sentence names a swept size: the values of the sweep are to blame
-  const bySweep = swept.length > 0 && (c.n_invalid < c.n || [name, ...compared(reason)].some((n) => n !== null && swept.includes(n)));
+  const bySweep = swept.length > 0 && (c.n_invalid < c.n || [name, ...compared(reason, name)].some((n) => n !== null && swept.includes(n)));
   if (bySweep) return { name: null, page: 'sweep', reason };
   return { name, page: name === null || MAIN_SIZES[app.templateKey].includes(name) ? null : 'more', reason };
 }

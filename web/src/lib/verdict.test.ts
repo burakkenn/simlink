@@ -69,6 +69,9 @@ describe('what is wrong is always said', () => {
   it('a change that could not be measured is not "settled"', () => {
     const r = row(F, { mesh: [step(0), step(1, { local: { seqv_max: 1, epeq_max: null } })] });
     expect(warned(r)).toBe('Bazı değerlerin ağla oturup oturmadığı bilinmiyor.');
+    // a flag that is not about the mesh does not hide it; one that is says it already
+    expect(warned({ ...r, flags: ['referanstan sapma'] })).toContain('bilinmiyor');
+    expect(warned({ ...r, flags: ['ağ yetersiz'] })).not.toContain('bilinmiyor');
   });
   it('a refinement that failed or was interrupted', () => {
     expect(warned(row(F, { refine_failed: true }))).toBe('3. ağ çözülemedi; sonuçlar 2. ağdan.');

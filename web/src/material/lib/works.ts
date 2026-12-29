@@ -58,13 +58,22 @@ export function listWorks(kv: KV | null): Work[] {
   }
 }
 
-function write(kv: KV, works: Work[]) {
+function put(kv: KV, key: string, value: string | null) {
   try {
-    kv.setItem(LIST, JSON.stringify(works.slice(0, MAX_WORKS)));
+    if (value === null) kv.removeItem(key);
+    else kv.setItem(key, value);
   } catch {
     /* storage full or blocked: the work just is not remembered */
   }
 }
+function current(kv: KV | null): string | null {
+  try {
+    return kv?.getItem(CURRENT) ?? null;
+  } catch {
+    return null;
+  }
+}
+const write = (kv: KV, works: Work[]) => put(kv, LIST, JSON.stringify(works.slice(0, MAX_WORKS)));
 
 /** Same files, no name: a repeated load of the same data, which replaces the older entry. */
 const sameFiles = (a: Work, b: Work) =>
@@ -74,27 +83,27 @@ export function saveWork(kv: KV | null, work: Work): void {
   if (!kv) return;
   const rest = listWorks(kv).filter((w) => w.id !== work.id && !(!w.title && !work.title && sameFiles(w, work)));
   write(kv, [work, ...rest]);
-  kv.setItem(CURRENT, work.id);
+  put(kv, CURRENT, work.id);
 }
 
 export function dropWork(kv: KV | null, id: string): void {
   if (!kv) return;
   write(kv, listWorks(kv).filter((w) => w.id !== id));
-  if (kv.getItem(CURRENT) === id) kv.removeItem(CURRENT);
+  if (current(kv) === id) put(kv, CURRENT, null);
 }
 
 export function currentWork(kv: KV | null): Work | null {
-  const id = kv?.getItem(CURRENT);
+  const id = current(kv);
   return id ? listWorks(kv).find((w) => w.id === id) ?? null : null;
 }
 
 /** "Boş hâle dön": the empty string says the screen was emptied on purpose, so a reload keeps it empty. */
 export function clearCurrent(kv: KV | null): void {
-  kv?.setItem(CURRENT, '');
+  if (kv) put(kv, CURRENT, '');
 }
 
 export function startedEmpty(kv: KV | null): boolean {
-  return kv?.getItem(CURRENT) === '';
+  return current(kv) === '';
 }
 
 /** What the recent list shows: the name, or the file name when the work has none. */

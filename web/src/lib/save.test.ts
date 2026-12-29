@@ -1,6 +1,6 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { csvBlob, reportBlob } from './api';
-import { reportStem, saveReport, savedText } from './save';
+import { reportStem, saveReport, saveStep, savedText } from './save';
 
 const handle = (name: string, sink: { data?: Blob }) => ({
   name,
@@ -59,7 +59,7 @@ describe('reportStem', () => {
   });
   it('mirrors the server name', () => {
     expect(reportStem(String.raw`C:\Users\pc\Documents\SimLink\runs\20261207-230002_tensile`)).toBe('simlink_rapor_cekme_20261207-230002');
-    expect(reportStem('C:/x/20261207-230002-2_notched')).toBe('simlink_rapor_centikli_20261207-230002-2');
+    expect(reportStem('C:\\x\\20261207-230002-2_notched\\')).toBe('simlink_rapor_centikli_20261207-230002-2');
     expect(reportStem('C:/x/garip')).toBe('simlink_rapor');
   });
 });
@@ -89,6 +89,29 @@ describe('saveReport safety', () => {
     const h = { name: 'r.pdf', remove, getFile: async () => new File(['eski'], 'r.pdf'), createWritable: vi.fn() };
     await expect(saveReport('s', async () => { throw new Error('x'); }, { picker: async () => h })).rejects.toThrow('x');
     expect(remove).not.toHaveBeenCalled();
+  });
+});
+
+describe('saveStep', () => {
+  it('asks where first, then makes the file; cancelled: makes nothing', async () => {
+    const order: string[] = [], sink: { data?: Blob } = {};
+    const make = async () => { order.push('make'); return new Blob(['s']); };
+    expect(await saveStep('a.step', make, { picker: async () => { order.push('ask'); return handle('b.step', sink); } })).toBe('b.step');
+    expect(order).toEqual(['ask', 'make']);
+    expect(await sink.data!.text()).toBe('s');
+    expect(await saveStep('a.step', make, { picker: async () => { throw new DOMException('x', 'AbortError'); } })).toBe('');
+    expect(order).toHaveLength(2);
+  });
+  it('a file that cannot be made leaves no empty one behind', async () => {
+    const remove = vi.fn(async () => {}), h = { name: 'b.step', remove, getFile: async () => new File([], 'b'), createWritable: vi.fn() };
+    await expect(saveStep('a.step', async () => { throw new Error('olmadı'); }, { picker: async () => h })).rejects.toThrow('olmadı');
+    expect(remove).toHaveBeenCalled();
+  });
+  it('a full disk: the half-written file is thrown away and the error is said', async () => {
+    const abort = vi.fn(async () => {}), full = { name: 'b', createWritable: async () => ({ write: async () => { throw new Error('disk dolu'); }, close: vi.fn(), abort }) };
+    await expect(saveStep('a.step', async () => new Blob(['s']), { picker: async () => full })).rejects.toThrow('disk dolu');
+    await expect(saveReport('s', async () => new Blob(['s']), { picker: async () => full })).rejects.toThrow('disk dolu');
+    expect(abort).toHaveBeenCalledTimes(2);
   });
 });
 

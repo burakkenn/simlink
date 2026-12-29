@@ -2,7 +2,7 @@
 import type { CaseRow, TemplateKey } from './api';
 import { dec, pct } from './format';
 import { t, tr } from './i18n.svelte';
-import { flagText, meshSummary, partial, unmeasured } from './view';
+import { flagText, meshSummary, partial, unmeasured, watched } from './view';
 
 export interface Verdict { main: string; /** never empty when something about the result is wrong */ warn: string[] }
 
@@ -38,8 +38,8 @@ export function judge(row: CaseRow, key: TemplateKey): Verdict {
 
   const n = (row.mesh_level ?? 0) + 1;
   if (row.refine_failed && !row.flags.includes('ağ yakınsamadı')) warn.push(t('{m}. ağ çözülemedi; sonuçlar {n}. ağdan.', { m: n + 1, n }));
-  const locals = [...new Set((row.mesh ?? []).flatMap((m) => Object.keys(m.local ?? {})))];
-  if (!row.flags.length && unmeasured(row, locals).length) warn.push(t('Bazı değerlerin ağla oturup oturmadığı bilinmiyor.'));
+  const told = row.flags.some((f) => f === 'ağ yetersiz' || f === 'ağ yakınsamadı' || f === 'yerel değer oturmadı');
+  if (!told && unmeasured(row, watched(row)).length) warn.push(t('Bazı değerlerin ağla oturup oturmadığı bilinmiyor.'));
   return { main: cmp ? `${main} ${cmp}` : main, warn };
 }
 

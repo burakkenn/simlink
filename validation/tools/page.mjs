@@ -19,9 +19,9 @@ try {
     });
     out.worst = live.worstWay(d.watch);
     const round = live.lookRound(d.watch), surface = new crack.Surface(d.points, d.tris), axes = [[0, 0, -1], [1, 0, 0], [0, 1, 0], [0, 0, 1]];
-    out.crack = (job.live.marks ?? []).map(({ at, dir }) => { // as crack.svelte.ts put()
-      const b = new crack.Broken(d, surface.at(up(at)).p, shape.diagonal, shape.thickness), f = b.find(round, axes), n = f.dots.filter((q) => q.peak >= 0.95).length;
-      return { suspects: f.suspects, edge: f.edge, true_match: b.match(dir), true_opens: b.opening(dir).every((v, i) => v === dir[i]), fits: n / f.dots.length };
+    out.crack = (job.live.marks ?? []).map(({ at, dir }) => { // as crack.svelte.ts put(); older detectives took the point alone
+      const foot = surface.at(up(at)), b = new crack.Broken(d, Object.assign(foot.p.clone(), foot), shape.diagonal, shape.thickness), f = b.find(round, axes), n = f.dots.filter((q) => q.peak >= 0.95).length;
+      return { suspects: f.suspects, edge: f.edge, true_match: b.match(dir), true_opens: b.opening(dir).every((v, i) => v === dir[i]), fits: n / (round.length / 2) };
     });
   }
   if (job.many) {

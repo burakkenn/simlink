@@ -3,7 +3,7 @@
 import { t } from './i18n.svelte';
 
 export type ReportFmt = 'pdf' | 'docx';
-type Writable = { write(data: Blob): Promise<void> | void; close(): Promise<void> | void };
+export type Writable = { write(data: Blob): Promise<void> | void; close(): Promise<void> | void; abort?(): Promise<void> | void };
 type Handle = {
   name?: string;
   createWritable(): Promise<Writable>;
@@ -30,8 +30,20 @@ const SLUG: Record<string, string> = { plate: 'plaka', tensile: 'cekme', notched
 
 /** Same name as the server's report.file_stem: simlink_rapor_<şablon>_<klasör zamanı>. */
 export function reportStem(folder: string): string {
-  const m = /(\d{8}-\d{6}(?:-\d+)?)_(\w+)$/.exec(folder.replace(/[\/]+$/, '').split(/[\/]/).pop() ?? '');
+  const m = /(\d{8}-\d{6}(?:-\d+)?)_(\w+)$/.exec(folder.replace(/[/\\]+$/, '').split(/[/\\]/).pop() ?? '');
   return m ? `${t('simlink_rapor')}_${t(SLUG[m[2]] ?? m[2])}_${m[1]}` : t('simlink_rapor');
+}
+
+/** All of it or nothing: when the disk is full the file that was there stays as it was. */
+export async function writeTo(handle: { createWritable(): Promise<Writable> }, blob: Blob): Promise<void> {
+  const out = await handle.createWritable();
+  try {
+    await out.write(blob);
+    await out.close();
+  } catch (e) {
+    try { await out.abort?.(); } catch { /* the error that matters is the first one */ }
+    throw e;
+  }
 }
 
 export function browserDownload(blob: Blob, name: string) {
@@ -59,6 +71,19 @@ export function savedText(r: SaveResult): string {
   return '';
 }
 
+async function fill(handle: Handle, fetchBlob: () => Promise<Blob>): Promise<void> {
+  let blob: Blob;
+  try {
+    blob = await fetchBlob();
+  } catch (e) {
+    try {
+      if (handle.getFile && handle.remove && (await handle.getFile()).size === 0) await handle.remove();
+    } catch { /* the error that matters is the first one */ }
+    throw e;
+  }
+  await writeTo(handle, blob);
+}
+
 /**
  * 'saved' (where the user chose), 'downloaded' (PDF to Downloads) or 'cancelled', with the file name.
  * can.pdf false (no Edge on this computer): the window offers Word only.
@@ -78,18 +103,7 @@ export async function saveReport(stem: string, fetchBlob: (fmt: ReportFmt) => Pr
       throw e;
     }
     const fmt: ReportFmt = !can.pdf || (handle.name ?? '').toLowerCase().endsWith('.docx') ? 'docx' : 'pdf';
-    let blob: Blob;
-    try {
-      blob = await fetchBlob(fmt);
-    } catch (e) {
-      try {
-        if (handle.getFile && handle.remove && (await handle.getFile()).size === 0) await handle.remove();
-      } catch { /* the error that matters is the report's */ }
-      throw e;
-    }
-    const out = await handle.createWritable();
-    await out.write(blob);
-    await out.close();
+    await fill(handle, () => fetchBlob(fmt));
     return { result: 'saved', name: handle.name || suggested };
   }
   const name = `${stem}.${can.pdf ? 'pdf' : 'docx'}`;
@@ -97,21 +111,20 @@ export async function saveReport(stem: string, fetchBlob: (fmt: ReportFmt) => Pr
   return { result: 'downloaded', name };
 }
 
-/** A STEP file: the "Save as" window, else a download. Its name; '' when the user cancelled. */
+/** A STEP file: the "Save as" window, else a download. Its name; '' when the user cancelled.
+ *  The window comes first: the browser only opens it within a few seconds of the press, and the file may take longer. */
 export async function saveStep(suggested: string, fetchBlob: () => Promise<Blob>, env: SaveEnv = defaultEnv()): Promise<string> {
-  const blob = await fetchBlob();
   if (!env.picker) {
-    (env.download ?? browserDownload)(blob, suggested);
+    (env.download ?? browserDownload)(await fetchBlob(), suggested);
     return suggested;
   }
+  let handle: Handle;
   try {
-    const handle = await env.picker({ suggestedName: suggested, types: [{ description: t('STEP dosyası'), accept: { 'application/step': ['.step', '.stp'] } }], excludeAcceptAllOption: true });
-    const out = await handle.createWritable();
-    await out.write(blob);
-    await out.close();
-    return handle.name || suggested;
+    handle = await env.picker({ suggestedName: suggested, types: [{ description: t('STEP dosyası'), accept: { 'application/step': ['.step', '.stp'] } }], excludeAcceptAllOption: true });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') return '';
     throw e;
   }
+  await fill(handle, fetchBlob);
+  return handle.name || suggested;
 }

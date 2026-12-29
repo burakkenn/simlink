@@ -26,6 +26,10 @@
     const v = parseNum(text);
     if (v !== undefined) onchange(v);
   }
+  // left with something that did not become the value: show the value that is used
+  function left() {
+    if (parseNum(text) !== value) text = value === null ? '' : String(value);
+  }
 </script>
 
-<input class="mono" inputmode="decimal" {disabled} {placeholder} aria-label={label} aria-invalid={invalid || undefined} value={text} oninput={input} />
+<input class="mono" inputmode="decimal" {disabled} {placeholder} aria-label={label} aria-invalid={invalid || undefined} value={text} oninput={input} onblur={left} />

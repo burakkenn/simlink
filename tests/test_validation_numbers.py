@@ -119,7 +119,7 @@ def test_the_four_tools():
     near(first, value("D2", "largest pull", "after"), 0.5)
     near(one, value("D3", "largest pull", "after"), 0.5)
     page = (ROOT / "web/src/part/CrackPage.svelte").read_text(encoding="utf-8")  # the app says it too
-    assert f"100 seferin {first:.0f}’inde, listedeki yönlerden biri {one:.0f}’inde" in page
+    assert re.search(rf"100 seferin {first:.0f}’\w+, listedeki yönlerden biri {one:.0f}’\w+ doğru", page)  # the ending follows the number
 
 
 def test_known_answers_of_your_own_part():

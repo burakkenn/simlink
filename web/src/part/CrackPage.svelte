@@ -45,14 +45,14 @@
         <ul><li>{t('yük başka bir yüzeye bindi ya da oraya bir şey çarptı')}</li><li>{t('orada çizik, kaynak ya da döküm boşluğu vardı')}</li></ul>
       {:else}
         {#if !crack.found.edge}
-          <p>{crack.mine >= NEAR && crack.presses(crack.solved) ? t('Girdiğin yük ({yön}) burayı çekmiyor, bastırıyor. Çatlağı ters yönden gelen yük açar.', { yön: wayName(crack.solved) })
+          <p>{crack.reversed ? t('Girdiğin yük ({yön}) burayı çekmiyor, bastırıyor. Çatlağı ters yönden gelen yük açar.', { yön: wayName(crack.solved) })
             : crack.mine >= FITS ? t('Girdiğin yükün yönü ({yön}) bunu açıklıyor.', { yön: wayName(crack.solved) })
             : crack.mine >= 0.75 ? t('Girdiğin yükün yönü ({yön}) bunu ancak kısmen açıklıyor: o yönde buradaki gerilme, en yükseğin {v} kadarı.', { yön: wayName(crack.solved), v: percent(crack.mine) })
             : t('Girdiğin yükün yönü ({yön}) bunu açıklamıyor: o yönde buradaki gerilme, en yükseğin {v} kadarı.', { yön: wayName(crack.solved), v: percent(crack.mine) })}</p>
         {/if}
         <div class="group" role="group" aria-label={t('Şüpheliler')}>
           <h3>{t('Şüpheliler')}</h3>
-          <p class="small">{t('Hesaplanmış 240 denemede ilk yön 100 seferin 65’inde, listedeki yönlerden biri 95’inde doğru çıktı. Gerçek kırık parçayla denenmedi.')}</p>
+          <p class="small">{t('Hesaplanmış 240 denemede ilk yön 100 seferin 68’inde, listedeki yönlerden biri 96’sında doğru çıktı. Gerçek kırık parçayla denenmedi.')}</p>
           {#each crack.found.suspects as q, i (i)}
             <button class="who" class:on={crack.chosen === i} aria-pressed={crack.chosen === i} onclick={() => crack.pick(i)}>
               <b>{first(wayName(q.dir))}</b><span>{percent(q.match)}</span>

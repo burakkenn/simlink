@@ -7,6 +7,7 @@ vi.mock('./api', async (orig) => {
 
 import * as api from './api';
 import { AppState, AVERAGE } from './store.svelte';
+import * as works from './works';
 
 const info: api.LoadInfo = {
   file_id: 'f1', name: 'x.csv', rows: 100, columns: ['Kuvvet (N)', 'Uzama (mm)', 'Gerinim'],
@@ -271,6 +272,23 @@ describe('several specimens', () => {
     await s.toggle(1);
     await s.toggle(2);
     expect(s.specimens.map((x) => x.included)).toEqual([false, false, true]);
+  });
+
+  it('E typed for one specimen starts the range of all of them again: they share E', async () => {
+    const s = await three();
+    for (const x of s.specimens) x.own.range = [50, 120];
+    await s.show(0);
+    s.setInput('E_fixed', 200);
+    expect([s.inputs.range, ...s.specimens.map((x) => x.own.range)]).toEqual([null, null, null, null]);
+  });
+
+  it('a specimen left out while another one is on the screen stays out after a reload', async () => {
+    const s = await three(), kept = vi.spyOn(works, 'saveWork');
+    await s.show(0);
+    kept.mockClear();
+    await s.toggle(1);
+    expect((kept.mock.calls.at(-1)![1]).specimens.map((x) => x.included)).toEqual([true, false, true]);
+    kept.mockRestore();
   });
 
   it('a failing specimen never shows the previous view under its name', async () => {

@@ -105,6 +105,11 @@ played no part in the correction. Old and corrected on the same new loads:
 D3 for every part (40 loads each), before and corrected: `corner` 62 and 98, `bracket` 92 and 100, `bolts` 100 and 100,
 `clamp` 100 and 100, `rod` 95 and 90, `plate` 88 and 80.
 
+On 29 December a review found that a tap on a thin wall could be read from the opposite face, because the nearest point of
+the mesh can lie there. The detective now goes by the triangle that was tapped. The same 240 solves and marks, asked again:
+D1 100, D2 68 and D3 96 of 100; `plate` 35 to 55 for D2 and 80 to 90 for D3, the other five parts as before. These loads
+are no longer new to the detective, but the correction was made without looking at them. `results.csv` holds these numbers.
+
 How to read this:
 
 - The place is marked where the pull is largest, and the corrected detective looks for the same quantity. D1 is therefore

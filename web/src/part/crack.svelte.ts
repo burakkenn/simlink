@@ -1,8 +1,8 @@
 /** What is on the screen of Kırık dedektifi: the marked place, what may have broken it, and the direction that is looked at. */
 import { Vector3 } from 'three';
 import * as api from './api';
-import { Aimed, AXES, dot, middleOf, same, wayOf } from './aimed.svelte';
-import { between, Broken, crackLine, NEAR, Surface, weakPlaces, type Findings, type Foot } from './crack';
+import { Aimed, AXES, middleOf, same, wayOf } from './aimed.svelte';
+import { between, Broken, crackLine, NEAR, opposite, Surface, weakPlaces, type Findings, type Foot } from './crack';
 import { decodeLive, highest, liveScene, lookRound, paint, type Dot, type LiveData, type Way } from './live';
 import type { PartScene } from './shape';
 import { part } from './store.svelte';
@@ -47,7 +47,9 @@ class Crack extends Aimed {
   /** the same for the direction that was entered */
   readonly mine = $derived(this.#broken ? this.#broken.match(this.solved) : 0);
   /** the place is pushed together in that direction: its opposite is the one that opens a crack */
-  presses(dir: Way): boolean { return !!this.#broken && dot(this.#broken.opening(dir), dir) < 0; }
+  presses(dir: Way): boolean { return !!this.#broken?.presses(dir); }
+  /** the entered load pushes the place together, and the one the other way round explains the break */
+  readonly reversed = $derived(this.presses(this.solved) && this.#broken!.match(opposite(this.solved)) >= NEAR);
   get best() { return this.found.suspects[0]; }
 
   async open(): Promise<void> {
@@ -98,7 +100,7 @@ class Crack extends Aimed {
     if (this.state !== 'ready' || !this.#d || !shape || !this.#surface) return;
     this.#foot = this.#surface.at(p);
     const spot = this.#foot.p;
-    this.#broken = new Broken(this.#d, spot, shape.diagonal, job?.part?.thickness ?? undefined);
+    this.#broken = new Broken(this.#d, this.#foot, shape.diagonal, job?.part?.thickness ?? undefined);
     this.found = this.#broken.find(this.#round, [this.solved, ...Object.values(AXES)]);
     this.spot = spot;
     this.look = null;
@@ -120,7 +122,7 @@ class Crack extends Aimed {
     scene.exaggeration = (0.075 * shape.diagonal) / scene.max.deform;
     const { u } = scene.frames[0], lift = (at: Foot) => between(u, at).multiplyScalar(scene.exaggeration);
     this.mark = spot.clone().add(lift(this.#foot));
-    this.drawn = still && this.best.match >= NEAR ? crackLine(d, this.#surface, this.#foot, this.dir, shape.diagonal, lift).line : [];
+    this.drawn = still && this.best.match >= NEAR && !this.presses(this.dir) ? crackLine(d, this.#surface, this.#foot, this.dir, shape.diagonal, lift).line : [];
     if (still && this.#far) { this.#far = false; this.look = { at: this.mark.clone().addScaledVector(this.#foot.n, 0.01 * shape.diagonal), n: this.#foot.n }; }
     this.tick++;
   }

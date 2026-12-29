@@ -14,6 +14,7 @@ describe('csvName', () => {
   });
   it('characters Windows refuses are replaced', () => {
     expect(csvName('a:b?c.csv')).toBe('a_b_c_ansys.csv');
+    expect(csvName('x.csv', undefined, 'S355\\Test')).toBe('S355_Test_ansys.csv');
   });
   it('a named work uses its name', () => {
     expect(csvName('Zx2.csv', 5, 'CuZn21Si3P B serisi')).toBe('CuZn21Si3P_B_serisi_ansys.csv');

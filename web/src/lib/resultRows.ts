@@ -3,7 +3,7 @@ import type { CaseRow, TemplateKey } from './api';
 import { fmt } from './format';
 import { t } from './i18n.svelte';
 import type { AppState } from './store.svelte';
-import { flagText, isTensile } from './view';
+import { flagText, isTensile, solved, watched, unmeasured } from './view';
 
 export type ResultPage = 'mesh' | 'crack' | 'table' | 'inverse';
 export const RESULT_NAMES: Record<ResultPage, string> = { mesh: 'Ağ', crack: 'Çatlak başlangıcı', table: 'Sonuç tablosu', inverse: 'Ters çözüm' };
@@ -21,14 +21,14 @@ export function meshText(row: CaseRow | null): RowText {
   if (row.flags.includes('ağ yetersiz')) return bad(t('{n}. adımda oturmadı', { n }));
   if (row.flags.includes('ağ yakınsamadı')) return bad(flagText('ağ yakınsamadı'));
   if (row.flags.includes('yerel değer oturmadı')) return bad(t('yerel değerler oturmadı'));
-  return row.mesh_change_pct == null ? bad(t('fark ölçülemedi')) : good(t('{n}. adımda oturdu ✓', { n }));
+  return row.mesh_change_pct == null || unmeasured(row, watched(row)).length ? bad(t('fark ölçülemedi')) : good(t('{n}. adımda oturdu ✓', { n }));
 }
 
 export function crackText(row: CaseRow | null, mode: 'test' | 'manual' | undefined): RowText {
-  if (!mode || !row) return good(t('hesaplanmadı'));
+  if (!mode || !row || !solved([row]).length) return good(t('hesaplanmadı'));
   const o = row.outputs;
-  if (mode === 'test') return o.eps_f == null ? bad(t('bulunamadı')) : good(`ε_f = ${fmt(o.eps_f)}`);
   if (o.crack_dl == null && o.eps_max === 0) return bad(t('değerlendirilemedi')); // the strain could not be read (as FractureCard)
+  if (mode === 'test') return o.eps_f == null ? bad(t('bulunamadı')) : good(`ε_f = ${fmt(o.eps_f)}`);
   return o.crack_dl == null ? good(t('sınıra ulaşılamadı')) : good(t('{u} mm uzamada', { u: fmt(o.crack_dl) }));
 }
 
@@ -39,6 +39,8 @@ export function inverseText(app: Pick<AppState, 'calib' | 'calibBusy' | 'calibAp
   if (app.error?.field === 'calibrate' || c?.state === 'hata') return bad(t('hatalı'));
   if (app.calibBusy) return good(t('sürüyor · {i}/{n}', { i: c!.i, n: c!.max }));
   if (!c?.best) return good(t('yapılmadı'));
+  if (c.best.worse) return good(t('daha iyisi bulunamadı')); // as InverseCard: these two cannot be used
+  if (c.stale) return bad(t('malzeme değişti'));
   return good(app.calibApplied ? t('kullanılıyor') : t('hazır'));
 }
 

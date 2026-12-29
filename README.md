@@ -334,7 +334,7 @@ notches.
 | Your own part, *Part doctor*: cantilever beam, six changes of its width and height against beam theory | Change of the stress within 1 % |
 | *Part doctor*: 34 changes on three parts, each solved again on another mesh | Change of the stress: 95 of 100 within 2 %; better or worse always as said |
 | *1000 parts*: 90 random parts with all sizes changed, each solved on its own | Highest stress: median 0.4 %, 95 of 100 within 1.4 % |
-| *Broken part detective*: 240 hidden random loads, only the place of the largest pull is given | First answer within 45° in 65 of 100, one of the up to three answers in 95 of 100 (by chance about 15 and 40) |
+| *Broken part detective*: 240 hidden random loads, only the place of the largest pull is given | First answer within 45° in 68 of 100, one of the up to three answers in 96 of 100 (by chance about 15 and 40) |
 | Your own part, a force on a hole: against a steel pin in contact with it, five cases without clearance | Highest stress −7 to +14 %; spread evenly round the hole it would be 15 to 54 % too low |
 | Your own part, a force on a hole whose pin has clearance: 24 random flat lugs against a steel pin in contact with them | Highest stress −4 to +13 %, 22 of 24 within 10 %; taken without clearance it would be up to 81 % too low |
 | The same in the app: 12 random brackets and lugs with pin clearance, each solved again on a much finer mesh | Highest stress: median 0.4 %, never more than 2.6 % off |

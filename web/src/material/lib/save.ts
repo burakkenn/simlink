@@ -1,8 +1,8 @@
 /** Saving an export: the system "Save as" window where the browser has one, else a plain download. */
 
 import { t } from '../../lib/i18n.svelte';
+import { writeTo, type Writable } from '../../lib/save';
 
-type Writable = { write(data: Blob): Promise<void> | void; close(): Promise<void> | void };
 type Picker = (opts: {
   suggestedName: string;
   types: { description: string; accept: Record<string, string[]> }[];
@@ -14,7 +14,7 @@ export interface SaveEnv {
 }
 
 const clean = (s: string) =>
-  s.replace(/[<>:"/\|?*\u0000-\u001f]+/g, '_').replace(/\s+/g, '_').replace(/^[._]+|[._]+$/g, '');
+  s.replace(/[<>:"/\\|?*\u0000-\u001f]+/g, '_').replace(/\s+/g, '_').replace(/^[._]+|[._]+$/g, '');
 const fileStem = (fileName: string) =>
   clean(fileName.replace(/\s*#(\d+)$/, '_$1').replace(/\.[A-Za-z0-9]{1,5}(?=(_\d+)?$)/, ''));
 
@@ -75,9 +75,7 @@ export async function saveBlob(blob: Blob, name: string, env: SaveEnv = defaultE
         suggestedName: name,
         types: [{ ...type, description: t(type.description) }],
       });
-      const out = await handle.createWritable();
-      await out.write(blob);
-      await out.close();
+      await writeTo(handle, blob);
       return 'saved';
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled';

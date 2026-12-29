@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { analysis, onSim, openMat, openRow, openTensile, simButton, size, sizeBox, tableRows } from './steps';
+import { analysis, onSim, openMat, openRow, openTensile, pick, simButton, size, sizeBox, tableRows } from './steps';
 
 // The pick screen. No plate is solved here: the first smoke test expects a server without a plate run.
 const TEXT = {
@@ -128,6 +128,18 @@ async function worksWithoutStage(page: Page) {
   await specimen(page, 'Çekme numunesi').click();
   await expect(analysis(page, 'Yassı çekme')).toBeVisible();
 }
+
+test('a box left empty or with a text shows the size that will be solved', async ({ page }) => {
+  await openPick(page);
+  await pick(page, 'Delikli plaka');
+  const box = sizeBox(page, 'Delik çapı d'), was = await box.inputValue();
+  for (const typed of ['', '12 mm']) {
+    await box.fill(typed);
+    await expect(box).toHaveValue(typed); // not while it is typed
+    await box.blur();
+    await expect(box).toHaveValue(was);
+  }
+});
 
 test('no WebGL: silhouettes, everything still works', async ({ page }) => {
   await page.addInitScript(() => {

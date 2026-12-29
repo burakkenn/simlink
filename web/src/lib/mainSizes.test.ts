@@ -153,6 +153,14 @@ describe('where an invalid size is shown', () => {
     expect(invalidSize(app('plate', { ...swept, base: { t: 5, F: 1, E: 1 },
       count: bad('Geçersiz: kalınlık, kuvvet ve E sıfırdan büyük olmalı.', 3) }))?.page).toBe('sweep');
   });
+  it('a sweep that breaks a rule in every case is to blame, also when the sentence does not name its value', () => {
+    const page = (key: TemplateKey, name: string, reason: string, base = {}) => invalidSize(app(key, { sweep: { [name]: [1, 2, 5] }, base, count: bad(reason, 5, 5) }))?.page;
+    expect(page('tensile', 'D', "Geçersiz: tutucu çapı Dg, ölçü çapı D'den büyük olmalı.")).toBe('sweep');
+    expect(page('flat', 'Wg', 'Geçersiz: geçiş yarıçapı R=5, tutucuya ulaşmak için en az (Wg − W)/2 = 9 mm olmalı; yoksa omuzda yay yerine çentik oluşur.')).toBe('sweep');
+    expect(page('plate', 't', 'Geçersiz: kalınlık, kuvvet ve E sıfırdan büyük olmalı.', { t: 5, F: 1, E: 1 })).toBe('sweep');
+    expect(page('plate', 't', 'Geçersiz: kalınlık, kuvvet ve E sıfırdan büyük olmalı.', { t: 5, F: 0, E: 1 })).toBe('more'); // F, not the sweep
+    expect(page('tensile', 'R', "Geçersiz: tutucu çapı Dg, ölçü çapı D'den büyük olmalı.")).toBe('more');
+  });
   it('a sentence nobody recognises is still said at Çöz', () => {
     expect(rowNotes(app('plate', { count: bad('Yeni bir kural.') }))).toEqual(['1 durum geçersiz, çözülmeyecek: Yeni bir kural.']);
   });

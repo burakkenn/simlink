@@ -222,6 +222,9 @@ function lastChange(mesh: MeshStep[] | undefined, key: string | null): number | 
   return a == null || b == null || a === 0 ? null : (Math.abs(b - a) / Math.abs(a)) * 100;
 }
 
+/** the values besides the main one that were followed over the meshes */
+export const watched = (row: CaseRow): string[] => [...new Set((row.mesh ?? []).flatMap((m) => Object.keys(m.local ?? {})))];
+
 /** Watched values (null: the main output) whose change between the last two solved meshes is not known. */
 export function unmeasured(row: CaseRow, locals: string[]): (string | null)[] {
   if ((row.mesh ?? []).filter((m) => !m.failed).length < 2) return [];

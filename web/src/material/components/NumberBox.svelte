@@ -36,9 +36,13 @@
     const v = parseNum(text);
     if (v !== undefined) onchange(v);
   }
+  // left with something that did not become the value: show the value that is used
+  function left() {
+    if (parseNum(text) !== value && text !== show(value)) text = show(value);
+  }
 </script>
 
-<input class="mono num" inputmode="decimal" {disabled} {placeholder} value={text} oninput={input} />
+<input class="mono num" inputmode="decimal" {disabled} {placeholder} value={text} oninput={input} onblur={left} />
 
 <style>
   /* the hint in an empty box must not look like a typed value */

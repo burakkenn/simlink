@@ -341,7 +341,7 @@ değildir.
 | Kendi parçanız, *Parça doktoru*: ankastre kirişin eninde ve yüksekliğinde altı değişiklik ve kiriş teorisi | Gerilmedeki değişim %1'den az farklı |
 | *Parça doktoru*: üç parçada 34 değişiklik, her biri başka bir ağla yeniden çözüldü | Gerilmedeki değişim: 100 denemenin 95'inde en çok %2 farklı; iyi ya da kötü dediği hep doğru |
 | *1000 parça*: bütün ölçüleri değiştirilmiş 90 rastgele parça, her biri ayrı çözüldü | En yüksek gerilme: ortanca fark %0,4; 100 parçanın 95'inde en çok %1,4 |
-| *Kırık dedektifi*: 240 gizli rastgele yük, yalnızca en çok çekilen yer verildi | İlk cevap 100 denemenin 65'inde, en çok üç cevaptan biri 100 denemenin 95'inde 45° içinde (şansla yaklaşık 15 ve 40) |
+| *Kırık dedektifi*: 240 gizli rastgele yük, yalnızca en çok çekilen yer verildi | İlk cevap 100 denemenin 68'inde, en çok üç cevaptan biri 100 denemenin 96'sında 45° içinde (şansla yaklaşık 15 ve 40) |
 | Kendi parçanız, deliğe kuvvet: deliğe değen çelik bir pimle karşılaştırma, boşluksuz beş durum | En yüksek gerilme %−7 ile %+14 arasında; deliğin çevresine eşit yayılsaydı %15–54 düşük çıkardı |
 | Kendi parçanız, pimi boşluklu deliğe kuvvet: 24 rastgele yassı kulak, deliğe değen çelik bir pimle karşılaştırma | En yüksek gerilme %−4 ile %+13 arasında, 24'ün 22'si %10 içinde; boşluksuz sayılsaydı %81'e kadar düşük çıkardı |
 | Aynısı uygulamada: pimi boşluklu 12 rastgele braket ve kulak; her biri çok daha ince bir ağla yeniden çözüldü | En yüksek gerilme: ortanca fark %0,4; hiçbirinde %2,6'dan fazla değil |
